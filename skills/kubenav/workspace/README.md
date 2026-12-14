@@ -21,7 +21,7 @@
 
 ## 复现
 
-1. 在隔离环境安装二进制，准备合成库与三个提示（见 `iterations-3/*/eval_metadata.json`）。
+1. 在隔离环境安装二进制，准备合成库与三个提示（见 `iteration-3/*/eval_metadata.json`）。
 2. 分别以「有技能（阅读 `../SKILL.md`）」和「无技能」运行，产物写入 `outputs/answer.md`。
 3. 运行 `python3 grade3.py` 生成 `grade-summary.json`，再按需生成 `benchmark.json` 与评审页。
 
