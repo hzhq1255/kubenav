@@ -8,6 +8,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/library"
 )
 
@@ -90,5 +91,91 @@ contexts:
 	if err != nil || len(final) != 1 || final[0].Context != "first" || final[0].Name != "confirmed" ||
 		len(final[0].Tags) != 1 || final[0].Tags[0] != "keep" {
 		t.Fatalf("stale preview changed the library: %+v, %v", final, err)
+	}
+}
+
+func TestRefreshAdoptsExternalEdit(t *testing.T) {
+	home := t.TempDir()
+	store, err := library.New(filepath.Join(home, "library"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	importer := importconfig.New(home, store)
+	config := []byte(`apiVersion: v1
+kind: Config
+current-context: ctx-a
+clusters:
+- name: cluster
+  cluster: {server: https://demo.example.invalid}
+users:
+- name: user
+  user: {token: t}
+contexts:
+- name: ctx-a
+  context: {cluster: cluster, user: user, namespace: default}
+`)
+	path := filepath.Join(home, "demo.yaml")
+	if err := os.WriteFile(path, config, 0600); err != nil {
+		t.Fatal(err)
+	}
+	sources, err := importer.ImportSources(importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := sources[0].Open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := importconfig.NewImportDraft()
+	if problems := draft.Add(t.Context(), source, []string{"ctx-a"}, catalog.Metadata{Name: "alpha"}); len(problems) != 0 {
+		t.Fatalf("draft: %v", problems)
+	}
+	plan, _, err := importer.PlanImport(draft, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plan.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	var id string
+	if err := store.InTransaction(func(tx library.Transaction) error {
+		entries, err := tx.List()
+		if err != nil {
+			return err
+		}
+		id = entries[0].ID
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	edited := []byte(strings.Replace(string(config), "namespace: default", "namespace: team-a", 1))
+	if err := os.WriteFile(store.Path(id), edited, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	refresh, problems, err := importer.PlanRefresh(t.Context(), id)
+	if err != nil || len(problems) != 0 {
+		t.Fatalf("refresh plan = %v, %v", problems, err)
+	}
+	if _, err := refresh.Commit(); err != nil {
+		t.Fatalf("refresh commit: %v", err)
+	}
+	if err := store.InTransaction(func(tx library.Transaction) error {
+		entries, err := tx.List()
+		if err != nil {
+			return err
+		}
+		data, err := tx.Read(entries[0])
+		if err != nil {
+			return err
+		}
+		_, details, err := kube.ParseManaged(data, entries[0].Context)
+		if err != nil || details.Namespace != "default" {
+			return os.ErrInvalid
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("刷新未恢复来源 namespace: %v", err)
 	}
 }

@@ -68,6 +68,9 @@ func (o observation) ProbeEntry(ctx context.Context, id string, timeout time.Dur
 		var err error
 		selected, err = managed.Find(tx, id)
 		if err == nil {
+			selected, _, _, err = managed.Reconcile(tx, selected)
+		}
+		if err == nil {
 			contents, err = tx.Read(selected)
 		}
 		return err

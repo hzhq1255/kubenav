@@ -4,6 +4,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/localfs"
+	"github.com/hzhq1255/kubenav/internal/managed"
 )
 
 type Backup interface {
@@ -21,6 +22,7 @@ type Transfer interface {
 
 type recoveryStore interface {
 	backup.SnapshotSource
+	InTransaction(func(library.Transaction) error) error
 	CheckRestoreTarget() error
 	NewRestoreStage() (library.RestoreStage, error)
 	RootPath() string
@@ -39,6 +41,21 @@ func New(home string, store recoveryStore) Transfer {
 func (u useCase) Backup(path string) (string, error) {
 	path, err := localfs.Absolute(u.home, path)
 	if err != nil {
+		return "", err
+	}
+	// 归档前先接管磁盘上的当前内容，避免一个外部修改让整库备份失败。
+	if err := u.store.InTransaction(func(tx library.Transaction) error {
+		entries, err := tx.List()
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if _, _, _, err := managed.Reconcile(tx, entry); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
 		return "", err
 	}
 	return path, u.archive.Create(u.store, path)

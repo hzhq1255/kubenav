@@ -29,9 +29,9 @@ kubenav ns NAMESPACE    # 直接写入
 
 在同一个库事务内：
 
-1. 复核条目的 ID 和摘要；
+1. 读取当前文件并校验单 context；摘要不一致时先接管（更新目录摘要）；
 2. 重写受管 YAML 中当前 context 的 `namespace`；
-3. 更新目录记录中的摘要。
+3. 再次更新目录记录中的摘要。
 
 条目的 ID、名称、分组、标签、描述和探测历史都保持不变。命名空间不影响版本与身份探测，因此不清空既有的探测结果。
 
@@ -49,10 +49,10 @@ kubenav ns NAMESPACE    # 直接写入
 | --- | --- |
 | 名称不符合 DNS-1123 | 参数错误，不写库 |
 | 生效配置是库外文件 | `current kubeconfig is not a managed entry; ...` |
-| 受管 YAML 被外部修改、摘要不匹配 | `managed entry changed outside kubenav; retry the namespace switch` |
-| 条目在读取后被其他进程改写 | 同一拒绝原因，要求重新执行 |
+| 受管 YAML 被外部工具修改、摘要不匹配 | 接管当前文件，写入时覆盖其中的 namespace |
+| 操作期间文件再次变化 | 拒绝本次写入，要求重新执行 |
 
-摘要不匹配时不会覆盖外部修改。`current` 仍会读取手改后的文件并显示其命名空间，但不会把它认领为受管条目。
+摘要不一致不再拒绝操作。KubeNav 读取时以磁盘上的当前文件为准，结构有效就更新目录摘要；`ns` 随后覆盖当前 context 的 namespace。只有文件无法解析或 context 不匹配时才失败。
 
 ## 相关文档
 

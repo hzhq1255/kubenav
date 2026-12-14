@@ -25,6 +25,8 @@ type Change struct {
 	Entry  catalog.Entry
 	Data   []byte
 	Delete bool
+	// Adopt 只更新目录记录中的摘要，用于接管磁盘上的当前配置；不重写文件。
+	Adopt bool
 }
 
 type Store struct {
@@ -410,6 +412,21 @@ func scanEntry(row rowScanner) (catalog.Entry, error) {
 		e.Probe.Time = t
 	}
 	return e, e.Validate()
+}
+
+// ReadCurrent 读取条目的当前文件，不校验目录摘要。只供接管流程在解析和校验后使用。
+func (tx *Session) ReadCurrent(e catalog.Entry) ([]byte, error) {
+	if tx.err != nil {
+		return nil, tx.err
+	}
+	path := tx.store.Path(e.ID)
+	if path == "" || !catalog.ValidID(e.ID) {
+		return nil, errors.New("invalid entry ID")
+	}
+	if tx.db == nil {
+		return nil, errors.New("library does not exist")
+	}
+	return readPrivateConfig(path)
 }
 
 func (tx *Session) Read(e catalog.Entry) ([]byte, error) {
