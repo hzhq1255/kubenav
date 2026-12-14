@@ -88,7 +88,7 @@ func (w directory) Item(id string) (item Item, err error) {
 }
 
 func describeEntry(tx library.Transaction, entry catalog.Entry) Item {
-	details, problem := managed.Inspect(tx, entry)
+	details, problem := managed.InspectCurrent(tx, entry)
 	return Item{
 		Entry: entry, Server: details.Server, Cluster: details.Cluster, User: details.User,
 		Namespace: details.Namespace, Dependencies: details.Dependencies, ConfigProblem: problem,

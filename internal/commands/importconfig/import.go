@@ -276,7 +276,7 @@ func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []cat
 		if slices.ContainsFunc(plan.decisions, func(d catalog.ImportDecision) bool { return d.Action == catalog.ImportAdd }) {
 			plan.existingServers = make(map[string]bool, len(entries))
 			for _, entry := range entries {
-				details, err := managed.Inspect(tx, entry)
+				_, details, _, err := managed.Reconcile(tx, entry)
 				if err == nil {
 					plan.existingServers[details.Server] = true
 				}
@@ -301,6 +301,9 @@ func (i importer) PlanRefresh(ctx context.Context, id string) (ImportPlan, []Imp
 	if err := i.store.InTransaction(func(tx library.Transaction) error {
 		var err error
 		target, err = managed.Find(tx, id)
+		if err == nil {
+			target, _, _, err = managed.Reconcile(tx, target)
+		}
 		return err
 	}); err != nil {
 		return nil, nil, err

@@ -6,6 +6,7 @@ import "github.com/hzhq1255/kubenav/internal/catalog"
 type Transaction interface {
 	List() ([]catalog.Entry, error)
 	Read(catalog.Entry) ([]byte, error)
+	ReadCurrent(catalog.Entry) ([]byte, error)
 	Apply([]Change) error
 }
 

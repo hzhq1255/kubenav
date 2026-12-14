@@ -41,10 +41,6 @@ type NamespaceChange struct {
 // 应或凭据带到调用方。
 const namespaceListUnavailable = "namespace list unavailable"
 
-// managedEntryChangedMessage 是库内条目校验失败时的统一拒绝原因；与 Switch 的
-// 外部修改检查共用同一文案，终端层已有对应翻译。
-const managedEntryChangedMessage = "managed entry changed outside kubenav; retry the namespace switch"
-
 // Candidates 使用 context.Background() 委托 CandidatesContext，保持原有调用方
 // 不必传 context。
 func (w activation) Candidates(env string, timeout time.Duration) (NamespaceCandidates, error) {
@@ -96,8 +92,7 @@ func (w activation) LocalCandidates(env string) (NamespaceCandidates, error) {
 
 // activeManaged 读取生效配置并确认它属于受管条目；Candidates 与 LocalCandidates
 // 共用这段读取和解码，避免本地候选与在线候选对拒绝条件产生分歧。
-// 生效来源确实是库内条目但校验失败（例如 YAML 被外部修改后摘要不再匹配）时，
-// 返回与 Switch 相同的拒绝原因，避免误报为库外配置。
+// 库内条目无法解析或 context 不再匹配时返回真实配置错误，而不是“外部修改”。
 func (w activation) activeManaged(env string) (kube.Active, error) {
 	active, entry, err := w.ReadActive(env)
 	if err != nil {
@@ -106,39 +101,42 @@ func (w activation) activeManaged(env string) (kube.Active, error) {
 	if entry != nil {
 		return active, nil
 	}
-	if w.managedEntryChanged(active) {
-		return kube.Active{}, errors.New(managedEntryChangedMessage)
-	}
-	return kube.Active{}, errors.New("current kubeconfig is not a managed entry; switch to a managed entry first")
+	return kube.Active{}, w.unmanagedReason(active)
 }
 
-// managedEntryChanged 重新确认生效来源是否是库内条目、但条目校验失败。
-// ReadActive 在校验失败时只把受管条目标记为 nil，这里按来源路径和目录记录
-// 复原失败原因：来源不属于库内路径时返回 false，保持真正的库外配置语义。
-func (w activation) managedEntryChanged(active kube.Active) bool {
+// unmanagedReason 区分真正的库外配置与库内条目损坏。
+// ReadActive 无法认领条目时，这里按来源重新读取并给出配置层原因。
+func (w activation) unmanagedReason(active kube.Active) error {
+	notManaged := errors.New("current kubeconfig is not a managed entry; switch to a managed entry first")
 	if len(active.Origins) == 0 {
-		return false
+		return notManaged
 	}
 	id := w.managedOrigin(active.Origins[0])
 	if id == "" {
-		return false
+		return notManaged
 	}
 	for _, origin := range active.Origins[1:] {
 		if w.managedOrigin(origin) != id {
-			return false
+			return notManaged
 		}
 	}
-	changed := false
+	var reason error
 	err := w.store.InTransaction(func(tx library.Transaction) error {
 		entry, err := managed.Find(tx, id)
 		if err != nil {
+			reason = err
 			return nil
 		}
-		_, err = managed.Inspect(tx, entry)
-		changed = err != nil
+		_, _, _, reason = managed.Reconcile(tx, entry)
 		return nil
 	})
-	return err == nil && changed
+	if err != nil {
+		return err
+	}
+	if reason != nil {
+		return reason
+	}
+	return errors.New("managed entry context does not match the active config; re-import or switch to another entry")
 }
 
 // offlineCandidates 汇总当前命名空间、"default" 和库内条目配置中的命名空间。
@@ -153,13 +151,9 @@ func (w activation) offlineCandidates(current string) ([]string, error) {
 			return err
 		}
 		for _, entry := range entries {
-			data, err := tx.Read(entry)
+			_, details, _, err := managed.Reconcile(tx, entry)
 			if err != nil {
 				// 损坏条目由目录视图报告，候选列表只跳过它。
-				continue
-			}
-			_, details, err := kube.ParseManaged(data, entry.Context)
-			if err != nil {
 				continue
 			}
 			offline[details.Namespace] = struct{}{}
@@ -199,20 +193,17 @@ func (w activation) Switch(env, namespace string) (change NamespaceChange, err e
 			return err
 		}
 		if entry == nil {
-			// 库内条目校验失败（如摘要不匹配）与真正的库外配置区分开。
-			if w.managedEntryChanged(active) {
-				return errors.New(managedEntryChangedMessage)
-			}
-			return errors.New("current kubeconfig is not a managed entry; switch to a managed entry first")
+			return w.unmanagedReason(active)
 		}
 		return w.store.InTransaction(func(tx library.Transaction) error {
 			fresh, err := managed.Find(tx, entry.ID)
 			if err != nil {
 				return err
 			}
-			// 目录记录在读取后发生变化时拒绝覆盖，避免改掉其他进程刚写入的配置。
-			if fresh.Digest != entry.Digest {
-				return errors.New(managedEntryChangedMessage)
+			// 读取后可能又被其他工具改写；先接管当前内容，再基于它改 namespace。
+			fresh, _, _, err = managed.Reconcile(tx, fresh)
+			if err != nil {
+				return err
 			}
 			data, err := tx.Read(fresh)
 			if err != nil {

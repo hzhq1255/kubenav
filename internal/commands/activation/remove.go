@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/managed"
 )
@@ -43,7 +44,8 @@ func (w activation) PlanRemoval(id, env string) (RemovalPlan, error) {
 		var err error
 		entry, err = managed.Find(tx, id)
 		if err == nil {
-			details, _ := managed.Inspect(tx, entry)
+			var details kube.Details
+			entry, details, _, err = managed.Reconcile(tx, entry)
 			server = details.Server
 		}
 		return err

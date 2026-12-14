@@ -71,7 +71,7 @@ kubenav tui                  # 全屏管理界面
 
 修改会写入当前生效受管条目的 YAML，因此所有使用该条目的终端都会看到变化。ID、分组、标签、描述和探测历史保持不变，只有摘要和命名空间变化。
 
-前提：生效配置必须是受管条目（不能是库外 kubeconfig），且条目仍与记录的摘要一致。如果 YAML 被 KubeNav 之外的工具改过，`ns` 会拒绝并提示 `managed entry changed outside kubenav; retry the namespace switch`；此时从备份恢复，或用 `--refresh` 重新导入。`kubenav ns NAME` 可离线使用，只校验名称是否符合 DNS-1123，不确认命名空间是否真实存在，拼写错误也会写入。
+前提：生效配置必须是受管条目（不能是库外 kubeconfig）。如果 YAML 被 `kubens`、`kubectx` 等工具改过，KubeNav 会以磁盘当前文件为准，结构有效时自动接管并更新摘要；`ns` 随后覆盖当前 context 的 namespace。只有文件无法解析或 context 不匹配时才失败。`kubenav ns NAME` 可离线使用，只校验名称是否符合 DNS-1123，不确认命名空间是否真实存在，拼写错误也会写入。
 
 ## Probe 语义
 
@@ -93,7 +93,7 @@ kubenav tui                  # 全屏管理界面
 
 ## 安全与恢复
 
-- 受管 YAML 归 KubeNav 管理。手工修改会破坏摘要：`use` 报校验和不匹配，`ls`/`show` 把条目标记为 `invalid config`，`ns` 报 `managed entry changed outside kubenav; retry the namespace switch`。`current` 仍会读取并打印手改后的文件，退出码为 `0`，因此它不能证明条目有效。应从备份恢复或用 `--refresh` 重新导入，不要继续手改。
+- 受管 YAML 归 KubeNav 管理，但外部写入不再作为错误。KubeNav 读取时以磁盘当前文件为准：结构有效就更新目录摘要并继续，`use`/`-e` 切换前提示「配置已更新，切换将使用当前文件。」，`ns` 覆盖目标字段。`kubens`、`kubectx` 产生的修改因此可以直接继续使用。只有文件无法解析、context 不匹配或引用失效时才失败；此时从备份恢复或重新导入。
 - `backup` 生成权限为 `0600` 的未加密归档，其中包含凭据。它拒绝覆盖已有文件。`restore` 只接受不存在或为空的目标，发布前先校验，并且不会改变全局默认。
 - 不允许删除当前全局默认条目；先切换到其他条目。
 - 执行破坏性操作前，优先查看 `show`/预览输出，并使用用户指定路径做备份。
@@ -110,12 +110,12 @@ kubenav tui                  # 全屏管理界面
 - **“我切换了默认，但另一个终端还连着旧集群。”** 那个终端很可能导出了 `KUBECONFIG`（通常来自之前的 `-e`）。`KUBECONFIG` 的优先级高于全局软链。处理方式是 `unset KUBECONFIG`，或在那个会话里显式切换。
 - **Probe 的身份列显示“身份检查接口不可用”。** 集群缺少 `SelfSubjectReview`（1.27 及更早版本常见）。这只是附注：服务仍报告可用，命令退出码为 `0`，无需处理。只有 `authentication failed`（401）才表示凭据不可用。
 - **“可用”不等于“一切正常”。** 它只证明 API Server 有响应且版本请求成功。授权、RBAC 和工作负载访问不在 probe 的检查范围内。
-- **批量或不可逆操作。** 执行 `--legacy` 迁移、refresh、restore 或删除前，先在用户指定路径执行 `backup` 并展示预览。遇到摘要不匹配或库外配置时，优先拒绝而不是猜测。
+- **批量或不可逆操作。** 执行 `--legacy` 迁移、refresh、restore 或删除前，先在用户指定路径执行 `backup` 并展示预览。库外配置仍按未受管处理；受管文件的外部修改会自动接管，不要因此拒绝用户。
 
 ## 排障
 
 - 切换后看起来没生效：检查 `kubenav current` 和 `echo $KUBECONFIG`。导出的会话配置会覆盖全局默认。
 - `default kubeconfig is not a symlink`：`~/.kube/config` 是普通文件；切换前先安全保存或移动它。
-- `digest mismatch` / `managed entry changed outside kubenav`：受管 YAML 被 KubeNav 之外的工具改过。`use` 和 `ns` 会拒绝；`current` 仍可能打印手改文件（退出码 `0`），`ls`/`show` 显示 `invalid config`。从备份恢复或用 `--refresh` 重新导入，不要手改。
+- 受管 YAML 被 `kubens`/`kubectx` 改过：下一次 `use`、`ns`、`probe`、`backup` 或 `show` 会接管当前文件并更新摘要；切换时会提示一次。若文件结构已损坏，才需要从备份恢复或重新导入。
 - `current` 显示的是库外配置：`KUBECONFIG` 指向配置库之外的路径；`current` 可以读取，但 `ns` 和受管操作需要先切换到受管条目。
 - Probe 显示 `identity review API unavailable`：集群缺少身份检查接口；服务仍报告可用，命令退出码为 `0`。

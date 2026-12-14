@@ -20,6 +20,13 @@ func (a app) use(query string, local bool) error {
 	if !local {
 		return a.switchDefault(item.ID)
 	}
+	adopted, err := a.environment.PrepareSwitch(item.ID)
+	if err != nil {
+		return err
+	}
+	if adopted {
+		fmt.Fprintln(a.console.out, a.lang.text("Config changed; switching will use the current file."))
+	}
 	target, err := a.environment.ShellPath(item.ID)
 	if err != nil {
 		return err
@@ -36,6 +43,13 @@ func (a app) use(query string, local bool) error {
 }
 
 func (a app) switchDefault(id string) error {
+	adopted, err := a.environment.PrepareSwitch(id)
+	if err != nil {
+		return err
+	}
+	if adopted {
+		fmt.Fprintln(a.console.out, a.lang.text("Config changed; switching will use the current file."))
+	}
 	entry, err := a.environment.SwitchDefault(id)
 	if err == nil {
 		fmt.Fprintf(a.out, a.lang.text("Global default: %s (%s)\n"), display(entry.Name), entry.ID)

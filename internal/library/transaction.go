@@ -47,12 +47,15 @@ func (tx *Session) Apply(changes []Change) error {
 		}
 		seen[id] = true
 		if change.Delete {
-			if change.Data != nil {
-				return errors.New("delete change cannot contain config data")
+			if change.Data != nil || change.Adopt {
+				return errors.New("delete change cannot contain config data or adopt a digest")
 			}
 		} else {
 			if err := change.Entry.Validate(); err != nil {
 				return err
+			}
+			if change.Adopt && change.Data != nil {
+				return errors.New("adopt change cannot contain config data")
 			}
 			if change.Data != nil && (len(change.Data) > maxConfigBytes || Digest(change.Data) != change.Entry.Digest) {
 				return errors.New("new config exceeds 16 MiB or has an invalid digest")
@@ -109,12 +112,26 @@ func (tx *Session) stage(sqlTx *sql.Tx, changes []Change) (manifest, error) {
 		case !catalog.ValidDigest(previousDigest):
 			return m, errors.New("invalid existing entry digest")
 		}
-		if change.Data == nil && !change.Delete {
+		switch {
+		case change.Adopt:
+			// 只更新目录摘要；先确认磁盘内容确实等于要接管的摘要，避免把写入中的半截文件记录下来。
+			if e.Digest != previousDigest {
+				data, err := readPrivateConfig(tx.store.Path(e.ID))
+				if err != nil {
+					return m, err
+				}
+				if Digest(data) != e.Digest {
+					return m, errors.New("adopted digest does not match current file")
+				}
+			}
+		case change.Data == nil && !change.Delete:
 			if e.Digest != previousDigest {
 				return m, errors.New("metadata-only change cannot alter config digest")
 			}
-		} else if err := tx.stageFile(&m, change, previousDigest); err != nil {
-			return m, err
+		default:
+			if err := tx.stageFile(&m, change, previousDigest); err != nil {
+				return m, err
+			}
 		}
 		if err := writeEntry(sqlTx, change); err != nil {
 			return m, err

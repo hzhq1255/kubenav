@@ -20,6 +20,7 @@ type Environment interface {
 	DefaultID() string
 	ShellPath(string) (string, error)
 	SwitchDefault(string) (catalog.Entry, error)
+	PrepareSwitch(string) (bool, error)
 	PlanRemoval(id, env string) (RemovalPlan, error)
 }
 
@@ -54,8 +55,21 @@ func validatedEntry(tx library.Transaction, id string) (catalog.Entry, error) {
 	if err != nil {
 		return catalog.Entry{}, err
 	}
-	_, err = managed.Inspect(tx, entry)
-	return entry, err
+	updated, _, _, err := managed.Reconcile(tx, entry)
+	return updated, err
+}
+
+// PrepareSwitch 在真正切换前接管条目，返回是否更新过摘要，供调用方提示。
+func (w activation) PrepareSwitch(id string) (adopted bool, err error) {
+	err = w.store.InTransaction(func(tx library.Transaction) error {
+		entry, err := managed.Find(tx, id)
+		if err != nil {
+			return err
+		}
+		_, _, adopted, err = managed.Reconcile(tx, entry)
+		return err
+	})
+	return adopted, err
 }
 
 func (w activation) ShellPath(id string) (string, error) {

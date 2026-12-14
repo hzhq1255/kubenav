@@ -110,7 +110,7 @@ func TestNamespaceSwitchRejectsInvalidName(t *testing.T) {
 	}
 }
 
-func TestNamespaceSwitchRefusesExternalEdit(t *testing.T) {
+func TestNamespaceSwitchAdoptsRacingExternalEdit(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "")
 	entry := catalog.Entry{
@@ -124,23 +124,30 @@ func TestNamespaceSwitchRefusesExternalEdit(t *testing.T) {
 
 	racing := &racingStore{Store: store}
 	racing.edit = func() {
+		// 模拟其他进程在读取后、写入前直接改写受管文件，不更新目录摘要。
 		updated := namespaceConfig("https://cluster.example.invalid", "elsewhere")
-		entry.Digest = library.Digest(updated)
-		applyManaged(t, store, entry, updated)
+		if err := os.WriteFile(store.Path(entry.ID), updated, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	// 读取生效条目后、写入事务前模拟其他进程改写条目。
-	if _, err := activation.NewNamespace(home, racing).Switch("", "team-a"); err == nil ||
-		!strings.Contains(err.Error(), "changed outside kubenav") {
-		t.Fatalf("err = %v; want external edit refusal", err)
+	change, err := activation.NewNamespace(home, racing).Switch("", "team-a")
+	if err != nil {
+		t.Fatalf("switch err = %v; want adoption", err)
+	}
+	if change.Namespace != "team-a" {
+		t.Fatalf("namespace = %q, want team-a", change.Namespace)
 	}
 	fresh, stored := readManaged(t, store, entry.ID)
 	_, details, err := kube.ParseManaged(stored, fresh.Context)
-	if err != nil || details.Namespace != "elsewhere" {
-		t.Fatalf("被拒绝的切换覆盖了外部修改: %q, %v", details.Namespace, err)
+	if err != nil || details.Namespace != "team-a" {
+		t.Fatalf("命名空间 = %q, %v; want team-a", details.Namespace, err)
+	}
+	if fresh.Digest != library.Digest(stored) {
+		t.Fatal("接管后目录摘要未更新")
 	}
 }
 
-func TestNamespaceReportsChangedManagedConfig(t *testing.T) {
+func TestNamespaceAdoptsChangedManagedConfig(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "team-a")
 	entry := catalog.Entry{
@@ -158,28 +165,32 @@ func TestNamespaceReportsChangedManagedConfig(t *testing.T) {
 	}
 
 	namespaces := activation.NewNamespace(home, store)
-	for _, check := range []struct {
-		name string
-		call func() error
-	}{
-		{"switch", func() error { _, err := namespaces.Switch("", "team-a"); return err }},
-		{"local candidates", func() error { _, err := namespaces.LocalCandidates(""); return err }},
-		{"candidates", func() error { _, err := namespaces.Candidates("", time.Second); return err }},
-	} {
-		if err := check.call(); err == nil || !strings.Contains(err.Error(), "changed outside kubenav") {
-			t.Fatalf("%s err = %v; want changed outside kubenav", check.name, err)
-		}
+	if _, err := namespaces.LocalCandidates(""); err != nil {
+		t.Fatalf("local candidates err = %v; want adoption", err)
 	}
-
-	// use 仍应报告摘要不匹配，而不是被新的命名空间错误掩盖。
-	if _, err := environment.SwitchDefault(entry.ID); err == nil || !strings.Contains(err.Error(), "managed config digest mismatch") {
-		t.Fatalf("use err = %v; want digest mismatch", err)
+	if _, err := namespaces.Candidates("", time.Second); err != nil {
+		t.Fatalf("candidates err = %v; want adoption", err)
 	}
-
-	// current 仍能读取手改后的生效配置，只是不再认领为受管条目。
+	// use 和 current 都应接管当前内容，而不是继续拒绝。
+	if _, err := environment.SwitchDefault(entry.ID); err != nil {
+		t.Fatalf("use err = %v; want adoption", err)
+	}
 	current, err := environment.Current("")
-	if err != nil || current.Managed != nil || current.Details.Namespace != "team-b" {
-		t.Fatalf("current = %+v, %v; want external namespace team-b without managed entry", current, err)
+	if err != nil || current.Managed == nil || current.Details.Namespace != "team-b" {
+		t.Fatalf("current = %+v, %v; want managed entry with external namespace team-b", current, err)
+	}
+
+	change, err := namespaces.Switch("", "team-a")
+	if err != nil || change.Namespace != "team-a" {
+		t.Fatalf("switch = %+v, %v; want team-a", change, err)
+	}
+	fresh, stored := readManaged(t, store, entry.ID)
+	_, details, err := kube.ParseManaged(stored, fresh.Context)
+	if err != nil || details.Namespace != "team-a" {
+		t.Fatalf("命名空间 = %q, %v; want team-a", details.Namespace, err)
+	}
+	if fresh.Digest != library.Digest(stored) {
+		t.Fatal("接管后目录摘要未更新")
 	}
 
 	// 真正库外配置仍按未受管拒绝。
@@ -189,12 +200,6 @@ func TestNamespaceReportsChangedManagedConfig(t *testing.T) {
 	}
 	if _, err := namespaces.Switch(outside, "team-a"); err == nil || !strings.Contains(err.Error(), "not a managed entry") {
 		t.Fatalf("outside err = %v; want unmanaged refusal", err)
-	}
-
-	// 被拒绝的切换不得覆盖外部修改。
-	after, err := os.ReadFile(store.Path(entry.ID))
-	if err != nil || string(after) != string(edited) {
-		t.Fatal("rejected namespace switch overwrote externally edited config")
 	}
 }
 
@@ -631,4 +636,78 @@ contexts:
 - name: sample
   context: {%s}
 `, server, context))
+}
+
+func TestRemoveAdoptsExternalEdit(t *testing.T) {
+	home, store := namespaceFixture(t)
+	alphaData := namespaceConfig("https://a.example.invalid", "default")
+	betaData := namespaceConfig("https://b.example.invalid", "ns-b")
+	alpha := catalog.Entry{ID: strings.Repeat("8", 32), Name: "alpha", Context: "sample", Digest: library.Digest(alphaData)}
+	beta := catalog.Entry{ID: strings.Repeat("7", 32), Name: "beta", Context: "sample", Digest: library.Digest(betaData)}
+	applyManaged(t, store, alpha, alphaData)
+	applyManaged(t, store, beta, betaData)
+	environment := activation.New(home, store)
+	if _, err := environment.SwitchDefault(beta.ID); err != nil {
+		t.Fatal(err)
+	}
+	edited := namespaceConfig("https://a.example.invalid", "team-a")
+	if err := os.WriteFile(store.Path(alpha.ID), edited, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	plan, err := environment.PlanRemoval(alpha.ID, "")
+	if err != nil {
+		t.Fatalf("plan err = %v; want adoption", err)
+	}
+	if err := plan.Commit(); err != nil {
+		t.Fatalf("commit err = %v; want deletion", err)
+	}
+	if _, err := os.Stat(store.Path(alpha.ID)); !os.IsNotExist(err) {
+		t.Fatalf("alpha file still exists: %v", err)
+	}
+	if err := store.With(func(tx *library.Session) error {
+		entries, err := tx.List()
+		if err != nil {
+			return err
+		}
+		if len(entries) != 1 || entries[0].ID != beta.ID {
+			return os.ErrInvalid
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("删除后目录不正确: %v", err)
+	}
+}
+
+func TestPrepareSwitchAdoptsExternalEdit(t *testing.T) {
+	home, store := namespaceFixture(t)
+	data := namespaceConfig("https://cluster.example.invalid", "default")
+	entry := catalog.Entry{ID: strings.Repeat("6", 32), Name: "alpha", Context: "sample", Digest: library.Digest(data)}
+	applyManaged(t, store, entry, data)
+	edited := namespaceConfig("https://cluster.example.invalid", "team-a")
+	if err := os.WriteFile(store.Path(entry.ID), edited, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	environment := activation.New(home, store)
+	adopted, err := environment.PrepareSwitch(entry.ID)
+	if err != nil || !adopted {
+		t.Fatalf("prepare = %v, %v; want adoption", adopted, err)
+	}
+	adopted, err = environment.PrepareSwitch(entry.ID)
+	if err != nil || adopted {
+		t.Fatalf("second prepare = %v, %v; want no adoption", adopted, err)
+	}
+	if err := store.With(func(tx *library.Session) error {
+		entries, err := tx.List()
+		if err != nil {
+			return err
+		}
+		if entries[0].Digest != library.Digest(edited) {
+			return os.ErrInvalid
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("摘要未接管: %v", err)
+	}
 }
