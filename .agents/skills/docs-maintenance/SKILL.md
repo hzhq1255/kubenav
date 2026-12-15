@@ -1,6 +1,6 @@
 ---
 name: docs-maintenance
-description: Keep KubeNav's specification docs in sync with the implementation. Use when a feature, command, flag, exit code, machine protocol, package responsibility or user workflow changes; when asked where documentation lives, how to add a command or module doc, or how to update docs after development; and when docs must be checked for stale claims or broken links. Also use before declaring a feature done, since docs are part of the deliverable.
+description: Keep KubeNav's specification docs in sync with the implementation. Use when a feature, command, flag, exit code, machine protocol, package responsibility or user workflow changes; when asked where documentation lives, how to add a command or module doc, or how to update docs after development; when docs must be checked for stale claims or broken links; and before a release to review the docs diff since the previous tag. Also use before declaring a feature done, since docs are part of the deliverable.
 ---
 
 # 文档维护
@@ -43,6 +43,35 @@ description: Keep KubeNav's specification docs in sync with the implementation. 
 | 纯修复，行为不变 | 只需 `CHANGELOG.md`；除非原文档描述有误 |
 
 不确定是否算“行为变化”时，按用户可观察的输出、退出码、文件状态和兼容性判断。
+
+## 发布前增量维护
+
+功能发版前不要从头重读全站。以**上一个发布标签到当前 `HEAD`** 的 diff 为输入做增量复核；权威发布门禁见 [`docs/release.md`](../../../docs/release.md#知识库同步门禁)。
+
+```sh
+prev=$(git describe --tags --abbrev=0)
+git diff --name-status "$prev"..HEAD -- cmd internal README.md CHANGELOG.md docs
+python3 .agents/skills/docs-maintenance/scripts/check_docs.py
+```
+
+按 diff 区域判断：
+
+| 变更区域 | 复核重点 |
+| --- | --- |
+| `internal/terminal` 的 CLI 参数、输出、选择器或 TUI | `docs/reference/cli/*`；界面规则变化同步 `docs/design.md` |
+| `internal/commands/*`、`internal/catalog`、`internal/managed`、`internal/library`、`internal/kube`、`internal/backup`、`internal/localfs` | `docs/architecture.md` 和对应 `docs/reference/modules/*` |
+| 用户工作流、新增场景或旧做法不再正确 | `docs/guides/*` 和 `docs/guides/README.md` |
+| 新增、删除命令、模块或页面 | `docs/reference/README.md`、`docs/README.md`、索引和相对链接 |
+| 仅内部重构、构建或测试改动，无行为变化 | 在交付说明中写明「无需更新契约」，不能默认跳过 |
+
+复核结果至少说明：
+
+- 本次 diff 涉及哪些代码区域；
+- 对应更新了哪些 docs 页面；
+- 没有更新时，为什么用户可观察行为没有变化；
+- `check_docs.py` 的实际结果。
+
+`check_docs.py` 只检查链接、索引和核对基准，不能判断语义是否正确；命令、选项、输出和退出码仍要对照实现与测试。代码有变化但 docs 没有变化时，明确指出缺口，不要为了“有 docs diff”而写空泛页面或把计划写进契约。
 
 ## 审计现有页面
 
