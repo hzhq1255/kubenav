@@ -1,0 +1,118 @@
+# 查询、筛选与机器输出
+
+> 核对基准：2026-12-15 / v0.3.0
+
+场景：库里有多个集群，你想按标签、命名空间或 context 缩小范围，再把结果交给 `jq`/`yq` 或脚本消费。`kubenav ls` 负责这两件事：人读列表和稳定机器输出。
+
+## 先缩小范围
+
+```sh
+kubenav ls                 # 全部条目
+kubenav ls prod            # 搜索词：名称、ID、分组、标签
+kubenav ls --group platform
+```
+
+`QUERY` 按空白拆成多个词，每个词都必须命中条目的 ID、名称、分组或标签，多词之间是 AND。匹配是忽略大小写的按顺序模糊匹配，不是精确等值。
+
+## 组合精确筛选
+
+`--group`、`--tag`、`--namespace`、`--context`、`--status` 都是精确匹配，彼此之间以及与 `QUERY` 之间都是 AND：
+
+```sh
+kubenav ls --group platform --tag prod
+kubenav ls --tag prod,core                    # 逗号分隔等价于多次 --tag
+kubenav ls --tag prod --tag core              # 两个标签都必须存在
+kubenav ls --namespace team --context prod-ctx
+kubenav ls --status available
+kubenav ls --group platform --tag prod west   # 先筛选，再在结果里搜索 west
+```
+
+| 选项 | 匹配对象 | 备注 |
+| --- | --- | --- |
+| `--group` | 分组 | 忽略大小写 |
+| `--tag` | 标签 | 可重复；逗号分隔；所有标签必须同时存在 |
+| `--namespace` | 生效命名空间 | 未显式设置时按 `default` 匹配 |
+| `--context` | 受管 kubeconfig 的 context | 忽略大小写 |
+| `--status` | 列表状态 | 配置无效优先，其余为历史探测状态 |
+
+`--status` 使用存储层的英文规范值（如 `available`、`authentication failed`、`not probed`）；中文界面下也可写对应中文标签（如 `可用`、`认证失败`、`未探测`），旧值 `服务可用` 仍等同于 `available`。未知值不报错，只会得到零匹配。
+
+选项要放在搜索词之前：`kubenav ls --group platform west`。写成 `kubenav ls west --group platform` 时，`--group` 会被当作搜索词的一部分。
+
+## 给脚本用 JSON / YAML
+
+```sh
+kubenav ls -o json
+kubenav ls -o yaml
+kubenav ls -o json --tag prod
+```
+
+`-o`/`--output` 接受 `table`（默认）、`json`、`yaml`，不区分大小写。机器输出顶层始终是数组；空库和零匹配都输出 `[]`，不混入提示文字。字段名固定为 camelCase，空标签和空依赖是 `[]`。
+
+常用字段：
+
+| 字段 | 含义 |
+| --- | --- |
+| `id`、`name`、`context` | 稳定 ID、显示名称、受管 context |
+| `group`、`tags`、`description` | 管理信息 |
+| `server`、`cluster`、`user` | Kubernetes 引用 |
+| `namespace`、`namespaceImplicit` | 生效命名空间，以及它是否来自隐式 `default` |
+| `globalDefault` | 全局软链是否指向该条目；不代表当前 shell 的 `KUBECONFIG` |
+| `status`、`configProblem` | 列表状态与配置问题原文 |
+| `configPath`、`source` | 受管 YAML 路径和导入来源 |
+| `probe`、`dependencies` | 上次探测历史和外部认证/证书依赖 |
+
+`jq` 示例：
+
+```sh
+kubenav ls -o json | jq -r '.[].name'
+kubenav ls -o json | jq -r '.[] | select(.globalDefault) | .name'
+kubenav ls -o json | jq -r '.[] | [.name, .namespace, .status] | @tsv'
+```
+
+`yq` 示例（v4 语法）：
+
+```sh
+kubenav ls -o yaml | yq '.[].name'
+kubenav ls -o yaml | yq '.[] | select(.status == "available") | .name'
+```
+
+机器输出包含 `configPath`、完整 ID、context 和用户引用，不要把结果直接写进不受信任的日志或外部服务。
+
+## 人读格式的边界
+
+`table` 是给人看的：标题、表头、分隔线和状态短词会随语言、终端宽度和颜色能力变化，不作为脚本契约。
+
+- `≥112` 列增加 API 地址、分组、标签列；`72–111` 列把次信息放进缩进续行；`<72` 列只保留名称和状态，命名空间等进入续行。
+- 非 TTY 或宽度未知时按 80 列布局，不发送 ANSI。
+- 设置 `NO_COLOR`（包括空值）或 `TERM=dumb` 不改变字段和布局；`dumb` 下分隔线、占位和截断改用 ASCII 形式。
+
+需要脚本稳定读取时用 `-o json|yaml`，不要解析 `table` 的列宽或文案。
+
+## 验证
+
+| 想确认 | 命令 |
+| --- | --- |
+| 标签与搜索词同时生效 | `kubenav ls --tag prod west` |
+| 隐式命名空间也能匹配 | `kubenav ls --namespace default` |
+| 空结果是合法数组 | `kubenav ls -o json --tag 不存在的标签` |
+| 状态取值 | `kubenav ls --status not probed` |
+| 条目顺序 | `kubenav ls -o json \| jq -r '.[].name'` |
+
+成功输出（包括空库和零匹配）退出码为 `0`；参数错误（包括不支持的 `--output`）、读取目录或设置失败为 `1`。`ls` 不读取交互输入，因此没有取消退出码。
+
+## 常见失败
+
+| 现象 | 原因 |
+| --- | --- |
+| 筛选没生效，反而搜不到东西 | 选项写在了搜索词之后，被当成 `QUERY` 的一部分 |
+| `--status` 没报错但零匹配 | 未知状态值只得到零结果；核对英文规范值或中文标签 |
+| `--namespace team` 没有命中 | 条目可能使用隐式 `default`；用 `--namespace default` 或查看 `namespaceImplicit` |
+| 脚本解析 `table` 后字段错位 | 人读列宽随终端变化；改用 `-o json`/`-o yaml` |
+
+## 相关文档
+
+- [`kubenav ls`](../reference/cli/ls.md)：选项、字段和退出码的完整契约
+- [切换作用域对照](switch-scope.md)：全局默认与实际生效环境的区别
+- [`current`](../reference/cli/current.md)：读取当前实际生效的字段
+- [界面设计：列表与响应式布局](../design.md)

@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-15 / v0.2.0-dev 工作区
+> 核对基准：2026-12-15 / v0.3.0
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -28,6 +28,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 - `__command_metadata commands|flags` 在读取路径和打开库之前返回；命令和选项来自 Cobra 注册，逐行输出、保持顺序，不初始化配置库。
 - `__complete` 输出成对的 ID 和名称，每项两行；允许尾随参数，但只有不带参数时才跳过语言偏好加载。`current --prompt` 固定三行：显示名称（可认领时为条目名称，否则为 context）、context、namespace；省略命名空间时按 Kubernetes 规则输出 `default`。
 - `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace` 各输出一行；用户为空时为空行，缺省 namespace 输出 `default`。这些模式不加载语言偏好。
+- **`ls -o json|yaml` 投影。** `catalog_output.go` 把 `[]directory.Item` 投影为固定 camelCase 字段的 `catalogMachineEntry`，顶层始终是数组；空标签和空依赖经 `nonNilStrings` 输出 `[]`，探测时间按 UTC RFC3339Nano 输出，从未探测为空串。JSON 使用 `SetEscapeHTML(false)` 和两空格缩进，YAML 输出等价序列；空库和零匹配都写成 `[]`，不混入人读提示。`parseCatalogOutput` 接受大小写和首尾空白不敏感的 `table`、`json`、`yaml`，其他值返回参数错误。字段顺序不构成契约。
 - 机器模式直接写原流，不经过列表、宽度、颜色、折行或本地化组件；不探测终端宽度。字段顺序、换行、空行和转义属于兼容契约。
 - **`-e` 载荷。** 直接运行二进制时，成功只输出受管路径。设置 `_KSWITCH_ZSH_WRAPPER=1` 或 `tty` 时，先输出一行 `KSWITCH-ENV <人读提示>`，再输出原始路径；包装函数在首个换行处分割。提示随语言变化，但首行前缀、顺序、换行和路径本身冻结；不给载荷加色或重排。失败、取消和接管提醒只走 stderr。
 - 退出码由 `Execute` 统一映射：成功 `0`、错误 `1`、显式取消 `2`。错误和取消写 stderr；取消是中性结果，不写成成功。
@@ -39,6 +40,8 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 - 人读宽度按目标 writer 的内宽计算，TUI 按全屏和组件内宽计算；断点为 `<72`、`72–111`、`≥112`。字素宽度、截断和折行使用 `uniseg`，不按字节或 rune 数估算。
 - `display` 在写出前把控制字符和格式字符替换为 `�`；TUI 额外转义 tview 标签。净化发生在排版前，样式不改变可见宽度。
 - 非 TTY 输入仍可完成编号选择与 `[y/N]` 确认；空确认表示取消，EOF 不循环等待。全屏选择器要求 stdin 和 stderr 都是 TTY 且 `TERM != dumb`，否则退回行式菜单。
+- **全屏选择器交互。** `↑`/`↓`、`PgUp`/`PgDn` 移动或翻页，列表模式下 `Home`/`End` 跳首尾；直接输入或 `/` 开始搜索，`Ctrl-U` 或退格清空并返回列表；`?` 开关帮助，`Tab` 打开可滚动的完整详情、再按 `Tab` 返回；`Esc`/`Ctrl-C` 取消，只有列表模式下有可见候选时 `Enter` 才确认。窗口小于 36 列或 12 行时只显示放大提示并只接受取消，恢复尺寸后按稳定 ID 保留筛选和焦点。重名或截断后显示相同的候选在名称后补初始候选位置的 `#序号`，碰撞检测会继续追加直到可区分；配置问题只显示「配置无效」，不展示历史探测状态。
+- **行式回退安全。** 编号菜单写 stderr，只能选择当前搜索结果显示的编号；初始候选的完整 ID 绕过菜单过滤仍可用。终端输入时允许就地纠正无效选择，重定向输入遇到无效选择直接报错；留空或 `q` 取消。
 - `tui` 要求 stdin 和 stdout 都是交互终端且 `TERM != dumb`；否则向 stderr 给出 `kubenav ls` / `kubenav help` 提示并返回错误，不模拟全屏。全屏小于 36 列 × 12 行时显示放大提示，保留取消/退出，不执行隐藏的写操作。
 - CLI 的全屏选择器在未注入 `screen` 时使用控制终端（`/dev/tty`），不占用用于返回会话路径的 stdout；测试可以传入模拟屏幕。
 
@@ -46,7 +49,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 
 - `ui.go` 定义 `uiRole`、`detailField`、`cliUI` 和共享的字段/折行/裁剪规则。`detailField` 是视图数据：标签、值和语义角色；业务状态来自用例字段，界面只映射颜色和强调。
 - `entryDetails` 把 `directory.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`currentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段，不各自解析 CLI 文本。
-- `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行；`table.go` 的盒框表格仍用于旧探测 TUI 适配，不再是普通 CLI 列表的默认样式。
+- `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行；`catalog_output.go` 负责 `-o json|yaml` 的机器投影和字段顺序。`catalog.go` 的 `newListCommand` 注册 `--group`/`--tag`/`--namespace`/`--context`/`--status` 和 `-o/--output`，`tagList` 与 `parseTags` 处理可重复、逗号分隔的标签；`table.go` 的盒框表格仍用于旧探测 TUI 适配，不再是普通 CLI 列表的默认样式。
 - `tui_style.go` 定义 TUI 的角色配色、文档/小节/提示模型和折行；`tui_dialog.go` 定义输入、表单、选择、确认和结果对话框；`tui_preview.go` 消费结构化预览；`tui_actions.go` 执行 TUI 操作。`selector.go` 和 `namespace_picker.go` 是内联全屏选择器。
 - 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。
 
@@ -60,6 +63,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 | `console` | 读取输入、交互提示、确认和表单回调；默认写 stderr |
 | `cliUI`、`newCLIUI`、`detailField`、`field` | CLI 字段、角色、折行、裁剪和颜色能力 |
 | `writeCatalogList`、`entryDetails`、`currentDetailFields` | 列表与详情字段模型 |
+| `parseCatalogOutput`、`writeCatalogMachine` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
 | `writeCLIImportPreview`、`writeCLIRemovalPreview`、`writeCLIRestorePreview` | 消费用例预览数据的 CLI 排版 |
 | `terminalUI`、`newTerminalUI`、`chooseOnScreen`、`chooseNamespaceOnScreen` | 全屏导航台与内联选择器 |
 | `writeCLIHelp`、`writeCommandMetadata`、`completeCommand` | 帮助与机器输出 |
@@ -74,13 +78,13 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 | 新增预览/确认 | 用例返回值类型，CLI 与 TUI 分别排版；保持默认取消、阻断原因和提交只执行一次 |
 | 调整样式或断点 | 改 `ui.go`、列表或 TUI 主题；覆盖 60/80/120、CJK、空列、`NO_COLOR` 和非 TTY，机器输出保持不变 |
 | 调整机器协议 | 单独冻结写出分支，补字节比对和真实 zsh 验证；人读快照不能替代协议测试 |
-| 新增选择器输入 | 保持 TTY 全屏与行式菜单的同一候选语义；过滤基于原值，不用截断后的文本 |
+| 新增选择器输入 | 保持 TTY 全屏与行式菜单的同一候选语义；过滤基于原值，不用截断后的文本；目标碰撞用稳定 `#序号`，编号回退只能选当前显示项 |
 
 ## 验证
 
 - `go test ./internal/terminal -count=1`
 - 涉及并发、取消或 TUI 后台任务时补 `go test -race ./internal/terminal`
-- 重点测试：`ui_test.go`、`catalog_list_test.go`、`table_test.go`、`selector_test.go`、`namespace_test.go`、`import_test.go`、`operations_test.go`、`backup_test.go`、`probe_test.go`、`machine_bytes_test.go`、`registry_test.go`、`cobra_test.go`、`tui_test.go`
+- 重点测试：`ui_test.go`、`catalog_list_test.go`、`catalog_output_test.go`、`table_test.go`、`selector_test.go`、`namespace_test.go`、`import_test.go`、`operations_test.go`、`backup_test.go`、`probe_test.go`、`machine_bytes_test.go`、`registry_test.go`、`cobra_test.go`、`tui_test.go`
 - 人工或 PTY 检查 60/80/120 列、CJK/组合字符、彩色与 `NO_COLOR`（含空值）、`TERM=dumb`、管道/文件、仅一条流为 TTY；确认机器输出无 ANSI
 - 真实 zsh 的 `-e`、补全和提示符用 `zsh -f tests/shell.zsh <二进制>`；跨版本输出对照使用已发布二进制，同版本自测不能替代
 
