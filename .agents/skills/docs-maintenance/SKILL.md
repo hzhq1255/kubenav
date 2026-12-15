@@ -50,9 +50,12 @@ description: Keep KubeNav's specification docs in sync with the implementation. 
 
 ```sh
 prev=$(git describe --tags --abbrev=0)
-git diff --name-status "$prev"..HEAD -- cmd internal README.md CHANGELOG.md docs
+git diff --name-status "$prev"..HEAD -- cmd internal kubenav.plugin.zsh README.md CHANGELOG.md docs
+python3 .agents/skills/docs-maintenance/scripts/release_diff.py
 python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 ```
+
+`release_diff.py` 把上面的 diff 按 `terminal` / `code` / `docs` / `tests` 分组并给出复核提示；它只收集证据，语义仍由人判断。
 
 按 diff 区域判断：
 
