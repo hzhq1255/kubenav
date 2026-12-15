@@ -179,11 +179,12 @@ func TestSearchAmbiguityAndEffectiveCurrent(t *testing.T) {
 		invoke(t, "y\n", "import", "--no-edit", "--name", "Shared", "--group", "blue", "--tags", "west", path)
 	}
 	all := entries(t, env.store)
-	out := invoke(t, "", "ls", "bl wst")
-	for _, item := range all {
-		if !strings.Contains(out, item.ID) {
-			t.Fatal("search by group and tag did not match")
-		}
+	out := invoke(t, "", "ls", "--group", "BLUE", "bl wst")
+	if !strings.Contains(out, "https://one.example.invalid") || !strings.Contains(out, "https://two.example.invalid") {
+		t.Fatalf("search by group and tag did not match:\n%s", out)
+	}
+	if out := invoke(t, "", "ls", "--group", "other", "bl wst"); strings.Contains(out, "Shared") {
+		t.Fatalf("group filter should exclude nonmatching entries:\n%s", out)
 	}
 	if out, err := attempt("q\n", "use", "Shared"); !errors.Is(err, errCancelled) || !strings.Contains(out, "Ambiguous") {
 		t.Fatalf("ambiguous name: %v\n%s", err, out)
@@ -193,7 +194,7 @@ func TestSearchAmbiguityAndEffectiveCurrent(t *testing.T) {
 	}
 	invoke(t, "", all[0].ID)
 	out = invoke(t, "", "current")
-	if !strings.Contains(out, "Managed: Shared ("+all[0].ID) {
+	if !strings.Contains(out, "Managed entry: Shared") || !strings.Contains(out, all[0].ID) {
 		t.Fatal(out)
 	}
 	left, right := filepath.Join(env.home, "external-context"), filepath.Join(env.home, "external-auth")
@@ -212,7 +213,7 @@ contexts:
 			t.Fatalf("missing %s:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "Managed:") {
+	if strings.Contains(out, "Managed entry:") || !strings.Contains(out, "Outside the library") {
 		t.Fatal("library-external merged config was assigned a managed ID")
 	}
 	t.Setenv("KUBECONFIG", left)

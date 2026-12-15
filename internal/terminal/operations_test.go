@@ -62,7 +62,7 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := Execute([]string{"probe", "--all"}, strings.NewReader(""), &stdout, &stderr)
 	if table := stdout.String(); code != 1 || stderr.String() != "kubenav: one or more checks did not succeed\n" ||
-		!strings.HasPrefix(table, "┌") || !strings.HasSuffix(table, "┘\n") ||
+		!strings.HasPrefix(table, "Probe results\n") || strings.Contains(table, "┌") ||
 		!strings.Contains(table, kube.Available) || !strings.Contains(table, kube.Authentication) ||
 		!strings.Contains(table, kube.UnsupportedReview) || !strings.Contains(table, "v1:404 → v1beta1:404 → v1alpha1:404") {
 		t.Fatalf("probe --all: code=%d stderr=%q\n%s", code, &stderr, table)
@@ -133,7 +133,7 @@ func TestCurrentWaitsForAtomicDefaultSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := <-done
-	if result.err != nil || !strings.Contains(result.out, "Managed: second ("+second.ID+")") ||
+	if result.err != nil || !strings.Contains(result.out, "Managed entry: second") || !strings.Contains(result.out, second.ID) ||
 		!strings.Contains(result.out, "https://second.example.invalid") {
 		t.Fatalf("mismatched active entry: %v\n%s", result.err, result.out)
 	}
@@ -218,7 +218,7 @@ func TestSymlinkParentTraversalDoesNotAssignManagedIdentity(t *testing.T) {
 	// filepath.Join 会消去这里要测试的软链接加 .. 路径。
 	t.Setenv("KUBECONFIG", env.store.Root+"/jump/../configs/"+before[0].ID+".yaml")
 	out := invoke(t, "", "current")
-	if !strings.Contains(out, server.URL) || strings.Contains(out, "Managed:") {
+	if !strings.Contains(out, server.URL) || !strings.Contains(out, "Outside the library") {
 		t.Fatalf("external configuration reported as managed:\n%s", out)
 	}
 	invoke(t, "", "probe")
@@ -270,7 +270,8 @@ func TestRemovePreviewAndGlobalGuard(t *testing.T) {
 	}
 	t.Setenv("KUBECONFIG", filepath.Join(env.home, "missing")+":"+alias)
 	out, err := attempt("n\n", "rm", item.ID)
-	if !errors.Is(err, errCancelled) || !strings.Contains(out, "KUBECONFIG references") || !strings.Contains(out, target) {
+	if !errors.Is(err, errCancelled) || !strings.Contains(out, "Referenced by this session's KUBECONFIG") ||
+		!strings.Contains(out, target) || !strings.Contains(out, alias) {
 		t.Fatalf("cancellation or reference preview: %v\n%s", err, out)
 	}
 	if all := entries(t, env.store); len(all) != 2 {

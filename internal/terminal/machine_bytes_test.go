@@ -1,0 +1,90 @@
+package terminal
+
+import (
+	"bytes"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/hzhq1255/kubenav/internal/library"
+)
+
+// 固定 v0.1.1 的字节，而不是用活动 Cobra 注册或生产 display 函数计算期望值。
+func TestV011MachineOutputBytes(t *testing.T) {
+	env := isolate(t)
+	allowTerminalColor(t)
+	t.Setenv("_KSWITCH_ZSH_WRAPPER", "")
+	root := filepath.Join(env.home, "library space\n第二行")
+	t.Setenv("KUBENAV_HOME", root)
+	store, err := library.New(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(wantCode int, want string, input string, args ...string) {
+		t.Helper()
+		var stdout fakeTTY
+		var stderr bytes.Buffer
+		code := Execute(args, strings.NewReader(input), &stdout, &stderr)
+		if code != wantCode || stdout.String() != want || code == 0 && stderr.Len() != 0 ||
+			code != 0 && !strings.Contains(stderr.String(), "kubenav:") {
+			t.Fatalf("%v: code=%d want %d, stdout=%q want %q, stderr=%q", args, code, wantCode, stdout.String(), want, stderr.String())
+		}
+	}
+	check(0, "", "", "__complete")
+	check(0, "backup\ncurrent\nedit\nimport\nls\nns\nprobe\nrestore\nrm\nshow\ntui\nuse\nhelp\n", "", "__command_metadata", "commands")
+	for name, want := range map[string]string{
+		"current": "--get-cluster\n--get-config-name\n--get-context\n--get-namespace\n--get-user\n",
+		"import":  "--all-contexts\n--context\n--description\n--group\n--legacy\n--name\n--no-edit\n--refresh\n--remote-path\n--ssh\n--tags\n",
+		"ls":      "--group\n--status\n",
+		"probe":   "--all\n--timeout\n",
+		"restore": "--to\n",
+		"use":     "-e\n--env\n",
+		"ns":      "",
+		"other":   "",
+	} {
+		check(0, want, "", "__command_metadata", "flags", name)
+	}
+	source := filepath.Join(env.home, "source.yaml")
+	put(t, source, strings.Replace(config("https://example.invalid", "unused"),
+		`{cluster: cluster, user: operator, namespace: team}`, `{cluster: cluster}`, 1))
+	invoke(t, "y\n", "import", "--no-edit", "--name", "e\u0301环境\t[red]", source)
+	entry := entries(t, store)[0]
+	path := store.Path(entry.ID)
+	for _, ws := range []string{"", "1", "tty"} {
+		t.Setenv("_KSWITCH_ZSH_WRAPPER", ws)
+		data := path + "\n"
+		if ws != "" {
+			data = "KSWITCH-ENV Switched (env): " + strings.ReplaceAll(path, "\n", "�") + "\n" + data
+		}
+		check(0, data, "", "-e", entry.ID)
+		check(0, data, "", "use", "--env", entry.ID)
+		check(1, "", "", "-e", "missing")
+		check(2, "", "q\n", "-e")
+	}
+	check(0, entry.ID+"\ne\u0301环境�[red]\n", "", "__complete")
+	check(0, entry.ID+"\ne\u0301环境�[red]\n", "", "__complete", "ignored")
+	t.Setenv("KUBECONFIG", path)
+	for option, want := range map[string]string{
+		"--prompt":          "e\u0301环境�[red]\nshared\ndefault\n",
+		"--get-config-name": "e\u0301环境�[red]\n",
+		"--get-context":     "shared\n",
+		"--get-user":        "\n",
+		"--get-cluster":     "cluster\n",
+		"--get-namespace":   "default\n",
+	} {
+		check(0, want, "", "current", option)
+	}
+	t.Setenv("KUBECONFIG", source)
+	// v0.1.1 的实际读取层已将未设置的命名空间归一化为 default。
+	check(0, "shared\nshared\ndefault\n", "", "current", "--prompt")
+	check(0, "default\n", "", "current", "--get-namespace")
+	check(0, "\n", "", "current", "--get-user")
+	if got := invoke(t, "", "current"); !strings.Contains(got, "Namespace: default (implicit)") {
+		t.Fatalf("仅人读详情标注隐式命名空间：%q", got)
+	}
+	t.Setenv("KUBECONFIG", filepath.Join(env.home, "missing"))
+	check(1, "", "", "current", "--prompt")
+	check(1, "", "", "current", "--get-user")
+	put(t, env.settingsPath, `{"language":"zh-CN"}`)
+	check(0, "KSWITCH-ENV 已切换当前会话："+strings.ReplaceAll(path, "\n", "�")+"\n"+path+"\n", "", "-e", entry.ID)
+}

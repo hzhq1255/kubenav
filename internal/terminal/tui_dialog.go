@@ -1,53 +1,110 @@
 package terminal
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/rivo/tview"
 )
 
 const dialogWidth = 86
 
-// centeredDialog 每次重绘时都把弹窗限制在当前终端的尺寸内。
 type centeredDialog struct {
 	tview.Primitive
-	width, height int
+	height int
+	resize func(width int)
+	title  string
+	theme  tuiTheme
 }
 
 func (p centeredDialog) Draw(screen tcell.Screen) {
 	x, y, width, height := p.GetRect()
-	w, h := min(p.width, width), min(p.height, height)
+	w, h := min(dialogWidth, width), min(p.height, height)
 	p.SetRect(x+(width-w)/2, y+(height-h)/2, w, h)
+	if p.resize != nil {
+		p.resize(w - 4)
+	}
 	p.Primitive.Draw(screen)
+	x, y, _, _ = p.GetRect()
+	style := tcell.StyleDefault.Foreground(p.theme.color(uiFocus))
+	for col := 1; col < w-1; col++ {
+		screen.SetContent(x+col, y, '─', nil, style)
+		screen.SetContent(x+col, y+h-1, '─', nil, style)
+	}
+	for row := 1; row < h-1; row++ {
+		screen.SetContent(x, y+row, '│', nil, style)
+		screen.SetContent(x+w-1, y+row, '│', nil, style)
+	}
+	screen.SetContent(x, y, '┌', nil, style)
+	screen.SetContent(x+w-1, y, '┐', nil, style)
+	screen.SetContent(x, y+h-1, '└', nil, style)
+	screen.SetContent(x+w-1, y+h-1, '┘', nil, style)
+	title := clipCells(display(p.title), w-6, false, "…")
+	tview.Print(screen, p.theme.paint(" "+title+" ", uiHeading), x+2, y, w-4, tview.AlignLeft, tcell.ColorDefault)
 }
 
-func (u *terminalUI) dialog(title string, content tview.Primitive, height int, key func(*tcell.EventKey) *tcell.EventKey) {
+func (u *terminalUI) dialog(title string, content tview.Primitive, height int, resize func(int), key func(*tcell.EventKey) *tcell.EventKey) {
+	if u.dialogKey == nil {
+		u.returnFocus = u.screen.GetFocus()
+	}
 	frame := tview.NewFlex().AddItem(content, 0, 1, true)
-	frame.SetBorder(true).SetTitle(" " + tview.Escape(display(u.backend.lang.text(title))) + " ").SetBorderColor(tuiAccent)
-	frame.SetBorderPadding(0, 0, 1, 1)
+	// Flex 默认不擦除底层内容；遮住背景时必须填满边框和内边距，
+	// 避免底层的宽字符跨进弹窗正文。
+	frame.Box = tview.NewBox()
+	frame.SetBorderPadding(1, 1, 2, 2).SetBackgroundColor(tcell.ColorDefault)
 	u.dialogKey = key
-	u.pages.AddPage("dialog", centeredDialog{frame, dialogWidth, height}, true, true)
-	u.screen.SetFocus(frame)
+	u.pages.AddPage("dialog", centeredDialog{frame, height, resize, u.backend.lang.text(title), u.theme}, true, true)
+	u.focus(frame)
 }
 
 func (u *terminalUI) closeDialog() {
 	u.dialogKey = nil
 	u.pages.RemovePage("dialog")
-	u.screen.SetFocus(u.table)
+	focus := u.returnFocus
+	u.returnFocus = nil
+	if focus == nil || (focus == u.sidebar && !u.sideVisible) {
+		focus = u.table
+	}
+	u.focus(focus)
 }
 
-func (u *terminalUI) message(title, text string) {
-	body := tview.NewTextView().SetScrollable(true).SetWrap(true).SetWordWrap(true).SetText(text)
-	layout := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(body, 0, 1, true).
-		AddItem(tview.NewTextView().SetTextColor(tuiAccent).SetText(u.backend.lang.text(" ↑↓ / PgUp PgDn Scroll    Enter / Esc Close")), 1, 0, false)
-	u.dialog(title, layout, 18, func(event *tcell.EventKey) *tcell.EventKey {
+func tuiDialogLayout() *tview.Flex {
+	flex := tview.NewFlex().SetDirection(tview.FlexRow)
+	flex.SetBackgroundColor(tcell.ColorDefault)
+	return flex
+}
+
+func (u *terminalUI) document(doc tuiDocument) (*tview.TextView, func(int)) {
+	body := tuiText().SetScrollable(true)
+	lastWidth := 0
+	return body, func(width int) {
+		if width == lastWidth {
+			return
+		}
+		lastWidth = width
+		row, _ := body.GetScrollOffset()
+		body.SetText(u.documentText(doc, width)).ScrollTo(row, 0)
+	}
+}
+
+func (u *terminalUI) footer(text string) *tview.TextView {
+	return tuiText().SetText(u.theme.paint(text, uiPlain))
+}
+
+func (u *terminalUI) message(title string, doc tuiDocument) {
+	body, resize := u.document(doc)
+	text := tuiCopy(u.backend.lang, "Enter / Esc Close  ·  ↑↓ / PgUp PgDn Scroll", "Enter / Esc 关闭  ·  ↑↓ / PgUp PgDn 翻页")
+	hint := u.footer(text)
+	layout := tuiDialogLayout().AddItem(body, 0, 1, true).AddItem(hint, 1, 0, false)
+	u.dialog(title, layout, 20, func(w int) {
+		resize(w)
+		hint.SetText(u.theme.paint(strings.Join(tuiWrap(text, w), "\n"), uiPlain))
+		layout.ResizeItem(hint, len(tuiWrap(text, w)), 0)
+	}, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
 		case tcell.KeyEscape, tcell.KeyEnter:
 			u.closeDialog()
@@ -57,14 +114,27 @@ func (u *terminalUI) message(title, text string) {
 	})
 }
 
-func (u *terminalUI) input(label, initial string, done func(string, error)) {
-	field := tview.NewInputField().SetFieldWidth(0).SetText(initial).SetLabel("> ")
-	field.SetFieldBackgroundColor(tcell.ColorDarkSlateGray)
-	layout := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(tview.NewTextView().SetText(label).SetWrap(true), 2, 0, false).
-		AddItem(field, 1, 0, true).
-		AddItem(tview.NewTextView().SetTextColor(tuiAccent).SetText(u.backend.lang.text(" Enter Continue    Esc Cancel")), 1, 0, false)
-	u.dialog("Input", layout, 7, func(event *tcell.EventKey) *tcell.EventKey {
+func (u *terminalUI) textField(label, initial string) *tview.InputField {
+	f := tview.NewInputField().SetFieldWidth(0).SetText(initial).SetLabel(tview.Escape(label)).
+		SetLabelColor(u.theme.color(uiFocus)).SetFieldStyle(tcell.StyleDefault).
+		SetPlaceholderStyle(tcell.StyleDefault).
+		SetAutocompleteUseTags(false).
+		SetAutocompleteStyles(tcell.ColorDefault, tcell.StyleDefault, tcell.StyleDefault.Bold(true))
+	f.SetBackgroundColor(tcell.ColorDefault)
+	return f
+}
+
+func (u *terminalUI) input(title, prompt, initial string, done func(string, error)) {
+	f := u.textField("> ", initial)
+	copyView := tuiText()
+	hint := u.footer(strings.TrimSpace(u.backend.lang.text(" Enter Continue    Esc Cancel")))
+	layout := tuiDialogLayout().AddItem(copyView, 1, 0, false).
+		AddItem(f, 1, 0, true).AddItem(nil, 0, 1, false).AddItem(hint, 1, 0, false)
+	u.dialog(title, layout, 8, func(w int) {
+		lines := tuiWrap(display(prompt), w)
+		copyView.SetText(u.theme.paint(strings.Join(lines, "\n"), uiPlain))
+		layout.ResizeItem(copyView, len(lines), 0)
+	}, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
 		case tcell.KeyEscape:
 			u.closeDialog()
@@ -72,51 +142,116 @@ func (u *terminalUI) input(label, initial string, done func(string, error)) {
 			return nil
 		case tcell.KeyEnter:
 			u.closeDialog()
-			done(strings.TrimSpace(field.GetText()), nil)
+			done(strings.TrimSpace(f.GetText()), nil)
 			return nil
 		}
 		return event
 	})
 }
 
-func (u *terminalUI) confirmDialog(title, text, question string, done func(bool, error)) {
-	body := tview.NewTextView().SetScrollable(true).SetWrap(true).SetWordWrap(true).SetText(text)
-	choices := tview.NewList().ShowSecondaryText(false).SetSelectedStyle(tuiSelection)
+// 菜单和多选共用光标列；默认标记、勾选和选择文字由各视图提供。
+func (u *terminalUI) menu(count, selected int, line func(i, width int) string) (*tview.Table, func(int), func()) {
+	table := tuiTable()
+	width, previous := 0, -1
+	update := func() {
+		i, _ := table.GetSelection()
+		if previous >= 0 && previous < count {
+			table.GetCell(previous, 0).SetText(u.theme.cursor(false) + line(previous, width-2))
+		}
+		if i >= 0 && i < count {
+			table.GetCell(i, 0).SetText(u.theme.cursor(true) + line(i, width-2))
+		}
+		previous = i
+	}
+	table.Select(selected, 0)
+	table.SetSelectionChangedFunc(func(_, _ int) { update() })
+	resize := func(w int) {
+		if w == width {
+			return
+		}
+		width = w
+		for i := 0; i < count; i++ {
+			table.SetCell(i, 0, tuiCell(u.theme.cursor(false)+line(i, width-2)))
+		}
+		update()
+	}
+	refresh := func() {
+		w := width
+		width = -1
+		resize(w)
+	}
+	return table, resize, refresh
+}
+
+func (u *terminalUI) confirmDialog(title string, doc tuiDocument, question, action, risk string, done func(bool, error)) {
+	l := u.backend.lang
+	body, resizeBody := u.document(doc)
+	options := []string{l.text("Cancel"), l.text(action)}
+	choices, resizeChoices, _ := u.menu(len(options), 0, func(i, width int) string {
+		return u.theme.paint(clipCells(options[i], width, false, "…"), uiPlain)
+	})
 	finish := func(accepted bool) {
 		u.closeDialog()
+		if accepted && u.busy {
+			u.setBusy(tuiCopy(l, "Writing changes…", "正在写入变更…"))
+		}
 		done(accepted, nil)
 	}
-	choices.AddItem(u.backend.lang.text("Cancel"), "", 'n', func() { finish(false) })
-	choices.AddItem(strings.TrimRight(question, "?？"), "", 'y', func() { finish(true) })
-	layout := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(body, 0, 1, false).
-		AddItem(choices, 2, 0, true).
-		AddItem(tview.NewTextView().SetTextColor(tuiAccent).SetText(u.backend.lang.text(" ↑↓ Choose    PgUp/PgDn Review    Enter Select    Esc Cancel")), 1, 0, false)
-	u.dialog(title, layout, 18, func(event *tcell.EventKey) *tcell.EventKey {
+	choices.SetSelectedFunc(func(row, _ int) { finish(row == 1) })
+	riskView, questionView := tuiText(), tuiText()
+	hint := u.footer(tuiCopy(l, "Enter Select · Esc Cancel  [y/N]\n↑↓ Choose · PgUp/PgDn Review", "Enter 选择 · Esc 取消  [y/N]\n↑↓ 移动 · PgUp/PgDn 翻页"))
+	layout := tuiDialogLayout().AddItem(riskView, 0, 0, false).AddItem(body, 0, 1, false).
+		AddItem(questionView, 1, 0, false).AddItem(choices, 2, 0, true).AddItem(hint, 2, 0, false)
+	u.dialog(title, layout, 20, func(w int) {
+		resizeBody(w)
+		resizeChoices(w)
+		lines := tuiWrap(l.text(question), w)
+		questionView.SetText(u.theme.paint(strings.Join(lines, "\n"), uiHeading))
+		layout.ResizeItem(questionView, len(lines), 0)
+		if risk != "" {
+			lines := tuiWrap(risk, w)
+			riskView.SetText(u.theme.paint(strings.Join(lines, "\n"), uiWarning))
+			layout.ResizeItem(riskView, len(lines), 0)
+		}
+	}, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
 		case tcell.KeyEscape:
 			finish(false)
 			return nil
-		case tcell.KeyPgUp, tcell.KeyPgDn:
+		case tcell.KeyPgUp, tcell.KeyPgDn, tcell.KeyHome, tcell.KeyEnd:
 			body.InputHandler()(event, func(tview.Primitive) {})
 			return nil
+		case tcell.KeyRune:
+			switch event.Rune() {
+			case 'y':
+				finish(true)
+				return nil
+			case 'n':
+				finish(false)
+				return nil
+			}
 		}
 		return event
 	})
 }
 
-func (u *terminalUI) pickDialog(title string, labels []string, done func(int, error)) {
-	choices := tview.NewList().ShowSecondaryText(false).SetSelectedStyle(tuiSelection)
-	for i, label := range labels {
-		choices.AddItem(label, "", 0, func() {
-			u.closeDialog()
-			done(i, nil)
-		})
-	}
-	layout := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(choices, 0, 1, true).
-		AddItem(tview.NewTextView().SetTextColor(tuiAccent).SetText(u.backend.lang.text(" ↑↓ Choose    Enter Continue    Esc Cancel")), 1, 0, false)
-	u.dialog(title, layout, len(labels)+3, func(event *tcell.EventKey) *tcell.EventKey {
+func (u *terminalUI) pickDialog(title string, labels []string, selected int, done func(int, error)) {
+	choices, resize, _ := u.menu(len(labels), selected, func(i, width int) string {
+		return u.theme.paint(clipCells(display(labels[i]), width, false, "…"), uiPlain)
+	})
+	choices.SetSelectedFunc(func(row, _ int) {
+		u.closeDialog()
+		done(row, nil)
+	})
+	hint := tuiCopy(u.backend.lang, "Enter Continue  ·  Esc Cancel  ·  ↑↓ Choose", "Enter 继续  ·  Esc 取消  ·  ↑↓ 选择")
+	footer := u.footer(hint)
+	layout := tuiDialogLayout().AddItem(choices, 0, 1, true).AddItem(footer, 1, 0, false)
+	u.dialog(title, layout, min(20, len(labels)+4), func(w int) {
+		resize(w)
+		lines := tuiWrap(hint, w)
+		footer.SetText(u.theme.paint(strings.Join(lines, "\n"), uiPlain))
+		layout.ResizeItem(footer, len(lines), 0)
+	}, func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyEscape {
 			u.closeDialog()
 			done(0, errCancelled)
@@ -126,34 +261,46 @@ func (u *terminalUI) pickDialog(title string, labels []string, done func(int, er
 	})
 }
 
-func (u *terminalUI) contextDialog(source string, options []contextOption, done func([]string, error)) {
-	table := tview.NewTable().SetSelectable(true, false).SetSelectedStyle(tuiSelection)
+func (u *terminalUI) contextDialog(source string, options []importconfig.SourceContext, done func([]string, error)) {
+	l := u.backend.lang
 	checked := make([]bool, len(options))
+	selected := 0
 	for i, option := range options {
-		checked[i] = option.current
-		table.SetCell(i, 0, tview.NewTableCell("").SetMaxWidth(3))
-		table.SetCell(i, 1, tview.NewTableCell(tview.Escape(display(option.name))).SetMaxWidth(26))
-		table.SetCell(i, 2, tview.NewTableCell(tview.Escape(display(option.detail))).SetExpansion(1))
-		if option.current {
-			table.Select(i, 0)
+		checked[i] = option.Current
+		if option.Current {
+			selected = i
 		}
 	}
-	drawChecks := func() {
-		for i, check := range checked {
-			mark := "□"
-			if check {
-				mark = "✓"
-			}
-			table.GetCell(i, 0).SetText(mark)
+	table, resizeMenu, refresh := u.menu(len(options), selected, func(i, width int) string {
+		option := options[i]
+		check, current := "[ ]", " "
+		if checked[i] {
+			check = "[x]"
 		}
-	}
-	drawChecks()
-	hint := tview.NewTextView().SetTextColor(tuiAccent).SetText(u.backend.lang.text(" ↑↓ Move    Space Toggle    a Select all    Enter Continue    Esc Cancel"))
-	layout := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(tview.NewTextView().SetWrap(false).SetText(display(source)), 1, 0, false).
-		AddItem(table, 0, 1, true).
-		AddItem(hint, 1, 0, false)
-	u.dialog("Select contexts", layout, 18, func(event *tcell.EventKey) *tcell.EventKey {
+		if option.Current {
+			current = "*"
+		}
+		name := clipCells(display(option.Name), min(max(width/2, 20), width-6), false, "…")
+		line := check + " " + current + " " + name
+		detail, role := option.Details.Server, uiPlain
+		if option.Problem != nil {
+			detail, role = l.localize(option.Problem).Error(), uiWarning
+		}
+		if w := width - cellWidth(line) - 2; w >= 12 && detail != "" {
+			return u.theme.paint(line+"  ", uiPlain) + u.theme.paint(clipCells(display(detail), w, role == uiPlain, "…"), role)
+		}
+		return u.theme.paint(line, uiPlain)
+	})
+	label, legend := tuiText(), u.footer(l.text("* = source current context"))
+	hint := tuiCopy(l, "Enter Continue  ·  Esc Cancel\n↑↓ Move  ·  Space Toggle  ·  a All", "Enter 继续  ·  Esc 取消\n↑↓ 移动  ·  空格勾选  ·  a 全选")
+	footer := u.footer(hint)
+	layout := tuiDialogLayout().AddItem(label, 1, 0, false).AddItem(legend, 1, 0, false).
+		AddItem(table, 0, 1, true).AddItem(footer, 2, 0, false)
+	u.dialog("Select contexts", layout, 18, func(w int) {
+		resizeMenu(w)
+		prefix := u.label("Source")
+		label.SetText(u.theme.paint(prefix+clipCells(display(source), w-cellWidth(prefix), true, "…"), uiPlain))
+	}, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
 		case tcell.KeyEscape:
 			u.closeDialog()
@@ -163,81 +310,136 @@ func (u *terminalUI) contextDialog(source string, options []contextOption, done 
 			var names []string
 			for i, check := range checked {
 				if check {
-					names = append(names, options[i].name)
+					names = append(names, options[i].Name)
 				}
 			}
 			if len(names) == 0 {
-				hint.SetText(u.backend.lang.text(" Select at least one context with Space, or Esc to cancel."))
+				footer.SetText(u.theme.paint(tuiCopy(l, "Select at least one context.\nSpace Toggle  ·  Esc Cancel", "请至少勾选一个上下文。\n空格勾选  ·  Esc 取消"), uiWarning))
 			} else {
 				u.closeDialog()
 				done(names, nil)
 			}
 			return nil
 		case tcell.KeyRune:
+			i, _ := table.GetSelection()
 			switch event.Rune() {
 			case ' ':
-				i, _ := table.GetSelection()
-				checked[i] = !checked[i]
-				drawChecks()
-				return nil
+				if i >= 0 && i < len(checked) {
+					checked[i] = !checked[i]
+					refresh()
+				}
 			case 'a':
 				for i := range checked {
 					checked[i] = true
 				}
-				drawChecks()
-				return nil
+				refresh()
+			default:
+				return event
 			}
+			footer.SetText(u.theme.paint(hint, uiPlain))
+			return nil
 		}
 		return event
 	})
 }
 
-func (u *terminalUI) metadataDialog(context string, metadata catalog.Metadata, values suggestions, done func(catalog.Metadata, error)) {
-	tr := u.backend.lang.text
-	form := tview.NewForm().SetFieldBackgroundColor(tcell.ColorDarkSlateGray)
-	input := func(label, value string) *tview.InputField {
-		field := tview.NewInputField().SetLabel(tr(label)).SetText(display(value))
-		form.AddFormItem(field)
-		return field
+func (u *terminalUI) metadataDialog(context string, original catalog.Metadata, values suggestions, done func(catalog.Metadata, error)) {
+	l := u.backend.lang
+	names := []string{"Name", "Group", "Tags (comma-separated)", "Description"}
+	var fields []*tview.InputField
+	for _, value := range []string{original.Name, original.Group, strings.Join(original.Tags, ", "), original.Description} {
+		fields = append(fields, u.textField("", value))
 	}
-	name := input("Name", metadata.Name)
-	group := input("Group", metadata.Group)
-	tagField := input("Tags (comma-separated)", strings.Join(metadata.Tags, ", "))
-	description := input("Description", metadata.Description)
-	addSuggestions(group, values.groups, false)
-	addSuggestions(tagField, values.tags, true)
-	hint := tview.NewTextView().SetTextColor(tuiAccent).SetWrap(false).
-		SetText(tr(" Tab / Shift-Tab Move    Enter Activate    Esc Cancel"))
+	addSuggestions(fields[1], values.groups, false)
+	addSuggestions(fields[2], values.tags, true)
+	hint := tuiCopy(l, "Tab Next · Enter Continue · Esc Cancel", "Tab 下项 · Enter 继续 · Esc 取消")
+	target, footer := tuiText(), u.footer(hint)
+	layout := tuiDialogLayout().AddItem(target, 1, 0, false)
+	for i, f := range fields {
+		layout.AddItem(f, 1, 0, i == 0)
+	}
+	buttons := tuiText()
+	layout.AddItem(buttons, 2, 0, false).AddItem(nil, 0, 1, false).AddItem(footer, 1, 0, false)
+	current := 0
+	move := func(i int) {
+		current = (i + 6) % 6
+		for j, f := range fields {
+			label := "  "
+			if j == current {
+				label = "> "
+			}
+			f.SetLabel(tview.Escape(label + u.label(names[j])))
+		}
+		buttons.SetText(u.theme.cursor(current == 4) + u.theme.paint(l.text("Continue"), uiPlain) + "\n" +
+			u.theme.cursor(current == 5) + u.theme.paint(l.text("Cancel"), uiPlain))
+		if current < len(fields) {
+			u.screen.SetFocus(fields[current])
+		} else {
+			u.screen.SetFocus(buttons)
+		}
+	}
 	cancel := func() {
 		u.closeDialog()
-		done(metadata, errCancelled)
+		done(original, errCancelled)
 	}
-	form.SetCancelFunc(cancel)
-	form.AddButton(tr("Continue"), func() {
-		metadata.Name = strings.TrimSpace(name.GetText())
-		if err := metadata.Validate(); err != nil {
-			hint.SetText(tr(" A name is required. Tab back to Name to edit."))
+	save := func() {
+		meta := catalog.Metadata{
+			Name: strings.TrimSpace(fields[0].GetText()), Group: strings.TrimSpace(fields[1].GetText()),
+			Tags: parseTags(fields[2].GetText()), Description: strings.TrimSpace(fields[3].GetText()),
+		}
+		if err := meta.Validate(); err != nil {
+			footer.SetText(u.theme.paint(l.text("A name is required."), uiFailure))
+			move(0)
 			return
 		}
-		metadata.Group = strings.TrimSpace(group.GetText())
-		metadata.Tags = parseTags(tagField.GetText())
-		metadata.Description = strings.TrimSpace(description.GetText())
 		u.closeDialog()
-		done(metadata, nil)
-	}).AddButton(tr("Cancel"), cancel)
-	layout := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(form, 0, 1, true).
-		AddItem(hint, 1, 0, false)
-	u.dialog(fmt.Sprintf(tr("Management info · %s"), context), layout, 15, func(event *tcell.EventKey) *tcell.EventKey {
-		return event
+		done(meta, nil)
+	}
+	for i, f := range fields {
+		f.SetDoneFunc(func(key tcell.Key) {
+			switch key {
+			case tcell.KeyEscape:
+				cancel()
+			case tcell.KeyTab, tcell.KeyEnter:
+				move(i + 1)
+			case tcell.KeyBacktab:
+				move(i - 1)
+			}
+		})
+	}
+	u.dialog("Management info", layout, 12, func(w int) {
+		prefix := u.label("Context")
+		target.SetText(u.theme.paint(prefix+clipCells(display(context), w-cellWidth(prefix), false, "…"), uiPlain))
+	}, func(event *tcell.EventKey) *tcell.EventKey {
+		if current < len(fields) {
+			return event
+		}
+		switch event.Key() {
+		case tcell.KeyEscape:
+			cancel()
+		case tcell.KeyTab:
+			move(current + 1)
+		case tcell.KeyBacktab:
+			move(current - 1)
+		case tcell.KeyEnter:
+			if current == 4 {
+				save()
+			} else {
+				cancel()
+			}
+		default:
+			return event
+		}
+		return nil
 	})
+	move(0)
 }
 
-func addSuggestions(field *tview.InputField, values []string, tags bool) {
+func addSuggestions(f *tview.InputField, values []string, tags bool) {
 	if len(values) == 0 {
 		return
 	}
-	field.SetAutocompleteFunc(func(text string) []string {
+	f.SetAutocompleteFunc(func(text string) []string {
 		prefix, suffix := "", text
 		if i := strings.LastIndex(text, ","); tags && i >= 0 {
 			prefix, suffix = text[:i+1]+" ", strings.TrimLeft(text[i+1:], " ")
@@ -247,8 +449,7 @@ func addSuggestions(field *tview.InputField, values []string, tags bool) {
 		}
 		var options []string
 		for _, value := range values {
-			value = display(value)
-			if !strings.EqualFold(value, suffix) && strings.HasPrefix(strings.ToLower(value), strings.ToLower(suffix)) {
+			if display(value) == value && !strings.EqualFold(value, suffix) && strings.HasPrefix(strings.ToLower(value), strings.ToLower(suffix)) {
 				options = append(options, prefix+value)
 			}
 		}
@@ -270,23 +471,18 @@ func interact[T any](u *terminalUI, show func(func(T, error))) (T, error) {
 	return result.value, result.err
 }
 
-func (u *terminalUI) ask(prompt string) (string, error) {
-	return interact(u, func(done func(string, error)) {
-		u.input(strings.TrimSpace(prompt), "", done)
-	})
+func (u *terminalUI) ask(title, prompt string) (string, error) {
+	return interact(u, func(done func(string, error)) { u.input(title, prompt, "", done) })
 }
 
-func (u *terminalUI) confirm(title, text, question string) error {
+func (u *terminalUI) confirm(title string, doc tuiDocument, question, action, risk string) error {
 	accepted, err := interact(u, func(done func(bool, error)) {
-		u.confirmDialog(title, strings.TrimSpace(text), u.backend.lang.text(question), done)
+		u.confirmDialog(title, doc, question, action, risk, done)
 	})
-	if err != nil {
-		return err
-	}
-	if !accepted {
+	if !accepted && err == nil {
 		return errCancelled
 	}
-	return nil
+	return err
 }
 
 func (u *terminalUI) editMetadata(context string, metadata *catalog.Metadata, values suggestions) error {
@@ -299,78 +495,75 @@ func (u *terminalUI) editMetadata(context string, metadata *catalog.Metadata, va
 	return err
 }
 
-func (u *terminalUI) run(title string, operation func(app) error) {
-	_, _, width, _ := u.pages.GetRect()
-	u.runTask(title, func() (string, error) {
-		var output bytes.Buffer
-		a := u.backend
-		a.out = tableOutput{Writer: &output, width: min(width, dialogWidth) - 4}
-		a.terminal = false // TUI 已接管终端，不能再启动独立选择器。
-		a.console = console{
-			out:          &output,
-			askFunc:      u.ask,
-			confirmFunc:  func(question string) error { return u.confirm(title, "", question) },
-			metadataFunc: u.editMetadata,
-		}
-		err := operation(a)
-		return output.String(), err
-	})
+type tuiOutcome struct {
+	notice tuiNote
+	doc    tuiDocument
+	focus  []string
+	reload bool
 }
 
-func (u *terminalUI) runTask(title string, operation func() (string, error)) {
+func (u *terminalUI) setBusy(text string) {
+	u.busyNotice = tuiNote{text, uiPlain}
+	u.renderKeys()
+}
+
+func (u *terminalUI) showCancelled() {
+	u.notice = tuiNote{tuiCopy(u.backend.lang, "Cancelled.", "已取消。"), uiPlain}
+	u.renderKeys()
+}
+
+func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error)) {
 	u.busy = true
-	u.renderBusy(title)
+	u.notice = tuiNote{}
+	u.setBusy(tuiCopy(u.backend.lang, "Reading…", "正在读取…"))
 	go func() {
-		text, err := operation()
+		result, err := operation()
 		u.screen.QueueUpdateDraw(func() {
 			u.busy = false
-			u.renderKeys()
-			if errors.Is(err, errCancelled) {
+			if errors.Is(err, errCancelled) || errors.Is(err, context.Canceled) {
+				u.showCancelled()
 				return
 			}
-			cancelled := errors.Is(err, context.Canceled)
-			if cancelled {
-				text, err = "", nil
-			}
-			text = strings.TrimSpace(text)
 			lang := u.backend.lang
-			err = lang.localize(err)
-			if reloadErr := u.reload(); reloadErr != nil {
-				err = errors.Join(err, lang.localize(reloadErr))
+			appendError := func(err error) {
+				if err != nil {
+					msg := lang.localize(err).Error()
+					result.doc = append(tuiDocument{{title: tuiCopy(lang, "Could not complete "+strings.ToLower(title), "操作未完成："+lang.text(title)),
+						titleRole: uiFailure, notes: []tuiNote{{msg, uiFailure}}}}, result.doc...)
+				}
 			}
-			if err != nil {
-				text += fmt.Sprintf("\n\n%s", display(err.Error()))
-			} else if cancelled {
-				return
+			appendError(err)
+			if result.reload {
+				appendError(u.reload(result.focus))
 			}
-			if text == "" {
-				text = lang.text("Done.")
+			u.notice = result.notice
+			u.renderKeys()
+			if len(result.doc) == 0 && cellWidth(display(result.notice.text)) > u.width-2 {
+				result.doc = tuiDocument{{notes: []tuiNote{result.notice}}}
 			}
-			u.message(title, strings.TrimSpace(text))
+			if len(result.doc) > 0 {
+				u.message(title, result.doc)
+			}
 		})
 	}()
 }
 
-func (u *terminalUI) renderBusy(title string) {
-	text := " " + u.backend.lang.text(title) + " …"
-	if u.cancelBusy != nil {
-		text += u.backend.lang.text("  Esc Cancel operation")
-	}
-	u.keys.SetText(text)
+func (u *terminalUI) writing() {
+	u.screen.QueueUpdateDraw(func() { u.setBusy(tuiCopy(u.backend.lang, "Writing changes…", "正在写入变更…")) })
 }
 
 // 用例决定取消是否早于提交，不覆盖已经完成的结果。
-func (u *terminalUI) cancellable(title string, operation func(context.Context) error) error {
+func (u *terminalUI) cancellable(message string, operation func(context.Context) error) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	u.screen.QueueUpdateDraw(func() {
 		u.cancelBusy = cancel
-		u.renderBusy(title)
+		u.setBusy(message)
 	})
 	err := operation(ctx)
 	u.screen.QueueUpdateDraw(func() {
 		u.cancelBusy = nil
-		u.renderBusy(title)
+		u.setBusy(tuiCopy(u.backend.lang, "Reading…", "正在读取…"))
 	})
 	return err
 }

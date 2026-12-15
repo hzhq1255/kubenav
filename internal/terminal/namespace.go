@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 
 	"github.com/gdamore/tcell/v2"
@@ -33,14 +34,20 @@ func (a app) newNamespaceCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(a.out, a.lang.text("Switched namespace to %s (%s)\n"), display(change.Namespace), display(change.Name))
-		return err
+		u := newCLIUI(a.out, a.lang)
+		if err := u.result("Updated namespace", fmt.Sprintf(a.lang.text("%s (%s)"), change.Namespace, change.Name), uiSuccess); err != nil {
+			return err
+		}
+		return u.note(a.lang.text("This updates the shared managed entry for all terminals that use it."), uiPlain)
 	})
 }
 
 func (a app) chooseNamespace(env string) (string, error) {
-	if a.terminal {
-		return a.chooseInteractiveNamespace(nil, env)
+	if a.fullScreenSelector() {
+		name, err := a.chooseInteractiveNamespace(nil, env)
+		if !errors.Is(err, errSelectorUnavailable) {
+			return name, err
+		}
 	}
 	// 重定向了输入但没有提供选择时，不查询集群，也不显示无法操作的菜单。
 	if _, err := a.console.in.Peek(1); errors.Is(err, io.EOF) {
@@ -56,7 +63,11 @@ func (a app) chooseNamespace(env string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return a.chooseNumberedNamespace(candidates.Names, active.Details.Namespace, a.namespaceHint(candidates))
+	current := active.Details.Namespace
+	if current == "" {
+		current = "default"
+	}
+	return a.chooseNumberedNamespace(candidates, current)
 }
 
 func (a app) chooseInteractiveNamespace(screen tcell.Screen, env string) (string, error) {
@@ -64,7 +75,11 @@ func (a app) chooseInteractiveNamespace(screen tcell.Screen, env string) (string
 	if err != nil {
 		return "", err
 	}
-	return a.chooseNamespaceOnScreen(screen, local.Names, local.Current, func(ctx context.Context) (activation.NamespaceCandidates, error) {
+	current := local.Current
+	if current == "" {
+		current = "default"
+	}
+	return a.chooseNamespaceOnScreen(screen, local.Names, current, func(ctx context.Context) (activation.NamespaceCandidates, error) {
 		return a.namespaces.CandidatesContext(ctx, env, defaultProbeTimeout)
 	})
 }
@@ -73,17 +88,30 @@ func (a app) namespaceHint(candidates activation.NamespaceCandidates) string {
 	if !candidates.Online && candidates.Reason != "" {
 		return fmt.Sprintf(a.lang.text("Server namespaces unavailable (%s); showing local candidates."), a.lang.text(candidates.Reason))
 	}
-	return ""
+	if candidates.Online {
+		return a.lang.text("Candidates from the API Server.")
+	}
+	return a.lang.text("Local candidates.")
 }
 
-func (a app) chooseNumberedNamespace(names []string, current, hint string) (string, error) {
-	if hint != "" {
-		fmt.Fprintln(a.console.out, hint)
+func (a app) chooseNumberedNamespace(candidates activation.NamespaceCandidates, current string) (string, error) {
+	u := newCLIUI(a.console.out, a.lang)
+	role := uiPlain
+	if !candidates.Online && candidates.Reason != "" {
+		role = uiWarning
 	}
+	hint := a.namespaceHint(candidates)
+	if hint != "" {
+		u.note(hint, role)
+	}
+	names := candidates.Names
 	if len(names) == 0 {
 		return "", errors.New("No matching namespaces")
 	}
-	fmt.Fprintln(a.console.out, a.lang.text("Choose a namespace (* = current)"))
+	u.heading(a.lang.text("Choose a namespace"))
+	if slices.Contains(names, current) {
+		u.note(a.lang.text("* = current namespace"), uiPlain)
+	}
 	for i, name := range names {
 		fmt.Fprintf(a.console.out, "%d. %1s %s\n", i+1, currentMark(name, current), display(name))
 	}

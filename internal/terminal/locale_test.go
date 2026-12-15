@@ -58,12 +58,12 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 	assertOutput(output, "导入来源", "本地 kubeconfig 路径", "选择上下文")
 	output = invoke(t, "\n生产环境\n研发\n标签\n说明\n是\n", "import", source)
 	assertOutput(output, "名称", "分组", "导入预览", "直接回车取消", "已保存 1 个条目")
-	assertOutput(invoke(t, "", "ls", "--status", "未探测"), "名称", "上次探测", "命名空间", "生产环境", "研发", "未探测")
-	assertOutput(invoke(t, "", "ls", "--status", "not probed"), "上次探测", "生产环境")
+	assertOutput(invoke(t, "", "ls", "--status", "未探测"), "名称", "状态", "命名空间", "生产环境", "研发", "未探测")
+	assertOutput(invoke(t, "", "ls", "--status", "not probed"), "状态", "生产环境")
 	item := entries(t, env.store)[0]
 	assertOutput(invoke(t, "", "show", item.ID), "集群引用：cluster", "描述：说明")
-	assertOutput(invoke(t, "", "use", item.ID), "全局默认：生产环境")
-	assertOutput(invoke(t, "", "current"), "上下文：shared", "托管条目：生产环境")
+	assertOutput(invoke(t, "", "use", item.ID), "已切换全局默认：生产环境")
+	assertOutput(invoke(t, "", "current"), "上下文：shared", "受管条目：生产环境")
 	if value := invoke(t, "", "current", "--prompt"); value != "生产环境\nshared\nteam\n" {
 		t.Fatalf("unexpected prompt fields: %q", value)
 	}
@@ -74,11 +74,11 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 		t.Fatalf("unexpected path-only env output: %q", value)
 	}
 	bundle := filepath.Join(env.home, "bundle.tar.gz")
-	assertOutput(invoke(t, "", "backup", bundle), "备份已保存：")
+	assertOutput(invoke(t, "", "backup", bundle), "私有备份已保存", "未加密")
 	assertOutput(invoke(t, "是\n", "restore", "--to", filepath.Join(env.home, "restored"), bundle), "恢复预览", "条目数：1", "已恢复配置库：")
 	if _, err := attempt("是\n", "rm", item.ID); err == nil || !strings.Contains(err.Error(), "请先切换再删除") {
 		t.Fatalf("expected localized default guard, got %v", err)
 	}
 	put(t, env.settingsPath, `{"language":"en","futureSetting":true}`)
-	assertOutput(invoke(t, "", "ls"), "K8S VERSION (LAST)", "not probed", "生产环境")
+	assertOutput(invoke(t, "", "ls"), "STATUS", "not probed", "生产环境")
 }

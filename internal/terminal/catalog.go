@@ -17,28 +17,13 @@ func (a app) list(query, group, probeStatus string) error {
 	if err != nil {
 		return err
 	}
-	a.table(directory.Filter(rows, query, group, a.lang.canonicalProbeStatus(probeStatus)))
-	return nil
-}
-
-func (a app) table(rows []directory.Item) {
-	tr := a.lang.text
-	headings := tr("ID\tNAME\tGROUP\tTAGS\tAPI SERVER\tK8S VERSION (LAST)\tPROBE (LAST)\tCONTEXT\tUSER\tNAMESPACE")
-	columns := append([]string{tr("CURRENT")}, strings.Split(headings, "\t")...)
-	defaultID := a.environment.DefaultID()
-	lines := make([][]string, 0, len(rows))
-	for _, item := range rows {
-		version := item.Probe.Version
-		if version == "" {
-			version = "—"
-		}
-		lines = append(lines, []string{
-			currentMark(item.ID, defaultID), item.ID, display(item.Name), display(item.Group), display(strings.Join(item.Tags, ",")),
-			display(item.Server), display(version), display(tr(item.Status())), display(item.Context),
-			display(item.User), display(item.Namespace),
-		})
+	if len(rows) == 0 {
+		newCLIUI(a.out, a.lang).note(a.lang.text("The library is empty. Add an entry with kubenav import."), uiPlain)
+		return nil
 	}
-	writeBoxTable(a.out, columns, lines)
+	writeCatalogList(a.out, a.lang, a.environment.DefaultID(),
+		directory.Filter(rows, query, group, a.lang.canonicalProbeStatus(probeStatus)))
+	return nil
 }
 
 func (a app) choose(query string) (directory.Item, error) {
@@ -50,6 +35,9 @@ func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
 	if err != nil {
 		return directory.Item{}, err
 	}
+	if len(rows) == 0 {
+		return directory.Item{}, errors.New("The library is empty. Add an entry with kubenav import.")
+	}
 	rows = directory.Candidates(rows, query)
 	if query != "" && len(rows) == 1 {
 		return rows[0], nil
@@ -57,20 +45,52 @@ func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
 	if len(rows) == 0 {
 		return directory.Item{}, errors.New("no matching entries")
 	}
-	if a.terminal {
+	if a.fullScreenSelector() {
 		item, err := a.chooseOnScreen(nil, rows, title)
 		if !errors.Is(err, errSelectorUnavailable) {
 			return item, err
 		}
 	}
+	u := newCLIUI(a.console.out, a.lang)
+	u.heading(a.lang.text(title))
 	if query != "" {
-		fmt.Fprintln(a.console.out, a.lang.text("Ambiguous match; choose a number or enter an ID."))
+		u.note(a.lang.text("Ambiguous match; choose a number or enter an ID."), uiPlain)
 	}
-	labels := a.choiceLabels(rows)
+	defaultID := a.environment.DefaultID()
+	marked := false
+	counts := make(map[string]int, len(rows))
+	for _, item := range rows {
+		counts[display(item.Name)]++
+	}
+	writeOption := func(i int, item directory.Item) {
+		header := fmt.Sprintf("%d. %s", i, display(item.Name))
+		if currentMark(item.ID, defaultID) != "" {
+			header += " *"
+			marked = true
+		}
+		u.heading(header)
+		fields := []detailField{field("API Server", item.Server)}
+		if counts[display(item.Name)] > 1 || item.Context != "" {
+			fields = append(fields, field("Context", item.Context))
+		}
+		if counts[display(item.Name)] > 1 {
+			fields = append(fields, field("User", item.User), field("Namespace", selectorNamespace(item, a.lang)))
+		}
+		if item.Group != "" {
+			fields = append(fields, field("Group", item.Group))
+		}
+		if len(item.Tags) != 0 {
+			fields = append(fields, field("Tags", strings.Join(item.Tags, ", ")))
+		}
+		u.fields(uiIndent, fields...)
+	}
 	numbers := make(map[string]int, len(rows))
 	for i, item := range rows {
 		numbers[item.ID] = i + 1
-		fmt.Fprintf(a.console.out, "%d. %s\n", i+1, labels[i])
+		writeOption(i+1, item)
+	}
+	if marked {
+		u.note(a.lang.text("* = global default"), uiPlain)
 	}
 	for {
 		answer, err := a.console.ask(a.lang.text("Choose number or ID (/search, q to cancel): "))
@@ -81,9 +101,12 @@ func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
 			return directory.Item{}, errCancelled
 		}
 		if strings.HasPrefix(answer, "/") {
-			for _, item := range directory.Filter(rows, answer[1:], "", "") {
-				number := numbers[item.ID]
-				fmt.Fprintf(a.console.out, "%d. %s\n", number, labels[number-1])
+			matches := directory.Filter(rows, answer[1:], "", "")
+			if len(matches) == 0 {
+				u.note(a.lang.text("No matching contexts"), uiPlain)
+			}
+			for _, item := range matches {
+				writeOption(numbers[item.ID], item)
 			}
 			continue
 		}
@@ -99,44 +122,8 @@ func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
 	}
 }
 
-func choiceLine(item directory.Item) string {
-	fields := []string{display(item.Name)}
-	for _, value := range []string{item.Group, strings.Join(item.Tags, ", "), item.Server} {
-		if strings.TrimSpace(value) != "" {
-			fields = append(fields, display(value))
-		}
-	}
-	return strings.Join(fields, " | ")
-}
-
-func (a app) choiceLabels(rows []directory.Item) []string {
-	labels := make([]string, len(rows))
-	counts := make(map[string]int, len(rows))
-	for i, item := range rows {
-		labels[i] = choiceLine(item)
-		counts[labels[i]]++
-	}
-
-	// 只给显示内容相同的条目补充原上下文等信息；仍然相同则用原始编号区分。
-	detailedCounts := make(map[string]int, len(rows))
-	for i, item := range rows {
-		if counts[labels[i]] > 1 {
-			labels[i] += " | " + fmt.Sprintf(a.lang.text("Context: %s"), display(item.Context))
-			if item.User != "" {
-				labels[i] += " | " + fmt.Sprintf(a.lang.text("User: %s"), display(item.User))
-			}
-			if item.Namespace != "" {
-				labels[i] += " | " + fmt.Sprintf(a.lang.text("Namespace: %s"), display(item.Namespace))
-			}
-		}
-		detailedCounts[labels[i]]++
-	}
-	for i, label := range labels {
-		if detailedCounts[label] > 1 {
-			labels[i] += " | #" + strconv.Itoa(i+1)
-		}
-	}
-	return labels
+func selectorNamespace(item directory.Item, lang language) string {
+	return namespaceLabel(lang, item.Namespace, item.NamespaceImplicit)
 }
 
 func (a app) show(query string) error {
@@ -144,11 +131,48 @@ func (a app) show(query string) error {
 	if err != nil {
 		return err
 	}
-	a.table([]directory.Item{item})
-	a.writeDetails(a.out, item)
+	groups := entryDetails(a.lang, item, a.environment.DefaultID(), a.directory.ConfigPath(item.ID))
+	newCLIUI(a.out, a.lang).detail(item.Name, groups...)
 	return nil
 }
 
+func entryDetails(lang language, item directory.Item, defaultID, path string) [][]detailField {
+	defaultState := "no"
+	if currentMark(item.ID, defaultID) != "" {
+		defaultState = "yes"
+	}
+	source := item.Source.Locator
+	if item.Source.Path != "" {
+		source += ":" + item.Source.Path
+	}
+	config := []detailField{field("Source type", lang.text(item.Source.Kind)), field("Source", source), field("Config file", path)}
+	if item.ConfigProblem != nil {
+		config = append(config, detailField{"Config problem", lang.localize(item.ConfigProblem).Error(), uiFailure})
+	}
+	if len(item.Dependencies) > 0 {
+		config = append(config, field("Dependencies", lang.dependencies(item.Dependencies)))
+	}
+	status := item.Probe.Status
+	if status == "" {
+		status = "not probed"
+	}
+	history := []detailField{{"Last probe", lang.text(status), serviceRole(status)}}
+	if item.Probe.Version != "" {
+		history = append(history, field("Kubernetes version (last)", item.Probe.Version))
+	}
+	if !item.Probe.Time.IsZero() {
+		history = append(history, field("Last probed", item.Probe.Time.Format("2006-01-02 15:04:05 MST")))
+	}
+	return [][]detailField{
+		{field("ID", item.ID), field("Global default", lang.text(defaultState)), field("Group", item.Group),
+			field("Tags", strings.Join(item.Tags, ", ")), field("Description", item.Description)},
+		{field("Context", item.Context), field("User", item.User), field("Cluster", item.Cluster),
+			field("Namespace", selectorNamespace(item, lang)), field("API Server", item.Server)},
+		config, history,
+	}
+}
+
+// 暂保留原 TUI 详情布局；后续阶段直接接入字段模型。
 func (a app) writeDetails(out io.Writer, item directory.Item) {
 	tr := a.lang.text
 	source := item.Source.Locator
@@ -192,10 +216,39 @@ func (a app) editItem(item directory.Item) error {
 	if err := a.form(item.Context, &edited, values); err != nil {
 		return err
 	}
-	if err := a.console.confirm(fmt.Sprintf(a.lang.text("Save management info for %s?"), display(item.ID))); err != nil {
+	u := newCLIUI(a.console.out, a.lang)
+	original := item.Entry
+	updated := original
+	updated.SetMetadata(edited)
+	changed := !original.SameMetadata(updated)
+	if !a.tuiAdapter() {
+		u.heading(a.lang.text("Edit preview"))
+		u.fields(uiIndent, field("Name", item.Name), field("ID", item.ID))
+		if changed {
+			u.fields(uiIndent, metadataChanges(a.lang, u.blank(), original.Metadata(), edited)...)
+		} else {
+			u.fields(uiIndent, field("Changes", a.lang.text("None")))
+		}
+	}
+	prompt := fmt.Sprintf(a.lang.text("Save management info for %s?"), display(item.ID))
+	if !a.tuiAdapter() {
+		prompt = a.lang.text("Save this entry's management info?")
+	}
+	if err := a.console.confirm(prompt); err != nil {
 		return err
 	}
-	return a.directory.Edit(item.Entry, edited)
+	if err := a.directory.Edit(item.Entry, edited); err != nil {
+		return err
+	}
+	if !a.tuiAdapter() {
+		result := newCLIUI(a.out, a.lang)
+		if changed {
+			result.result("Management info saved", edited.Name, uiSuccess)
+		} else {
+			result.note(a.lang.text("No changes to management info."), uiPlain)
+		}
+	}
+	return nil
 }
 
 func (a app) newListCommand() *cobra.Command {

@@ -36,7 +36,11 @@ func (a app) form(context string, metadata *catalog.Metadata, values suggestions
 	if a.console.metadataFunc != nil {
 		return a.console.metadataFunc(context, metadata, values)
 	}
-	fmt.Fprintln(a.console.out, a.lang.text("Enter keeps the value, - clears optional fields, /cancel cancels. Use ?text to find groups or tags."))
+	u := newCLIUI(a.console.out, a.lang)
+	u.heading(a.lang.text("Management info"))
+	u.fields(uiIndent, field("Context", context))
+	u.note(a.lang.text("A name is required."), uiPlain)
+	u.note(a.lang.text("Enter keeps the value, - clears optional fields, /cancel cancels. Use ?text to find groups or tags."), uiPlain)
 	var err error
 	if metadata.Name, err = a.field("Name", metadata.Name, nil); err != nil {
 		return err
@@ -56,9 +60,29 @@ func (a app) form(context string, metadata *catalog.Metadata, values suggestions
 	return err
 }
 
+func metadataChanges(lang language, blank string, before, after catalog.Metadata) []detailField {
+	old := []string{before.Name, before.Group, strings.Join(before.Tags, ", "), before.Description}
+	next := []string{after.Name, after.Group, strings.Join(after.Tags, ", "), after.Description}
+	var fields []detailField
+	for i, key := range []string{"Name", "Group", "Tags", "Description"} {
+		if old[i] == next[i] {
+			continue
+		}
+		for _, value := range []*string{&old[i], &next[i]} {
+			if *value == "" {
+				*value = blank
+			}
+		}
+		fields = append(fields, field(fmt.Sprintf(lang.text("%s (before)"), lang.text(key)), old[i]),
+			field(fmt.Sprintf(lang.text("%s (after)"), lang.text(key)), next[i]))
+	}
+	return fields
+}
+
 func (a app) field(label, old string, choices []string) (string, error) {
+	u := newCLIUI(a.console.out, a.lang)
 	for {
-		value, err := a.console.ask(fmt.Sprintf(a.lang.text("%s [%s]: "), a.lang.text(label), display(old)))
+		value, err := a.console.ask(fmt.Sprintf(a.lang.text("%s [%s]: "), a.lang.text(label), u.value(old)))
 		if err != nil {
 			return "", err
 		}

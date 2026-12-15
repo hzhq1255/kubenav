@@ -17,7 +17,7 @@ func (a app) remove(query string) error {
 	plan, err := a.environment.PlanRemoval(item.ID, os.Getenv("KUBECONFIG"))
 	tr := a.lang.text
 	if plan != nil {
-		writeRemovalPreview(a.console.out, a.lang, plan.Preview(), err == nil)
+		writeCLIRemovalPreview(newCLIUI(a.console.out, a.lang), plan.Preview(), err == nil)
 	}
 	if err != nil {
 		return err
@@ -25,7 +25,30 @@ func (a app) remove(query string) error {
 	if err := a.console.confirm(tr("Delete this entry and its credential file?")); err != nil {
 		return err
 	}
-	return plan.Commit()
+	if err := plan.Commit(); err != nil {
+		return err
+	}
+	newCLIUI(a.out, a.lang).result("Deleted entry and credential file", plan.Preview().Entry.Name, uiSuccess)
+	return nil
+}
+
+func writeCLIRemovalPreview(u cliUI, preview activation.RemovalPreview, includeReferences bool) {
+	tr := u.lang.text
+	u.heading(tr("Delete entry"))
+	u.fields(uiIndent, field("Name", preview.Entry.Name), field("ID", preview.Entry.ID),
+		field("Config file", preview.Path), field("API Server", preview.Server))
+	if !includeReferences {
+		return
+	}
+	u.note(tr("Global default: not referenced"), uiPlain)
+	for _, ref := range preview.References {
+		label := "Referenced by this session's KUBECONFIG"
+		if ref.Err != nil {
+			label = "Could not check KUBECONFIG path"
+		}
+		u.fields(uiIndent, detailField{label, ref.Path, uiWarning})
+	}
+	u.note(tr("Other shells may still reference this config; they cannot be checked here."), uiWarning)
 }
 
 func writeRemovalPreview(out io.Writer, lang language, preview activation.RemovalPreview, includeReferences bool) {

@@ -1,7 +1,6 @@
 package terminal
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -11,57 +10,74 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/rivo/tview"
-	"golang.org/x/term"
 )
 
-var tuiAccent = tcell.ColorLightSkyBlue
-var tuiSelection = tcell.StyleDefault.Foreground(tcell.ColorBlack).Background(tuiAccent)
+const tuiMinWidth, tuiMinHeight = 36, 12
 
+// 旧本地化条目仍引用这两个键。
 const tuiKeys = " Tab Focus  ↑↓ Move  Enter Details  / Search  a Import  e Edit  u Switch  p Probe  d Delete  ? Help"
+const tuiHelp = `Tab or ←/→  Move focus between actions and catalog
+↑/↓, PgUp/PgDn  Move or scroll
+Enter  Open details or activate the selected action
+/  Search       g  Filter group       s  Filter probe status       x  Clear filters
+a  Import       R  Refresh source     c  Current context
+e  Edit         u  Switch global      d  Delete
+p  Probe        P  Probe all          b  Backup                   r  Restore
+?  Help         q  Quit              Esc  Close or cancel a dialog
+
+The * marker shows the global default. Use kubenav -e from zsh to switch only that shell.`
 
 type terminalUI struct {
-	backend                       app
-	screen                        *tview.Application
-	pages                         *tview.Pages
-	sidebar                       *tview.List
-	table                         *tview.Table
-	header, filter, details, keys *tview.TextView
-	rows, visible                 []directory.Item
-	query, group, probeStatus     string
-	globalID                      string
-	pendingFocus                  string
-	busy, compact                 bool
-	cancelBusy                    context.CancelFunc
-	dialogKey                     func(*tcell.EventKey) *tcell.EventKey
+	backend    app
+	theme      tuiTheme
+	screen     *tview.Application
+	pages      *tview.Pages
+	sidebar    *tview.Table
+	table      *tview.Table
+	sideAction []tuiAction
+
+	header, filter, details, legend, keys *tview.TextView
+	root, body, catalog                   *tview.Flex
+	rows, visible                         []directory.Item
+	rowIndex                              map[int]int
+	rowFocus, sideFocus                   int
+	query, group, probeStatus             string
+	globalID                              string
+	width, height, innerWidth             int
+	sideVisible, tooSmall                 bool
+
+	notice, busyNotice tuiNote
+	busy               bool
+	cancelBusy         func()
+	dialogKey          func(*tcell.EventKey) *tcell.EventKey
+	returnFocus        tview.Primitive
 }
 
 func (a app) tui() error {
-	output, ok := a.out.(*os.File)
-	if !a.terminal || !ok || !term.IsTerminal(int(output.Fd())) {
+	hint := tuiCopy(a.lang, "Use kubenav ls to browse entries or kubenav help for commands.", "可用 kubenav ls 查看条目，或用 kubenav help 查看命令。")
+	// 全屏接管的是进程的终端，不是任意实现了 Fd 的 writer。
+	if !a.terminal || !isTerminal(a.out) || os.Getenv("TERM") == "dumb" {
+		fmt.Fprintln(a.console.out, hint)
 		return errors.New(a.lang.text("tui requires an interactive terminal"))
 	}
 	ui, err := newTerminalUI(a)
 	if err != nil {
 		return err
 	}
-	return ui.screen.Run()
+	if err := ui.screen.Run(); err != nil {
+		return fmt.Errorf("%s: %w", hint, err)
+	}
+	return nil
 }
 
 func newTerminalUI(a app) (*terminalUI, error) {
-	u := &terminalUI{backend: a, screen: tview.NewApplication().EnablePaste(true), pages: tview.NewPages()}
-	u.header = tview.NewTextView().SetTextColor(tuiAccent).SetWrap(false)
-	u.filter = tview.NewTextView().SetWrap(false)
-	u.keys = tview.NewTextView().SetTextColor(tuiAccent).SetWrap(false)
-	u.renderKeys()
-
-	u.sidebar = tview.NewList().ShowSecondaryText(false).SetHighlightFullLine(true).SetSelectedStyle(tuiSelection)
-	u.sidebar.SetBorder(true).SetTitle(" " + u.backend.lang.text("Actions") + " ")
-	for _, item := range []struct {
-		title string
-		key   rune
-		run   func()
-	}{
-		{"Catalog", 'l', func() { u.screen.SetFocus(u.table) }},
+	u := &terminalUI{backend: a, theme: tuiTheme{plainColors()}, screen: tview.NewApplication().EnablePaste(true),
+		pages: tview.NewPages(), rowFocus: -1, sideFocus: -1}
+	u.pages.SetBackgroundColor(tcell.ColorDefault)
+	u.header, u.filter, u.details, u.legend, u.keys = tuiText(), tuiText(), tuiText(), tuiText(), tuiText()
+	u.table = tuiTable().SetFixed(1, 0)
+	u.sideAction = []tuiAction{
+		{"Catalog", 'l', func() { u.focus(u.table) }},
 		{"Import", 'a', u.importSources},
 		{"Refresh source", 'R', u.refreshSource},
 		{"Current context", 'c', u.currentContext},
@@ -69,168 +85,410 @@ func newTerminalUI(a app) (*terminalUI, error) {
 		{"Restore", 'r', u.restore},
 		{"Help", '?', u.help},
 		{"Quit", 'q', u.screen.Stop},
-	} {
-		u.sidebar.AddItem(u.backend.lang.text(item.title), "", item.key, item.run)
 	}
-
-	u.table = tview.NewTable().SetFixed(1, 0).SetSelectable(true, false).SetSelectedStyle(tuiSelection).
-		SetBorders(true).SetBordersColor(tcell.ColorGray)
-	u.table.SetBorder(true).SetTitle(" " + u.backend.lang.text("Contexts") + " ")
-	u.table.SetSelectionChangedFunc(func(_, _ int) { u.renderDetails() })
+	u.sidebar = tuiTable().SetFixed(1, 0)
+	u.sidebar.SetCell(0, 0, tuiCell("  "+u.theme.paint(a.lang.text("Actions"), uiHeading)).SetSelectable(false))
+	for i := range u.sideAction {
+		u.sidebar.SetCell(i+1, 0, tuiCell(u.sideLine(i+1, false)))
+	}
+	u.sidebar.Select(1, 0)
+	u.sidebar.SetSelectionChangedFunc(func(_, _ int) { u.renderFocus() })
+	u.sidebar.SetSelectedFunc(func(row, _ int) {
+		if row > 0 && row <= len(u.sideAction) {
+			u.sideAction[row-1].run()
+		}
+	})
+	u.table.SetSelectionChangedFunc(func(_, _ int) {
+		u.renderFocus()
+		u.renderDetails()
+	})
 	u.table.SetSelectedFunc(func(_, _ int) { u.inspect() })
-	u.details = tview.NewTextView().SetScrollable(true).SetWrap(true).SetWordWrap(true)
-	u.details.SetBorder(true).SetTitle(" "+u.backend.lang.text("Selected context")+" ").SetBorderPadding(0, 0, 1, 1)
 
-	catalog := tview.NewFlex().SetDirection(tview.FlexRow).
+	u.catalog = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(u.filter, 1, 0, false).
 		AddItem(u.table, 0, 1, true).
-		AddItem(u.details, 8, 0, false)
-	body := tview.NewFlex().AddItem(u.sidebar, 23, 0, false).AddItem(catalog, 0, 1, true)
-	root := tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(u.header, 1, 0, false).AddItem(body, 0, 1, true).AddItem(u.keys, 1, 0, false)
-	u.pages.AddPage("catalog", root, true, true)
+		AddItem(u.legend, 1, 0, false).
+		AddItem(u.details, 2, 0, false)
+	u.body = tview.NewFlex().AddItem(u.sidebar, 0, 0, false).AddItem(nil, 0, 0, false).
+		AddItem(u.catalog, 0, 1, true)
+	u.body.SetBackgroundColor(tcell.ColorDefault)
+	u.catalog.SetBackgroundColor(tcell.ColorDefault)
+	u.root = tview.NewFlex().SetDirection(tview.FlexRow).
+		AddItem(u.header, 2, 0, false).AddItem(u.body, 0, 1, true).AddItem(u.keys, 1, 0, false)
+	u.root.SetBackgroundColor(tcell.ColorDefault)
+	u.root.SetBorderPadding(0, 0, 1, 1)
+	u.pages.AddPage("catalog", u.root, true, true)
+	small := tuiText().SetWrap(true).SetWordWrap(true)
+	small.SetText(u.theme.paint(tuiCopy(a.lang, "Enlarge the terminal (at least 36 × 12).", "请放大终端（至少 36 列 × 12 行）。"), uiHeading))
 	u.screen.SetRoot(u.pages, true).SetFocus(u.table).SetInputCapture(u.key)
 	u.screen.SetBeforeDrawFunc(func(s tcell.Screen) bool {
 		width, height := s.Size()
-		compact := width < 72
-		if compact != u.compact {
-			u.compact = compact
-			if compact {
-				body.ResizeItem(u.sidebar, 0, 0)
-			} else {
-				body.ResizeItem(u.sidebar, 23, 0)
-			}
-			u.renderRows()
-			if !u.busy {
-				u.renderKeys()
-			}
+		u.resize(width, height)
+		if u.tooSmall {
+			// 不替换底下的焦点或弹窗，也不绘制藏在提示后面的控件。
+			s.HideCursor()
+			small.SetRect(0, 0, width, height)
+			small.Draw(s)
+			return true
 		}
-		detailHeight := 8
-		if height < 22 {
-			detailHeight = 5
-		}
-		catalog.ResizeItem(u.details, detailHeight, 0)
-		u.sidebar.SetBorderColor(tuiBorder(u.sidebar.HasFocus()))
-		u.table.SetBorderColor(tuiBorder(u.table.HasFocus()))
 		return false
 	})
-	return u, u.reload()
+	return u, u.reload(nil)
 }
 
-func (u *terminalUI) renderKeys() {
-	if u.compact {
-		u.keys.SetText(u.backend.lang.text(" ↑↓ Move  Enter Details  / Search  a Import  ? Help"))
+func (u *terminalUI) resize(width, height int) {
+	if width == u.width && height == u.height {
 		return
 	}
-	u.keys.SetText(u.backend.lang.text(tuiKeys))
-}
-
-func tuiBorder(focused bool) tcell.Color {
-	if focused {
-		return tuiAccent
+	u.width, u.height = width, height
+	u.tooSmall = width < tuiMinWidth || height < tuiMinHeight
+	if u.tooSmall {
+		return
 	}
-	return tcell.ColorGray
+	u.sideVisible = width >= uiWide
+	sideWidth, gap := 0, 0
+	if u.sideVisible {
+		sideWidth, gap = 20, 2
+	} else if u.sidebar.HasFocus() {
+		// BeforeDraw 持有 Application 锁，焦点切换必须排到本帧之后。
+		go u.screen.QueueUpdateDraw(func() {
+			if !u.sideVisible && !u.tooSmall && u.sidebar.HasFocus() {
+				u.focus(u.table)
+			}
+		})
+	}
+	u.body.ResizeItem(u.sidebar, sideWidth, 0).ResizeItem(nil, gap, 0)
+	u.innerWidth = width - sideWidth - gap - 2
+	u.renderRows(nil)
 }
 
-func (u *terminalUI) reload() error {
+func (u *terminalUI) focus(p tview.Primitive) {
+	u.screen.SetFocus(p)
+	u.renderFocus()
+	u.renderFilters(max(u.innerWidth, 34))
+	u.renderKeys()
+}
+
+type tuiAction struct {
+	title string
+	key   rune
+	run   func()
+}
+
+func (u *terminalUI) sideLine(row int, focused bool) string {
+	action := u.sideAction[row-1]
+	return u.theme.cursor(focused) + string(action.key) + "  " +
+		u.theme.paint(clipCells(u.backend.lang.text(action.title), 15, false, "…"), uiPlain)
+}
+
+func (u *terminalUI) renderFocus() {
+	if row := u.sideFocus; row > 0 {
+		u.sidebar.GetCell(row, 0).SetText(u.sideLine(row, false))
+	}
+	u.sideFocus = -1
+	sideRole := uiHeading
+	if row, _ := u.sidebar.GetSelection(); u.sideVisible && u.sidebar.HasFocus() && row > 0 {
+		u.sideFocus = row
+		sideRole = uiFocus
+		u.sidebar.GetCell(row, 0).SetText(u.sideLine(row, true))
+	}
+	u.sidebar.GetCell(0, 0).SetText("  " + u.theme.paint(u.backend.lang.text("Actions"), sideRole))
+	if u.rowFocus > 0 {
+		cell := u.table.GetCell(u.rowFocus, 0)
+		cell.SetText(u.theme.cursor(false) + cell.GetReference().(string))
+	}
+	u.rowFocus = -1
+	if row, _ := u.table.GetSelection(); u.table.HasFocus() {
+		if _, ok := u.rowIndex[row]; ok {
+			u.rowFocus = row
+			cell := u.table.GetCell(row, 0)
+			cell.SetText(u.theme.cursor(true) + cell.GetReference().(string))
+		}
+	}
+}
+
+func (u *terminalUI) reload(prefer []string) error {
 	rows, err := u.backend.directory.Catalog()
 	if err != nil {
 		return err
 	}
 	u.rows = rows
 	u.globalID = u.backend.environment.DefaultID()
-	label := u.backend.lang.text("unmanaged or unset")
-	for _, item := range rows {
-		if u.globalID == item.ID {
-			label = item.Name
-			break
-		}
-	}
-	u.header.SetText(fmt.Sprintf(u.backend.lang.text(" KubeNav  /  Context library     Global default: %s"), display(label)))
-	u.renderRows()
+	u.renderRows(prefer)
 	return nil
 }
 
 func (u *terminalUI) selected() (directory.Item, bool) {
-	index, _ := u.table.GetSelection()
-	if index < 1 || index > len(u.visible) {
-		return directory.Item{}, false
+	row, _ := u.table.GetSelection()
+	if index, ok := u.rowIndex[row]; ok {
+		return u.visible[index], true
 	}
-	return u.visible[index-1], true
+	return directory.Item{}, false
 }
 
-func (u *terminalUI) renderRows() {
+func (u *terminalUI) renderRows(prefer []string) {
 	previous, _ := u.selected()
+	offset, _ := u.table.GetOffset()
 	u.visible = directory.Filter(u.rows, u.query, u.group, u.probeStatus)
-	u.filter.SetText(fmt.Sprintf(u.backend.lang.text(" %d/%d contexts   Search: %s   Group: %s   Probe: %s"),
-		len(u.visible), len(u.rows), display(orDash(u.query)), display(orDash(u.group)), orDash(u.backend.lang.text(u.probeStatus))))
-	u.table.Clear().SetOffset(0, 0)
-	labels := []string{"CURRENT", "Name", "Group", "Probe", "API Server"}
-	widths := []int{cellWidth(u.backend.lang.text(labels[0])) + 2, 27, 14, 22, 48}
-	expansions := []int{0, 2, 1, 1, 3}
-	columns := len(labels)
-	if u.compact {
-		columns = 4
-		widths[1], widths[2], widths[3] = 21, 11, 17
+	u.rowIndex = make(map[int]int, len(u.visible))
+	u.rowFocus = -1
+	u.table.Clear().SetOffset(offset, 0)
+	width := max(u.innerWidth, 34)
+	tr := u.backend.lang.text
+	global := tr("Outside the library or unset")
+	for _, item := range u.rows {
+		if item.ID == u.globalID {
+			global = item.Name
+			break
+		}
 	}
-	for col, label := range labels[:columns] {
-		u.table.SetCell(0, col, tview.NewTableCell(" "+u.backend.lang.text(label)+" ").
-			SetSelectable(false).SetTextColor(tuiAccent).SetAlign(tview.AlignCenter).SetMaxWidth(widths[col]))
+	prefix := u.label("Global default")
+	product := tuiCopy(u.backend.lang, "Context library", "Kubernetes 配置库")
+	u.header.SetText(u.theme.paint("KubeNav", uiHeading) + u.theme.paint("  /  "+product, uiPlain) + "\n" +
+		u.theme.paint(prefix+clipCells(display(global), max(1, u.width-2-cellWidth(prefix)), false, "…"), uiPlain))
+	u.renderFilters(width)
+	if len(u.visible) == 0 {
+		text := "No contexts match. Press / to change your search or x to clear filters."
+		if len(u.rows) == 0 {
+			text = "The library is empty. Press a or choose Import to add kubeconfigs."
+		}
+		for i, line := range tuiWrap(tr(text), width) {
+			u.table.SetCell(i, 0, tuiCell(u.theme.paint(line, uiPlain)).SetSelectable(false))
+		}
+		u.table.Select(0, 0)
+		u.legend.SetText("")
+		u.catalog.ResizeItem(u.legend, 0, 0)
+		u.renderDetails()
+		u.renderKeys()
+		return
 	}
-	cursor := 0
-	if len(u.visible) > 0 {
-		cursor = 1
+
+	widths, columns := u.catalogColumns(width)
+	var heading catalogListValues
+	for i, col := range catalogListColumns {
+		heading[i] = tr(col.label)
 	}
+	u.table.SetCell(0, 0, tuiCell("    "+u.catalogLine(heading, widths, columns, uiPlain, true)).SetSelectable(false))
+	counts := make(map[string]int, len(u.visible))
+	seen := make(map[string]int)
+	for _, item := range u.visible {
+		counts[display(item.Name)]++
+	}
+	var marked bool
+	byID := make(map[string]int, len(u.visible))
+	row := 1
 	for i, item := range u.visible {
-		values := []string{currentMark(item.ID, u.globalID), item.Name, orDash(item.Group), u.backend.lang.text(item.Status()), orDash(item.Server)}
-		for col, value := range values[:columns] {
-			cell := tview.NewTableCell(" " + tview.Escape(display(value)) + " ").SetAlign(tview.AlignCenter).SetMaxWidth(widths[col])
-			cell.SetExpansion(expansions[col])
-			u.table.SetCell(i+1, col, cell)
+		name := display(item.Name)
+		if counts[name] > 1 {
+			seen[name]++
+			tag := fmt.Sprintf(" [%d]", seen[name])
+			name = clipCells(name, widths[catalogListName]-cellWidth(tag), false, "…") + tag
 		}
-		if item.ID == previous.ID {
-			cursor = i + 1
+		status := item.Status()
+		values := catalogListValues{name, selectorNamespace(item, u.backend.lang), tr(status), item.Server, item.Group, strings.Join(item.Tags, ", ")}
+		mark := currentMark(item.ID, u.globalID)
+		marked = marked || mark != ""
+		if mark == "" {
+			mark = " "
+		}
+		text := u.theme.paint(mark+" ", uiHeading) + u.catalogLine(values, widths, columns, catalogListStatusRole(status), false)
+		u.table.SetCell(row, 0, tuiCell(u.theme.cursor(false)+text).SetReference(text))
+		u.rowIndex[row], byID[item.ID] = i, row
+		row++
+		if !slices.Contains(columns, catalogListProbe) {
+			for _, line := range tuiWrap(u.label("Status")+tr(status), width-4) {
+				u.table.SetCell(row, 0, tuiCell("    "+u.theme.paint(line, catalogListStatusRole(status))).SetSelectable(false))
+				row++
+			}
 		}
 	}
-	// 刚导入或刷新的条目优先成为当前行，让用户立即看到结果。
-	if focus := u.pendingFocus; focus != "" {
-		u.pendingFocus = ""
-		if index := slices.IndexFunc(u.visible, func(item directory.Item) bool { return item.ID == focus }); index >= 0 {
-			cursor = index + 1
+	cursor := 1
+	if row := byID[previous.ID]; row != 0 {
+		cursor = row
+	}
+	for _, id := range prefer {
+		if row := byID[id]; row != 0 {
+			cursor = row
+			break
 		}
 	}
 	u.table.Select(cursor, 0)
+	u.renderFocus()
+	legend := tr("Probe results are historical.")
+	if marked {
+		legend = tr("* = global default") + "  ·  " + legend
+	}
+	legendLines := tuiWrap(legend, width)
+	u.legend.SetText(u.theme.paint(strings.Join(legendLines, "\n"), uiPlain))
+	u.catalog.ResizeItem(u.legend, len(legendLines), 0)
 	u.renderDetails()
+	u.renderKeys()
 }
 
-func orDash(value string) string {
-	if value == "" {
-		return "—"
+func (u *terminalUI) catalogColumns(width int) (widths [catalogListColumnCount]int, columns []int) {
+	const marks = 4
+	lang := u.backend.lang
+	columns = []int{catalogListName, catalogListProbe}
+	remaining := width - marks - 2
+	statusWidth := cellWidth(lang.text("Status"))
+	for _, item := range u.visible {
+		statusWidth = max(statusWidth, cellWidth(lang.text(item.Status())))
 	}
-	return value
+	if remaining-statusWidth < 12 {
+		// 小于常用屏宽时，不截断错误状态，改到续行。
+		return [catalogListColumnCount]int{catalogListName: width - marks}, []int{catalogListName}
+	}
+	widths[catalogListName], widths[catalogListProbe] = 12, statusWidth
+	remaining -= 12 + statusWidth
+	add := func(col, minWidth, maxWidth int, value func(directory.Item) string) {
+		ideal := 0
+		for _, item := range u.visible {
+			ideal = max(ideal, cellWidth(display(value(item))))
+		}
+		if ideal == 0 && col != catalogListNamespace {
+			return
+		}
+		ideal = max(ideal, cellWidth(lang.text(catalogListColumns[col].label)))
+		minWidth = min(ideal, max(minWidth, cellWidth(lang.text(catalogListColumns[col].label))))
+		if remaining >= minWidth+2 {
+			widths[col] = min(ideal, maxWidth, remaining-2)
+			remaining -= widths[col] + 2
+			columns = append(columns, col)
+		}
+	}
+	if u.width >= uiNarrow {
+		add(catalogListNamespace, 10, 20, func(item directory.Item) string { return selectorNamespace(item, lang) })
+	}
+	if u.width >= uiWide {
+		add(catalogListAPI, 23, 42, func(item directory.Item) string { return item.Server })
+		add(catalogListGroup, 8, 14, func(item directory.Item) string { return item.Group })
+		add(catalogListTags, 10, 18, func(item directory.Item) string { return strings.Join(item.Tags, ", ") })
+	}
+	widths[catalogListName] += min(remaining, 30-widths[catalogListName])
+	return widths, columns
+}
+
+func (u *terminalUI) catalogLine(values catalogListValues, widths [catalogListColumnCount]int, columns []int, statusRole uiRole, heading bool) string {
+	var text strings.Builder
+	for i, col := range columns {
+		if i > 0 {
+			text.WriteString("  ")
+		}
+		value := clipCells(display(orDash(values[col])), widths[col], col == catalogListAPI, "…")
+		role := uiPlain
+		switch {
+		case heading:
+			role = uiHeading
+		case col == catalogListProbe:
+			role = statusRole
+		}
+		text.WriteString(u.theme.paint(value, role))
+		if i < len(columns)-1 {
+			text.WriteString(strings.Repeat(" ", widths[col]-cellWidth(value)))
+		}
+	}
+	return text.String()
+}
+
+func (u *terminalUI) renderFilters(width int) {
+	count := tuiCopy(u.backend.lang, "%d/%d contexts", "%d/%d 个环境")
+	role := uiHeading
+	if u.table.HasFocus() {
+		role = uiFocus
+	}
+	lines := []string{u.theme.paint(u.backend.lang.text("Contexts"), role) + "  " + fmt.Sprintf(count, len(u.visible), len(u.rows))}
+	var active []string
+	for _, f := range []detailField{field("Search", u.query), field("Group", u.group), field("Probe", u.backend.lang.text(u.probeStatus))} {
+		if f.value != "" {
+			label := u.label(f.label)
+			active = append(active, label+clipCells(display(f.value), width-cellWidth(label), false, "…"))
+		}
+	}
+	for _, row := range tuiPack(active, width) {
+		lines = append(lines, u.theme.paint(row, uiPlain))
+	}
+	u.filter.SetText(strings.Join(lines, "\n"))
+	u.catalog.ResizeItem(u.filter, len(lines), 0)
+}
+
+func (u *terminalUI) entryFields(item directory.Item) [][]detailField {
+	return entryDetails(u.backend.lang, item, u.globalID, u.backend.directory.ConfigPath(item.ID))
 }
 
 func (u *terminalUI) renderDetails() {
 	item, ok := u.selected()
 	if !ok {
-		hint := "No contexts match. Press / to change your search or x to clear filters."
-		if len(u.rows) == 0 {
-			hint = "The library is empty. Press a or choose Import to add kubeconfigs."
-		}
-		u.details.SetText(u.backend.lang.text(hint))
+		u.details.SetText("")
+		u.catalog.ResizeItem(u.details, 0, 0)
 		return
 	}
-	u.details.SetText(contextSummary(u.backend.lang, item)).ScrollToBeginning()
+	width := max(u.innerWidth, 34)
+	title := u.label("Selected context")
+	lines := []string{u.theme.paint(title, uiHeading) + u.theme.paint(clipCells(display(item.Name), width-cellWidth(title), false, "…"), uiPlain)}
+	groups := u.entryFields(item)
+	fields := []detailField{groups[1][0], groups[1][3], groups[1][1], groups[1][4]}
+	if u.width < uiNarrow {
+		fields[0], fields[1] = fields[1], fields[0]
+	}
+	var summaries []string
+	for _, f := range fields {
+		label := u.label(f.label)
+		summaries = append(summaries, label+clipCells(display(orDash(f.value)), width-cellWidth(label), f.label == "API Server", "…"))
+	}
+	for _, line := range tuiPack(summaries, width) {
+		lines = append(lines, u.theme.paint(line, uiPlain))
+	}
+	// 给表头和至少一条记录让位，特别是启用多个筛选器的矮屏。
+	legendHeight := 1
+	if u.width < 52 && u.globalID != "" {
+		legendHeight = 2
+	}
+	available := max(1, u.height-2-1-strings.Count(u.filter.GetText(false), "\n")-1-legendHeight-2)
+	height := min(len(lines), available, 3)
+	if u.height < 16 {
+		height = min(height, 2)
+	}
+	u.catalog.ResizeItem(u.details, height, 0)
+	u.details.SetText(strings.Join(lines[:height], "\n"))
 }
 
-func contextSummary(lang language, item directory.Item) string {
-	return fmt.Sprintf(lang.text("%s  ·  ID %s\nContext: %s  ·  User: %s  ·  Namespace: %s\nAPI: %s\nVersion: %s  ·  Probe: %s\nGroup: %s  ·  Tags: %s"),
-		display(item.Name), item.ID, display(item.Context), display(orDash(item.User)), display(orDash(item.Namespace)),
-		display(orDash(item.Server)), display(orDash(item.Probe.Version)), lang.text(item.Status()),
-		display(orDash(item.Group)), display(orDash(strings.Join(item.Tags, ", "))))
+func (u *terminalUI) renderKeys() {
+	lang := u.backend.lang
+	text := tuiCopy(lang, "/ Search  a Import  ? Help", "/ 搜索  a 导入  ? 帮助")
+	if _, ok := u.selected(); ok && !u.sidebar.HasFocus() {
+		text = tuiCopy(lang, "Enter Details  / Search  ? Help", "Enter 详情  / 搜索  ? 帮助")
+	} else if u.sidebar.HasFocus() {
+		text = tuiCopy(lang, "Enter Open  Tab Catalog  ? Help", "Enter 打开  Tab 目录  ? 帮助")
+	}
+	if u.sideVisible && !u.sidebar.HasFocus() {
+		text += tuiCopy(lang, "  Tab Actions", "  Tab 操作")
+	}
+	if u.query != "" || u.group != "" || u.probeStatus != "" {
+		text += tuiCopy(lang, "  x Clear", "  x 清除")
+	}
+	note := u.notice
+	if u.busy {
+		note = u.busyNotice
+	}
+	if note.text != "" {
+		text = note.text
+	}
+	if u.busy && u.cancelBusy != nil {
+		hint := lang.text("  Esc Cancel operation")
+		text = clipCells(display(text), max(1, u.width-2-cellWidth(hint)), false, "…") + hint
+	}
+	u.keys.SetText(u.theme.paint(clipCells(display(text), max(u.width-2, 1), false, "…"), note.role))
 }
 
 func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
+	if u.tooSmall {
+		switch {
+		case event.Key() == tcell.KeyEscape || event.Key() == tcell.KeyCtrlC:
+		case !u.busy && u.dialogKey == nil && event.Key() == tcell.KeyRune && event.Rune() == 'q':
+		default:
+			return nil
+		}
+	}
 	if u.dialogKey != nil {
 		if event.Key() == tcell.KeyCtrlC {
 			event = tcell.NewEventKey(tcell.KeyEscape, 0, tcell.ModNone)
@@ -240,29 +498,32 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 	if u.busy {
 		if u.cancelBusy != nil && (event.Key() == tcell.KeyEscape || event.Key() == tcell.KeyCtrlC) {
 			u.cancelBusy()
+			u.cancelBusy = nil
+			u.setBusy(tuiCopy(u.backend.lang, "Cancelling request…", "正在取消请求…"))
 		}
 		return nil
 	}
+	if !u.sideVisible && u.sidebar.HasFocus() {
+		u.focus(u.table)
+	}
+	u.notice = tuiNote{}
+	u.renderKeys()
 	switch event.Key() {
 	case tcell.KeyTab, tcell.KeyBacktab:
 		switch {
 		case u.sidebar.HasFocus():
-			u.screen.SetFocus(u.table)
-		case !u.compact:
-			u.screen.SetFocus(u.sidebar)
+			u.focus(u.table)
+		case u.sideVisible:
+			u.focus(u.sidebar)
 		}
-		return nil
 	case tcell.KeyLeft:
-		if !u.compact {
-			u.screen.SetFocus(u.sidebar)
+		if u.sideVisible {
+			u.focus(u.sidebar)
 		}
-		return nil
 	case tcell.KeyRight:
-		u.screen.SetFocus(u.table)
-		return nil
+		u.focus(u.table)
 	case tcell.KeyEscape, tcell.KeyCtrlC:
 		u.screen.Stop()
-		return nil
 	case tcell.KeyRune:
 		switch event.Rune() {
 		case 'q':
@@ -277,7 +538,7 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 			u.selectProbeStatus()
 		case 'x':
 			u.query, u.group, u.probeStatus = "", "", ""
-			u.renderRows()
+			u.renderRows(nil)
 		case 'a':
 			u.importSources()
 		case 'R':
@@ -289,36 +550,31 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 		case 'r':
 			u.restore()
 		case 'e':
-			u.entryAction("Edit", app.editItem)
+			u.editSelected()
 		case 'u':
-			u.entryAction("Global switch", func(a app, item directory.Item) error { return a.switchDefault(item.ID) })
+			u.switchSelected()
 		case 'p':
-			u.entryAction("Probe", func(a app, item directory.Item) error {
-				return u.cancellable("Probe", func(ctx context.Context) error {
-					return a.probeItem(ctx, item, defaultProbeTimeout)
-				})
-			})
+			u.probeSelected()
 		case 'P':
-			u.run("Probe all contexts", func(a app) error {
-				return u.cancellable("Probe all contexts", func(ctx context.Context) error {
-					return a.probeAll(ctx, defaultProbeTimeout)
-				})
-			})
+			u.probeCatalog()
 		case 'd':
 			u.removeSelected()
 		default:
 			return event
 		}
-		return nil
+	default:
+		return event
 	}
-	return event
+	return nil
 }
 
 func (u *terminalUI) setFilter(label string, value *string) {
-	u.input(u.backend.lang.text(label)+u.backend.lang.text(" (empty clears the filter)"), *value, func(text string, err error) {
+	u.input(label, strings.TrimSpace(u.backend.lang.text(" (empty clears the filter)")), *value, func(text string, err error) {
 		if err == nil {
 			*value = text
-			u.renderRows()
+			u.renderRows(nil)
+		} else {
+			u.showCancelled()
 		}
 	})
 }
@@ -329,70 +585,47 @@ func (u *terminalUI) selectProbeStatus() {
 	for _, status := range statuses[1:] {
 		labels = append(labels, u.backend.lang.text(status))
 	}
-	u.pickDialog("Filter by exact probe status", labels, func(index int, err error) {
+	u.pickDialog("Filter by exact probe status", labels, max(0, slices.Index(statuses, u.probeStatus)), func(index int, err error) {
 		if err == nil {
 			u.probeStatus = statuses[index]
-			u.renderRows()
+			u.renderRows(nil)
+		} else {
+			u.showCancelled()
 		}
 	})
 }
 
 func (u *terminalUI) inspect() {
-	item, ok := u.selected()
-	if !ok {
-		return
-	}
-	var details strings.Builder
-	fmt.Fprintln(&details, contextSummary(u.backend.lang, item))
-	fmt.Fprintln(&details)
-	u.backend.writeDetails(&details, item)
-	u.message("Context details", details.String())
-}
-
-func (u *terminalUI) entryAction(title string, action func(app, directory.Item) error) {
 	if item, ok := u.selected(); ok {
-		u.run(title, func(a app) error {
-			current, err := a.directory.Item(item.ID)
-			if err != nil {
-				return err
-			}
-			return action(a, current)
-		})
+		u.message("Context details", tuiFields(item.Name, u.entryFields(item)...))
 	}
 }
-
-func (u *terminalUI) currentContext() {
-	u.run("Current context", func(a app) error { return a.current(currentDetails) })
-}
-
-func (u *terminalUI) backup() {
-	u.run("Backup", func(a app) error {
-		path, err := a.console.ask(a.lang.text("Backup output path"))
-		if err != nil || path == "" {
-			return cancelledIfEmpty(err)
-		}
-		return a.backup(path)
-	})
-}
-
-func cancelledIfEmpty(err error) error {
-	if err == nil {
-		return errCancelled
-	}
-	return err
-}
-
-const tuiHelp = `Tab or ←/→  Move focus between actions and catalog
-↑/↓, PgUp/PgDn  Move or scroll
-Enter  Open details or activate the selected action
-/  Search       g  Filter group       s  Filter probe status       x  Clear filters
-a  Import       R  Refresh source     c  Current context
-e  Edit         u  Switch global      d  Delete
-p  Probe        P  Probe all          b  Backup                   r  Restore
-?  Help         q  Quit              Esc  Close or cancel a dialog
-
-The * marker shows the global default. Use kubenav -e from zsh to switch only that shell.`
 
 func (u *terminalUI) help() {
-	u.message("Keyboard shortcuts", u.backend.lang.text(tuiHelp))
+	l := u.backend.lang
+	u.message("Keyboard shortcuts", tuiDocument{
+		{title: tuiCopy(l, "Navigation", "导航"), fields: []detailField{
+			field("Tab / ← →", tuiCopy(l, "Move between actions and catalog (wide screens)", "在操作栏和目录之间切换（宽屏）")),
+			field("↑ ↓ / PgUp PgDn", tuiCopy(l, "Move or scroll", "移动或翻页")),
+			field("Enter", tuiCopy(l, "Open details or activate the selected action", "打开详情或执行所选操作")),
+		}},
+		{title: tuiCopy(l, "Search and filters", "搜索与筛选"), fields: []detailField{
+			field("/", tuiCopy(l, "Search names, groups and tags", "搜索名称、分组和标签")),
+			field("g / s / x", tuiCopy(l, "Filter group / filter probe status / clear filters", "筛选分组 / 筛选探测状态 / 清除筛选")),
+		}},
+		{title: tuiCopy(l, "Entries", "条目"), fields: []detailField{
+			field("c", l.text("Current context")),
+			field("e / u / d", tuiCopy(l, "Edit / switch global default / delete", "编辑 / 切换全局默认 / 删除")),
+			field("p / P", tuiCopy(l, "Probe selected / probe all", "探测所选条目 / 探测全部")),
+			field("R", l.text("Refresh source")),
+		}, notes: []tuiNote{{l.text("* = global default"), uiPlain}}},
+		{title: tuiCopy(l, "Library", "配置库"), fields: []detailField{
+			field("a / b / r", tuiCopy(l, "Import / backup / restore", "导入 / 备份 / 恢复")),
+		}},
+		{title: tuiCopy(l, "Close and quit", "关闭与退出"), fields: []detailField{
+			field("?", l.text("Help")),
+			field("Esc / Ctrl-C", tuiCopy(l, "Close, cancel or quit", "关闭、取消或退出")),
+			field("q", l.text("Quit")),
+		}},
+	})
 }

@@ -83,20 +83,19 @@ func (a app) runImport(request importRequest) error {
 		return err
 	}
 	tr := a.lang.text
+	u := newCLIUI(a.console.out, a.lang)
 	if !request.noEdit {
-		if err := editImport(plan, existing, func(context string, metadata *catalog.Metadata, values suggestions) error {
-			fmt.Fprintf(a.console.out, tr("\nManagement info for %s\n"), display(context))
-			return a.form(context, metadata, values)
-		}); err != nil {
+		if err := editImport(plan, existing, a.form); err != nil {
 			return err
 		}
 	}
-	writeImportPreview(a.console.out, a.lang, plan.Items(), problems)
+	items := plan.Items()
+	writeCLIImportPreview(u, request.source, items, problems)
 	if !plan.HasChanges() {
 		if len(problems) > 0 {
 			return errors.New("no valid changes to import")
 		}
-		fmt.Fprintln(a.console.out, tr("No changes to write."))
+		u.note(tr("No changes to write."), uiPlain)
 		return nil
 	}
 	if err := a.console.confirm(tr("Write the previewed changes?")); err != nil {
@@ -104,7 +103,11 @@ func (a app) runImport(request importRequest) error {
 	}
 	count, err := plan.Commit()
 	if err == nil {
-		fmt.Fprintf(a.console.out, tr("Saved %d entries.\n"), count)
+		if skipped := len(items) + len(problems) - count; skipped > 0 {
+			u.note(fmt.Sprintf(tr("Saved %d entries; %d not written (see preview)."), count, skipped), uiWarning)
+		} else {
+			u.note(strings.TrimSuffix(fmt.Sprintf(tr("Saved %d entries.\n"), count), "\n"), uiSuccess)
+		}
 	}
 	return err
 }
@@ -178,20 +181,84 @@ func editImport(plan importconfig.ImportPlan, existing []catalog.Metadata, edit 
 	return nil
 }
 
+var importActions = [...]string{
+	catalog.ImportAdd: "add", catalog.ImportSkip: "skip",
+	catalog.ImportRefresh: "refresh", catalog.ImportUnchanged: "unchanged",
+}
+
+var importReasons = [...]string{
+	catalog.ImportNew:               "new entry",
+	catalog.ImportIdentical:         "identical to",
+	catalog.ImportSameBatch:         "identical to an earlier item in this import",
+	catalog.ImportSameServerInBatch: "new entry; also uses an API Server shown above",
+	catalog.ImportKeepMetadata:      "keep ID and management info:",
+	catalog.ImportRequiresRefresh:   "source changed; use --refresh for",
+}
+
+func writeCLIImportPreview(u cliUI, source importconfig.ImportSource, items []importconfig.ImportItem, problems []importconfig.ImportProblem) {
+	tr := u.lang.text
+	u.heading(tr("Import preview"))
+	u.fields(uiIndent, field("Target", tr("Active library")))
+	switch source.Kind {
+	case importconfig.LocalFile:
+		u.fields(uiIndent, field("Local kubeconfig file", source.Locator))
+	case importconfig.LegacyFiles:
+		u.note(tr("Legacy ~/.kube/config-* files"), uiPlain)
+	case importconfig.SSHHost:
+		path := source.Path
+		if path == "" {
+			path = importconfig.DefaultRemotePath
+		}
+		u.fields(uiIndent, field("SSH host", source.Locator), field("Source path", path))
+	}
+	writeItem := func(item importconfig.ImportItem) {
+		role := uiPlain
+		if item.Action == catalog.ImportAdd || item.Action == catalog.ImportRefresh {
+			role = uiFocus
+		}
+		u.result(importActions[item.Action], item.Metadata.Name, role)
+		reason := tr(importReasons[item.Reason])
+		if item.ExistingID != "" {
+			reason += " " + item.ExistingID
+		}
+		fields := []detailField{field("Context", item.Context), field("API Server", item.Server), field("Reason", reason)}
+		if item.Action == catalog.ImportAdd {
+			for _, f := range []detailField{field("Group", item.Metadata.Group), field("Tags", strings.Join(item.Metadata.Tags, ", ")),
+				field("Description", item.Metadata.Description)} {
+				if f.value != "" {
+					fields = append(fields, f)
+				}
+			}
+		}
+		if len(item.Dependencies) > 0 {
+			fields = append(fields, field("Dependencies", u.lang.dependencies(item.Dependencies)))
+		}
+		u.fields(uiIndent, fields...)
+		if item.Action == catalog.ImportAdd && item.ExistingServer {
+			u.note(tr("API Server also used by an existing entry"), uiWarning)
+		}
+		if item.Action == catalog.ImportRefresh {
+			u.note(tr("Refreshing clears the previous probe result."), uiPlain)
+		}
+	}
+	fmt.Fprintln(u.out)
+	for _, item := range items {
+		writeItem(item)
+	}
+	for _, problem := range problems {
+		u.result("Invalid", problem.Source, uiWarning)
+		var fields []detailField
+		if problem.Context != "" {
+			fields = append(fields, field("Context", problem.Context))
+		}
+		fields = append(fields, field("Reason", u.lang.localize(problem.Err).Error()))
+		u.fields(uiIndent, fields...)
+	}
+}
+
+// 原 TUI 预览由后续阶段迁移；它仍直接拿到用例的预览数据。
 func writeImportPreview(out io.Writer, lang language, items []importconfig.ImportItem, problems []importconfig.ImportProblem) {
 	tr := lang.text
-	actions := [...]string{
-		catalog.ImportAdd: "add", catalog.ImportSkip: "skip",
-		catalog.ImportRefresh: "refresh", catalog.ImportUnchanged: "unchanged",
-	}
-	reasons := [...]string{
-		catalog.ImportNew:               "new entry",
-		catalog.ImportIdentical:         "identical to",
-		catalog.ImportSameBatch:         "identical to an earlier item in this import",
-		catalog.ImportSameServerInBatch: "new entry; also uses an API Server shown above",
-		catalog.ImportKeepMetadata:      "keep ID and management info:",
-		catalog.ImportRequiresRefresh:   "source changed; use --refresh for",
-	}
 	fmt.Fprintln(out, "\n"+tr("Import preview"))
 	for _, problem := range problems {
 		label := problem.Source
@@ -201,11 +268,11 @@ func writeImportPreview(out io.Writer, lang language, items []importconfig.Impor
 		fmt.Fprintln(out, tr("invalid:"), display(label+": "+lang.localize(problem.Err).Error()))
 	}
 	for _, item := range items {
-		reason := tr(reasons[item.Reason])
+		reason := tr(importReasons[item.Reason])
 		if item.ExistingID != "" {
 			reason += " " + item.ExistingID
 		}
-		fmt.Fprintf(out, "%s: %s [%s] | %s | %s", tr(actions[item.Action]),
+		fmt.Fprintf(out, "%s: %s [%s] | %s | %s", tr(importActions[item.Action]),
 			display(item.Metadata.Name), display(item.Context), display(item.Server), reason)
 		if item.Action == catalog.ImportAdd && item.ExistingServer {
 			fmt.Fprint(out, " | "+tr("API Server also used by an existing entry"))
@@ -218,7 +285,12 @@ func writeImportPreview(out io.Writer, lang language, items []importconfig.Impor
 }
 
 func (a app) sourcePrompt() (importconfig.ImportSource, error) {
-	answer, err := a.console.ask(a.lang.text("Source: [1] local file, [2] old config-* files, [3] SSH, [q] cancel: "))
+	u := newCLIUI(a.console.out, a.lang)
+	u.heading(a.lang.text("Import source"))
+	for i, label := range []string{"Local kubeconfig file", "Legacy ~/.kube/config-* files", "SSH host"} {
+		fmt.Fprintf(u.out, "  %d. %s\n", i+1, a.lang.text(label))
+	}
+	answer, err := a.console.ask(a.lang.text("Enter a number (q or Enter to cancel): "))
 	if err != nil {
 		return importconfig.ImportSource{}, err
 	}
@@ -284,18 +356,28 @@ func importContextOptions(lang language, contexts []importconfig.SourceContext) 
 }
 
 func (a app) chooseContexts(source string, contexts []importconfig.SourceContext) ([]string, error) {
-	options := importContextOptions(a.lang, contexts)
-	fmt.Fprintf(a.console.out, a.lang.text("\nSource: %s\n"), display(source))
+	u := newCLIUI(a.console.out, a.lang)
+	u.heading(a.lang.text("Select contexts"))
+	u.fields(uiIndent, field("Source", source))
 	defaultChoice := ""
 	var names []string
-	for i, option := range options {
+	for i, option := range contexts {
 		mark := ""
-		if option.current {
+		if option.Current {
 			mark = " *"
 			defaultChoice = strconv.Itoa(i + 1)
 		}
-		fmt.Fprintf(a.console.out, "%d. %s%s | %s\n", i+1, display(option.name), mark, display(option.detail))
-		names = append(names, option.name)
+		u.heading(fmt.Sprintf("%d. %s%s", i+1, display(option.Name), mark))
+		if option.Problem != nil {
+			u.fields(uiIndent, detailField{"Problem", a.lang.localize(option.Problem).Error(), uiWarning})
+		} else {
+			u.fields(uiIndent, field("API Server", option.Details.Server),
+				field("User", option.Details.User), field("Namespace", namespaceLabel(a.lang, option.Details.Namespace, option.Details.NamespaceImplicit)))
+		}
+		names = append(names, option.Name)
+	}
+	if defaultChoice != "" {
+		u.note(a.lang.text("* = source current context"), uiPlain)
 	}
 	answer, err := a.console.ask(fmt.Sprintf(a.lang.text("Contexts (comma-separated numbers, all, q; default %s): "), defaultChoice))
 	if err != nil {

@@ -35,6 +35,7 @@ type Item struct {
 	Server, Cluster, User, Namespace string
 	Dependencies                     []string
 	ConfigProblem                    error
+	NamespaceImplicit                bool
 }
 
 // Status 保留既有列表和筛选的优先级；历史观测仍在 Entry.Probe。
@@ -92,6 +93,7 @@ func describeEntry(tx library.Transaction, entry catalog.Entry) Item {
 	return Item{
 		Entry: entry, Server: details.Server, Cluster: details.Cluster, User: details.User,
 		Namespace: details.Namespace, Dependencies: details.Dependencies, ConfigProblem: problem,
+		NamespaceImplicit: details.NamespaceImplicit,
 	}
 }
 

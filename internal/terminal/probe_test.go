@@ -209,8 +209,8 @@ func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 				!strings.Contains(got, "first") || !strings.Contains(got, test.want) || strings.Contains(got, "second") {
 				t.Fatalf("迟到取消覆盖了用例结果: output=%q, err=%v", got, err)
 			}
-			if !strings.HasPrefix(got, "┌") || !strings.HasSuffix(got, "┘\n") {
-				t.Fatalf("探测输出只能包含表格: output=%q", got)
+			if !strings.HasPrefix(got, "Probe results\n") || strings.Contains(got, "┌") {
+				t.Fatalf("探测输出应是单份低边框列表: output=%q", got)
 			}
 		})
 	}
