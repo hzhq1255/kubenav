@@ -99,16 +99,58 @@ func flagCommand(use, short string, define func(*flag.FlagSet) func([]string) er
 
 func writeCLIHelp(out io.Writer, lang language, root *cobra.Command) {
 	t := lang.text
-	fmt.Fprintln(out, t("KubeNav manages standalone Kubernetes contexts."))
+	u := newCLIUI(out, lang)
+	u.heading(t("KubeNav manages standalone Kubernetes contexts."))
 	fmt.Fprintln(out)
-	fmt.Fprintf(out, "  %s %s  %s\n", root.Name(), t("[NAME|ID]"), t("Search and switch the global default"))
-	for _, cmd := range root.Commands() {
-		fmt.Fprintf(out, "  %s %-24s %s\n", root.Name(), cmd.Name()+t(strings.TrimPrefix(cmd.Use, cmd.Name())), t(cmd.Short))
-		cmd.Flags().VisitAll(func(f *pflag.Flag) {
-			fmt.Fprintf(out, "    %-24s %s\n", strings.Join(flagNames(f), ", "), t(f.Usage))
-		})
+	u.heading(t("Common examples"))
+	writeHelpLine(u, uiIndent, root.Name(), t("Search and switch the global default"))
+	writeHelpLine(u, uiIndent, root.Name()+" -e dev", t("Switch only this zsh session"))
+	writeHelpLine(u, uiIndent, root.Name()+" current", t("Show what is active now"))
+	fmt.Fprintln(out)
+	for _, group := range []struct {
+		title string
+		names string
+	}{
+		{"Switch and inspect", "use current ns ls show"},
+		{"Manage and verify entries", "import edit rm probe"},
+		{"Library and terminal", "backup restore tui"},
+	} {
+		u.heading(t(group.title))
+		for _, name := range strings.Fields(group.names) {
+			for _, cmd := range root.Commands() {
+				if cmd.Name() == name && !cmd.Hidden {
+					writeHelpLine(u, uiIndent, root.Name()+" "+cmd.Use, t(cmd.Short))
+					cmd.Flags().VisitAll(func(f *pflag.Flag) {
+						if !f.Hidden {
+							writeHelpLine(u, uiIndent+uiIndent, strings.Join(flagNames(f), ", "), t(f.Usage))
+						}
+					})
+					break
+				}
+			}
+		}
+		if group.title == "Library and terminal" {
+			writeHelpLine(u, uiIndent, root.Name()+" help", t("Show this help"))
+		}
+		fmt.Fprintln(out)
 	}
-	fmt.Fprintf(out, "\n  %s\n", t(`Set "language" (zh-CN, en or auto) in ~/.config/kswitch/config.json (or $XDG_CONFIG_HOME/kswitch/config.json).`))
+	u.heading(t("Settings"))
+	u.write(uiIndent, uiIndent, t(`Set "language" (zh-CN, en or auto) in ~/.config/kswitch/config.json (or $XDG_CONFIG_HOME/kswitch/config.json).`), uiPlain, true)
+}
+
+func writeHelpLine(u cliUI, indent, name, description string) {
+	width := cellWidth(indent + name)
+	descriptionX := 38
+	if u.width < uiWide {
+		descriptionX = 32
+	}
+	if u.width >= uiNarrow && width+2 <= descriptionX {
+		prefix := indent + u.paint(name, uiFocus) + strings.Repeat(" ", descriptionX-width)
+		u.write(prefix, strings.Repeat(" ", descriptionX), description, uiPlain, true)
+		return
+	}
+	fmt.Fprintln(u.out, indent+u.paint(name, uiFocus))
+	u.write(indent+uiIndent, indent+uiIndent, description, uiPlain, true)
 }
 
 func flagNames(f *pflag.Flag) []string {

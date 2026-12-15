@@ -82,7 +82,8 @@ func TestSettingsUseXDGAndKeepExistingFiles(t *testing.T) {
 		t.Fatalf("shell completion created settings: %v", err)
 	}
 	if out := invoke(t, "", "help"); !strings.Contains(out, "查看实际生效的配置") ||
-		!strings.Contains(out, "在 ~/.config/kswitch/config.json（或 $XDG_CONFIG_HOME/kswitch/config.json）中设置 language") ||
+		!strings.Contains(out, "~/.config/kswitch/config.json") ||
+		!strings.Contains(out, "$XDG_CONFIG_HOME/kswitch/config.json）中设置 language") ||
 		strings.Contains(out, "--lang") {
 		t.Fatalf("unexpected help:\n%s", out)
 	}

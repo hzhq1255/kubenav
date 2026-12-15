@@ -1,0 +1,86 @@
+# `kubenav current`
+
+> 核对基准：2026-12-15 / v0.2.0-dev 工作区
+
+显示当前进程实际生效的 kubeconfig 环境：可能是受管条目，也可能是库外文件或多文件合并结果。无选项时输出键值详情；`--prompt` 和 `--get-*` 是独立的机器输出模式。
+
+## 语法
+
+```sh
+kubenav current
+kubenav current --prompt
+kubenav current --get-config-name
+kubenav current --get-context
+kubenav current --get-user
+kubenav current --get-cluster
+kubenav current --get-namespace
+```
+
+## 选项
+
+| 选项 | 说明 |
+| --- | --- |
+| `--prompt` | 依次输出显示名称、context、命名空间三行 |
+| `--get-config-name` | 只输出生效配置的显示名称 |
+| `--get-context` | 只输出生效 context 名称 |
+| `--get-user` | 只输出 kubeconfig 用户引用名；没有时输出空行 |
+| `--get-cluster` | 只输出 kubeconfig 集群引用名 |
+| `--get-namespace` | 只输出生效命名空间；未设置时为 `default` |
+
+机器模式必须单独使用，不能组合，也不能附加其他参数；`current --help` 是参数错误，不是帮助入口。
+
+## 行为
+
+- 优先读取调用进程的 `KUBECONFIG`，按 Kubernetes 客户端规则处理多路径和优先级；环境变量未设置或为空时才使用全局默认 `~/.kube/config`。
+- 实际生效配置可能在库外。能成功读取配置，不等于它通过了受管条目的摘要校验。
+- 能识别为受管条目，且受管 YAML 的 context 仍与目录记录一致时，显示受管条目的名称和 ID；否则按库外配置显示。
+- 读取时持全局锁，避免与原子切换同时发生；受管路径还会在同一快照中读取库事务。
+- 不探测服务，不访问 API Server，也不运行 kubeconfig 中的 `exec` 或 `auth-provider`。
+
+## 输出（人读）
+
+输出到 stdout，标题是实际生效的 context 名称，随后按三组展示：
+
+1. **范围**：`范围` 为「库外配置」或「受管条目」+ `ID`；`生效入口` 为「全局默认」或字面值 `KUBECONFIG`；`全局默认` 显示默认条目 ID、「库外或未设置」或「与实际生效条目相同」。
+2. **Kubernetes 引用**：`上下文`、`用户引用`、`集群引用`、`命名空间`、`API 地址`。
+3. **来源**：按优先级列出 `配置来源（优先级 N）`，再给出 `生效上下文来源`、`集群来源`，有用户引用时给出 `用户引用来源`。
+
+- 「受管条目」「全局默认」「实际生效」「来源 current-context」是不同概念；本页不会用同一个标签混用它们。
+- 命名空间未显式设置时显示 `default（隐式）`；空的可选字段显示 `—`。
+- 来源路径和 API 地址保留完整值；超宽时折行，不截断。
+- `≥112` 列使用对齐的标签和值；`72–111` 列标签与值同排，长值换行；`<72` 列标签仍在值前，必要时标签单独成行。
+- 输出流不是 TTY 时按 80 列折行参考，保留可复制值；只有 stdout 是 TTY、未设置 `NO_COLOR` 且 `TERM` 不是 `dumb` 时才加语义色。
+- 不输出 kubeconfig 正文、token、私钥或未经确认已脱敏的下游错误。
+
+## 退出码
+
+| 情况 | 退出码 |
+| --- | --- |
+| 成功输出详情或机器字段 | `0` |
+| 参数错误、配置缺失/不可读/无效、读取失败 | `1` |
+| 交互取消 | 不适用；本命令不读取交互输入 |
+
+## 副作用与错误边界
+
+- 只读：不写受管 YAML、不切换全局默认、不修改 `KUBECONFIG`、不保存探测结果。
+- 读取期间持有全局锁 `~/.kswitch-default.guard`；受管路径另持库锁。锁文件会保留，供后续进程复用同一 inode。
+- 首次运行会按全局启动流程创建设置文件和库锁（默认语言 `zh-CN`）；不会创建条目或数据库。
+- `KUBECONFIG` 指向缺失或无效文件时直接失败，stdout 为空；不会退回全局默认掩盖错误。
+- 库外配置、合并多文件配置和受管条目使用同一套读取规则；只有 context 与目录记录一致时才显示为受管条目。
+
+## 机器协议
+
+以下输出冻结在传输层，不套列表、详情、宽度、颜色或本地化样式；`NO_COLOR` 和非 TTY 都不改变字节：
+
+- `current --prompt`：三行，依次为显示名称、context、命名空间，每行以换行结束，没有额外空行。显示名称在受管条目时取条目名称，否则取 context。命名空间未设置时由当前读取层归一化为 `default` 输出；人读详情才标记「隐式」。
+- `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace`：各输出一行加换行。`--get-user` 没有用户引用时是空行；`--get-namespace` 未设置时输出 `default`。
+- 输出值经过终端安全净化：控制字符和格式字符替换为 `�`，字段顺序、换行和空值语义不变。
+- 机器模式失败时 stdout 为空，错误写入 stderr，退出码 `1`；不会输出部分字段。
+- `__complete`、`__command_metadata` 和 `-e` 的包装载荷不受本命令 UI 改版影响；详见[`help`](help.md)和[`use`](use.md)。
+
+## 相关文档
+
+- [架构设计：切换与状态](../../architecture.md#切换与状态)
+- [兼容契约：zsh 与 CLI](../../architecture.md#兼容契约)
+- [`use`](use.md)（全局与会话切换）
+- [`ns`](ns.md)（命名空间写入）

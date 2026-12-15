@@ -1,0 +1,95 @@
+# `internal/terminal`
+
+> 核对基准：2026-12-15 / v0.2.0-dev 工作区
+
+CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
+
+## 职责
+
+| 负责 | 不负责 |
+| --- | --- |
+| 解析路径、语言偏好和包装模式，组装 `library.Store` 与各用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
+| 注册子命令、保留既有参数语法和简写路由 | 判定导入冲突、摘要接管或删除引用 |
+| CLI 参数适配、交互菜单、预览/确认和结果输出 | 解析 kubeconfig、探测集群或生成备份归档 |
+| 全屏 TUI、内联选择器和命名空间选择器 | 作为公开 Go SDK 或让界面各自实现写入 |
+| 人读本地化和机器协议写出 | 决定持久化格式、退出条件或业务状态 |
+
+## 边界与不变量
+
+### 共享用例
+
+- `app` 持有 `activation.Environment`、`activation.Namespace`、`directory.Directory`、`importconfig.Importer`、`probe.Observation` 和 `transfer.Transfer`，由 `wiring.go` 按能力组装。
+- CLI 和 TUI 调用同一用例方法；界面只决定输入方式、字段顺序、预览排版和结果呈现。TUI 不构造 CLI 参数，也不截取 CLI 输出作为业务判断依据。
+- 导入/刷新、删除和恢复直接消费 `ImportItem`、`ImportProblem`、`RemovalPreview`、`RestorePreview`；CLI 预览和 `tui_preview.go` 各自排版。编辑、切换、`current` 和探测在 TUI 中也使用结构化字段或文档。`tuiAdapter`、`writeDetails` 和若干 `write*Preview` 旧适配仍保留在代码中，但当前 TUI 不设置 `metadataFunc`，不会经它们取得业务结果。
+- 确认和提交是两步：预览数据来自用例，确认由 `console` 或 TUI 对话框完成，提交仍由用例在锁内复核。界面不缓存提交结果，也不因重绘或尺寸变化触发写操作。
+
+### 机器协议
+
+- `__command_metadata commands|flags` 在读取路径和打开库之前返回；命令和选项来自 Cobra 注册，逐行输出、保持顺序，不初始化配置库。
+- `__complete` 输出成对的 ID 和名称，每项两行；允许尾随参数，但只有不带参数时才跳过语言偏好加载。`current --prompt` 固定三行：显示名称（可认领时为条目名称，否则为 context）、context、namespace；省略命名空间时按 Kubernetes 规则输出 `default`。
+- `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace` 各输出一行；用户为空时为空行，缺省 namespace 输出 `default`。这些模式不加载语言偏好。
+- 机器模式直接写原流，不经过列表、宽度、颜色、折行或本地化组件；不探测终端宽度。字段顺序、换行、空行和转义属于兼容契约。
+- **`-e` 载荷。** 直接运行二进制时，成功只输出受管路径。设置 `_KSWITCH_ZSH_WRAPPER=1` 或 `tty` 时，先输出一行 `KSWITCH-ENV <人读提示>`，再输出原始路径；包装函数在首个换行处分割。提示随语言变化，但首行前缀、顺序、换行和路径本身冻结；不给载荷加色或重排。失败、取消和接管提醒只走 stderr。
+- 退出码由 `Execute` 统一映射：成功 `0`、错误 `1`、显式取消 `2`。错误和取消写 stderr；取消是中性结果，不写成成功。
+
+### 输出流与能力
+
+- 普通结果、详情和帮助写 stdout；交互菜单、预览/确认、警告、错误和取消写 stderr。`console` 的输入读取与提示输出分离，允许重定向输入继续使用编号菜单和确认。
+- 只要 `NO_COLOR` 存在（包括空值）、`TERM=dumb` 或目标流不是 TTY，就不发 SGR、清屏或光标控制。`TERM=dumb` 的行式回退使用 `-` 和 `...` 等 ASCII 装饰，不改写用户数据。
+- 人读宽度按目标 writer 的内宽计算，TUI 按全屏和组件内宽计算；断点为 `<72`、`72–111`、`≥112`。字素宽度、截断和折行使用 `uniseg`，不按字节或 rune 数估算。
+- `display` 在写出前把控制字符和格式字符替换为 `�`；TUI 额外转义 tview 标签。净化发生在排版前，样式不改变可见宽度。
+- 非 TTY 输入仍可完成编号选择与 `[y/N]` 确认；空确认表示取消，EOF 不循环等待。全屏选择器要求 stdin 和 stderr 都是 TTY 且 `TERM != dumb`，否则退回行式菜单。
+- `tui` 要求 stdin 和 stdout 都是交互终端且 `TERM != dumb`；否则向 stderr 给出 `kubenav ls` / `kubenav help` 提示并返回错误，不模拟全屏。全屏小于 36 列 × 12 行时显示放大提示，保留取消/退出，不执行隐藏的写操作。
+- CLI 的全屏选择器在未注入 `screen` 时使用控制终端（`/dev/tty`），不占用用于返回会话路径的 stdout；测试可以传入模拟屏幕。
+
+### 结构化界面数据
+
+- `ui.go` 定义 `uiRole`、`detailField`、`cliUI` 和共享的字段/折行/裁剪规则。`detailField` 是视图数据：标签、值和语义角色；业务状态来自用例字段，界面只映射颜色和强调。
+- `entryDetails` 把 `directory.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`currentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段，不各自解析 CLI 文本。
+- `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行；`table.go` 的盒框表格仍用于旧探测 TUI 适配，不再是普通 CLI 列表的默认样式。
+- `tui_style.go` 定义 TUI 的角色配色、文档/小节/提示模型和折行；`tui_dialog.go` 定义输入、表单、选择、确认和结果对话框；`tui_preview.go` 消费结构化预览；`tui_actions.go` 执行 TUI 操作。`selector.go` 和 `namespace_picker.go` 是内联全屏选择器。
+- 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。
+
+## 接口
+
+| 接口 | 用途 |
+| --- | --- |
+| `Execute(args, in, out, stderr) int` | 进程入口；执行分派并映射退出码 |
+| `run`、`paths`、`executeCobra` | 路径/语言/库组装、帮助旁路、Cobra 分派和裸调用简写 |
+| `newApp`、`app` | 按能力组装用例；CLI 与 TUI 共用 |
+| `console` | 读取输入、交互提示、确认和表单回调；默认写 stderr |
+| `cliUI`、`newCLIUI`、`detailField`、`field` | CLI 字段、角色、折行、裁剪和颜色能力 |
+| `writeCatalogList`、`entryDetails`、`currentDetailFields` | 列表与详情字段模型 |
+| `writeCLIImportPreview`、`writeCLIRemovalPreview`、`writeCLIRestorePreview` | 消费用例预览数据的 CLI 排版 |
+| `terminalUI`、`newTerminalUI`、`chooseOnScreen`、`chooseNamespaceOnScreen` | 全屏导航台与内联选择器 |
+| `writeCLIHelp`、`writeCommandMetadata`、`completeCommand` | 帮助与机器输出 |
+| `language`、`loadLanguage`、`localize` | 人读本地化；不用于机器字段 |
+
+## 常见改动
+
+| 改动 | 约束 |
+| --- | --- |
+| 新增子命令 | 在 `cobraRoot` 注册，加入帮助分组，补参数语法和退出码说明；机器元数据从同一注册生成 |
+| 新增显示字段 | 先让用例提供结构化数据，再加入 `entryDetails`/`currentDetailFields` 或 TUI 文档；不要从 CLI 字符串反解析 |
+| 新增预览/确认 | 用例返回值类型，CLI 与 TUI 分别排版；保持默认取消、阻断原因和提交只执行一次 |
+| 调整样式或断点 | 改 `ui.go`、列表或 TUI 主题；覆盖 60/80/120、CJK、空列、`NO_COLOR` 和非 TTY，机器输出保持不变 |
+| 调整机器协议 | 单独冻结写出分支，补字节比对和真实 zsh 验证；人读快照不能替代协议测试 |
+| 新增选择器输入 | 保持 TTY 全屏与行式菜单的同一候选语义；过滤基于原值，不用截断后的文本 |
+
+## 验证
+
+- `go test ./internal/terminal -count=1`
+- 涉及并发、取消或 TUI 后台任务时补 `go test -race ./internal/terminal`
+- 重点测试：`ui_test.go`、`catalog_list_test.go`、`table_test.go`、`selector_test.go`、`namespace_test.go`、`import_test.go`、`operations_test.go`、`backup_test.go`、`probe_test.go`、`machine_bytes_test.go`、`registry_test.go`、`cobra_test.go`、`tui_test.go`
+- 人工或 PTY 检查 60/80/120 列、CJK/组合字符、彩色与 `NO_COLOR`（含空值）、`TERM=dumb`、管道/文件、仅一条流为 TTY；确认机器输出无 ANSI
+- 真实 zsh 的 `-e`、补全和提示符用 `zsh -f tests/shell.zsh <二进制>`；跨版本输出对照使用已发布二进制，同版本自测不能替代
+
+## 相关文档
+
+- [终端界面设计规范](../../design.md)
+- [架构设计：用例与界面](../../architecture.md#用例与界面)
+- [架构设计：兼容契约](../../architecture.md#兼容契约)
+- [架构设计：可选的 shell 集成](../../architecture.md#可选的-shell-集成)
+- [`internal/commands/directory`](directory.md)
+- [`internal/commands/importconfig`](importconfig.md)
+- [`internal/commands/activation`](activation.md)

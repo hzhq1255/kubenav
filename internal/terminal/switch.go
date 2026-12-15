@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/spf13/cobra"
 )
 
@@ -48,11 +49,15 @@ func (a app) switchDefault(id string) error {
 		return err
 	}
 	if adopted {
-		fmt.Fprintln(a.console.out, a.lang.text("Config changed; switching will use the current file."))
+		newCLIUI(a.console.out, a.lang).note(a.lang.text("Config changed; switching will use the current file."), uiWarning)
 	}
 	entry, err := a.environment.SwitchDefault(id)
 	if err == nil {
-		fmt.Fprintf(a.out, a.lang.text("Global default: %s (%s)\n"), display(entry.Name), entry.ID)
+		if a.tuiAdapter() {
+			fmt.Fprintf(a.out, a.lang.text("Global default: %s (%s)\n"), display(entry.Name), entry.ID)
+		} else {
+			newCLIUI(a.out, a.lang).result("Switched global default", entry.Name+" ("+entry.ID+")", uiSuccess)
+		}
 	}
 	return err
 }
@@ -145,6 +150,11 @@ func (a app) current(mode currentOutput) error {
 		_, err := fmt.Fprintln(a.out, display(value))
 		return err
 	}
+	if !a.tuiAdapter() {
+		title, groups := currentDetailFields(a.lang, active, a.environment.DefaultID(), os.Getenv("KUBECONFIG") != "")
+		newCLIUI(a.out, a.lang).detail(title, groups...)
+		return nil
+	}
 	tr := a.lang.text
 	fmt.Fprintf(a.out, tr("Context: %s\nAPI Server: %s\nUser: %s\nNamespace: %s\n"),
 		display(details.Context), display(details.Server), display(details.User), display(details.Namespace))
@@ -163,4 +173,38 @@ func (a app) current(mode currentOutput) error {
 		fmt.Fprintf(a.out, tr("Managed: %s (%s)\n"), display(name), active.Managed.ID)
 	}
 	return nil
+}
+
+func currentDetailFields(lang language, active activation.Current, defaultID string, fromEnv bool) (string, [][]detailField) {
+	d := active.Details
+	scope := []detailField{field("Scope", lang.text("Outside the library"))}
+	if active.Managed != nil {
+		scope = []detailField{field("Managed entry", active.Managed.Name), field("ID", active.Managed.ID)}
+	}
+	origin := lang.text("Global default")
+	if fromEnv {
+		origin = "KUBECONFIG"
+	}
+	scope = append(scope, field("Activation", origin))
+	defaultValue := defaultID
+	switch {
+	case defaultID == "":
+		defaultValue = lang.text("Outside the library or unset")
+	case active.Managed != nil && active.Managed.ID == defaultID:
+		defaultValue = lang.text("Matches the effective entry")
+	}
+	scope = append(scope, field("Global default", defaultValue))
+	refs := []detailField{field("Context", d.Context), field("User", d.User), field("Cluster", d.Cluster),
+		field("Namespace", namespaceLabel(lang, d.Namespace, d.NamespaceImplicit)), field("API Server", d.Server)}
+	var sources []detailField
+	if len(active.Sources) > 0 {
+		for i, source := range active.Sources {
+			sources = append(sources, field(fmt.Sprintf(lang.text("Config source %d"), i+1), source))
+		}
+	}
+	sources = append(sources, field("Effective context from", active.ContextSource), field("Cluster from", active.ClusterSource))
+	if d.User != "" {
+		sources = append(sources, field("User from", active.UserSource))
+	}
+	return d.Context, [][]detailField{scope, refs, sources}
 }

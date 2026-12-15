@@ -20,6 +20,7 @@ const MaxConfigBytes = 16 << 20
 type Details struct {
 	Context, Cluster, User, Namespace, Server string
 	Dependencies                              []string
+	NamespaceImplicit                         bool
 }
 
 type Active struct {
@@ -84,6 +85,7 @@ func Describe(config *api.Config, name string) (Details, error) {
 	details := Details{Context: name, Cluster: context.Cluster, User: context.AuthInfo, Namespace: context.Namespace, Server: server.String()}
 	if details.Namespace == "" {
 		details.Namespace = "default"
+		details.NamespaceImplicit = true
 	}
 	if context.AuthInfo != "" {
 		auth := config.AuthInfos[context.AuthInfo]

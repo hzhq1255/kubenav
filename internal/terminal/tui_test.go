@@ -1,8 +1,10 @@
 package terminal
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +15,10 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/commands/transfer"
 	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/rivo/tview"
 )
@@ -78,34 +84,67 @@ func (d uiDriver) post(event tcell.Event) {
 	d.ui.screen.QueueEvent(event)
 }
 
+func (d uiDriver) dismissIfDialog() {
+	d.t.Helper()
+	var showing bool
+	d.ui.screen.QueueUpdate(func() { showing = d.ui.dialogKey != nil })
+	if showing {
+		d.press(tcell.KeyEscape)
+	}
+}
+
+func (d uiDriver) resize(width, height int) {
+	d.t.Helper()
+	d.ui.screen.QueueUpdateDraw(func() { d.screen.SetSize(width, height) })
+}
+
+func (d uiDriver) snapshot() (string, bool) {
+	d.t.Helper()
+	var output strings.Builder
+	var colored bool
+	d.ui.screen.QueueUpdate(func() {
+		cells, width, _ := d.screen.GetContents()
+		for i := 0; i < len(cells); {
+			if i > 0 && i%width == 0 {
+				output.WriteByte('\n')
+			}
+			text := string(cells[i].Runes)
+			output.WriteString(text)
+			fg, bg, _ := cells[i].Style.Decompose()
+			colored = colored || fg != tcell.ColorDefault || bg != tcell.ColorDefault
+			// 宽字符的第二格可能残留旧模拟数据，但用户看不到。
+			i += max(1, cellWidth(text))
+		}
+	})
+	return output.String(), colored
+}
+
 func (d uiDriver) expect(parts ...string) {
 	d.t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		var output strings.Builder
-		d.ui.screen.QueueUpdate(func() {
-			cells, width, _ := d.screen.GetContents()
-			for i := 0; i < len(cells); {
-				if i > 0 && i%width == 0 {
-					output.WriteByte('\n')
-				}
-				text := string(cells[i].Runes)
-				output.WriteString(text)
-				// 宽字符占两个终端单元格。第二格可能残留旧的模拟数据，但用户看不到。
-				i += max(1, tview.TaggedStringWidth(text))
-			}
-		})
+		output, _ := d.snapshot()
 		all := true
 		for _, part := range parts {
-			all = all && strings.Contains(output.String(), part)
+			all = all && strings.Contains(output, part)
 		}
 		if all {
 			return
 		}
 		if time.Now().After(deadline) {
-			d.t.Fatalf("waiting for %q; screen:\n%s", parts, output.String())
+			d.t.Fatalf("waiting for %q; screen:\n%s", parts, output)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func (d uiDriver) forbid(parts ...string) {
+	d.t.Helper()
+	output, _ := d.snapshot()
+	for _, part := range parts {
+		if strings.Contains(output, part) {
+			d.t.Fatalf("unexpected %q; screen:\n%s", part, output)
+		}
 	}
 }
 
@@ -138,7 +177,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.expect("Local kubeconfig path")
 	d.typeText(source)
 	d.press(tcell.KeyEnter)
-	d.expect("Select contexts", "✓", "another")
+	d.expect("Select contexts", "> [x] *", "another")
 	d.press(tcell.KeyUp)
 	d.typeText(" ")
 	d.press(tcell.KeyDown)
@@ -154,10 +193,11 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.press(tcell.KeyTab)
 	d.typeText("from TUI")
 	d.press(tcell.KeyTab, tcell.KeyEnter)
-	d.expect("Import preview", "add: Lab entry", "Cancel", "Write the previewed changes")
+	d.expect("Import preview", "add: Lab entry", "> Cancel", "Write the previewed changes", "[y/N]")
 	d.press(tcell.KeyDown, tcell.KeyEnter)
 	d.expect("Saved 1 entries", "Lab entry")
-	d.press(tcell.KeyEscape)
+	d.expect("> a  Import")
+	d.press(tcell.KeyRight)
 
 	// 搜索、编辑元数据、探测、切换默认配置，再检查详情。
 	d.typeText("/")
@@ -170,16 +210,15 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.press(tcell.KeyCtrlU)
 	d.typeText("Renamed")
 	d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
-	d.expect("Save management info", "Cancel")
+	d.expect("Save this entry's management info", "> Cancel", "Renamed")
 	d.typeText("y")
-	d.expect("Done.", "Renamed")
-	d.press(tcell.KeyEscape)
+	d.expect("Management info saved: Renamed")
 	d.typeText("p")
-	d.expect("NAME", "K8S VERSION", "STATUS", "IDENTITY", "REVIEW API", "v1.34.0", "available", "identity verified", "v1:201")
+	d.expect("Probe", "Kubernetes version", "Service: available", "Identity check: identity verified", "Review API attempts", "v1.34.0", "v1:201")
 	d.press(tcell.KeyEscape)
 	d.typeText("u")
 	d.expect("Global default: Renamed")
-	d.press(tcell.KeyEscape, tcell.KeyEnter)
+	d.press(tcell.KeyEnter)
 	d.expect("Context details", "Cluster: cluster")
 	d.press(tcell.KeyEscape)
 
@@ -189,8 +228,8 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.expect("Backup output path")
 	d.typeText(bundle)
 	d.press(tcell.KeyEnter)
-	d.expect("Backup saved")
-	d.press(tcell.KeyEscape)
+	d.expect("Private backup saved (unencrypted credentials)")
+	d.dismissIfDialog()
 	previewRestore := func() {
 		d.typeText("r")
 		d.expect("Backup input path")
@@ -203,14 +242,14 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	}
 	previewRestore()
 	d.press(tcell.KeyEnter)
-	d.expect("/ Search")
+	d.expect("Cancelled.")
 	if _, err := os.Stat(restored); !os.IsNotExist(err) {
 		t.Fatalf("cancelling at the restore preview published the library: %v", err)
 	}
 	previewRestore()
 	d.typeText("y")
 	d.expect("Restored library")
-	d.press(tcell.KeyEscape)
+	d.dismissIfDialog()
 
 	d.typeText("d")
 	d.expect("global default; switch it before deleting")
@@ -219,16 +258,15 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.press(tcell.KeyUp)
 	d.typeText("u")
 	d.expect("Global default: bootstrap")
-	d.press(tcell.KeyEscape, tcell.KeyDown)
+	d.press(tcell.KeyDown)
 	d.typeText("d")
-	d.expect("Delete Renamed", "Global default: not referenced", "Delete this entry", "Cancel")
+	d.expect("Delete entry", "Renamed", "Global default: not referenced", "Delete this entry", "> Cancel")
 	d.press(tcell.KeyEnter) // 默认选中「取消」。
-	d.expect("2/2 contexts", "Renamed")
+	d.expect("Cancelled.", "2/2 contexts", "Renamed")
 	d.typeText("d")
 	d.expect("Delete this entry", "Cancel")
 	d.typeText("y")
-	d.expect("Done.", "1/1 contexts")
-	d.press(tcell.KeyEscape)
+	d.expect("Deleted entry and credential file: Renamed", "1/1 contexts")
 
 	d.ui.screen.QueueUpdate(func() { d.screen.SetSize(55, 18) })
 	d.post(tcell.NewEventResize(55, 18))
@@ -273,28 +311,256 @@ func TestTUIImportAndSourceRefreshWaitForConfirmation(t *testing.T) {
 	d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
 	d.expect("Import preview", "add: candidate", "Cancel")
 	d.press(tcell.KeyEnter)
-	d.expect("/ Search")
+	d.expect("Cancelled.")
 	if got := entries(t, env.store); len(got) != 1 || got[0].ID != original.ID {
 		t.Fatalf("import cancellation did not preserve the original catalog")
 	}
 
 	put(t, source, config("https://after.example.invalid", "test-after"))
 	d.typeText("R")
-	d.expect("Import preview", "refresh: Existing entry", "https://after.example.invalid", "Cancel")
+	d.expect("Refresh preview", "refresh: Existing entry", "https://after.example.invalid", "Cancel")
 	d.press(tcell.KeyEscape)
-	d.expect("/ Search")
+	d.expect("Cancelled.")
 	if got := entries(t, env.store)[0]; got.Digest != original.Digest {
 		t.Fatal("refresh changed the configuration before confirmation")
 	}
 	d.typeText("R")
-	d.expect("Import preview", "refresh: Existing entry", "Write the previewed changes")
+	d.expect("Refresh preview", "refresh: Existing entry", "Write the previewed changes")
 	d.press(tcell.KeyDown, tcell.KeyEnter)
 	d.expect("Saved 1 entries")
-	d.press(tcell.KeyEscape)
 	quit()
 	if got := entries(t, env.store); len(got) != 1 || got[0].ID != original.ID ||
 		got[0].Digest == original.Digest || got[0].Name != original.Name {
 		t.Fatal("confirmed refresh did not replace only the selected entry's configuration")
+	}
+}
+
+func TestTUIDirectoryResponsiveFocusAndEffectiveContext(t *testing.T) {
+	env := isolate(t)
+	t.Setenv("NO_COLOR", "")
+	const mixed = "研发 e\u0301 [red]"
+	for _, entry := range []struct{ name, token, host string }{
+		{"Alpha", "test-alpha", "alpha"}, {mixed, "test-mixed", "cjk"},
+	} {
+		path := filepath.Join(env.home, entry.host+".yaml")
+		put(t, path, strings.Replace(config("https://"+entry.host+".example.invalid", entry.token), ", namespace: team", "", 1))
+		invoke(t, "y\n", "import", "--no-edit", "--name", entry.name, "--group", "ops", path)
+	}
+	invoke(t, "", "use", "Alpha")
+	ext := filepath.Join(env.home, "external config.yaml")
+	put(t, ext, strings.ReplaceAll(config("https://outside.example.invalid", "test-outside"), "shared", "actual-context"))
+	t.Setenv("KUBECONFIG", ext)
+
+	d, quit := startTestUI(t, testApp(env, english))
+	d.expect("KubeNav  /  Context library", "Global default: Alpha", "Actions", "> * Alpha", "Status", "default (implicit)", "API Server", "* = global default")
+	d.forbid("CURRENT", "┼", "test-mixed")
+	d.press(tcell.KeyDown)
+	d.expect(">   " + mixed)
+	var selected string
+	d.ui.screen.QueueUpdate(func() {
+		item, _ := d.ui.selected()
+		selected = item.ID
+	})
+	d.typeText("g")
+	d.expect("Filter by exact group", "> ")
+	d.typeText("ops")
+	d.press(tcell.KeyEnter)
+	d.expect("Group: ops", ">   "+mixed)
+	d.press(tcell.KeyLeft)
+	d.expect("> l  Catalog", "Group: ops")
+
+	for _, size := range []struct{ w, h int }{{111, 18}, {112, 18}, {80, 18}, {71, 18}, {72, 18}, {60, 12}, {120, 24}} {
+		d.resize(size.w, size.h)
+		d.expect("Group: ops", ">   "+mixed, "not probed", "Enter Details")
+		if size.w >= uiWide {
+			d.expect("Actions", "API Server")
+		} else {
+			d.forbid("Actions", "Tab Actions")
+		}
+		if output, colored := d.snapshot(); colored {
+			t.Fatalf("NO_COLOR emitted custom colors at %d × %d:\n%s", size.w, size.h, output)
+		}
+		d.ui.screen.QueueUpdate(func() {
+			item, ok := d.ui.selected()
+			if !ok || item.ID != selected || !d.ui.table.HasFocus() || d.ui.group != "ops" {
+				t.Errorf("resize changed selection/focus/filter: %q, %v, %q", item.ID, d.ui.table.HasFocus(), d.ui.group)
+			}
+		})
+	}
+	d.typeText("c")
+	d.expect("Current context", "actual-context", "Outside the library", "Activation: KUBECONFIG", "external config.yaml")
+	d.press(tcell.KeyEscape)
+	d.expect(">   "+mixed, "Group: ops")
+	d.resize(60, 12)
+	d.press(tcell.KeyEnter)
+	d.expect("Context details", selected, "Enter / Esc Close")
+	d.press(tcell.KeyEnd)
+	d.expect("Config file:", "Last probe:")
+	output, _ := d.snapshot()
+	_, pathRows, _ := strings.Cut(output, "Config file:")
+	pathRows, _, _ = strings.Cut(pathRows, "Last probe:")
+	joined := strings.Join(strings.Fields(strings.ReplaceAll(pathRows, "│", "")), "")
+	if want := strings.Join(strings.Fields(env.store.Path(selected)), ""); joined != want {
+		t.Fatalf("scrolling did not show the full config path: %q, want %q", joined, want)
+	}
+	d.press(tcell.KeyEscape)
+	d.expect(">   " + mixed)
+	d.typeText("/")
+	d.expect("Search names, groups and tags")
+	d.typeText("no such name")
+	d.press(tcell.KeyEnter)
+	d.expect("No contexts match", "0/2 contexts", "Search: no such name")
+	d.forbid("The library is empty", "Enter Details")
+	d.typeText("eud")
+	d.forbid("Save", "Delete entry")
+	d.typeText("x")
+	d.expect("2/2 contexts", "> * Alpha")
+	quit()
+}
+
+func TestTUIEmptyLibraryAndUndersizedConfirm(t *testing.T) {
+	env := isolate(t)
+	t.Setenv("NO_COLOR", "1")
+	a := testApp(env, simplifiedChinese)
+	d, quit := startTestUI(t, a)
+	d.resize(60, 12)
+	d.expect("配置库为空", "0/0 个环境")
+	d.forbid("没有匹配", "Enter 详情")
+	d.typeText("?")
+	d.expect("键盘快捷键", "导航", "Enter / Esc 关闭")
+	if snapshot, colored := d.snapshot(); colored {
+		t.Fatalf("NO_COLOR emitted custom colors in help:\n%s", snapshot)
+	}
+	d.press(tcell.KeyPgDn)
+	d.expect("条目", "从源刷新")
+	d.press(tcell.KeyEscape)
+	d.expect("配置库为空")
+	quit()
+
+	path := filepath.Join(env.home, "test.yaml")
+	put(t, path, config("https://delete.example.invalid", "test-undersized"))
+	invoke(t, "y\n", "import", "--no-edit", path)
+	d, quit = startTestUI(t, a)
+	d.resize(60, 12)
+	d.typeText("d")
+	d.expect("删除条目", "> 取消", "[y/N]", "凭据文件", "无法检查其他终端的引用")
+	d.press(tcell.KeyDown)
+	d.expect("> 删除")
+	d.resize(35, 11)
+	d.expect("请放大终端")
+	d.forbid("删除条目", "[y/N]")
+	d.typeText("y")
+	d.press(tcell.KeyEnter)
+	d.resize(60, 12)
+	d.expect("> 删除", "[y/N]")
+	d.press(tcell.KeyEscape)
+	d.expect("已取消", "1/1 个环境")
+	quit()
+	if len(entries(t, env.store)) != 1 {
+		t.Fatal("hidden confirmation deleted an entry")
+	}
+}
+
+func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
+	a := &terminalUI{backend: app{lang: english}, theme: tuiTheme{plain: true}}
+	// 以不可分割的字素开头，确保换行后仍包含整个值和末尾。
+	path := "/" + strings.Repeat("研发e\u0301", 20) + "/config.yaml"
+	id := strings.Repeat("abc012", 15)
+	source := importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "fixture.example"}
+	importDoc := importDocument(english, source, []importconfig.ImportItem{
+		{Action: catalog.ImportRefresh, Reason: catalog.ImportKeepMetadata, ExistingID: id, Context: "testing",
+			Metadata: catalog.Metadata{Name: "Mixed [red] name"}, Dependencies: []string{"external token file"}},
+		{Action: catalog.ImportSkip, Reason: catalog.ImportSameBatch, Metadata: catalog.Metadata{Name: "Duplicate"}},
+	}, []importconfig.ImportProblem{{Source: path, Context: "broken", Err: errors.New("invalid fixture")}})
+	deleteDoc := removalDocument(english, activation.RemovalPreview{Entry: catalog.Entry{ID: id, Name: "Target"}, Path: path,
+		References: []activation.Reference{{Path: "/known-reference"}, {Path: "/unknown-reference", Err: errors.New("check failed")}}}, true)
+	restoreDoc := restoreDocument(english, transfer.RestorePreview{Target: path, Count: 7, Dependencies: map[string]int{"configured proxy": 2}})
+
+	for _, tc := range []struct {
+		doc  tuiDocument
+		want []string
+	}{
+		{importDoc, []string{"refresh:", "keep ID and management info:", "previous probe result", "external token file", "skip: Duplicate", "Invalid", "invalid fixture", "Mixed [red[] name"}},
+		{deleteDoc, []string{"Global default: not referenced", "KUBECONFIG", "/known-reference", "/unknown-reference", "Other shells"}},
+		{restoreDoc, []string{"Entries: 7", "configured proxy: 2", "historical", "KUBECONFIG"}},
+	} {
+		for _, width := range []int{56, 76, 82} {
+			value := a.documentText(tc.doc, width)
+			for _, part := range tc.want {
+				if !strings.Contains(value, part) && !strings.Contains(strings.Join(strings.Fields(value), " "), part) {
+					t.Errorf("width %d: missing %q in %s", width, part, value)
+				}
+			}
+			if !strings.Contains(strings.Join(strings.Fields(value), ""), path) {
+				t.Errorf("width %d: full path lost in %s", width, value)
+			}
+			for _, line := range strings.Split(value, "\n") {
+				if tview.TaggedStringWidth(line) > width {
+					t.Errorf("width %d exceeded: %q", width, line)
+				}
+			}
+		}
+	}
+}
+
+type tuiBlockedSwitch struct {
+	activation.Environment
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s tuiBlockedSwitch) SwitchDefault(string) (catalog.Entry, error) {
+	close(s.started)
+	<-s.release
+	return catalog.Entry{}, errors.New("fixture write failure")
+}
+
+func TestTUIWritingDoesNotAdvertiseCancellation(t *testing.T) {
+	env := isolate(t)
+	path := filepath.Join(env.home, "fixture.yaml")
+	put(t, path, config("https://fixture.example.invalid", "test-switch-failure"))
+	invoke(t, "y\n", "import", "--no-edit", path)
+	a := testApp(env, english)
+	started, release := make(chan struct{}), make(chan struct{})
+	unblock := func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}
+	defer unblock()
+	a.environment = tuiBlockedSwitch{a.environment, started, release}
+	d, quit := startTestUI(t, a)
+	d.expect("fixture")
+	d.typeText("u")
+	d.expect("Writing changes")
+	<-started
+	d.forbid("Esc Cancel operation")
+	d.press(tcell.KeyEscape, tcell.KeyCtrlC)
+	d.expect("Writing changes")
+	unblock()
+	d.expect("Could not complete global switch", "fixture write failure", "Enter / Esc Close")
+	d.press(tcell.KeyEnter)
+	d.expect(">   fixture", "Enter Details")
+	quit()
+}
+
+func TestTUINonTTYOffersAlternativesWithoutControlSequences(t *testing.T) {
+	env := isolate(t)
+	for _, tc := range []struct{ language, reason string }{
+		{"en", "tui requires an interactive terminal"}, {"zh-CN", "TUI 需要在交互式终端中运行"},
+	} {
+		put(t, env.settingsPath, fmt.Sprintf(`{"language":%q}`, tc.language))
+		var out, diag bytes.Buffer
+		if code := Execute([]string{"tui"}, strings.NewReader(""), &out, &diag); code != 1 || out.Len() != 0 {
+			t.Fatalf("non-interactive tui: exit %d, stdout %q", code, out.String())
+		}
+		text := diag.String()
+		if !strings.Contains(text, tc.reason) || !strings.Contains(text, "kubenav ls") ||
+			!strings.Contains(text, "kubenav help") || strings.ContainsRune(text, '\x1b') {
+			t.Fatalf("unexpected diagnostic: %q", text)
+		}
 	}
 }
 
@@ -334,7 +600,7 @@ func TestTUIProbeCancellationReachesRequest(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("probe request did not receive cancellation")
 	}
-	d.expect("/ Search", "not probed")
+	d.expect("Cancelled.", "not probed")
 	quit()
 	if got := entries(t, env.store)[0]; !got.Probe.Time.IsZero() {
 		t.Fatal("cancelled probe was persisted")
@@ -382,7 +648,7 @@ esac
 		time.Sleep(10 * time.Millisecond)
 	}
 	d.press(tcell.KeyEscape)
-	d.expect("/ Search", "The library is empty")
+	d.expect("Cancelled.", "The library is empty")
 	quit()
 	if got := entries(t, env.store); len(got) != 0 {
 		t.Fatal("cancelled SSH import wrote to the library")
@@ -410,10 +676,9 @@ func TestChineseTUILocalizesWorkflowAndPreservesData(t *testing.T) {
 	d.press(tcell.KeyTab)
 	d.typeText("研发")
 	d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
-	d.expect("导入预览", "新增: Backup", "写入预览中的变更", "取消")
+	d.expect("导入预览", "新增：Backup", "写入预览中的变更", "取消")
 	d.press(tcell.KeyDown, tcell.KeyEnter)
 	d.expect("已保存 1 个条目", "研发", "未探测")
-	d.press(tcell.KeyEscape)
 	d.typeText("s")
 	d.expect("按探测状态筛选", "全部状态", "未探测", "可用", "认证失败",
 		"服务响应无效", "服务返回意外 HTTP 状态", "身份检查接口不可用")

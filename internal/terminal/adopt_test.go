@@ -54,7 +54,7 @@ contexts:
 	if !strings.Contains(second, "Config changed; switching will use the current file.") {
 		t.Fatalf("接管切换缺少提示: %q", second)
 	}
-	if !strings.Contains(second, "Global default: alpha") {
+	if !strings.Contains(second, "Switched global default: alpha") {
 		t.Fatalf("切换未完成: %q", second)
 	}
 }

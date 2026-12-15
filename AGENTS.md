@@ -19,6 +19,12 @@
 - 命令、选项、退出码、机器协议、副作用或包职责变化时，同步对应契约页和[规格契约索引](docs/reference/README.md)；用户工作流变化时增补场景手册。契约写已验证的行为，计划留在 `.agents/specs/`。
 - 每页维护「核对基准」；不要复制架构规则表，链接过去避免两处漂移。交付前运行 `python3 .agents/skills/docs-maintenance/scripts/check_docs.py`。
 
+## UI 设计规范
+
+- 所有人类可读的 CLI 输出、选择器、预览/确认、错误与全屏 TUI 遵循[终端界面设计规范](docs/design.md)。新增或修改界面前先读该规范，按模式复用组件，不另造样式。
+- 机器协议（`__complete`、`__command_metadata`、`current --prompt`、`current --get-*`、`-e` 路径与包装行）保持字节语义，不受 UI 样式影响。
+- 设计变更需要覆盖 60/80/120 列、CJK、空值、非 TTY 和 `NO_COLOR`；只改样式的改动也要补相应布局测试，不能用同版本自测代替机器协议对照。
+
 ## 架构评审
 
 - 每次功能、修复或重构完成后、提交或创建 PR 前，按 [architecture-review](.agents/skills/architecture-review/SKILL.md) 做一次维护者视角评审，报告写入 `.agents/specs/<工作项>/review.md`。

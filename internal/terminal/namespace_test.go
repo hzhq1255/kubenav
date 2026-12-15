@@ -57,7 +57,8 @@ func TestNamespaceDirectSwitch(t *testing.T) {
 		},
 	}
 	if err := a.executeCobra([]string{"ns", "team-a"}); err != nil ||
-		out.String() != "Switched namespace to team-a (production�entry)\n" || stderr.Len() != 0 {
+		!strings.HasPrefix(out.String(), "Updated namespace: team-a (production�entry)\n") ||
+		!strings.Contains(out.String(), "shared managed entry") || stderr.Len() != 0 {
 		t.Fatalf("stdout %q, stderr %q, error %v", &out, &stderr, err)
 	}
 }
@@ -80,18 +81,18 @@ func TestNamespaceNumberedMenu(t *testing.T) {
 	}{
 		{
 			name: "online", input: "1\n", names: []string{"apps"}, online: true, reason: kube.Forbidden, lang: english,
-			wantOutput: "Switched namespace to apps (work)\n",
-			menuParts:  []string{"Choose a namespace (* = current)\n", "1.   apps\n", "q or Enter to cancel"},
+			wantOutput: "Updated namespace: apps (work)\n",
+			menuParts:  []string{"Choose a namespace\n", "1.   apps\n", "q or Enter to cancel"},
 			omit:       []string{"team", "Server namespaces unavailable"},
 		},
 		{
 			name: "offline zh-CN", input: "1\n", names: []string{"apps", "team"}, reason: kube.Forbidden, lang: simplifiedChinese,
-			wantOutput: "已切换命名空间：apps（work）\n",
+			wantOutput: "已更新命名空间：apps（work）\n",
 			menuParts:  []string{"在线命名空间不可用（权限不足），仅显示本地候选。\n", "1.   apps\n", "2. * team\n", "q 或直接回车取消"},
 		},
 		{
 			name: "offline en", input: "1\n", names: []string{"apps"}, reason: kube.Timeout, lang: english,
-			wantOutput: "Switched namespace to apps (work)\n",
+			wantOutput: "Updated namespace: apps (work)\n",
 			menuParts:  []string{"Server namespaces unavailable (timeout); showing local candidates.\n"},
 		},
 		{
@@ -156,7 +157,9 @@ func TestNamespaceNumberedMenu(t *testing.T) {
 					t.Errorf("select: error %v, switched %v", err, switched)
 				}
 			}
-			if !queried || out.String() != tc.wantOutput {
+			if !queried || !strings.HasPrefix(out.String(), tc.wantOutput) ||
+				tc.wantOutput != "" && !strings.Contains(out.String(), tc.lang.text("This updates the shared managed entry for all terminals that use it.")) ||
+				tc.wantOutput == "" && out.Len() != 0 {
 				t.Errorf("queried %v, stdout %q; want stdout %q", queried, &out, tc.wantOutput)
 			}
 			for _, part := range tc.menuParts {
@@ -216,23 +219,24 @@ func TestNamespacePickerSearchAndCancel(t *testing.T) {
 }
 
 func TestNamespacePickerStylesAndAlignment(t *testing.T) {
+	allowTerminalColor(t)
 	screen := tcell.NewSimulationScreen("UTF-8")
 	if err := screen.Init(); err != nil {
 		t.Fatal(err)
 	}
 	defer screen.Fini()
-	screen.SetSize(100, 8)
+	screen.SetSize(100, 12)
 
 	view := namespacePicker{Box: tview.NewBox(), search: tview.NewInputField(), lang: simplifiedChinese,
-		names: []string{"apps", "team"}, active: "team", hint: "在线命名空间不可用（权限不足），仅显示本地候选。",
+		names: []string{"apps", "team"}, active: "team", hint: "在线命名空间不可用（权限不足），仅显示本地候选。", warning: true,
 	}
-	view.SetRect(0, 0, 100, 8)
+	view.SetRect(0, 0, 100, 12)
 	view.filter("")
 	view.Draw(screen)
-	assertPickerText(t, screen, 0, 0, "↑↓ 移动  输入即筛选  Enter 确认  Esc 取消")
-	assertPickerText(t, screen, 0, 1, "? 选择命名空间")
+	assertPickerText(t, screen, 0, 0, "选择命名空间")
+	assertPickerText(t, screen, 0, 1, "* 表示当前命名空间")
 	assertPickerText(t, screen, 0, 2, view.hint)
-	assertPickerText(t, screen, 2, 3, "›    apps")
+	assertPickerText(t, screen, 2, 3, ">    apps")
 	assertPickerText(t, screen, 2, 4, "  *  team")
 
 	assertStyle := func(x, y int, wantFg tcell.Color, wantAttr tcell.AttrMask) {
@@ -242,10 +246,10 @@ func TestNamespacePickerStylesAndAlignment(t *testing.T) {
 			t.Errorf("(%d, %d) 样式 %v %v %v；期望 %v 默认背景 %v", x, y, fg, bg, attr, wantFg, wantAttr)
 		}
 	}
-	assertStyle(0, 1, tuiAccent, tcell.AttrBold)
-	assertStyle(0, 2, tcell.ColorDefault, tcell.AttrDim)
-	assertStyle(2, 3, tcell.ColorLime, tcell.AttrBold)
-	assertStyle(7, 3, tcell.ColorRed, tcell.AttrBold)
+	assertStyle(0, 0, tcell.ColorDefault, tcell.AttrBold)
+	assertStyle(0, 2, tcell.ColorYellow, tcell.AttrNone)
+	assertStyle(2, 3, tcell.ColorAqua, tcell.AttrBold)
+	assertStyle(7, 3, tcell.ColorAqua, tcell.AttrBold)
 	assertStyle(7, 4, tcell.ColorDefault, tcell.AttrNone)
 
 	view.lang, view.hint = english, ""
@@ -253,9 +257,9 @@ func TestNamespacePickerStylesAndAlignment(t *testing.T) {
 	view.filter("")
 	screen.Clear()
 	view.Draw(screen)
-	assertPickerText(t, screen, 0, 0, "↑↓ Move  Type to filter  Enter Select  Esc Cancel")
-	assertPickerText(t, screen, 0, 1, "? Choose a namespace")
-	assertPickerText(t, screen, 2, 2, "›    apps")
+	assertPickerText(t, screen, 0, 11, "↑↓  Type to filter  Enter Select  Esc Cancel")
+	assertPickerText(t, screen, 0, 0, "Choose a namespace")
+	assertPickerText(t, screen, 2, 2, ">    apps")
 	assertPickerText(t, screen, 0, 3, strings.Repeat(" ", 100))
 }
 
@@ -349,7 +353,7 @@ func TestNamespacePickerRefreshDoesNotBlockOrResetSelection(t *testing.T) {
 			}
 			t.Logf("服务端候选：%v", time.Since(start))
 			if !strings.Contains(frame, "Search: OPS") || !strings.Contains(frame, "ops-server") ||
-				!strings.Contains(frame, "› *  ops-team") || strings.Contains(frame, "ops-local") ||
+				!strings.Contains(frame, "> *  ops-team") || strings.Contains(frame, "ops-local") ||
 				strings.Contains(frame, "default") || strings.Contains(frame, "api") {
 				t.Fatalf("刷新后未保留筛选或选择，或并非仅服务器候选：\n%s", frame)
 			}
@@ -501,10 +505,10 @@ func TestNamespaceRoutingAndHelp(t *testing.T) {
 	if got := invoke(t, "", "-e", "ns"); got != env.store.Path(entry.ID)+"\n" {
 		t.Errorf("unexpected session path: %q", got)
 	}
-	if got := invoke(t, "", "use", "ns"); !strings.HasPrefix(got, "Global default: ns (") {
+	if got := invoke(t, "", "use", "ns"); !strings.HasPrefix(got, "Switched global default: ns (") {
 		t.Errorf("entry named ns not reachable via use: %q", got)
 	}
-	if got := invoke(t, "", "ns", "backend"); got != "Switched namespace to backend (ns)\n" {
+	if got := invoke(t, "", "ns", "backend"); !strings.HasPrefix(got, "Updated namespace: backend (ns)\n") {
 		t.Errorf("unexpected namespace confirmation: %q", got)
 	}
 	if got := invoke(t, "", "current", "--prompt"); got != "ns\nshared\nbackend\n" {

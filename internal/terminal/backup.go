@@ -17,7 +17,12 @@ func (a app) backup(path string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, a.lang.text("Backup saved: %s\n"), display(path))
+	if a.tuiAdapter() {
+		fmt.Fprintf(a.out, a.lang.text("Backup saved: %s\n"), display(path))
+		return nil
+	}
+	u := newCLIUI(a.out, a.lang)
+	u.result("Private backup saved (unencrypted credentials)", path, uiSuccess)
 	return nil
 }
 
@@ -35,14 +40,24 @@ func (a app) newRestoreCommand() *cobra.Command {
 
 func (a app) restoreTo(path, root string) error {
 	target, err := a.transfer.Restore(path, root, func(preview transfer.RestorePreview) error {
-		writeRestorePreview(a.console.out, a.lang, preview)
+		writeCLIRestorePreview(newCLIUI(a.console.out, a.lang), preview)
 		return a.console.confirm(a.lang.text("Restore to this empty library?"))
 	})
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, a.lang.text("Restored library: %s\n"), display(target))
+	newCLIUI(a.out, a.lang).result("Restored library", target, uiSuccess)
 	return nil
+}
+
+func writeCLIRestorePreview(u cliUI, preview transfer.RestorePreview) {
+	u.heading(u.lang.text("Restore preview"))
+	fields := []detailField{field("Target library", preview.Target), field("Entries", fmt.Sprint(preview.Count))}
+	for _, dependency := range slices.SortedFunc(maps.Keys(preview.Dependencies), cmp.Compare[string]) {
+		fields = append(fields, field(dependency, fmt.Sprint(preview.Dependencies[dependency])))
+	}
+	u.fields(uiIndent, fields...)
+	u.note(u.lang.text("Probe results are historical. Global default and KUBECONFIG will not change."), uiPlain)
 }
 
 func writeRestorePreview(out io.Writer, lang language, preview transfer.RestorePreview) {

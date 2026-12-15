@@ -43,11 +43,25 @@ type console struct {
 	metadataFunc func(string, *catalog.Metadata, suggestions) error
 }
 
+func (a app) fullScreenSelector() bool {
+	return a.terminal && isTerminal(a.console.out) && os.Getenv("TERM") != "dumb"
+}
+
+// 下一阶段迁移原全屏回调，当前不让它们消费新的 CLI 排版。
+func (a app) tuiAdapter() bool { return a.console.metadataFunc != nil }
+
 func (c console) ask(prompt string) (string, error) {
 	if c.askFunc != nil {
 		return c.askFunc(prompt)
 	}
-	fmt.Fprint(c.out, prompt)
+	u := newCLIUI(c.out, c.lang)
+	prefix := ""
+	for u.sized && cellWidth(prompt) >= u.width {
+		head, tail := splitCells(prompt, max(2, u.width-cellWidth(prefix)-1))
+		fmt.Fprintln(c.out, prefix+head)
+		prefix, prompt = uiIndent, tail
+	}
+	fmt.Fprint(c.out, prefix+prompt)
 	line, err := c.in.ReadString('\n')
 	if err != nil && (err != io.EOF || line == "") {
 		if err == io.EOF {
@@ -88,10 +102,12 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 	if err == nil {
 		return 0
 	}
-	fmt.Fprintln(stderr, "kubenav:", display(err.Error()))
+	u := newCLIUI(stderr, english)
 	if errors.Is(err, errCancelled) {
+		u.write("kubenav: ", uiIndent, display(err.Error()), uiPlain, u.sized)
 		return 2
 	}
+	u.write(u.paint("kubenav:", uiFailure)+" ", uiIndent, display(err.Error()), uiPlain, u.sized)
 	return 1
 }
 

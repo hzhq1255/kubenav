@@ -84,10 +84,10 @@ def cli_lifecycle(s):
     copy = src.read_bytes()
     other = fixture(s.root / "other.yaml", "shared")
     s.command(("help", "import"), expected=("--legacy", "--context", "--all-contexts", "--refresh"))
-    s.command(("import",), replies=(("old config-* files", "1"), ("Local kubeconfig path", str(src)),
-                                    ("Name [origin]:", "Lab"), ("Group []:", "West"),
-                                    ("Tags (comma-separated) []:", "blue,offline"),
-                                    ("Description []:", "initial note"), (IMPORT, "y")),
+    s.command(("import",), replies=(("config-* files", "1"), ("Local kubeconfig path", str(src)),
+                                    ("Name [origin]:", "Lab"), ("Group [—]:", "West"),
+                                    ("Tags (comma-separated) [—]:", "blue,offline"),
+                                    ("Description [—]:", "initial note"), (IMPORT, "y")),
               expected=("Saved 1 entries.",), absent=(SECRET,))
     import_file(s, other, "--name", "Other")
     s.check(src.read_bytes() == copy and not s.default.exists(), "导入不改源文件或全局入口")
@@ -100,22 +100,22 @@ def cli_lifecycle(s):
     s.command(("edit", lab), replies=(("Name [Lab]:", "Renamed"), ("Group [West]:", "Platform"),
                                       ("Tags (comma-separated) [blue,offline]:", "east,verified"),
                                       ("Description [initial note]:", "edited note"),
-                                      ("Save management info", "y")))
-    s.command(("show", lab), expected=("Renamed", "Platform", "east,verified", "edited note"))
+                                      ("Save this entry's management info?", "y")))
+    s.command(("show", lab), expected=("Renamed", "Platform", "east, verified", "edited note"))
     s.check(s.config_files() == initial, "编辑只改元数据，不写受管 YAML")
     s.default.write_bytes(copy)
     s.command(("use", lab), code=1)
     s.check(not s.default.is_symlink() and s.default.read_bytes() == copy,
             "拒绝覆盖普通全局入口，内容未改")
     s.default.rename(s.default.with_suffix(".preserved"))
-    s.command(("use", lab), expected=("Global default: Renamed",))
+    s.command(("use", lab), expected=("Switched global default:", "Renamed", lab))
     s.check(s.default.readlink() == managed(s, lab), "全局软链指向指定受管 YAML")
     s.command(("rm", lab), code=1, expected=("global default; switch it before deleting",))
     s.check(s.default.readlink() == managed(s, lab) and s.config_files() == initial,
             "全局引用拒绝保留入口和条目")
-    s.command(("Other",), expected=("Global default: Other",))
+    s.command(("Other",), expected=("Switched global default:", "Other", other_id))
     s.command(f"KUBECONFIG={shlex.quote(str(managed(s, lab)))} kubenav rm {lab}",
-              code=2, expected=("Current shell's KUBECONFIG references this entry",),
+              code=2, expected=("Referenced by this session's KUBECONFIG", str(managed(s, lab))),
               replies=(("Delete this entry and its credential file?", "n"),))
     s.check(s.config_files() == initial, "取消删除不改变文件")
     s.command(("rm", lab), replies=(("Delete this entry and its credential file?", "y"),))
@@ -135,8 +135,11 @@ def local_multi_legacy_refresh(s):
     legacy = fixture(s.default.parent / "config-old", "old")
     original_legacy = legacy.read_bytes()
     s.default.symlink_to(legacy.name)
-    s.command(("import", "--context", "blue", "--no-edit", src), code=2,
-              replies=((IMPORT, "n"),), expected=("[blue]",), absent=("[green]", SECRET))
+    output = s.command(("import", "--context", "blue", "--no-edit", src), code=2,
+                       replies=((IMPORT, "n"),), expected=("add:",),
+                       absent=(SECRET,))
+    s.check(re.search(r"(?m)^\s*Context:\s+blue$", output) is not None and
+            re.search(r"(?m)^\s*Context:\s+green$", output) is None, "仅预览选中的 blue context")
     s.check(not s.config_files(), "取消单 context 导入未写受管文件")
     s.command(("import", "--all-contexts", "--no-edit", "--group", "Team", "--tags", "lab",
                "--description", "keep me", src),
@@ -193,15 +196,19 @@ def native_picker(s):
     first = s.start(())
     screen = s.wait(pane, "Global default · Choose a context", "Name", "API Server", "Context",
                     "alpha.example.invalid", "beta.example.invalid", screen=True)
-    s.check(len(re.findall(r"(?m)Twin\s{2,}\S", screen)) == 2 and
+    s.check(len(re.findall(r"(?m)\bTwin #\d+\s+[^\n]+", screen)) == 2 and
             all(Path(path).stem not in screen for path in paths.values()),
             "同名候选以名称开头且不显示完整 ID")
-    first_context = "alpha" if "alpha-context" in screen else "beta"
+    focused = next(line for line in screen.splitlines() if ">" in line and "Twin" in line)
+    first_context = "alpha" if "alpha-context" in focused else "beta"
     other_context = "beta" if first_context == "alpha" else "alpha"
+    focus_labels = {name: re.search(r"Twin #\d+", next(
+        line for line in screen.splitlines() if f"{name}-context" in line and "Twin" in line)).group()
+        for name in ("alpha", "beta")}
     s.keys(pane, "Down")
-    s.wait(pane, f"{other_context}-context", screen=True)
+    s.wait(pane, f">    {focus_labels[other_context]}", screen=True)
     s.keys(pane, "Up")
-    s.wait(pane, f"{first_context}-context", screen=True)
+    s.wait(pane, f">    {focus_labels[first_context]}", screen=True)
     s.text(pane, "green")
     filtered = s.wait(pane, "Search: green", "beta-context", screen=True)
     s.check("alpha.example.invalid" not in filtered, "按标签过滤候选")
@@ -246,7 +253,7 @@ def zsh_sessions_protocol(s):
     ids = {name: entry_id(s, name) for name in ("alpha", "beta", "global")}
     paths = {name: managed(s, entry) for name, entry in ids.items()}
     files = s.config_files()
-    s.cli("global", expected=("Global default: global",))
+    s.cli("global", expected=("Switched global default:", "global", ids["global"]))
     for pane in (alpha, beta):
         s.command(f"source {shlex.quote(str(PLUGIN))}", pane=pane)
     s.language("zh-CN")
@@ -301,7 +308,7 @@ def zsh_sessions_protocol(s):
     import_file(s, fixture(s.root / "reserved.yaml", "reserved"), "--name", "current")
     import_file(s, fixture(s.root / "literal.yaml", "literal"), "--name=--literal")
     plain(s.cli("current", "--get-context"), b"context-global\n", s, "子命令优先于同名条目")
-    s.cli("use", "--", "--literal", expected=("Global default: --literal",))
+    s.cli("use", "--", "--literal", expected=("Switched global default:", "--literal"))
 
 
 def select_search(s, pane, query):
@@ -335,7 +342,8 @@ def tui_shared(s):
     candidate, _ = exec_fixture(s, "candidate file.yaml", "first-context", "second-context")
     original = candidate.read_bytes()
     command = s.start(("tui",))
-    s.wait(pane, "KubeNav", "Context library", "1/1 contexts", "Seed", screen=True)
+    s.wait(pane, "KubeNav", "Context library", "1/1 contexts", ">   Seed",
+           "Global default: Outside the library or unset", screen=True)
     s.keys(pane, "Enter")
     s.wait(pane, "Context details", "seed-context", "fixture-cluster", screen=True)
     dismiss_message(s, pane)
@@ -345,27 +353,28 @@ def tui_shared(s):
         s.keys(pane, "Enter")
         s.wait(pane, "Local kubeconfig path", screen=True)
         s.input(pane, str(candidate))
-        s.wait(pane, "Select contexts", "✓ first-context", "□ second-context", screen=True)
+        s.wait(pane, "Select contexts", "> [x] * first-context", "[ ]   second-context",
+               "* = source current context", screen=True)
         s.keys(pane, "Space", "Down", "Space")
-        s.wait(pane, "□ first-context", "✓ second-context", screen=True)
+        s.wait(pane, "[ ] * first-context", "> [x]   second-context", screen=True)
         s.keys(pane, "Enter")
-        s.wait(pane, "Management info · second-context", screen=True)
+        s.wait(pane, "Management info", "Context: second-context", "> Name:", screen=True)
         s.keys(pane, "C-u")
         s.text(pane, "Lab")
         for text in ("West", "blue", "synthetic import"):
             s.keys(pane, "Tab")
             s.text(pane, text)
         s.keys(pane, "Tab", "Enter")
-        s.wait(pane, "Import preview", "add: Lab", "Cancel", screen=True)
+        s.wait(pane, "Import preview", "add: Lab", "Context: second-context", "> Cancel",
+               "[y/N]", screen=True)
         s.cli("show", "Lab", code=1)
         if confirm:
             s.keys(pane, "Down")
         s.keys(pane, "Enter")
         if not confirm:
-            s.wait(pane, "1/1 contexts", "/ Search", screen=True, missing=("Import preview",))
+            s.wait(pane, "1/1 contexts", "Cancelled.", screen=True, missing=("Import preview",))
             s.cli("show", "Lab", code=1)
-    s.wait(pane, "Saved 1 entries", "2/2 contexts", screen=True)
-    dismiss_message(s, pane)
+    s.wait(pane, "Saved 1 entries", "2/2 contexts", ">   Lab", screen=True)
     lab_id = entry_id(s, "Lab")
     s.cli("show", lab_id, expected=("second-context", "West", "blue", "synthetic import"))
     s.check(candidate.read_bytes() == original and not marker.exists(),
@@ -380,27 +389,35 @@ def tui_shared(s):
     s.keys(pane, "s")
     s.wait(pane, "Filter by exact probe status", "not probed", screen=True)
     s.keys(pane, "Down", "Enter")
-    s.wait(pane, "Probe: not probed", "1/2 contexts", screen=True)
+    s.wait(pane, "Probe: not probed", "1/2 contexts", ">   Lab", screen=True)
+    s.keys(pane, "Left")
+    s.wait(pane, "> l  Catalog", screen=True)
+    s.mux("resize-window", "-t", f"={pane}:0", "-x", "60", "-y", "12")
+    s.wait(pane, "Group: West", "Probe: not probed", ">   Lab", "Enter Details",
+           screen=True, missing=("Tab Actions",))
+    s.mux("resize-window", "-t", f"={pane}:0", "-x", "120", "-y", "24")
+    s.wait(pane, "Actions", ">   Lab", "Group: West", "Probe: not probed", screen=True)
     s.keys(pane, "e")
-    s.wait(pane, "Management info · second-context", "synthetic import", screen=True)
+    s.wait(pane, "Management info", "Context: second-context", "synthetic import", screen=True)
     s.keys(pane, "C-u")
     s.text(pane, "Renamed")
     s.keys(pane, "Tab", "Tab", "Tab", "Tab", "Enter")
-    s.wait(pane, "Save management info", "Cancel", screen=True)
+    s.wait(pane, "Edit preview", "Save this entry's management info", "Name (after): Renamed",
+           "> Cancel", screen=True)
     s.keys(pane, "Down", "Enter")
-    s.wait(pane, "Done.", "Renamed", screen=True)
-    dismiss_message(s, pane)
+    s.wait(pane, "Management info saved: Renamed", ">   Renamed", screen=True)
     s.cli("show", lab_id, expected=("Renamed", "synthetic import"))
     s.keys(pane, "u")
-    s.wait(pane, "Global switch", "Global default: Renamed", screen=True)
-    dismiss_message(s, pane)
+    s.wait(pane, "Switched global default: Renamed", "Global default: Renamed", "> * Renamed",
+           screen=True)
     plain(s.cli("current", "--get-context"), b"second-context\n", s,
           "CLI 当前配置随 TUI 切换")
     s.keys(pane, "d")
-    s.wait(pane, "global default; switch it before deleting", screen=True)
+    s.wait(pane, "Delete entry", "global default; switch it before deleting", lab_id,
+           screen=True, missing=("[y/N]",))
     dismiss_message(s, pane)
     s.keys(pane, "p")
-    s.wait(pane, "K8S VERSION", "IDENTITY", "REVIEW API", "external authentication required",
+    s.wait(pane, "Service:", "Identity check:", "Review API attempts:", "external authentication required",
            "Enter / Esc Close", screen=True)
     dismiss_message(s, pane)
     s.cli("show", lab_id, expected=("external authentication required",))
@@ -410,24 +427,25 @@ def tui_shared(s):
     s.wait(pane, "2/2 contexts", screen=True)
     select_search(s, pane, "Seed")
     s.keys(pane, "u")
-    s.wait(pane, "Global default: Seed", screen=True)
-    dismiss_message(s, pane)
+    s.wait(pane, "Switched global default: Seed", "Global default: Seed", "> * Seed", screen=True)
     s.keys(pane, "x")
     s.wait(pane, "2/2 contexts", screen=True)
     select_search(s, pane, "Renamed")
     for confirm in (False, True):
         s.keys(pane, "d")
-        s.wait(pane, "Delete Renamed", "Cancel", screen=True)
+        s.wait(pane, "Delete entry", "Delete this entry and its credential file", lab_id,
+               "Global default: not referenced", "> Cancel", "[y/N]", screen=True)
         if confirm:
             s.keys(pane, "Down")
         s.keys(pane, "Enter")
         if not confirm:
-            s.wait(pane, "Search: Renamed", "1/2 contexts", screen=True, missing=("Delete Renamed",))
+            s.wait(pane, "Search: Renamed", "1/2 contexts", "Cancelled.", ">   Renamed",
+                   screen=True, missing=("Delete entry",))
             s.cli("show", lab_id)
-    s.wait(pane, "Done.", "0/1 contexts", screen=True)
+    s.wait(pane, "Deleted entry and credential file: Renamed", "0/1 contexts", "No contexts match",
+           screen=True)
     s.cli("show", lab_id, code=1)
     s.check(not managed(s, lab_id).exists() and len(s.config_files()) == 1, "TUI 仅删除指定受管文件")
-    dismiss_message(s, pane)
     s.keys(pane, "q")
     s.finish(command)
 
@@ -545,7 +563,7 @@ def namespace_cases(s, api, cluster):
             return len(api.requests)
 
     begin = request_count()
-    s.cli("ns", "team-a", expected=("Switched namespace to team-a (Lab)",))
+    s.cli("ns", "team-a", expected=("Updated namespace: team-a (Lab)", "shared managed entry"))
     s.cli("current", expected=("Namespace: team-a",))
     content = managed(s, lab_id).read_text(encoding="utf-8")
     s.check("namespace: team-a" in content and entry_id(s, "Lab") == lab_id,
@@ -563,7 +581,7 @@ def namespace_cases(s, api, cluster):
     s.text(pane, "apps")
     s.wait(pane, "Search: apps", "apps", screen=True)
     s.keys(pane, "Enter")
-    s.wait(pane, "Switched namespace to apps (Lab)", screen=True)
+    s.wait(pane, "Updated namespace: apps (Lab)", "shared managed entry", screen=True)
     s.finish(serial)
     with api.lock:
         seen = api.requests[begin:]
@@ -587,7 +605,7 @@ def namespace_cases(s, api, cluster):
            "Choose a namespace", "staging", screen=True)
     s.text(pane, "staging")
     s.keys(pane, "Enter")
-    s.wait(pane, "Switched namespace to staging (Exec)", screen=True)
+    s.wait(pane, "Updated namespace: staging (Exec)", "shared managed entry", screen=True)
     s.finish(serial)
     s.check(request_count() == begin and not marker.exists(),
             "exec 认证条目离线兜底并说明原因，且不执行认证程序")
@@ -668,16 +686,16 @@ def probe_cases(s, api, cluster):
 
     version = "v1.35.7"
 
-    def probe_table(output):
-        lines = [[cell.strip() for cell in line.split("│")[1:-1]]
-                 for line in output.splitlines() if "│" in line]
-        header = lines[0] if lines else []
-        return header, {row[0]: row for row in lines[1:]}
+    def probe_entry(output, name, *fields):
+        # 行宽可能改变字段所在行；按条目及字段标签核对归属，不断言边框或列距。
+        rows = re.split(r"(?m)^ {2}(?=\S)", output)
+        entry = next((row for row in rows[1:] if row.split(maxsplit=1)[0] == name), "")
+        text = re.sub(r"\s+", " ", entry)
+        s.check(all(field in text for field in fields), f"探测条目 {name} 的字段与值正确")
 
-    header, rows = probe_table(s.command(("probe", "--timeout", "1s", allowed)))
-    s.check(header == ["NAME", "K8S VERSION", "STATUS", "IDENTITY", "REVIEW API"] and
-            rows.get("allowed") == ["allowed", version, "available", "identity verified", "v1:201"],
-            "单条探测表格显示服务可用性与身份附注")
+    output = s.command(("probe", "--timeout", "1s", allowed))
+    probe_entry(output, "allowed", "Service: available", f"Kubernetes version: {version}",
+                "Identity check: identity verified", "Review API attempts: v1:201")
     verify_requests(0, "allowed")
     s.cli("use", allowed)
     begin = request_count()
@@ -685,20 +703,16 @@ def probe_cases(s, api, cluster):
     verify_requests(begin, "allowed")
     begin = request_count()
     output = s.command(("probe", "--all", "--timeout", "700ms"), code=1)
-    header, rows = probe_table(output)
-    s.check(header == ["NAME", "K8S VERSION", "STATUS", "IDENTITY", "REVIEW API"] and
-            sum(line.startswith("╞") for line in output.splitlines()) == 1,
-            "批量探测使用一个盒框表头")
+    s.check(output.count("Probe results") == 1 and "one or more checks did not succeed" in output,
+            "批量探测保留一份结果并说明部分检查失败")
     for label, service, identity in (
         ("allowed", "available", "identity verified"),
-        ("denied", "available", "authentication failed"),
+        ("denied", "available", "identity authentication failed"),
         ("forbidden", "available", "permission denied"),
         ("slow", "available", "timeout"),
         ("tls", "TLS error", "TLS error"),
     ):
-        row = rows.get(label, [])
-        s.check(len(row) == 5 and row[2] == service and row[3] == identity,
-                f"批量输出中 {label} 服务状态与身份分类正确")
+        probe_entry(output, label, f"Service: {service}", f"Identity check: {identity}")
     verify_requests(begin, "allowed", "denied", "forbidden", "slow")
     begin = request_count()
     s.command(("ls", "--status", "available"), expected=("denied", "forbidden", "slow", "v1.35.7"),
@@ -732,9 +746,9 @@ def probe_cases(s, api, cluster):
         import_file(s, fixture(s.root / f"{label}.yaml", label, server=server, cluster=cluster,
                                auth={"token": f"{SECRET}-{label}"}))
         begin = request_count()
-        header, rows = probe_table(s.command(("probe", label), expected=(known,)))
-        s.check(rows.get(label) == [label, known, "available", identity, detail],
-                f"{label} 服务可用且身份检查作为附注")
+        output = s.command(("probe", label), expected=(known,))
+        probe_entry(output, label, "Service: available", f"Kubernetes version: {known}",
+                    f"Identity check: {identity}", f"Review API attempts: {detail}")
         with api.lock:
             requests = api.requests[begin:].copy()
         s.check([row[2] for row in requests if row[1] == "POST"] == reviews and
@@ -744,14 +758,10 @@ def probe_cases(s, api, cluster):
     s.cli("use", "unsupported")
     s.language("zh-CN")
     result = s.cli("probe")
-    header, rows = probe_table(result.stdout.decode())
-    s.check(header == ["名称", "Kubernetes 版本", "状态", "身份检查", "检查接口"] and
-            rows.get("unsupported", [])[2:] == ["可用", "身份检查接口不可用",
-                                                "v1:404 → v1beta1:404 → v1alpha1:404"] and
-            result.stderr == b"" and
-            all(line.startswith(("┌", "╞", "└", "│"))
-                for line in result.stdout.decode().splitlines() if line.strip()),
-            "中文探测以服务可用为准，身份接口缺失不报错，且标准输出只有表格")
+    probe_entry(result.stdout.decode(), "unsupported", "服务状态：可用", "身份检查：身份检查接口不可用",
+                "检查接口尝试：v1:404 → v1beta1:404 → v1alpha1:404")
+    s.check(result.stderr == b"" and b"\x1b" not in result.stdout,
+            "中文探测以服务可用为准，身份接口缺失不报错，非终端结果无样式")
     s.cli("ls", "--status", "可用", expected=("unsupported",), absent=("tls",))
 
 @scenario
@@ -831,8 +841,7 @@ def backup_restore(s):
     s.keys(pane, "b")
     s.wait(pane, "Backup output path", screen=True)
     s.input(pane, str(archive))
-    s.wait(pane, "Backup saved", screen=True)
-    dismiss_message(s, pane)
+    s.wait(pane, "Private backup saved (unencrypted credentials)", str(archive), screen=True)
     saved = archive.read_bytes()
     s.check(bool(saved) and stat.S_IMODE(archive.stat().st_mode) == 0o600, "备份非空且权限为 0600")
     s.cli("backup", archive, code=1)
@@ -844,22 +853,31 @@ def backup_restore(s):
     s.check(not canceled.exists() and not rejected.exists() and s.config_files() == files,
             "取消、损坏和非空库拒绝均不发布或覆盖配置")
     preferences = s.settings.read_bytes()
-    s.keys(pane, "r")
-    s.wait(pane, "Backup input path", screen=True)
-    s.input(pane, str(archive))
-    s.wait(pane, "Destination library", screen=True)
-    s.input(pane, str(recovered))
-    s.wait(pane, "Restore preview", "Entries: 2", "Cancel", screen=True)
-    s.check(not recovered.exists(), "TUI 恢复预览未发布目标库")
-    s.keys(pane, "Down", "Enter")
-    s.wait(pane, "Restored library:", screen=True)
-    dismiss_message(s, pane)
+    for target, accept in ((canceled, False), (recovered, True)):
+        s.keys(pane, "r")
+        s.wait(pane, "Backup input path", screen=True)
+        s.input(pane, str(archive))
+        s.wait(pane, "Destination library", screen=True)
+        s.input(pane, str(target))
+        preview = s.wait(pane, "Restore preview", "Target library:", "Entries: 2",
+                         "Probe results are historical", "> Cancel", "[y/N]", screen=True)
+        target_field = preview.split("Target library:", 1)[1].split("Entries:", 1)[0]
+        actual = "".join(target_field.replace("│", "").split())
+        s.check(actual == "".join(str(target).split()), "TUI 恢复预览显示完整目标配置库路径")
+        s.check(not target.exists(), "TUI 恢复预览未发布目标库")
+        if accept:
+            s.keys(pane, "Down")
+        s.keys(pane, "Enter")
+        if not accept:
+            s.wait(pane, "Cancelled.", "2/2 contexts", screen=True, missing=("Restore preview",))
+            s.check(not target.exists(), "TUI 默认取消后未发布目标库")
+    s.wait(pane, "Restored library:", str(recovered), screen=True)
     s.keys(pane, "q")
     s.finish(command)
     env = {"KUBENAV_HOME": str(recovered)}
     s.check(s.config_files(recovered) == files and entry_id(s, "Seed", env) == seed,
             "恢复目录保留 ID 及逐字节相同 YAML")
-    s.cli("show", seed, env=env, expected=("archive note", "Core", "backup,lab",
+    s.cli("show", seed, env=env, expected=("archive note", "Core", "backup, lab",
                                          "external authentication required"))
     s.check(s.default.readlink() == default and s.settings.read_bytes() == preferences
             and not (recovered / "config.json").exists() and not marker.exists(),
@@ -891,9 +909,9 @@ def historical_cli_protocol(s):
             s.check(old.stdout == new.stdout and old.stderr == new.stderr == b"",
                     f"旧版和当前版的 {args[0]} 协议逐字节一致")
         else:
-            preview, prefix, diagnostic = old.stderr.rpartition(b"kswitch: ")
-            s.check(old.stdout == new.stdout and prefix and
-                    new.stderr == preview + b"kubenav: " + diagnostic,
-                    f"{args[0]} 的失败输出仅改变命令名前缀")
+            diagnostic = b"cancelled" if code == 2 else b"no matching entries"
+            s.check(old.stdout == new.stdout == b"" and diagnostic in old.stderr and
+                    diagnostic in new.stderr and b"\x1b" not in new.stderr,
+                    f"{args[0]} 的失败或取消不串入机器流，并保留诊断含义")
     s.check(s.config_files() == before and s.default.readlink() == managed(s, first),
             "旧库读取和取消操作不改变条目或原默认")

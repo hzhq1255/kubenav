@@ -54,7 +54,7 @@ func (a app) probeItem(ctx context.Context, item directory.Item, timeout time.Du
 func (a app) probeCurrent(timeout time.Duration) error {
 	report, err := a.observation.ProbeCurrent(context.Background(), os.Getenv("KUBECONFIG"), timeout)
 	if report.Status != "" {
-		a.writeProbeTable([]probeRow{{name: report.Name, id: report.ID, result: report.Result, err: err}})
+		a.writeProbeResults([]probeRow{{name: report.Name, id: report.ID, result: report.Result, err: err}})
 	}
 	if err != nil {
 		return err
@@ -95,7 +95,7 @@ func (a app) probeEntries(ctx context.Context, targets []catalog.Entry, timeout 
 			firstFailure = err
 		}
 	}
-	a.writeProbeTable(rows)
+	a.writeProbeResults(rows)
 	if cancelled != nil && len(rows) == 0 {
 		return cancelled
 	}
@@ -125,6 +125,65 @@ type probeRow struct {
 	err      error
 }
 
+func (a app) writeProbeResults(rows []probeRow) {
+	if a.tuiAdapter() {
+		a.writeProbeTable(rows)
+		return
+	}
+	if len(rows) == 0 {
+		return
+	}
+	u := newCLIUI(a.out, a.lang)
+	u.heading(a.lang.text("Probe results"))
+	names := make(map[string]int, len(rows))
+	for _, row := range rows {
+		names[display(row.name)]++
+	}
+	for _, row := range rows {
+		name := u.value(row.name)
+		if names[name] > 1 && row.id != "" {
+			name += " (" + display(row.id) + ")"
+		}
+		status := a.lang.probeStatusText(row.result.Status)
+		if status == "" {
+			status = a.lang.text("not checked")
+		}
+		service := detailField{"Service", status, serviceRole(row.result.Status)}
+		version := field("Kubernetes version", row.result.Version)
+		servicePrefix := u.label(service.label) + u.labelGap()
+		versionPrefix := u.label(version.label) + u.labelGap()
+		nameLine := uiIndent + name
+		statusLine := servicePrefix + status
+		versionLine := versionPrefix + u.value(version.value)
+		const gap = "  "
+		var info []detailField
+		if cellWidth(nameLine+gap+statusLine) <= u.width {
+			line := uiIndent + u.paint(name, uiHeading) + gap + servicePrefix + u.paint(status, service.role)
+			if u.width >= uiWide && cellWidth(nameLine+gap+statusLine+gap+versionLine) <= u.width {
+				line += gap + versionLine
+			} else {
+				info = append(info, version)
+			}
+			fmt.Fprintln(a.out, line)
+		} else {
+			u.write(uiIndent, uiIndent+uiIndent, name, uiHeading, u.sized)
+			info = append(info, service, version)
+		}
+		identity := row.result.Identity
+		text := a.lang.text(identity)
+		if identity == kube.Authentication {
+			text = a.lang.text("identity authentication failed")
+		}
+		info = append(info, detailField{"Identity check", text, identityRole(identity)},
+			field("Review API attempts", probeReviewText(row.result.ReviewAttempts, u.dumb)))
+		if row.err != nil {
+			info = append(info, detailField{"Problem", a.lang.localize(row.err).Error(), uiFailure})
+		}
+		u.fields(uiIndent+uiIndent, info...)
+	}
+}
+
+// 原全屏回调的展示将在 TUI 阶段迁移，不能将 CLI 排版写入弹窗。
 func (a app) writeProbeTable(rows []probeRow) {
 	if len(rows) == 0 {
 		return
@@ -204,13 +263,21 @@ func probeCell(value string) string {
 }
 
 func probeReviewSummary(attempts []kube.ReviewAttempt) string {
+	return probeReviewText(attempts, false)
+}
+
+func probeReviewText(attempts []kube.ReviewAttempt, dumb bool) string {
 	parts := make([]string, 0, len(attempts))
+	delimiter, blank := " → ", "—"
+	if dumb {
+		delimiter, blank = " -> ", "-"
+	}
 	for _, attempt := range attempts {
-		status := "—"
+		status := blank
 		if attempt.HTTPStatus != 0 {
 			status = strconv.Itoa(attempt.HTTPStatus)
 		}
 		parts = append(parts, attempt.Version+":"+status)
 	}
-	return strings.Join(parts, " → ")
+	return strings.Join(parts, delimiter)
 }

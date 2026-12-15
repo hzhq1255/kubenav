@@ -1,0 +1,69 @@
+# `internal/commands/importconfig`
+
+> 核对基准：2026-12-15 / v0.2.0-dev 工作区
+
+导入来源读取、单 context 转换、预览规划、按稳定 ID 刷新和提交。`import` 与 TUI 来源刷新共用这一套流程；SSH 读取也在这里实现。
+
+## 职责
+
+| 负责 | 不负责 |
+| --- | --- |
+| 识别本地文件、旧 `config-*` 和 SSH 来源 | 解析 CLI 选项、选择菜单或渲染预览 |
+| 读取来源、列出 context 及其配置问题 | 探测集群、保存探测历史或切换环境 |
+| 生成可移植的单 context 配置和摘要 | 直接打开数据库；只通过 `library.Transaction` |
+| 规划新增、跳过、刷新和不变，并给出原因 | 决定退出码、颜色或字段顺序 |
+| 预览后重新计算决策并提交变更 | 保留来源文件或自动修复它们 |
+
+## 边界与不变量
+
+- **凭据留在用例层。** `OpenSource` 只向界面提供 `SourceContext`（名称、是否来源当前 context、`kube.Details`、问题）；原始 `*api.Config` 和候选 YAML 不导出。
+- **来源不被改写。** 本地文件、旧 `config-*` 和远端文件只读；导入只生成库内受管 YAML。
+- **单 context 才入库。** 每个选中 context 经 `kube.Single` 内嵌 CA、证书、私钥和 token 文件，拒绝不可读引用、无效引用和超过 16 MiB 的内容。SSH 来源的相对 `exec` 命令另有可移植性限制，见下。
+- **默认名称可覆盖。** 未提供名称时使用来源文件名；一次选择多个 context 时追加 `/context`。新增条目在提交前再次校验名称。
+- **规划只看目录事实。** 决策委托 `catalog.PlanImport`：来源和 context 相同才可能刷新；同摘要跳过；来源变化但未刷新为“不变，需要刷新”。同 API 地址只用于预览提示。
+- **刷新绑定稳定 ID。** `PlanRefresh` 先按 ID 读取并接管条目，只从该条目的存储来源读取原 context。来源类型不受支持时返回错误；来源读取失败以 `ImportProblem` 返回并得到空计划；取消直接返回 `ctx.Err()`。只接受一个候选。
+- **提交前重新判定。** `Commit` 在新事务中重新读取目录：刷新要求 ID、摘要、context 和来源未变化；普通导入要求决策与新目录重新规划的结果完全一致；否则要求重新预览。
+- **刷新保留身份、清空探测。** 刷新保留 ID、来源和管理信息，用 `catalog.Entry.ReplaceConfig` 更新摘要并清空 `Probe`；新增条目在提交时生成 ID。
+- **SSH 读取有界可取消。** 只接受合法主机/地址和绝对路径或相对远端 home 的路径；使用 OpenSSH `BatchMode=yes`、连接超时 10 秒、总超时 15 秒，取消时杀掉进程组；输出上限 16 MiB，错误不含远端内容。带路径分隔符的相对 `exec` 命令没有对应的本地源目录，直接拒绝。
+- **预览不含正文。** `ImportItem` 只含 context、API 地址、现有 ID、管理信息、动作、原因、同 API 地址标记和依赖；`ImportProblem` 只含来源、context 和错误。
+
+## 接口
+
+| 接口 | 用途 |
+| --- | --- |
+| `Importer`、`New` | 来源、规划和刷新用例 |
+| `ImportSources(ImportSource)` | 返回来源列表；旧 `config-*` 不存在时报错 |
+| `Source`、`Open`、`SourceContext` | 打开来源并列出 context；配置正文不交给界面 |
+| `ImportDraft`、`NewImportDraft`、`Add` | 收集选中 context 并生成候选 |
+| `PlanImport(draft, refresh)` | 返回 `ImportPlan` 和现有管理信息（供表单建议） |
+| `PlanRefresh(ctx, id)` | 按稳定 ID 重新读取来源并生成刷新计划 |
+| `ImportPlan` | `Items`、`HasChanges`、`EditNew`、`Commit` |
+| `ImportItem`、`ImportProblem` | 结构化预览和无效项 |
+| `SourceKind`、`LocalFile`、`LegacyFiles`、`SSHHost` | 来源标识，会持久化到条目来源 |
+| `DefaultRemotePath` | SSH 默认远端路径 `/root/.kube/config` |
+
+## 常见改动
+
+| 改动 | 约束 |
+| --- | --- |
+| 新增来源类型 | 定义可持久化的 `Source.Kind`/`Locator`/`Path`，复用读取、`kube.Single`、预览和提交；刷新必须能重新打开同一来源 |
+| 改刷新匹配 | 保持“按 ID 绑定”并复核摘要、context 和来源；不要改成按名称或地址匹配 |
+| 改冲突判定 | 修改 `catalog.PlanImport`，不要在两处复制；同步预览原因和测试 |
+| 改 SSH 行为 | 保持非交互、超时、取消、输出上限和错误脱敏；用假 SSH 或本地脚本验证 |
+| 新增预览字段 | 放进 `ImportItem`，由 CLI/TUI 各自排版；不要把 CLI 文本塞回用例 |
+
+## 验证
+
+- `go test ./internal/commands/importconfig -count=1`
+- 覆盖：本地/旧文件/SSH 来源、重复摘要、同批重复、来源变化未刷新、刷新保留 ID 和管理信息并清空探测、预览后目录变化、无效 context、相对引用、SSH 超时与取消
+- SSH 测试使用假客户端或本机脚本，不连接真实远端
+- 跨入口一致性在 `internal/terminal/import_test.go` 和 TUI 预览测试中验证
+
+## 相关文档
+
+- [架构设计：命令归属](../../architecture.md#命令归属)
+- [架构设计：扩展路径](../../architecture.md#扩展路径)
+- [`internal/catalog`](catalog.md)
+- [`internal/kube`](kube.md)
+- [`internal/managed`](managed.md)
+- [`internal/terminal`](terminal.md)

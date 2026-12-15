@@ -121,7 +121,7 @@ func TestNarrowBoxTableKeepsCompleteValues(t *testing.T) {
 	}
 }
 
-func TestCatalogTableMarksGlobalDefaultNotSession(t *testing.T) {
+func TestCatalogListMarksGlobalDefaultNotSession(t *testing.T) {
 	env := isolate(t)
 	for _, fixture := range []struct{ name, server string }{
 		{"生产", "https://prod.example.invalid"},
@@ -135,41 +135,24 @@ func TestCatalogTableMarksGlobalDefaultNotSession(t *testing.T) {
 	session := strings.TrimSpace(invoke(t, "", "-e", "staging"))
 	t.Setenv("KUBECONFIG", session)
 
-	for _, tt := range []struct{ locale, header string }{{"en", "CURRENT"}, {"zh-CN", "全局默认"}} {
+	for _, tt := range []struct{ locale, legend string }{{"en", "* = global default"}, {"zh-CN", "* 表示全局默认"}} {
 		t.Run(tt.locale, func(t *testing.T) {
 			put(t, env.settingsPath, `{"language":"`+tt.locale+`"}`)
 			out := invoke(t, "", "ls")
-			lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
-			if len(lines) != 6 || !strings.HasPrefix(lines[0], "┌") || !strings.HasPrefix(lines[2], "╞") ||
-				!strings.HasPrefix(lines[5], "└") {
-				t.Fatalf("目录应带边框：\n%s", out)
+			if !strings.Contains(out, "\n* 生产") || !strings.Contains(out, "\n  staging") ||
+				!strings.Contains(out, "\n"+tt.legend+"\n") || strings.Count(out, "* ") != 2 {
+				t.Fatalf("只应标记全局默认而非当前会话，并说明标记含义：\n%s", out)
 			}
-			wantWidth := cellWidth(lines[0])
-			for _, line := range lines {
-				if cellWidth(line) != wantWidth {
-					t.Errorf("表格未按终端字格对齐：%q", line)
-				}
-			}
-			for _, line := range []string{lines[1], lines[3], lines[4]} {
-				cells := strings.Split(line, "│")
-				if len(cells) != 13 {
-					t.Fatalf("表格应保留 11 列：%q", line)
-				}
-				want := ""
-				switch strings.TrimSpace(cells[3]) {
-				case "生产":
-					want = "*"
-				case "staging":
-				default:
-					want = tt.header
-				}
-				if got := strings.TrimSpace(cells[1]); got != want {
-					t.Errorf("当前列为 %q，期望 %q：%q", got, want, line)
-				}
-			}
-			if filtered := invoke(t, "", "ls", "staging"); strings.Contains(filtered, "*") {
+			if filtered := invoke(t, "", "ls", "staging"); !strings.Contains(filtered, "staging") || strings.Contains(filtered, "*") {
 				t.Errorf("全局默认不在筛选结果中时不应标记其他行：\n%s", filtered)
 			}
 		})
+	}
+
+	for _, item := range entries(t, env.store) {
+		if out := invoke(t, "", "show", item.ID); !strings.Contains(out, item.ID) ||
+			!strings.Contains(out, "shared") || !strings.Contains(out, "operator") {
+			t.Errorf("show 应保留 ID、上下文和用户引用：\n%s", out)
+		}
 	}
 }

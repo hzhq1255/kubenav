@@ -71,9 +71,11 @@ func (a app) chooseNamespaceOnScreen(screen tcell.Screen, names []string, active
 				}
 				if err != nil {
 					view.hint = a.lang.text("Server namespaces unavailable; showing local candidates.")
+					view.warning = true
 					return
 				}
 				view.hint = a.namespaceHint(candidates)
+				view.warning = !candidates.Online
 				if candidates.Online {
 					view.replaceNames(candidates.Names)
 				}
@@ -93,7 +95,8 @@ func (a app) chooseNamespaceOnScreen(screen tcell.Screen, names []string, active
 		case tcell.KeyPgDn:
 			view.move(view.pageSize)
 		case tcell.KeyEnter:
-			if len(view.visible) > 0 {
+			_, _, width, height := view.GetRect()
+			if len(view.visible) > 0 && selectorRoom(width, height) {
 				selected = view.visible[view.current]
 				stop()
 			}
@@ -122,6 +125,7 @@ type namespacePicker struct {
 	lang                     language
 	names, visible           []string
 	active, hint             string
+	warning                  bool
 	current, first, pageSize int
 }
 
@@ -181,44 +185,49 @@ func (v *namespacePicker) Draw(screen tcell.Screen) {
 			y++
 		}
 	}
+	if !selectorRoom(width, height) {
+		screen.HideCursor()
+		line(tview.Escape(tr("Enlarge the terminal to select.")))
+		line(tview.Escape(tr("Esc Cancel")))
+		return
+	}
+	line(selectorStyle(uiHeading) + tview.Escape(tr("Choose a namespace")))
+	line(tview.Escape(tr("* = current namespace")))
+	bottom--
+	footer := tr("↑↓  Type to filter  Enter Select  Esc Cancel")
+	if cellWidth(footer) > width {
+		footer = tr("↑↓  Enter Select  Esc Cancel  ? Help")
+		footer = strings.Split(footer, "  ?")[0]
+	}
+	if len(v.visible) == 0 {
+		footer = tr("Type to filter  Esc Cancel")
+	}
+	printSelectorLine(screen, tview.Escape(footer), x, bottom, width)
 	if v.search.GetText() == "" {
 		screen.HideCursor()
-		hint := tr("↑↓ Move  Type to filter  Enter Select  Esc Cancel")
-		if cellWidth(hint) > width {
-			hint = tr("↑↓  Type to filter  Enter Select  Esc Cancel")
-		}
-		if cellWidth(hint) > width {
-			hint = "↑↓  " + tr("Enter Select  Esc Cancel")
-		}
-		line(selectorMuted(hint))
 	} else {
 		_, labelWidth := tview.Print(screen, tr("Search: "), x, y, width, tview.AlignLeft, tcell.ColorDefault)
-		hint := tr("Enter Select  Esc Cancel")
-		hintWidth := cellWidth(hint) + 2
 		fieldWidth := width - labelWidth
-		if fieldWidth-hintWidth >= 20 {
-			fieldWidth -= hintWidth
-			printSelectorLine(screen, selectorMuted(hint), x+labelWidth+fieldWidth+2, y, hintWidth-2)
-		}
 		if fieldWidth > 0 {
 			v.search.SetRect(x+labelWidth, y, fieldWidth, 1)
 			v.search.Draw(screen)
 		}
 		y++
 	}
-	if y < bottom {
-		tview.Print(screen, "[::b]?", x, y, 1, tview.AlignLeft, tuiAccent)
-		if width > 2 {
-			printSelectorLine(screen, "[::b]"+tview.Escape(tr("Choose a namespace")), x+2, y, width-2)
+	if v.hint != "" {
+		role := uiPlain
+		if v.warning {
+			role = uiWarning
 		}
-		y++
-	}
-	// 极矮窗口优先留下候选或无结果提示，不让离线说明占满列表。
-	if v.hint != "" && bottom-y >= 2 {
-		line(selectorMuted(v.hint))
+		text := v.hint
+		for bottom-y >= 2 && text != "" {
+			var chunk string
+			chunk, text = splitCells(text, width)
+			line(selectorStyle(role) + tview.Escape(chunk))
+		}
 	}
 	if len(v.visible) == 0 {
-		line(selectorMuted(tr("No matching namespaces")))
+		line(tview.Escape(tr("No matching namespaces")))
 		return
 	}
 
@@ -226,24 +235,23 @@ func (v *namespacePicker) Draw(screen tcell.Screen) {
 	v.first = max(v.current-v.pageSize+1, min(v.current, v.first))
 	v.first = min(v.first, max(0, len(v.visible)-v.pageSize))
 	end := min(len(v.visible), v.first+v.pageSize)
-	const nameX = selectorMarkerX + 1 + selectorColumnGap
 	for row := v.first; row < end && y < bottom; row, y = row+1, y+1 {
 		if row == v.first && v.first > 0 {
 			printSelectorCell(screen, "↑", "[::d]", x, y, 1)
 		} else if row == end-1 && end < len(v.visible) {
 			printSelectorCell(screen, "↓", "[::d]", x, y, 1)
 		}
-		nameStyle, markStyle := "", "[::d]"
+		nameStyle, markStyle := "", ""
 		if row == v.current {
 			if width > 2 {
-				printSelectorCell(screen, "›", "[lime::b]", x+2, y, 1)
+				printSelectorCell(screen, ">", selectorStyle(uiFocus), x+2, y, 1)
 			}
-			nameStyle, markStyle = "[red::b]", "[aqua::b]"
+			nameStyle, markStyle = selectorStyle(uiFocus), selectorStyle(uiHeading)
 		}
 		name := v.visible[row]
 		if width > selectorMarkerX {
 			printSelectorCell(screen, currentMark(name, v.active), markStyle, x+selectorMarkerX, y, 1)
 		}
-		printSelectorCell(screen, display(name), nameStyle, x+nameX, y, width-nameX)
+		printSelectorCell(screen, display(name), nameStyle, x+selectorNameX, y, width-selectorNameX)
 	}
 }

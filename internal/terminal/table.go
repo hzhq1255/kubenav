@@ -7,11 +7,12 @@ import (
 	"strings"
 
 	"github.com/rivo/tview"
+	"github.com/rivo/uniseg"
 	"golang.org/x/term"
 )
 
 func cellWidth(value string) int {
-	return tview.TaggedStringWidth(tview.Escape(value))
+	return uniseg.StringWidth(value)
 }
 
 func currentMark(id, defaultID string) string {
@@ -29,6 +30,8 @@ type tableOutput struct {
 
 func tableOutputWidth(out io.Writer) int {
 	switch out := out.(type) {
+	case interface{ terminalWidth() int }:
+		return out.terminalWidth()
 	case tableOutput:
 		return out.width
 	case *os.File:
@@ -40,7 +43,7 @@ func tableOutputWidth(out io.Writer) int {
 }
 
 func colorEnabled(out io.Writer) bool {
-	if _, disabled := os.LookupEnv("NO_COLOR"); disabled || os.Getenv("TERM") == "dumb" {
+	if plainColors() {
 		return false
 	}
 	if tty, ok := out.(interface{ isTTY() bool }); ok {

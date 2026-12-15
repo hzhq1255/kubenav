@@ -6,37 +6,37 @@
 
 | 命令 | 用例包 | 契约页 |
 | --- | --- | --- |
-| `backup` | `commands/transfer` | ⏳ 待补 |
-| `current` | `commands/activation` | ⏳ 待补 |
-| `edit` | `commands/directory` | ⏳ 待补 |
-| `import` | `commands/importconfig` | ⏳ 待补 |
-| `ls` | `commands/directory` | ⏳ 待补 |
+| `backup` | `commands/transfer` | ✅ [backup](cli/backup.md) |
+| `current` | `commands/activation` | ✅ [current](cli/current.md) |
+| `edit` | `commands/directory` | ✅ [edit](cli/edit.md) |
+| `import` | `commands/importconfig` | ✅ [import](cli/import.md) |
+| `ls` | `commands/directory` | ✅ [ls](cli/ls.md) |
 | `ns` | `commands/activation` | ✅ [ns](cli/ns.md) |
 | `probe` | `commands/probe` | ✅ [probe](cli/probe.md) |
-| `restore` | `commands/transfer` | ⏳ 待补 |
-| `rm` | `commands/activation` | ⏳ 待补 |
-| `show` | `commands/directory` | ⏳ 待补 |
-| `tui` | `internal/terminal` | ⏳ 待补 |
+| `restore` | `commands/transfer` | ✅ [restore](cli/restore.md) |
+| `rm` | `commands/activation` | ✅ [rm](cli/rm.md) |
+| `show` | `commands/directory` | ✅ [show](cli/show.md) |
+| `tui` | `internal/terminal` | ✅ [tui](cli/tui.md) |
 | `use`、裸 `kubenav <名称>` | `commands/activation` | ✅ [use](cli/use.md) |
-| `help`、`__complete`、`__command_metadata` | `internal/terminal` | ⏳ 待补 |
+| `help`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [help](cli/help.md) |
 
 ## 模块
 
 | 包 | 职责摘要 | 契约页 |
 | --- | --- | --- |
-| `cmd/kubenav` | 进程入口，只做参数传递和退出码 | ⏳ 待补 |
-| `internal/terminal` | CLI/TUI 组装、参数、本地化、机器输出 | ⏳ 待补 |
-| `internal/commands/activation` | 生效环境、全局/会话切换、删除、命名空间 | ⏳ 待补 |
-| `internal/commands/directory` | 目录读模型、搜索、管理信息更新 | ⏳ 待补 |
-| `internal/commands/importconfig` | 来源读取、转换、预览与提交 | ⏳ 待补 |
-| `internal/commands/probe` | 探测编排、取消与历史保存 | ⏳ 待补 |
-| `internal/commands/transfer` | 整库备份、校验与恢复 | ⏳ 待补 |
-| `internal/catalog` | 条目、来源、搜索与冲突规则（纯目录） | ⏳ 待补 |
+| `cmd/kubenav` | 进程入口，只做参数传递和退出码 | ✅ [cmd](modules/cmd.md) |
+| `internal/terminal` | CLI/TUI 组装、参数、本地化、机器输出 | ✅ [terminal](modules/terminal.md) |
+| `internal/commands/activation` | 生效环境、全局/会话切换、删除、命名空间 | ✅ [activation](modules/activation.md) |
+| `internal/commands/directory` | 目录读模型、搜索、管理信息更新 | ✅ [directory](modules/directory.md) |
+| `internal/commands/importconfig` | 来源读取、转换、预览与提交 | ✅ [importconfig](modules/importconfig.md) |
+| `internal/commands/probe` | 探测编排、取消与历史保存 | ✅ [probe](modules/probe.md) |
+| `internal/commands/transfer` | 整库备份、校验与恢复 | ✅ [transfer](modules/transfer.md) |
+| `internal/catalog` | 条目、来源、搜索与冲突规则（纯目录） | ✅ [catalog](modules/catalog.md) |
 | `internal/library` | SQLite、私有 YAML、锁、摘要、事务恢复 | ✅ [library](modules/library.md) |
-| `internal/managed` | 按 ID 读取并校验受管条目 | ⏳ 待补 |
-| `internal/kube` | kubeconfig 解析、合并、引用校验、API 探测 | ⏳ 待补 |
-| `internal/backup` | v1 归档格式与校验 | ⏳ 待补 |
-| `internal/localfs` | 文件系统基础操作 | ⏳ 待补 |
+| `internal/managed` | 按 ID 读取并校验受管条目 | ✅ [managed](modules/managed.md) |
+| `internal/kube` | kubeconfig 解析、合并、引用校验、API 探测 | ✅ [kube](modules/kube.md) |
+| `internal/backup` | v1 归档格式与校验 | ✅ [backup](modules/backup.md) |
+| `internal/localfs` | 文件系统基础操作 | ✅ [localfs](modules/localfs.md) |
 
 ## 补写一页
 

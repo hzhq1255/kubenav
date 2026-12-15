@@ -72,7 +72,7 @@ func TestCobraUsePreservesRootShorthandAndPositionalFlags(t *testing.T) {
 				if out.String() != want+"\n" || link != before {
 					t.Fatalf("session output = %q, default = %q, want path %q and unchanged default", &out, link, want)
 				}
-			} else if link != want || !strings.HasPrefix(out.String(), "Global default: "+tt.name+" (") {
+			} else if link != want || !strings.HasPrefix(out.String(), "Switched global default: "+tt.name+" (") {
 				t.Fatalf("global output = %q, default = %q, want %q", &out, link, want)
 			}
 		})
