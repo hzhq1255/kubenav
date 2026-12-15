@@ -1,15 +1,26 @@
 # `kubenav ls`
 
-> 核对基准：2026-12-15 / v0.2.0-dev 工作区
+> 核对基准：2026-12-15 / v0.2.0 之后的工作区
 
-读取受管目录并输出名称优先的列表，支持模糊搜索和分组、状态筛选。命令不访问集群，也不在列表中显示完整 ID、context 或用户引用。
+读取受管目录并输出名称优先的列表，支持模糊搜索、按元数据或 kubeconfig 引用筛选，以及 JSON/YAML 机器输出。命令不访问集群，也不在列表中显示完整 ID、context 或用户引用。
 
 ## 语法
 
 ```sh
 kubenav ls [QUERY]
 kubenav ls --group GROUP [QUERY]
+kubenav ls --tag TAG [--tag TAG]... [QUERY]
+kubenav ls --namespace NAMESPACE [QUERY]
+kubenav ls --context CONTEXT [QUERY]
 kubenav ls --status STATUS [QUERY]
+kubenav ls -o json|yaml [QUERY]
+```
+
+以上条件可以组合使用，例如：
+
+```sh
+kubenav ls --group platform --tag prod --namespace team
+kubenav ls -o json --status available
 ```
 
 ## 选项
@@ -17,7 +28,11 @@ kubenav ls --status STATUS [QUERY]
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
 | `--group` | 空 | 按分组精确筛选，忽略大小写 |
+| `--tag` | 空 | 按标签精确筛选，忽略大小写；可重复，逗号分隔的值按 AND 处理 |
+| `--namespace` | 空 | 按生效命名空间精确筛选，忽略大小写；未显式设置时按 `default` 匹配 |
+| `--context` | 空 | 按 context 精确筛选，忽略大小写 |
 | `--status` | 空 | 按状态精确筛选，忽略大小写 |
+| `-o`、`--output` | `table` | 输出格式：`table`、`json` 或 `yaml`，不区分大小写 |
 
 选项必须在搜索词之前：`kubenav ls --group 华东 dev`。`kubenav ls dev --group 华东` 会把 `--group` 当作搜索词的一部分。
 
@@ -25,11 +40,11 @@ kubenav ls --status STATUS [QUERY]
 
 - 读取目录并按名称排序，忽略大小写；全程不探测、不改写条目，也不访问 API Server。
 - `QUERY` 按空白拆成多个词，每个词都必须按顺序模糊命中条目的 ID、名称、分组或标签（忽略大小写）。多词之间是 AND 关系。
-- `--group` 与 `--status` 可以同时使用，条件之间是 AND 关系。
+- `--group`、`--tag`、`--namespace`、`--context` 和 `--status` 都是精确匹配；`--tag` 可重复，所有标签必须同时存在。所有筛选条件与 `QUERY` 之间也是 AND 关系。
 - 状态取「配置无效」优先：配置无法解析或引用不一致时显示「配置无效」；否则显示已保存的探测状态，从未探测显示「未探测」。已保存的状态是历史结果，不代表当前服务可用。
 - `--status` 接受存储状态的英文值（如 `available`、`authentication failed`、`not probed`）；中文界面下也接受对应中文标签（如 `可用`、`认证失败`、`未探测`），旧值 `服务可用` 仍等同于 `available`。未知值不会报错，只会得到零匹配。
-- 配置库为空时输出空库提示并建议 `kubenav import`，不输出表头。
-- 有数据但没有匹配时只输出零匹配提示，不输出表头或占位行。
+- 配置库为空时，人读输出提示并建议 `kubenav import`，不输出表头；`-o json|yaml` 输出空数组。
+- 有数据但没有匹配时，人读输出只给零匹配提示；`-o json|yaml` 输出空数组，不混入提示文字。
 
 ## 输出（人读）
 
@@ -47,14 +62,81 @@ kubenav ls --status STATUS [QUERY]
 - 命名空间未显式设置时写 `default（隐式）`，未知才写 `—`。
 - 输出流不是 TTY、宽度未知时按 120 列布局；不发送 ANSI、清屏或光标控制。只有 stdout 是 TTY、未设置 `NO_COLOR` 且 `TERM` 不是 `dumb` 时才加语义色。
 - `NO_COLOR`（包括空值）或 `TERM=dumb` 不改变字段和布局；`dumb` 下分隔线改用 `-`，占位和截断改用 ASCII 形式。
-- `ls` 不输出完整 ID、context、用户引用或配置文件路径；需要完整 ID 用 [`show`](show.md) 或 `__complete`。
+- `table` 输出不包含完整 ID、context、用户引用或配置文件路径；机器输出会包含这些字段。
+
+## 输出（机器）
+
+`-o json` 输出一个按名称排序的 JSON 数组，`-o yaml` 输出等价序列。字段名固定为 camelCase，空标签和空依赖输出 `[]`，不输出空值占位符、颜色或提示文字。示例：
+
+```json
+[
+  {
+    "id": "0123456789abcdef0123456789abcdef",
+    "name": "prod",
+    "context": "prod",
+    "group": "platform",
+    "tags": ["prod", "core"],
+    "description": "",
+    "server": "https://prod.example.invalid:6443",
+    "cluster": "prod",
+    "user": "ops",
+    "namespace": "team",
+    "namespaceImplicit": false,
+    "globalDefault": true,
+    "status": "available",
+    "configProblem": "",
+    "configPath": "/home/me/.config/kswitch/configs/0123456789abcdef0123456789abcdef.yaml",
+    "source": {
+      "kind": "file",
+      "locator": "/home/me/prod.yaml",
+      "path": ""
+    },
+    "probe": {
+      "status": "available",
+      "version": "v1.35.0",
+      "time": "2026-12-15T07:20:00Z"
+    },
+    "dependencies": []
+  }
+]
+```
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | string | 稳定条目 ID |
+| `name` | string | 显示名称 |
+| `context` | string | 受管 kubeconfig 中的 context |
+| `group` | string | 分组，未设置为空串 |
+| `tags` | string[] | 标签，保持录入顺序 |
+| `description` | string | 描述，未设置为空串 |
+| `server` | string | API Server 地址 |
+| `cluster` | string | 集群引用 |
+| `user` | string | 用户引用，未配置为空串 |
+| `namespace` | string | 生效命名空间；未显式设置时为 `default` |
+| `namespaceImplicit` | boolean | `true` 表示命名空间来自未设置时的默认值 |
+| `globalDefault` | boolean | `true` 表示全局软链指向该条目；不代表当前 shell 的 `KUBECONFIG` |
+| `status` | string | 生效状态（英文规范值）；配置无效时为 `invalid config` |
+| `configProblem` | string | 配置问题原文，正常时为空串 |
+| `configPath` | string | 受管 YAML 的本地路径 |
+| `source.kind` | string | 导入来源类型，如 `file` 或 `ssh` |
+| `source.locator` | string | 来源位置；本地文件路径或 SSH 主机 |
+| `source.path` | string | SSH 远端路径；本地来源为空串 |
+| `probe.status` | string | 上次持久化的探测状态，从未探测为空串 |
+| `probe.version` | string | 上次探测到的 Kubernetes 版本，未知为空串 |
+| `probe.time` | string | 上次探测时间，UTC RFC3339Nano；从未探测为空串 |
+| `dependencies` | string[] | 外部认证或证书依赖，正常为 `[]` |
+
+- `status`、`probe.status` 和依赖值保持存储层的英文规范值，不随界面语言翻译。
+- `configProblem` 是错误原文；需要稳定判断时优先使用 `status`。
+- JSON 和 YAML 的条目顺序与 `table` 一致，均按名称排序；字段顺序不构成契约。
+- 机器输出包含 `configPath`、完整 ID、context 和用户引用；不要把输出直接暴露到不受信任的日志或外部服务。
 
 ## 退出码
 
 | 情况 | 退出码 |
 | --- | --- |
 | 输出成功，包括空库和零匹配 | `0` |
-| 参数错误、读取目录或设置失败 | `1` |
+| 参数错误（包括不支持的 `--output`）、读取目录或设置失败 | `1` |
 | 交互取消 | 不适用；`ls` 不读取交互输入 |
 
 ## 副作用与错误边界
@@ -62,15 +144,16 @@ kubenav ls --status STATUS [QUERY]
 - 只读命令：不创建、修改或删除条目、受管 YAML、全局软链或探测历史。
 - 读取目录时持有库锁并在一个读事务内完成；不会因为列表操作本身写入目录。
 - 与其他命令一样，首次运行会按全局启动流程创建设置文件和库锁（默认语言 `zh-CN`）；这不属于列表结果，也不代表库中已有条目。
-- 目录损坏、库格式不受支持或设置 JSON 无效时返回错误，退出码 `1`；不会用空列表掩盖读取失败。
+- 目录损坏、库格式不受支持或设置 JSON 无效时返回错误，退出码 `1`；不会用空数组掩盖读取失败。
 
 ## 机器协议
 
-`ls` 没有机器可读输出，人读表格和文案不是稳定解析格式。脚本需要成对的 ID 和显示名称时使用 `__complete`；需要实际生效环境的字段时使用 [`current`](current.md) 的 `--get-*`。`ls --status` 的取值是筛选输入，不构成新的机器输出协议。
+`-o json` 和 `-o yaml` 是稳定机器输出：顶层是数组，字段名、类型和空值规则按上表；新增字段属于兼容变更。`table` 输出、提示文案和颜色不是稳定解析格式。需要成对的 ID 和显示名称且不读取完整字段时，仍可使用 `__complete`；需要实际生效环境的字段时使用 [`current`](current.md) 的 `--get-*`。
 
 ## 相关文档
 
 - [界面设计：列表与响应式布局](../../design.md)
 - [架构设计：切换与状态](../../architecture.md#切换与状态)
-- [`show`](show.md)（完整 ID 与详情）
+- [`show`](show.md)（单条完整详情）
 - [`probe`](probe.md)（状态取值与探测历史）
+- [`current`](current.md)（实际生效环境）

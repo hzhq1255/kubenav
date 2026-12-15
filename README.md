@@ -40,14 +40,20 @@ kubenav current --get-namespace       # 只输出当前命名空间（未设置�
 kubenav ns                            # 切换当前生效条目的命名空间
 kubenav ns team-a                     # 直接切换到指定命名空间
 kubenav ls --group dev west           # 按分组过滤，再搜索名称、分组或标签
+kubenav ls --tag prod --namespace team # 按标签和生效命名空间过滤
+kubenav ls -o json | jq '.[] | .name' # 机器可读列表，适合脚本
 kubenav show dev
 kubenav edit dev
 kubenav tui                           # 打开全屏终端管理界面
 ```
 
-切换选择器会标明「全局默认」或「当前会话」；`*` 标记全局默认，`>` 标记键盘焦点。宽终端保留操作栏、目录和快速详情，窄终端收起操作栏，目录按名称、命名空间和上次探测排布，其余信息进入详情。拖动窗口会保留选中条目、筛选和可见焦点。直接输入可按名称、地址、标签、上下文等任一显示列筛选；按 `↑` / `↓` 移动、`Enter` 打开详情或执行、`Esc` 取消。非交互输入仍使用编号菜单。完整 ID 可用 `kubenav show <名称>` 或 `__complete` 获取并传给脚本，不在列表中显示。
+切换选择器会标明「全局默认」或「当前会话」；`*` 标记全局默认，`>` 标记键盘焦点。宽屏把名称、API 地址和上下文排在同一行，窄屏把地址移到选中项摘要。重名或显示后无法区分的候选加 `#序号`；有问题的配置标为「配置无效」。按 `Tab` 查看可滚动的完整详情，不会提交；再按 `Tab` 返回列表。
+
+直接输入或按 `/` 搜索名称、API 地址、上下文、用户引用、命名空间、分组和标签；`Ctrl-U` 清除搜索，`↑` / `↓` 移动，`Enter` 确认，`Esc` 取消，`?` 查看快捷键。没有可用全屏终端时使用编号菜单：`/关键词` 搜索，`/` 清除，编号只对当前显示的条目有效；完整 ID 不受菜单搜索限制。`q` 或空回车取消。完整 ID 可用 `kubenav show <名称>` 或 `__complete` 获取，不在列表中显示。
 
 `current --get-*` 每次只接受一个选项，成功时输出一行，不带字段标签。`--get-config-name` 对受管配置返回条目名称，对库外配置返回 context 名称。当前 context 未配置用户时，`--get-user` 输出空行；它不会向集群查询实际身份。`--get-namespace` 在未设置命名空间时输出 `default`，适合直接用于提示符。
+
+`ls` 支持 `--group`、`--tag`、`--namespace`、`--context` 和 `--status` 精确筛选，条件之间以及与搜索词之间都是 AND。`ls -o json` 或 `ls -o yaml` 输出稳定的条目数组，字段包含 ID、context、命名空间、来源、探测历史和全局默认标记；空结果输出 `[]`，不会混入提示文字。
 
 首次运行时，KubeNav 会在 `~/.config/kswitch/config.json`（有 `XDG_CONFIG_HOME` 时在其 `kswitch` 子目录）生成默认设置。为了兼容已安装的 Go 版，此目录名不随命令改名：
 

@@ -175,6 +175,9 @@ func writeCommandMetadata(out io.Writer, root *cobra.Command, args []string) {
 			continue
 		}
 		cmd.Flags().VisitAll(func(f *pflag.Flag) {
+			if f.Hidden {
+				return
+			}
 			for _, name := range flagNames(f) {
 				fmt.Fprintln(out, name)
 			}
