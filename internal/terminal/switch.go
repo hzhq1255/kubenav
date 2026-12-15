@@ -3,7 +3,6 @@ package terminal
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/spf13/cobra"
@@ -53,11 +52,7 @@ func (a app) switchDefault(id string) error {
 	}
 	entry, err := a.environment.SwitchDefault(id)
 	if err == nil {
-		if a.tuiAdapter() {
-			fmt.Fprintf(a.out, a.lang.text("Global default: %s (%s)\n"), display(entry.Name), entry.ID)
-		} else {
-			newCLIUI(a.out, a.lang).result("Switched global default", entry.Name+" ("+entry.ID+")", uiSuccess)
-		}
+		newCLIUI(a.out, a.lang).result("Switched global default", entry.Name+" ("+entry.ID+")", uiSuccess)
 	}
 	return err
 }
@@ -150,28 +145,8 @@ func (a app) current(mode currentOutput) error {
 		_, err := fmt.Fprintln(a.out, display(value))
 		return err
 	}
-	if !a.tuiAdapter() {
-		title, groups := currentDetailFields(a.lang, active, a.environment.DefaultID(), os.Getenv("KUBECONFIG") != "")
-		newCLIUI(a.out, a.lang).detail(title, groups...)
-		return nil
-	}
-	tr := a.lang.text
-	fmt.Fprintf(a.out, tr("Context: %s\nAPI Server: %s\nUser: %s\nNamespace: %s\n"),
-		display(details.Context), display(details.Server), display(details.User), display(details.Namespace))
-	var sources []string
-	for _, source := range active.Sources {
-		if source != "" {
-			sources = append(sources, display(source))
-		}
-	}
-	fmt.Fprintf(a.out, tr("Config sources (precedence order): %s\nEffective context from: %s\nCluster from: %s\n"),
-		strings.Join(sources, " : "), display(active.ContextSource), display(active.ClusterSource))
-	if details.User != "" {
-		fmt.Fprintf(a.out, tr("User from: %s\n"), display(active.UserSource))
-	}
-	if active.Managed != nil {
-		fmt.Fprintf(a.out, tr("Managed: %s (%s)\n"), display(name), active.Managed.ID)
-	}
+	title, groups := currentDetailFields(a.lang, active, a.environment.DefaultID(), os.Getenv("KUBECONFIG") != "")
+	newCLIUI(a.out, a.lang).detail(title, groups...)
 	return nil
 }
 
@@ -194,6 +169,9 @@ func currentDetailFields(lang language, active activation.Current, defaultID str
 		defaultValue = lang.text("Matches the effective entry")
 	}
 	scope = append(scope, field("Global default", defaultValue))
+	if active.Managed != nil {
+		scope = append(scope, probeHistoryFields(lang, active.Managed.Probe)...)
+	}
 	refs := []detailField{field("Context", d.Context), field("User", d.User), field("Cluster", d.Cluster),
 		field("Namespace", namespaceLabel(lang, d.Namespace, d.NamespaceImplicit)), field("API Server", d.Server)}
 	var sources []detailField

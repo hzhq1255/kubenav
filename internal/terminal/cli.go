@@ -40,7 +40,14 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 	defer func() { err = lang.localize(err) }()
 
 	if len(args) > 0 && (args[0] == "help" || args[0] == "--help" || args[0] == "-h") {
-		writeCLIHelp(out, lang, (app{}).cobraRoot())
+		helpRoot := (app{}).cobraRoot()
+		if args[0] == "help" && len(args) == 2 {
+			if cmd := findCommand(helpRoot, args[1]); cmd != nil {
+				writeCommandHelp(out, lang, cmd)
+				return nil
+			}
+		}
+		writeCLIHelp(out, lang, helpRoot)
 		return nil
 	}
 	store, err := library.New(root)

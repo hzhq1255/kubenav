@@ -62,9 +62,11 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 							Details:       kube.Details{Context: "研发", Cluster: "edge", Server: server, Namespace: "default", NamespaceImplicit: true},
 							Sources:       []string{path, "/fallback"},
 							ContextSource: path, ClusterSource: "/fallback",
+							Managed: &catalog.Entry{ID: id, Name: "当前条目", Context: "研发",
+								Probe: catalog.Probe{Status: kube.Available, Version: "v1.35.0", Time: time.Unix(0, 0).UTC()}},
 						}, id, true)
 						newCLIUI(out, lang).detail(title, fields...)
-					}, []string{id, path, "/fallback", "KUBECONFIG", lang.text("Outside the library"), lang.text("default (implicit)"), lang.text("Cluster from")}},
+					}, []string{id, path, "/fallback", "KUBECONFIG", lang.text("Managed entry"), lang.text("default (implicit)"), lang.text("Cluster from"), lang.text("Last probe"), lang.text("available"), "v1.35.0"}},
 					{"probe", func(out *layoutTTY) {
 						app{out: out, lang: lang}.writeProbeResults([]probeRow{
 							{name: "测试e\u0301", id: "id-01", result: kube.Result{Status: kube.Available,

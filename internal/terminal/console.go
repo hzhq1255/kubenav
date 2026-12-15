@@ -10,7 +10,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
@@ -35,25 +34,16 @@ type app struct {
 }
 
 type console struct {
-	in           *bufio.Reader
-	out          io.Writer
-	lang         language
-	askFunc      func(string) (string, error)
-	confirmFunc  func(string) error
-	metadataFunc func(string, *catalog.Metadata, suggestions) error
+	in   *bufio.Reader
+	out  io.Writer
+	lang language
 }
 
 func (a app) fullScreenSelector() bool {
 	return a.terminal && isTerminal(a.console.out) && os.Getenv("TERM") != "dumb"
 }
 
-// 下一阶段迁移原全屏回调，当前不让它们消费新的 CLI 排版。
-func (a app) tuiAdapter() bool { return a.console.metadataFunc != nil }
-
 func (c console) ask(prompt string) (string, error) {
-	if c.askFunc != nil {
-		return c.askFunc(prompt)
-	}
 	u := newCLIUI(c.out, c.lang)
 	prefix := ""
 	for u.sized && cellWidth(prompt) >= u.width {
@@ -73,9 +63,6 @@ func (c console) ask(prompt string) (string, error) {
 }
 
 func (c console) confirm(prompt string) error {
-	if c.confirmFunc != nil {
-		return c.confirmFunc(prompt)
-	}
 	answer, err := c.ask(prompt + c.lang.text(" [y/N] "))
 	if err != nil {
 		return err

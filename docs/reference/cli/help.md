@@ -1,6 +1,6 @@
 # `kubenav help`
 
-> 核对基准：2026-12-15 / v0.2.0-dev 工作区
+> 核对基准：2026-12-15 / v0.3.1-dev 工作区
 
 显示 CLI 的命令、选项和设置入口。帮助内容按任务分组，但命令和选项仍来自 Cobra 注册，不维护第二份定义。本页同时说明 `__complete`、`__command_metadata` 等机器入口的边界。
 
@@ -8,15 +8,16 @@
 
 ```sh
 kubenav help
+kubenav help COMMAND
 kubenav --help
 kubenav -h
 ```
 
 ## 选项
 
-无选项。根位置的首个参数是 `help`、`--help` 或 `-h` 时直接显示帮助；多余的后续参数被忽略。
+无选项。根位置的首个参数是 `help`、`--help` 或 `-h` 时显示帮助；`help COMMAND` 显示已注册子命令的用法、说明和选项，未知命令或多余的后续参数退回全局帮助。
 
-- 帮助只在根位置生效。`kubenav use --help`、`kubenav ls --help`、`kubenav current --help` 等子命令位置不提供统一的 `-h/--help`：有的按名称或数据解析，有的按参数错误拒绝，均不会显示本帮助。
+- `kubenav help COMMAND` 在根位置解析；`kubenav use --help`、`kubenav ls --help`、`kubenav current --help` 等子命令位置仍不提供统一的 `-h/--help`：有的按名称或数据解析，有的按参数错误拒绝。需要子命令帮助时使用 `kubenav help COMMAND`。
 - `kubenav` 裸调用不是帮助入口，会进入 [`use`](use.md) 的选择流程。
 - 帮助不列出 `__complete`、`__command_metadata`、`current --prompt` 或隐藏选项；这些是脚本或传输层入口，不作为公开操作展示。
 
@@ -48,7 +49,7 @@ KubeNav 按 Kubernetes 上下文管理 kubeconfig。
   kubenav current               查看实际生效配置
 
 切换与查询
-  kubenav use [NAME|ID]         切换环境；-e 需要 zsh 包装函数
+  kubenav use [NAME|ID]         切换全局默认；-e 输出路径，由 zsh 插件导出 KUBECONFIG
     -e, --env                   切换当前 zsh 会话
   ...
 ```
@@ -71,7 +72,7 @@ KubeNav 按 Kubernetes 上下文管理 kubeconfig。
 - 根帮助在打开配置库业务用例之前处理，但全局启动仍会先解析路径并加载语言设置：首次运行可能创建配置目录、设置文件和库锁；设置 JSON 无效或语言不受支持时帮助失败，退出码 `1`。它不读取目录条目，也不访问 `~/.kube` 或集群。
 - `__command_metadata` 在路径和语言加载之前返回，不产生上述设置/锁副作用；`__complete` 需要读取配置库。
 - 帮助不初始化导入、切换、探测、备份等业务用例，不改变任何条目或环境。
-- 子命令的形似选项参数不被根帮助抢占：例如 `kubenav use --help` 中的 `--help` 是切换目标名称，`kubenav current --help` 是参数错误。
+- 子命令的形似选项参数不被根帮助抢占：例如 `kubenav use --help` 中的 `--help` 是切换目标名称，`kubenav current --help` 是参数错误；只有 `kubenav help <命令>` 是子命令帮助入口。
 
 ## 机器协议
 

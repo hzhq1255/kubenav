@@ -33,9 +33,6 @@ func (s *suggestions) add(metadata catalog.Metadata) {
 }
 
 func (a app) form(context string, metadata *catalog.Metadata, values suggestions) error {
-	if a.console.metadataFunc != nil {
-		return a.console.metadataFunc(context, metadata, values)
-	}
 	u := newCLIUI(a.console.out, a.lang)
 	u.heading(a.lang.text("Management info"))
 	u.fields(uiIndent, field("Context", context))

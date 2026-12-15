@@ -1,6 +1,6 @@
 # 切换作用域对照
 
-> 核对基准：2026-12-11 / `main@ec7cce4`
+> 核对基准：2026-12-15 / v0.3.1-dev
 
 KubeNav 有三个容易混淆的“切换”作用域。选错会让改动波及不该影响的终端或共享条目。
 
@@ -23,15 +23,19 @@ kubenav current --get-config-name   # prod
 
 ## 场景二：只在当前终端用另一个集群
 
+已加载 `kubenav.plugin.zsh` 时：
+
 ```sh
 kubenav -e staging
-export KUBECONFIG=$(kubenav -e staging)
 kubenav current --get-config-name   # staging
 ```
 
-第二条命令的前提是已加载 `kubenav.plugin.zsh` 的包装函数；`kubenav -e` 本身只打印路径。没有包装函数时，`export` 这一步由你自己完成。
+没有插件时，改用以下命令。`command` 直接调用二进制，只有成功取得路径才导出，取消或失败时保留原值。
 
-子进程无法反向修改父 shell，所以不要在 `$(...)` 里期望它自动生效。
+```sh
+target=$(command kubenav -e staging) && export KUBECONFIG="$target"
+kubenav current --get-config-name
+```
 
 ## 场景三：只想让当前终端换命名空间
 
@@ -42,7 +46,7 @@ kubenav current --get-config-name   # staging
 ```sh
 # 准备一份 context 名与现有条目不同的 kubeconfig
 kubenav import --name prod-team-a prod-team-a.yaml
-export KUBECONFIG=$(kubenav -e prod-team-a)
+kubenav -e prod-team-a              # 已加载 zsh 插件
 kubenav current --get-namespace     # team-a
 ```
 
