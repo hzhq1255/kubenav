@@ -20,4 +20,4 @@
 - `python3 tests/e2e.py --binary <binary>`：8 项通过；`historical-cli-protocol` 因未提供基线跳过。
 - `check_docs.py`：`OK 34 个文档`。
 - `check_boundaries.py`：`OK 13 个包`。
-- 工作区尚未提交；提交和发布需要单独授权。
+- 已提交并通过 PR #11 合入 `main`，发布为 `v0.3.0`。

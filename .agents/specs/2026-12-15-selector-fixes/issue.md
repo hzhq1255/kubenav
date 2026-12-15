@@ -1,7 +1,7 @@
 # 直接选择器目标安全修复
 
 - ID：`2026-12-15-selector-fixes`
-- 状态：completed（工作区完成；提交和发布待授权）
+- 状态：completed（v0.3.0）
 - 需求记录日期：2026-12-15。
 - 关联：[Task](task.md)、[Review](review.md)、[`use` 契约](../../../docs/reference/cli/use.md)。
 

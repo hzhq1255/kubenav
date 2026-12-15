@@ -19,4 +19,4 @@
 - `check_docs.py`：`OK 34 个文档`。
 - `check_boundaries.py`：`OK 13 个包`。
 - 架构评审：P0/P1 为 0，见 [review.md](review.md)。
-- 工作区尚未提交；提交和发布需要单独授权。
+- 已提交并通过 PR #11 合入 `main`，发布为 `v0.3.0`。
