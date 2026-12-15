@@ -451,6 +451,11 @@ func TestTUIEmptyLibraryAndUndersizedConfirm(t *testing.T) {
 	d.forbid("删除条目", "[y/N]")
 	d.typeText("y")
 	d.press(tcell.KeyEnter)
+	// 先让按键在“放大提示”状态下处理完，再恢复尺寸；避免 resize 更新先于按键执行造成时序差异。
+	d.ui.screen.QueueUpdateDraw(func() {})
+	if len(entries(t, env.store)) != 1 {
+		t.Fatal("隐藏的确认提交了删除")
+	}
 	d.resize(60, 12)
 	d.expect("> 删除", "[y/N]")
 	d.press(tcell.KeyEscape)
