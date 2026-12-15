@@ -7,7 +7,7 @@
 | 命令 | 用例包 | 契约页 |
 | --- | --- | --- |
 | `backup` | `commands/transfer` | ✅ [backup](cli/backup.md) |
-| `current` | `commands/activation` | ✅ [current](cli/current.md) |
+| `current` | `commands/activation` | ✅ [current：实际配置与探测历史](cli/current.md) |
 | `edit` | `commands/directory` | ✅ [edit](cli/edit.md) |
 | `import` | `commands/importconfig` | ✅ [import](cli/import.md) |
 | `ls` | `commands/directory` | ✅ [ls](cli/ls.md) |
@@ -17,8 +17,8 @@
 | `rm` | `commands/activation` | ✅ [rm](cli/rm.md) |
 | `show` | `commands/directory` | ✅ [show](cli/show.md) |
 | `tui` | `internal/terminal` | ✅ [tui](cli/tui.md) |
-| `use`、裸 `kubenav <名称>` | `commands/activation` | ✅ [use](cli/use.md) |
-| `help`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [help](cli/help.md) |
+| `use`、裸 `kubenav <名称>` | `commands/activation` | ✅ [use 与 zsh 会话](cli/use.md) |
+| `help [COMMAND]`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [help](cli/help.md) |
 
 ## 模块
 

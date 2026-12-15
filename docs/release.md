@@ -33,8 +33,16 @@ KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PAT
 
 ```sh
 prev=$(git describe --tags --abbrev=0)
-git diff --name-status "$prev"..HEAD -- cmd internal README.md CHANGELOG.md docs
+git diff --name-status "$prev"..HEAD -- cmd internal kubenav.plugin.zsh README.md CHANGELOG.md docs
 ```
+
+需要可重复的纯文本报告时，运行：
+
+```sh
+python3 .agents/skills/docs-maintenance/scripts/release_diff.py
+```
+
+脚本按 `terminal` / `code` / `docs` / `tests` 分组列出变更并打印复核提示；它不判断语义，也不会因为缺少 `docs/` diff 直接失败。
 
 按 diff 区域核对：
 

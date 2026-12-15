@@ -69,7 +69,9 @@ CLI 和 TUI 共用 `language`：`zh-CN` 为简体中文，`en` 为英文，`auto
 
 导入时用空格勾选 context。导入预览、删除和恢复的确认框默认选中取消，确认时用方向键选中执行项再按 `Enter`；预览较长时用 `PgUp` / `PgDn` 翻页。`Esc` 关闭或取消当前弹窗。
 
-全局切换原子更新 `~/.kube/config` 软链。若它是普通文件，KubeNav 会拒绝切换；将文件安全保留到其他位置后再切换。`-e` 只设置当前 zsh 进程的 `KUBECONFIG`，用 `unset KUBECONFIG` 回到全局默认。`current` 按 Kubernetes 客户端的规则合并 `KUBECONFIG` 多路径，也可查看库外配置。`KUBE_PS1_CLUSTER`、`KUBE_PS1_CONTEXT` 和 `KUBE_PS1_NAMESPACE` 来自实际生效配置。
+全局切换原子更新 `~/.kube/config` 软链。若它是普通文件，KubeNav 会拒绝切换；将文件安全保留到其他位置后再切换。加载插件后，`-e` 在当前 zsh 导出 `KUBECONFIG`，子进程会继承。用 `unset KUBECONFIG` 回到全局默认。直接运行二进制只输出路径，见[无插件时的用法](docs/guides/switch-scope.md)。
+
+`current` 按 Kubernetes 客户端的规则合并 `KUBECONFIG` 多路径，也可查看库外配置。受管条目的上次探测是历史记录，需要实时验证时运行 `kubenav probe`。插件每轮提示符读取一次实际配置，`KUBE_PS1_*` 仅供当前 shell 展示。
 
 ## 导入和旧插件迁移
 
@@ -152,7 +154,7 @@ zsh -f tests/shell.zsh "$PWD/kubenav"
 
 - `SKILL.md`：命令作用域（全局默认 vs `-e` 会话）、机器可读协议、`ns` 与 `probe` 的语义、导入/备份约束和排障路径。
 - `evals/evals.json`：用于回归该说明的评测提示与验收点。
-- `workspace/`：历次评测的回答、打分脚本、通过率对比和评审页，已脱敏并随仓库版本化。
+- [TESTING.md](skills/kubenav/TESTING.md)：分层检查、独立评测和基线管理。结论见 [评测记录](skills/kubenav/evals/RESULTS.md)，`skills/kubenav/workspace/` 只保留历史脱敏归档。
 
 这个技能**不会**自动安装到个人环境。按所用代理的约定把它加入技能搜索路径，或直接让代理阅读 `skills/kubenav/SKILL.md`。修改命令、选项、机器协议（`__complete`、`current --prompt`、`current --get-*`）或安全边界时，同步更新该技能，否则代理会按旧行为给建议。
 

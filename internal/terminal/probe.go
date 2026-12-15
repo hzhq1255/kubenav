@@ -18,11 +18,6 @@ import (
 
 const defaultProbeTimeout = 5 * time.Second
 
-const (
-	probeStatusColumn   = 2
-	probeIdentityColumn = 3
-)
-
 func (a app) newProbeCommand() *cobra.Command {
 	return flagCommand("probe [NAME|ID]", "Check API server availability", func(fs *flag.FlagSet) func([]string) error {
 		all := fs.Bool("all", false, "Probe all managed entries instead of selecting one")
@@ -126,10 +121,6 @@ type probeRow struct {
 }
 
 func (a app) writeProbeResults(rows []probeRow) {
-	if a.tuiAdapter() {
-		a.writeProbeTable(rows)
-		return
-	}
 	if len(rows) == 0 {
 		return
 	}
@@ -183,40 +174,6 @@ func (a app) writeProbeResults(rows []probeRow) {
 	}
 }
 
-// 原全屏回调的展示将在 TUI 阶段迁移，不能将 CLI 排版写入弹窗。
-func (a app) writeProbeTable(rows []probeRow) {
-	if len(rows) == 0 {
-		return
-	}
-	headings := a.lang.text("NAME\tK8S VERSION\tSTATUS\tIDENTITY\tREVIEW API")
-	lines := make([][]string, 0, len(rows))
-	names := make(map[string]int, len(rows))
-	for _, row := range rows {
-		names[probeCell(row.name)]++
-	}
-	for _, row := range rows {
-		name := probeCell(row.name)
-		if names[name] > 1 && row.id != "" {
-			name += " (" + display(row.id) + ")"
-		}
-		status := a.lang.probeStatusText(row.result.Status)
-		if row.err != nil {
-			status = a.lang.localize(row.err).Error()
-		}
-		lines = append(lines, []string{
-			name, probeCell(row.result.Version), probeCell(status),
-			probeCell(a.lang.text(row.result.Identity)), probeCell(probeReviewSummary(row.result.ReviewAttempts)),
-		})
-	}
-	var style boxCellStyle
-	if colorEnabled(a.out) {
-		style = func(row, column int, value string) string {
-			return rows[row].cellStyle(column, value)
-		}
-	}
-	writeBoxTable(a.out, strings.Split(headings, "\t"), lines, style)
-}
-
 func (l language) probeStatusText(status string) string {
 	if l == simplifiedChinese {
 		if text, ok := zhCNProbeStatus[status]; ok {
@@ -224,46 +181,6 @@ func (l language) probeStatusText(status string) string {
 		}
 	}
 	return l.text(status)
-}
-
-func (row probeRow) cellStyle(column int, value string) string {
-	if value == "—" {
-		return sgrDim
-	}
-	switch column {
-	case probeStatusColumn:
-		if row.err == nil {
-			switch row.result.Status {
-			case kube.Available:
-				return sgrGreen
-			case kube.Authentication, kube.TLSError, kube.Network, kube.Timeout, kube.Invalid,
-				kube.InvalidServiceResponse, kube.UnexpectedServiceStatus, kube.ExternalAuth:
-				return sgrRed
-			}
-		}
-	case probeIdentityColumn:
-		switch row.result.Identity {
-		case kube.Verified:
-			return sgrGreen
-		case kube.Authentication:
-			return sgrRed
-		case kube.Forbidden, kube.UnsupportedReview, kube.InvalidReviewResponse, kube.ReviewServerError,
-			kube.UnexpectedReviewStatus, kube.Timeout, kube.Network, kube.TLSError:
-			return sgrYellow
-		}
-	}
-	return ""
-}
-
-func probeCell(value string) string {
-	if value == "" {
-		return "—"
-	}
-	return display(value)
-}
-
-func probeReviewSummary(attempts []kube.ReviewAttempt) string {
-	return probeReviewText(attempts, false)
 }
 
 func probeReviewText(attempts []kube.ReviewAttempt, dumb bool) string {

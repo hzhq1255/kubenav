@@ -47,7 +47,7 @@ func (a app) cobraRoot() *cobra.Command {
 	root.SetIn(a.console.in)
 	root.SetOut(a.out)
 	root.SetErr(a.console.out)
-	use := exactCommand(useCommandName+" [NAME|ID]", "Switch; -e requires the zsh wrapper", func(args []string) error {
+	use := exactCommand(useCommandName+" [NAME|ID]", "Switch; -e prints a path, the zsh plugin exports it", func(args []string) error {
 		local := len(args) > 0 && envArg(args[0])
 		if local {
 			args = args[1:]
@@ -95,6 +95,29 @@ func flagCommand(use, short string, define func(*flag.FlagSet) func([]string) er
 	})
 	cmd.Flags().AddGoFlagSet(fs)
 	return cmd
+}
+
+func findCommand(root *cobra.Command, name string) *cobra.Command {
+	for _, cmd := range root.Commands() {
+		if cmd.Name() == name && !cmd.Hidden {
+			return cmd
+		}
+	}
+	return nil
+}
+
+func writeCommandHelp(out io.Writer, lang language, cmd *cobra.Command) {
+	u := newCLIUI(out, lang)
+	u.heading("kubenav " + cmd.Use)
+	if cmd.Short != "" {
+		u.write(uiIndent, uiIndent, lang.text(cmd.Short), uiPlain, true)
+	}
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if f.Hidden {
+			return
+		}
+		writeHelpLine(u, uiIndent, strings.Join(flagNames(f), ", "), lang.text(f.Usage))
+	})
 }
 
 func writeCLIHelp(out io.Writer, lang language, root *cobra.Command) {

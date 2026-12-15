@@ -1,8 +1,17 @@
-# 业务操作由二进制完成，只有此函数能修改调用方的 shell 环境。
+# 仅检查返回路径，不在插件里重复解析 kubeconfig。
+function _kubenav_valid_target() {
+    local target=$1
+    [[ -n $target && $target == /* && $target != *$'\n'* && $target != *$'\r'* &&
+       $target != *:* && -f $target ]]
+}
+
 function kubenav() {
     local target message
     if [[ ${1-} == -e || ${1-} == --env || ( ${1-} == use && ( ${2-} == -e || ${2-} == --env ) ) ]]; then
-        target=$(_KSWITCH_ZSH_WRAPPER=1 command kubenav "$@") || return $?
+        # 保留末尾换行，避免命令替换把多余的空行吞掉。
+        target=$(_KSWITCH_ZSH_WRAPPER=1 command kubenav "$@" && print -rn -- .) || return $?
+        target=${target%.}
+        target=${target%$'\n'}
         if [[ $target == "KSWITCH-ENV "*$'\n'* ]]; then
             message=${target%%$'\n'*}
             message=${message#KSWITCH-ENV }
@@ -10,7 +19,10 @@ function kubenav() {
         else
             message="Switched (env): $target"
         fi
-        [[ -n $target ]] || return 1
+        if ! _kubenav_valid_target "$target"; then
+            print -u2 -- "kubenav: binary returned an invalid KUBECONFIG target; not switching"
+            return 1
+        fi
         export KUBECONFIG="$target"
         print -r -- "$message"
         return 0
@@ -21,26 +33,28 @@ function kubenav() {
 function _kubenav_prompt() {
     local result
     local -a fields
-    if ! result=$(command kubenav current --prompt 2>/dev/null); then
-        unset KUBE_PS1_CLUSTER KUBE_PS1_CONTEXT KUBE_PS1_NAMESPACE
-        return 0
+    if result=$(command kubenav current --prompt 2>/dev/null); then
+        fields=("${(@f)result}")
+        if (( $#fields == 3 )) && [[ -n $fields[1] && -n $fields[2] && -n $fields[3] ]]; then
+            unset _KUBENAV_PROMPT_FAILED
+            typeset -g +x KUBE_PS1_CLUSTER_FUNCTION=_kubenav_cluster \
+                KUBE_PS1_CLUSTER="$fields[1]" KUBE_PS1_CONTEXT="$fields[2]" KUBE_PS1_NAMESPACE="$fields[3]"
+            return 0
+        fi
     fi
-    fields=("${(@f)result}")
-    export KUBE_PS1_CLUSTER_FUNCTION="_kubenav_cluster"
-    export KUBE_PS1_CLUSTER="${fields[1]}"
-    export KUBE_PS1_CONTEXT="${fields[2]}"
-    export KUBE_PS1_NAMESPACE="${fields[3]}"
+    unset KUBE_PS1_CLUSTER_FUNCTION KUBE_PS1_CLUSTER KUBE_PS1_CONTEXT KUBE_PS1_NAMESPACE
+    if [[ -z ${_KUBENAV_PROMPT_FAILED-} ]]; then
+        print -ru2 -- 'kubenav: prompt unavailable; run kubenav current --prompt for details'
+        typeset -g +x _KUBENAV_PROMPT_FAILED=1
+    fi
+    return 0
 }
 
 function _kubenav_cluster() {
-    local result
-    local -a fields
-    result=$(command kubenav current --prompt 2>/dev/null) || return 0
-    fields=("${(@f)result}")
-    print -r -- "${fields[1]}"
+    print -r -- "${KUBE_PS1_CLUSTER-}"
 }
 
-# 兼容已有 kube-ps1 配置，保留旧插件自行定义的同名函数。
+# 0.3.x 仍支持已有 kube-ps1 配置，不覆盖旧插件定义。
 if (( ! $+functions[_get_current_kswtich_cluster_function] )); then
     function _get_current_kswtich_cluster_function() {
         _kubenav_cluster "$@"

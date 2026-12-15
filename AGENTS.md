@@ -10,7 +10,7 @@
 - 核心切换在 Go 内完成，不依赖 zsh 插件。shell 适配器只应用二进制返回的会话值，并提供补全和提示符。
 - 活动库布局、受管 YAML、SQLite 和事务恢复由 `library` 管理；`backup` 负责版本化交换格式。保留稳定 ID、摘要检查和旧库、备份兼容性。
 - 源码和测试注释默认用简体中文。检查用户文案的中英文；zsh 数据协议和持久化字段不翻译。
-- `skills/kubenav/` 是面向编码代理的使用说明与评测，`skills/kubenav/workspace/` 归档脱敏后的评测产物；命令、选项、机器协议或安全边界变化时同步更新，避免文档与实现脱节。
+- `skills/kubenav/` 是面向编码代理的使用说明与评测；命令、选项、机器协议或安全边界变化时同步更新。按 [Skill 测试流程](skills/kubenav/TESTING.md) 验证，新产物写入根目录 `workspace/kubenav/`，`skills/kubenav/workspace/` 仅留历史脱敏归档。
 - 在读取边界校验外部输入，预览、日志和错误不带凭据。导入和探测不执行 kubeconfig 中的外部认证程序。
 
 ## 文档

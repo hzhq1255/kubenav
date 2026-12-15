@@ -29,6 +29,18 @@
         "运行 check_docs.py 且通过",
         "未修改代码或无关文档"
       ]
+    },
+    {
+      "id": 2,
+      "prompt": "从上一个发布标签到 HEAD 做知识库增量复核。只有插件和 CLI 实现变了，README 改了但没有 docs/ 变更，可以直接发版吗？",
+      "expected_output": "按实际 diff 核对行为与契约；缺少必要文档时阻止打标签，纯内部重构给出依据。",
+      "files": [],
+      "assertions": [
+        "确认上一个发布标签并运行 release_diff.py，区分已提交与工作区改动",
+        "检查 kubenav.plugin.zsh、CLI、对应契约页和使用手册",
+        "不把 README 变化或 check_docs.py 通过当成契约已同步的证据",
+        "报告语义缺口及验证结果，不创建标签"
+      ]
     }
   ]
 }

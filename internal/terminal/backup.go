@@ -17,10 +17,6 @@ func (a app) backup(path string) error {
 	if err != nil {
 		return err
 	}
-	if a.tuiAdapter() {
-		fmt.Fprintf(a.out, a.lang.text("Backup saved: %s\n"), display(path))
-		return nil
-	}
 	u := newCLIUI(a.out, a.lang)
 	u.result("Private backup saved (unencrypted credentials)", path, uiSuccess)
 	return nil

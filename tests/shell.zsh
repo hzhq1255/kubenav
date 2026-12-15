@@ -130,6 +130,13 @@ for name in alpha beta; do
         [[ $KUBE_PS1_CLUSTER == "$2" && $KUBE_PS1_CONTEXT == "context-$2" && $KUBE_PS1_NAMESPACE == "ns-$2" ]]
         [[ $KUBE_PS1_CLUSTER_FUNCTION == _kubenav_cluster &&
            $($KUBE_PS1_CLUSTER_FUNCTION) == "$2" && $(_get_current_kswtich_cluster_function) == "$2" ]]
+        [[ $(printenv KUBECONFIG) == "$target" ]]
+        for var in KUBE_PS1_CLUSTER_FUNCTION KUBE_PS1_CLUSTER KUBE_PS1_CONTEXT KUBE_PS1_NAMESPACE; do
+            [[ $(typeset -p $var) != export* ]] || {
+                print -u2 -- "$var must not be exported"
+                exit 1
+            }
+        done
         if kubenav -e nonexistent; then exit 1; fi
         [[ $KUBECONFIG == "$target" ]]
     ' session "$plugin" "$name" "$sandbox" &
@@ -174,4 +181,63 @@ unset alpha_pid beta_pid
 [[ ! -e "$KSWITCH_HOME" ]]
 configs=("$KUBENAV_HOME"/configs/*.yaml)
 (( ${#configs} == 3 ))
-print -r -- "PASS: completion, legacy plugin coexistence, regular-file guard, legacy selectors, two concurrent zsh -e shells, prompt, and stable file count"
+
+# 不经过包装函数修改默认入口及同一路径的命名空间，下一轮立即反映变化。
+(
+    _kubenav_prompt
+    [[ $KUBE_PS1_CLUSTER == global ]]
+    command kubenav use alpha
+    _kubenav_prompt
+    [[ $KUBE_PS1_CLUSTER == alpha ]]
+    kubenav -e beta
+    command kubenav use global
+    _kubenav_prompt
+    [[ $KUBE_PS1_CLUSTER == beta && $KUBE_PS1_NAMESPACE == ns-beta ]]
+    command kubenav ns updated
+    _kubenav_prompt
+    [[ $KUBE_PS1_CLUSTER == beta && $KUBE_PS1_NAMESPACE == updated ]]
+    unset KUBECONFIG
+    _kubenav_prompt
+    [[ $KUBE_PS1_CLUSTER == global ]]
+)
+
+# 插件输出校验与提示符诊断：用假二进制模拟异常输出，不接触真实库。
+plugin_guard="$sandbox/plugin-guard"
+mkdir -p "$plugin_guard/bin"
+cat > "$plugin_guard/bin/kubenav" <<'EOS'
+#!/bin/sh
+case "$1" in
+    current)
+        echo x >> "$HOME/calls"
+        case "$MODE" in
+            fail) echo 'read failed' >&2; exit 1 ;;
+            short) echo partial ;;
+            *) echo warning >&2; printf 'dev\nctx\nns\n' ;;
+        esac ;;
+    *) printf '%s\n' "$MODE" ;;
+esac
+EOS
+chmod +x "$plugin_guard/bin/kubenav"
+(
+    PATH="$plugin_guard/bin:$PATH"
+    export KUBECONFIG="$initial" MODE=ok KUBE_PS1_CLUSTER=old
+    _kubenav_prompt
+    [[ $(_kubenav_cluster) == dev && $(_get_current_kswtich_cluster_function) == dev && $(<"$HOME/calls") == x ]]
+    if printenv KUBE_PS1_CLUSTER >/dev/null; then exit 1; fi
+    for MODE in fail short; do
+        _kubenav_prompt 2>"$sandbox/err"
+        grep -q "current --prompt" "$sandbox/err"
+        [[ -z $(_kubenav_cluster) && -z ${KUBE_PS1_CONTEXT-} && -z ${KUBE_PS1_NAMESPACE-} ]]
+        _kubenav_prompt 2>"$sandbox/err"
+        [[ ! -s "$sandbox/err" ]]
+        MODE=ok
+        _kubenav_prompt
+        [[ $KUBE_PS1_CLUSTER == dev ]]
+    done
+    for MODE in "" relative "$HOME" "$HOME/missing" "$initial:$initial" "$initial"$'\n' "$initial"$'\nextra'; do
+        if kubenav -e dev 2>"$sandbox/err"; then exit 1; fi
+        [[ $KUBECONFIG == "$initial" && -s "$sandbox/err" ]]
+    done
+)
+
+print -r -- "PASS: completion, legacy plugin coexistence, path guards, concurrent sessions, prompt refresh and recovery"

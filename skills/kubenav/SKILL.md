@@ -22,7 +22,7 @@ kubenav help
 几乎所有任务都涉及两种切换作用域：
 
 - `kubenav` / `kubenav use NAME` 修改**全局默认**，原子地把 `~/.kube/config` 重新指向目标。
-- `kubenav -e NAME`（或 `use --env`）为**当前 zsh 会话**打印一个已校验的路径，由插件执行 `export KUBECONFIG`；它不会改动全局默认。
+- `kubenav -e NAME`（或 `use --env`）由插件在当前 zsh 导出 `KUBECONFIG`，子进程会继承，全局默认不变。没有插件时用 `target=$(command kubenav -e NAME) && export KUBECONFIG="$target"`，失败时保留原值。
 
 `KUBECONFIG` 优先于全局软链。因此之前执行过 `kubenav -e` 的 shell 会一直使用自己的配置，直到 `unset KUBECONFIG`。
 
@@ -33,7 +33,7 @@ kubenav                      # 名称优先的交互式选择器
 kubenav use NAME             # 切换全局默认；有歧义时打开选择器
 kubenav use ID               # 按稳定 ID 精确切换（适合脚本）
 kubenav -e NAME              # 只切换当前 shell（需要 zsh 插件）
-kubenav current              # 生效的 context、server、user、namespace 和来源
+kubenav current              # 生效 context、引用、来源、全局默认和上次探测
 kubenav ls [--group G] [--tag T] [--namespace NS] [--context CTX] [--status S] [QUERY]
 kubenav ls -o json|yaml [QUERY]   # 机器可读条目数组
 kubenav show NAME|ID
@@ -82,7 +82,7 @@ kubenav tui                  # 全屏管理界面
 - 状态列由 `GET /version` 决定：`available`（中文界面显示「可用」）、`authentication failed`、`permission denied`、`TLS error`、`network unavailable`、`timeout`、`invalid config`、`invalid service response`、`unexpected service HTTP status`、`external authentication required`。
 - 身份列只是附注：`SelfSubjectReview` 按 `v1 → v1beta1 → v1alpha1` 尝试，且只在 `404/405/410` 时回退。旧集群显示 `identity review API unavailable` **不是**失败。
 - 只有服务不可用或身份检查返回 `401` 时，该行才算失败。
-- `ls` 显示上次持久化的服务状态，不发起任何网络请求。
+- `ls` 和受管条目的 `current` 显示探测历史，不访问 API Server。确认当前可用性需重新运行 `kubenav probe`。
 
 ## 导入与兼容
 
@@ -102,7 +102,17 @@ kubenav tui                  # 全屏管理界面
 
 ## zsh 集成
 
-插件 `kubenav.plugin.zsh`（可作为 Oh My Zsh 自定义插件安装）定义 `kubenav` 包装函数，负责应用 `-e`、通过 `precmd` 钩子发布 `KUBE_PS1_CLUSTER/CONTEXT/NAMESPACE` 供提示符使用，并提供补全。没有插件时，`-e` 仍会打印路径，但无法修改父 shell。如果提示符显示旧值，检查插件是否在其他 kube-ps1/kswitch 钩子之后加载，并确认 `kubenav current --prompt` 能单独正常工作。
+插件 `kubenav.plugin.zsh` 负责应用 `-e` 和补全。目标必须是单个存在的普通文件的绝对路径，异常输出不写入 `KUBECONFIG`。每轮 `precmd` 调用一次 `current --prompt`，不跨轮缓存，`KUBE_PS1_*` 只供当前 shell 展示。读取失败会清空显示，连续失败只提示一次。排查时直接运行 `kubenav current --prompt`，并检查插件是否在旧插件之后加载。
+
+## 选择器
+
+以下按键适用于 `kubenav` 和 `use` 的环境选择器。`ns` 使用独立的命名空间选择器。编号菜单回退时只能输入当前显示的编号；完整 ID 可绕过筛选。
+
+- 输入即过滤；`/` 进入搜索，`Ctrl-U` 清空搜索词，`Esc` 或 `Ctrl-C` 取消。
+- `↑/↓`、`PgUp/PgDn`、`Home/End` 移动或翻页，`Enter` 选中。
+- `Tab` 打开完整详情，`?` 打开帮助；再次按同一键返回列表，`Esc` 取消整个选择。
+- 名称重复时列表显示 `名称 #序号`，只用于人工辨别；脚本定位条目仍走 `__complete` 的 ID/名称对，不要解析 `#序号`。
+- 终端小于 36 列 × 12 行时不接受确认，避免选中看不见的行；放大终端后继续。
 
 ## 判断题
 

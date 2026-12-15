@@ -82,6 +82,29 @@ func TestCobraUsePreservesRootShorthandAndPositionalFlags(t *testing.T) {
 	}
 }
 
+func TestHelpSubcommandTargetsKnownCommand(t *testing.T) {
+	isolate(t)
+	for _, tt := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"help", "ls"}, []string{"kubenav ls [QUERY]", "List, search and filter managed contexts", "--output"}},
+		{[]string{"help", "ns"}, []string{"kubenav ns [NAMESPACE]", "Switch the effective namespace"}},
+		{[]string{"help", "use"}, []string{"kubenav use [NAME|ID]", "--env", "-e prints a path", "zsh plugin"}},
+		{[]string{"help", "unknown"}, []string{"Common examples", "Switch and inspect"}},
+		{[]string{"help"}, []string{"Common examples", "Switch and inspect"}},
+	} {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			out := invoke(t, "", tt.args...)
+			for _, want := range tt.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("missing %q:\n%s", want, out)
+				}
+			}
+		})
+	}
+}
+
 func TestCurrentGettersUseEffectiveConfig(t *testing.T) {
 	env := isolate(t)
 	path := filepath.Join(env.home, "external.yaml")

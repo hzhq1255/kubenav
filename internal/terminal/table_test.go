@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -55,69 +54,6 @@ func TestColorEnabled(t *testing.T) {
 				t.Errorf("colorEnabled = %t, want %t", got, tt.enable)
 			}
 		})
-	}
-}
-
-func TestStyledBoxTableKeepsPlainLayout(t *testing.T) {
-	stripSGR := regexp.MustCompile(`\x1b\[[0-9;]*m`)
-	headings := []string{"名称", "状态"}
-	rows := [][]string{{"生产集群", "需要外部认证"}}
-	for _, tt := range []struct {
-		name  string
-		width int
-	}{{"宽屏", 80}, {"窄屏", 18}} {
-		t.Run(tt.name, func(t *testing.T) {
-			var plain, styled bytes.Buffer
-			writeBoxTable(tableOutput{Writer: &plain, width: tt.width}, headings, rows)
-			writeBoxTable(tableOutput{Writer: &styled, width: tt.width}, headings, rows, func(row, column int, value string) string {
-				if row == 0 && column == 1 && value == rows[row][column] {
-					return "\x1b[31m"
-				}
-				return ""
-			})
-			got := styled.String()
-			if !strings.HasPrefix(got, "\x1b[2m┌") || !strings.Contains(got, "\x1b[2m│\x1b[0m") ||
-				!strings.Contains(got, "\x1b[1m") || !strings.Contains(got, "\x1b[31m") {
-				t.Fatalf("表格缺少边框、表头或单元格样式：%q", got)
-			}
-			if tt.width == 18 && strings.Count(got, "\x1b[31m") != 2 {
-				t.Fatalf("状态折行后每行应保留颜色：%q", got)
-			}
-			normalized := stripSGR.ReplaceAllString(got, "")
-			if normalized != plain.String() {
-				t.Fatalf("样式改变了表格布局：\n%s\n期望：\n%s", normalized, plain.String())
-			}
-			lines := strings.Split(strings.TrimSuffix(normalized, "\n"), "\n")
-			for _, line := range lines[1:] {
-				if cellWidth(line) != cellWidth(lines[0]) {
-					t.Errorf("表格未按终端字格对齐：%q", line)
-				}
-			}
-		})
-	}
-}
-
-func TestNarrowBoxTableKeepsCompleteValues(t *testing.T) {
-	const width = 52
-	const id = "0123456789abcdef0123456789abcdef"
-	const api = "v1:404 → v1beta1:404 → v1alpha1:201"
-	var out bytes.Buffer
-	writeBoxTable(tableOutput{Writer: &out, width: width},
-		[]string{"全局默认", "ID", "名称", "K8S VERSION (LAST)", "检查接口"},
-		[][]string{{"*", id, "生产集群", "v1.34.2", api}})
-	value := out.String()
-	var right strings.Builder
-	for _, line := range strings.Split(strings.TrimSuffix(value, "\n"), "\n") {
-		if got := cellWidth(line); got != width {
-			t.Fatalf("窄屏表格宽度应一致且不超过 %d，得到 %d：%q", width, got, line)
-		}
-		if strings.HasPrefix(line, "│") {
-			right.WriteString(strings.TrimSpace(strings.Split(line, "│")[2]))
-		}
-	}
-	if !strings.Contains(value, id) || !strings.Contains(value, "生产集群") ||
-		!strings.Contains(strings.ReplaceAll(right.String(), " ", ""), strings.ReplaceAll(api, " ", "")) {
-		t.Fatalf("折行后仍应显示完整 ID、中文名称和接口诊断：\n%s", value)
 	}
 }
 

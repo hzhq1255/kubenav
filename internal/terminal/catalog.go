@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/spf13/cobra"
 )
@@ -178,24 +179,28 @@ func entryDetails(lang language, item directory.Item, defaultID, path string) []
 	if len(item.Dependencies) > 0 {
 		config = append(config, field("Dependencies", lang.dependencies(item.Dependencies)))
 	}
-	status := item.Probe.Status
-	if status == "" {
-		status = "not probed"
-	}
-	history := []detailField{{"Last probe", lang.text(status), serviceRole(status)}}
-	if item.Probe.Version != "" {
-		history = append(history, field("Kubernetes version (last)", item.Probe.Version))
-	}
-	if !item.Probe.Time.IsZero() {
-		history = append(history, field("Last probed", item.Probe.Time.Format("2006-01-02 15:04:05 MST")))
-	}
 	return [][]detailField{
 		{field("ID", item.ID), field("Global default", lang.text(defaultState)), field("Group", item.Group),
 			field("Tags", strings.Join(item.Tags, ", ")), field("Description", item.Description)},
 		{field("Context", item.Context), field("User", item.User), field("Cluster", item.Cluster),
 			field("Namespace", selectorNamespace(item, lang)), field("API Server", item.Server)},
-		config, history,
+		config, probeHistoryFields(lang, item.Probe),
 	}
+}
+
+func probeHistoryFields(lang language, probe catalog.Probe) []detailField {
+	status := probe.Status
+	if status == "" {
+		status = "not probed"
+	}
+	history := []detailField{{"Last probe", lang.text(status), serviceRole(status)}}
+	if probe.Version != "" {
+		history = append(history, field("Kubernetes version (last)", probe.Version))
+	}
+	if !probe.Time.IsZero() {
+		history = append(history, field("Last probed", probe.Time.Format("2006-01-02 15:04:05 MST")))
+	}
+	return history
 }
 
 // 暂保留原 TUI 详情布局；后续阶段直接接入字段模型。
@@ -247,32 +252,24 @@ func (a app) editItem(item directory.Item) error {
 	updated := original
 	updated.SetMetadata(edited)
 	changed := !original.SameMetadata(updated)
-	if !a.tuiAdapter() {
-		u.heading(a.lang.text("Edit preview"))
-		u.fields(uiIndent, field("Name", item.Name), field("ID", item.ID))
-		if changed {
-			u.fields(uiIndent, metadataChanges(a.lang, u.blank(), original.Metadata(), edited)...)
-		} else {
-			u.fields(uiIndent, field("Changes", a.lang.text("None")))
-		}
+	u.heading(a.lang.text("Edit preview"))
+	u.fields(uiIndent, field("Name", item.Name), field("ID", item.ID))
+	if changed {
+		u.fields(uiIndent, metadataChanges(a.lang, u.blank(), original.Metadata(), edited)...)
+	} else {
+		u.fields(uiIndent, field("Changes", a.lang.text("None")))
 	}
-	prompt := fmt.Sprintf(a.lang.text("Save management info for %s?"), display(item.ID))
-	if !a.tuiAdapter() {
-		prompt = a.lang.text("Save this entry's management info?")
-	}
-	if err := a.console.confirm(prompt); err != nil {
+	if err := a.console.confirm(a.lang.text("Save this entry's management info?")); err != nil {
 		return err
 	}
 	if err := a.directory.Edit(item.Entry, edited); err != nil {
 		return err
 	}
-	if !a.tuiAdapter() {
-		result := newCLIUI(a.out, a.lang)
-		if changed {
-			result.result("Management info saved", edited.Name, uiSuccess)
-		} else {
-			result.note(a.lang.text("No changes to management info."), uiPlain)
-		}
+	result := newCLIUI(a.out, a.lang)
+	if changed {
+		result.result("Management info saved", edited.Name, uiSuccess)
+	} else {
+		result.note(a.lang.text("No changes to management info."), uiPlain)
 	}
 	return nil
 }
