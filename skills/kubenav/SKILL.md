@@ -34,7 +34,8 @@ kubenav use NAME             # 切换全局默认；有歧义时打开选择器
 kubenav use ID               # 按稳定 ID 精确切换（适合脚本）
 kubenav -e NAME              # 只切换当前 shell（需要 zsh 插件）
 kubenav current              # 生效的 context、server、user、namespace 和来源
-kubenav ls [--group G] [QUERY]
+kubenav ls [--group G] [--tag T] [--namespace NS] [--context CTX] [--status S] [QUERY]
+kubenav ls -o json|yaml [QUERY]   # 机器可读条目数组
 kubenav show NAME|ID
 kubenav edit NAME|ID         # 只改名称/分组/标签/描述
 kubenav ns [NAMESPACE]       # 修改当前生效受管条目的命名空间
@@ -56,11 +57,12 @@ kubenav tui                  # 全屏管理界面
 
 ## 机器可读输出
 
-以下格式是稳定契约。人读表格只用于展示，样式可能变化，脚本不要解析 `ls`、`show`、`probe` 的输出。
+以下格式是稳定契约。人读表格只用于展示，样式可能变化；脚本不要解析 `ls` 默认的 `table` 输出、`show`、`probe` 的输出。`ls -o json|yaml` 是例外，按契约使用。
 
 - `kubenav __complete`：交替输出 `ID` 和名称，每个条目一对，按 ID 升序排列。与 `ls` 的名称排序不同。
 - `kubenav current --prompt`：输出三行，依次是显示名称、context、namespace。zsh 提示符钩子使用的就是它。
 - `kubenav current --get-config-name|--get-context|--get-user|--get-cluster|--get-namespace`：输出单个值（namespace 为空时回退到 `default`）。适合提示符和脚本。
+- `kubenav ls -o json|yaml`：按名称排序的条目数组，包含稳定 ID、context、分组、标签、命名空间（含 `namespaceImplicit`）、API 地址、来源、探测历史、`globalDefault` 和生效 `status`。筛选条件（`--group`、`--tag`、`--namespace`、`--context`、`--status` 和 `QUERY`）先应用，空结果为 `[]`。字段契约见 `docs/reference/cli/ls.md`。
 - `kubenav __command_metadata commands|flags CMD`：静态补全元数据。
 
 `kubenav -e` 在标准输出只打印路径。包装模式下，插件会先消费一行内部前缀 `KSWITCH-ENV`；不要基于这个前缀构造脚本。

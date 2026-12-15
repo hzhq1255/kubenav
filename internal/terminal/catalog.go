@@ -12,17 +12,24 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func (a app) list(query, group, probeStatus string) error {
+func (a app) list(filter directory.Filter, output string) error {
+	format, err := parseCatalogOutput(output)
+	if err != nil {
+		return err
+	}
 	rows, err := a.directory.Catalog()
 	if err != nil {
 		return err
+	}
+	if format != catalogOutputTable {
+		return writeCatalogMachine(a.out, filter.Apply(rows), a.environment.DefaultID(),
+			a.directory.ConfigPath, format)
 	}
 	if len(rows) == 0 {
 		newCLIUI(a.out, a.lang).note(a.lang.text("The library is empty. Add an entry with kubenav import."), uiPlain)
 		return nil
 	}
-	writeCatalogList(a.out, a.lang, a.environment.DefaultID(),
-		directory.Filter(rows, query, group, a.lang.canonicalProbeStatus(probeStatus)))
+	writeCatalogList(a.out, a.lang, a.environment.DefaultID(), filter.Apply(rows))
 	return nil
 }
 
@@ -57,24 +64,25 @@ func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
 		u.note(a.lang.text("Ambiguous match; choose a number or enter an ID."), uiPlain)
 	}
 	defaultID := a.environment.DefaultID()
-	marked := false
 	counts := make(map[string]int, len(rows))
 	for _, item := range rows {
 		counts[display(item.Name)]++
 	}
 	writeOption := func(i int, item directory.Item) {
-		header := fmt.Sprintf("%d. %s", i, display(item.Name))
+		header := fmt.Sprintf("%d. ", i)
 		if currentMark(item.ID, defaultID) != "" {
-			header += " *"
-			marked = true
+			header += "* "
 		}
-		u.heading(header)
+		u.heading(header + display(item.Name))
 		fields := []detailField{field("API Server", item.Server)}
 		if counts[display(item.Name)] > 1 || item.Context != "" {
 			fields = append(fields, field("Context", item.Context))
 		}
 		if counts[display(item.Name)] > 1 {
-			fields = append(fields, field("User", item.User), field("Namespace", selectorNamespace(item, a.lang)))
+			fields = append(fields, field("Namespace", selectorNamespace(item, a.lang)), field("User", item.User))
+		}
+		if status := selectorStatus(item, a.lang); status != "" {
+			fields = append(fields, detailField{"Status", status, uiFailure})
 		}
 		if item.Group != "" {
 			fields = append(fields, field("Group", item.Group))
@@ -84,16 +92,37 @@ func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
 		}
 		u.fields(uiIndent, fields...)
 	}
-	numbers := make(map[string]int, len(rows))
-	for i, item := range rows {
-		numbers[item.ID] = i + 1
-		writeOption(i+1, item)
+	visible := make([]bool, len(rows))
+	render := func(query string) bool {
+		words := selectorWords(query)
+		count, marked := 0, false
+		for i, item := range rows {
+			visible[i] = selectorMatches(item, words)
+			if visible[i] {
+				writeOption(i+1, item)
+				count++
+				marked = marked || currentMark(item.ID, defaultID) != ""
+			}
+		}
+		if count == 0 {
+			u.note(a.lang.text("No matching contexts. Try /keywords, / to clear, or q to cancel."), uiPlain)
+		} else {
+			info := fmt.Sprintf(a.lang.text("Matches: %d"), count)
+			if marked {
+				info += "  ·  " + a.lang.text("* = global default")
+			}
+			u.note(info, uiPlain)
+		}
+		return count > 0
 	}
-	if marked {
-		u.note(a.lang.text("* = global default"), uiPlain)
-	}
+	hasOptions := render("")
+	u.note(a.lang.text("Numbers select shown entries only. A full ID ignores the menu filter."), uiPlain)
 	for {
-		answer, err := a.console.ask(a.lang.text("Choose number or ID (/search, q to cancel): "))
+		prompt := "Number or full ID (/ search, q or Enter cancel): "
+		if !hasOptions {
+			prompt = "Full ID (/ search, q or Enter cancel): "
+		}
+		answer, err := a.console.ask(a.lang.text(prompt))
 		if err != nil {
 			return directory.Item{}, err
 		}
@@ -101,13 +130,7 @@ func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
 			return directory.Item{}, errCancelled
 		}
 		if strings.HasPrefix(answer, "/") {
-			matches := directory.Filter(rows, answer[1:], "", "")
-			if len(matches) == 0 {
-				u.note(a.lang.text("No matching contexts"), uiPlain)
-			}
-			for _, item := range matches {
-				writeOption(numbers[item.ID], item)
-			}
+			hasOptions = render(answer[1:])
 			continue
 		}
 		for _, item := range rows {
@@ -115,10 +138,13 @@ func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
 				return item, nil
 			}
 		}
-		if index, err := strconv.Atoi(answer); err == nil && index >= 1 && index <= len(rows) {
+		if index, err := strconv.Atoi(answer); err == nil && index >= 1 && index <= len(rows) && visible[index-1] {
 			return rows[index-1], nil
 		}
-		return directory.Item{}, errors.New("invalid selection")
+		if !a.terminal {
+			return directory.Item{}, errors.New("invalid selection")
+		}
+		u.note(a.lang.text("Invalid selection. Use a shown number or a full ID."), uiPlain)
 	}
 }
 
@@ -196,7 +222,7 @@ func (a app) writeDetails(out io.Writer, item directory.Item) {
 }
 
 func (a app) edit(query string) error {
-	item, err := a.choose(query)
+	item, err := a.chooseWithTitle(query, "Choose a context to edit")
 	if err != nil {
 		return err
 	}
@@ -252,13 +278,44 @@ func (a app) editItem(item directory.Item) error {
 }
 
 func (a app) newListCommand() *cobra.Command {
-	return flagCommand("ls [QUERY]", "List, search and filter managed contexts", func(fs *flag.FlagSet) func([]string) error {
-		group := fs.String("group", "", "Filter by group")
-		probeStatus := fs.String("status", "", "Filter by status")
+	var output string
+	var tags tagList
+	cmd := flagCommand("ls [QUERY]", "List, search and filter managed contexts", func(fs *flag.FlagSet) func([]string) error {
+		group := fs.String("group", "", "Filter by exact group")
+		probeStatus := fs.String("status", "", "Filter by exact status")
+		namespace := fs.String("namespace", "", "Filter by exact namespace")
+		context := fs.String("context", "", "Filter by exact context")
+		fs.Var(&tags, "tag", "Filter by tag (repeatable, comma-separated values are ANDed)")
+		fs.StringVar(&output, "output", "table", "Output format: table, json or yaml")
+		fs.StringVar(&output, "o", "table", "Output format: table, json or yaml")
 		return func(args []string) error {
-			return a.list(strings.Join(args, " "), *group, *probeStatus)
+			return a.list(directory.Filter{
+				Query:     strings.Join(args, " "),
+				Group:     *group,
+				Status:    a.lang.canonicalProbeStatus(*probeStatus),
+				Namespace: *namespace,
+				Context:   *context,
+				Tags:      tags,
+			}, output)
 		}
 	})
+	// 标准库 flag 负责解析 -o；pflag 只用于帮助和补全元数据，把 -o 呈现为 --output 的简写。
+	if alias := cmd.Flags().Lookup("o"); alias != nil {
+		alias.Hidden = true
+	}
+	if flag := cmd.Flags().Lookup("output"); flag != nil {
+		flag.Shorthand = "o"
+	}
+	return cmd
+}
+
+type tagList []string
+
+func (t *tagList) String() string { return strings.Join(*t, ",") }
+
+func (t *tagList) Set(value string) error {
+	*t = append(*t, parseTags(value)...)
+	return nil
 }
 
 func (a app) newShowCommand() *cobra.Command {

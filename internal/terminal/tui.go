@@ -229,7 +229,7 @@ func (u *terminalUI) selected() (directory.Item, bool) {
 func (u *terminalUI) renderRows(prefer []string) {
 	previous, _ := u.selected()
 	offset, _ := u.table.GetOffset()
-	u.visible = directory.Filter(u.rows, u.query, u.group, u.probeStatus)
+	u.visible = directory.Filter{Query: u.query, Group: u.group, Status: u.probeStatus}.Apply(u.rows)
 	u.rowIndex = make(map[int]int, len(u.visible))
 	u.rowFocus = -1
 	u.table.Clear().SetOffset(offset, 0)

@@ -35,7 +35,7 @@ func TestV011MachineOutputBytes(t *testing.T) {
 	for name, want := range map[string]string{
 		"current": "--get-cluster\n--get-config-name\n--get-context\n--get-namespace\n--get-user\n",
 		"import":  "--all-contexts\n--context\n--description\n--group\n--legacy\n--name\n--no-edit\n--refresh\n--remote-path\n--ssh\n--tags\n",
-		"ls":      "--group\n--status\n",
+		"ls":      "--context\n--group\n--namespace\n-o\n--output\n--status\n--tag\n",
 		"probe":   "--all\n--timeout\n",
 		"restore": "--to\n",
 		"use":     "-e\n--env\n",

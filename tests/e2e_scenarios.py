@@ -239,7 +239,7 @@ def native_picker(s):
     s.check((s.root / "selection").read_bytes() == os.fsencode(alpha) + b"\n" and
             s.default.readlink() == beta, "会话选择 stdout 仅含路径，且不切换全局")
     s.language("en")
-    fallback = s.cli("-e", "Twin", stdin=b"1\n", expected=("1. Twin", "2. Twin"))
+    fallback = s.cli("-e", "Twin", stdin=b"1\n", expected=("1. ", "2. ", "Twin", "* Twin"))
     candidates = {os.fsencode(s.library / "configs" / path) + b"\n" for path in paths.values()}
     s.check(fallback.stdout in candidates,
             "编号回退同样只在 stdout 返回候选路径")

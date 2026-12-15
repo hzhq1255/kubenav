@@ -1,6 +1,8 @@
 package terminal
 
 import (
+	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -44,8 +46,10 @@ func TestPickerKeepsStableIDForIdenticalNames(t *testing.T) {
 		{Entry: catalog.Entry{Name: "shared", ID: strings.Repeat("b", 32)}, Server: "https://example.invalid"},
 	}
 	view := selectorView{rows: rows}
+	view.filter("")
+	view.layout(80)
 	for i, want := range []string{"shared #1", "shared #2"} {
-		if got := view.optionName(i, 28); got != want {
+		if got := view.cells[i][0]; got != want {
 			t.Fatalf("重名条目的编号或显示有误: %q", got)
 		}
 	}
@@ -102,7 +106,7 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 				view.SetRect(0, 0, width, 18)
 				view.filter("")
 				view.Draw(screen)
-				assertPickerText(t, screen, 0, 1, lang.text("* = global default"))
+				assertPickerText(t, screen, 0, 1, "1–2 / 2  "+lang.text("* = global default"))
 				assertPickerText(t, screen, selectorNameX, 2, lang.text("Name"))
 				assertPickerText(t, screen, 2, 3, ">")
 				assertPickerText(t, screen, selectorNameX, 3, "E\u0301")
@@ -169,13 +173,13 @@ func TestPickerResizesWithSelectionAndPages(t *testing.T) {
 		}
 	}
 	got, err := runPicker(t, rows, screen)
-	if err != nil || got.ID != rows[47].ID {
+	if err != nil || got.ID != rows[44].ID {
 		t.Errorf("选择应在缩放后保持，再前进一页: ID=%q, err=%v", got.ID, err)
 	}
 	if len(frames) < 5 || !strings.Contains(frames[2], "Selected context") ||
 		!strings.Contains(frames[2], "team-02") || !strings.Contains(frames[2], ">    context-02") ||
-		strings.Contains(frames[2], rows[10].Name) || frames[1] != frames[3] ||
-		!strings.Contains(frames[4], "↑") || !strings.Contains(frames[4], ">    context-48") {
+		strings.Contains(frames[2], rows[13].Name) || frames[1] != frames[3] ||
+		!strings.Contains(frames[4], "↑") || !strings.Contains(frames[4], ">    context-45") {
 		t.Errorf("缩放、页码或窄版详情未保持选择: %v 帧", len(frames))
 	}
 }
@@ -186,6 +190,215 @@ func TestTinyPickerDoesNotConfirmInvisibleSelection(t *testing.T) {
 		events: []tcell.Event{pickerKey(tcell.KeyEnter), pickerKey(tcell.KeyEscape)}}
 	if _, err := runPicker(t, rows, screen); !errors.Is(err, errCancelled) {
 		t.Fatalf("极窄选择器不应接受确认: %v", err)
+	}
+}
+
+func TestPickerDistinguishesClippedRowsAndKeepsInvalidStatus(t *testing.T) {
+	prefix := strings.Repeat("环境", 24)
+	server := "https://" + strings.Repeat("a", 40)
+	tail := strings.Repeat("b", 20) + ".invalid:6443"
+	rows := []directory.Item{
+		{Entry: catalog.Entry{ID: "a", Name: prefix + "甲", Context: "shared"}, Server: server + "a" + tail, User: "ops", NamespaceImplicit: true},
+		{Entry: catalog.Entry{ID: "b", Name: prefix + "乙", Context: "shared"}, Server: server + "b" + tail, User: "ops", NamespaceImplicit: true},
+		{Entry: catalog.Entry{ID: "c", Name: "已损坏"}, ConfigProblem: errors.New("不应显示的底层诊断")},
+	}
+	for _, width := range []int{60, 80, 120} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			screen := tcell.NewSimulationScreen("UTF-8")
+			if err := screen.Init(); err != nil {
+				t.Fatal(err)
+			}
+			defer screen.Fini()
+			screen.SetSize(width, 18)
+			v := selectorView{Box: tview.NewBox(), lang: simplifiedChinese, rows: rows, defaultID: "c"}
+			v.SetRect(0, 0, width, 18)
+			v.filter("")
+			v.Draw(screen)
+			for i, suffix := range []string{"… #1", "… #2"} {
+				if row := pickerText(screen, selectorNameX, 3+i, width-selectorNameX); !strings.Contains(row, suffix) {
+					t.Errorf("截断碰撞没有可见的稳定编号: %q", row)
+				}
+			}
+			if row := pickerText(screen, 0, 5, width); !strings.Contains(row, "配置无效") || strings.Contains(row, "底层诊断") {
+				t.Errorf("应显示短状态而不是原始诊断: %q", row)
+			}
+		})
+	}
+}
+
+func TestWidePickerShowsFullValuesBeforeSelection(t *testing.T) {
+	name := strings.Repeat("long-name-", 8) + "target"
+	server := "https://" + strings.Repeat("a", 70) + ".example.invalid:6443"
+	rows := []directory.Item{
+		{Entry: catalog.Entry{ID: "a", Name: name, Context: "prod-ctx"}, Server: server, User: "ops", NamespaceImplicit: true},
+		{Entry: catalog.Entry{ID: "b", Name: "other"}},
+	}
+	var frames []string
+	screen := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 120, height: 18,
+		events:  []tcell.Event{pickerKey(tcell.KeyTab), pickerKey(tcell.KeyEnter), pickerKey(tcell.KeyTab), pickerKey(tcell.KeyDown), pickerKey(tcell.KeyEnter)},
+		capture: func(frame string) { frames = append(frames, frame) },
+	}
+	got, err := runPicker(t, rows, screen)
+	if err != nil || got.ID != "b" || len(frames) < 5 {
+		t.Fatalf("详情中的 Enter 不应确认；返回后可选其他项: ID=%q, err=%v, %d 帧", got.ID, err, len(frames))
+	}
+	for _, want := range []string{"Tab Full details", "Name: " + name, "API Server: " + server} {
+		if !strings.Contains(frames[0], want) {
+			t.Errorf("宽屏摘要未显示 %q", want)
+		}
+	}
+	for _, want := range []string{"Name: " + name, "API Server: " + server, "Context: prod-ctx", "User: ops", "Namespace: default (implicit)"} {
+		if !strings.Contains(frames[1], want) {
+			t.Errorf("确认前的完整详情缺少 %q", want)
+		}
+	}
+}
+
+func TestNumberedPickerRejectsHiddenNumbersAndKeepsExplicitID(t *testing.T) {
+	env := isolate(t)
+	for _, name := range []string{"Alpha", "Beta"} {
+		path := filepath.Join(env.home, name+".yaml")
+		put(t, path, config("https://api."+strings.ToLower(name)+".invalid", "test-token"))
+		invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
+	}
+	var alpha string
+	for _, entry := range entries(t, env.store) {
+		if entry.Name == "Alpha" {
+			alpha = entry.ID
+		}
+	}
+	if alpha == "" {
+		t.Fatal("缺少 Alpha 条目")
+	}
+	for _, query := range []string{"/Beta", "/nothing"} {
+		var out, stderr bytes.Buffer
+		err := run([]string{"use"}, strings.NewReader(query+"\n1\n"), &out, &stderr)
+		if err == nil || err.Error() != "invalid selection" || out.Len() != 0 {
+			t.Fatalf("%s 后不能执行旧编号：err=%v, stdout=%q", query, err, out.String())
+		}
+		if query == "/nothing" && !strings.Contains(stderr.String(), "/ to clear") {
+			t.Errorf("零匹配应提示恢复操作：%s", stderr.String())
+		}
+	}
+	var menu bytes.Buffer
+	a := newApp(env.home, env.store)
+	a.terminal = true // 输入来自用户，但菜单写入普通 writer，触发行式回退。
+	a.console = console{in: bufio.NewReader(strings.NewReader("/api.beta.invalid\n1\n2\n")), out: &menu}
+	got, err := a.choose("")
+	if err != nil || got.Name != "Beta" || !strings.Contains(menu.String(), "Invalid selection.") {
+		t.Fatalf("API 搜索应匹配 Beta，拒绝 Alpha 后就地重试: %+v %v\n%s", got, err, &menu)
+	}
+	a.console.in.Reset(strings.NewReader("/nothing\n" + alpha + "\n"))
+	got, err = a.choose("")
+	if err != nil || got.ID != alpha {
+		t.Fatalf("完整 ID 应独立于菜单过滤: ID=%q, err=%v", got.ID, err)
+	}
+	a.console.in.Reset(strings.NewReader("/nothing\n/\n1\n"))
+	got, err = a.choose("")
+	if err != nil || got.ID != alpha {
+		t.Fatalf("/ 应清除搜索，恢复原编号: ID=%q, err=%v", got.ID, err)
+	}
+}
+
+func TestPickerIgnoresHiddenInputDuringResize(t *testing.T) {
+	rows := []directory.Item{
+		{Entry: catalog.Entry{ID: "a", Name: "alpha"}},
+		{Entry: catalog.Entry{ID: "b", Name: "beta-1"}},
+		{Entry: catalog.Entry{ID: "c", Name: "beta-2"}},
+	}
+	screen := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 80, height: 18}
+	var frames []string
+	screen.capture = func(frame string) {
+		frames = append(frames, frame)
+		var event tcell.Event
+		switch len(frames) {
+		case 1:
+			event = typedRunes("b")[0]
+		case 2:
+			event = pickerKey(tcell.KeyDown)
+		case 3:
+			screen.SetSize(35, 11)
+			event = pickerKey(tcell.KeyUp)
+		case 4:
+			event = typedRunes("x")[0]
+		case 5:
+			event = typedRunes("?")[0]
+		case 6:
+			event = pickerKey(tcell.KeyEnter)
+		case 7:
+			screen.SetSize(80, 18)
+			event = tcell.NewEventResize(80, 18)
+		case 8:
+			event = pickerKey(tcell.KeyEnter)
+		}
+		if event != nil {
+			_ = screen.PostEvent(event)
+		}
+	}
+	got, err := runPicker(t, rows, screen)
+	if err != nil || got.ID != "c" || len(frames) < 8 {
+		t.Fatalf("小窗口不能改变或确认隐藏选择: ID=%q, err=%v, %d 帧", got.ID, err, len(frames))
+	}
+	if !strings.Contains(frames[3], "36 × 12") || frames[2] != frames[7] {
+		t.Error("放大提示应写出尺寸，恢复后应保留查询和焦点")
+	}
+}
+
+func TestPickerClearsSearchAndKeepsHelpAvailable(t *testing.T) {
+	rows := []directory.Item{
+		{Entry: catalog.Entry{ID: "a", Name: "alpha"}},
+		{Entry: catalog.Entry{ID: "b", Name: "beta"}},
+	}
+	var frames []string
+	screen := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 36, height: 12,
+		events: []tcell.Event{typedRunes("z")[0], typedRunes("?")[0], pickerKey(tcell.KeyEnd), typedRunes("?")[0],
+			pickerKey(tcell.KeyBackspace2), pickerKey(tcell.KeyEnd), typedRunes("/")[0], pickerKey(tcell.KeyCtrlU),
+			pickerKey(tcell.KeyEnd), pickerKey(tcell.KeyEnter)},
+		capture: func(frame string) { frames = append(frames, frame) },
+	}
+	got, err := runPicker(t, rows, screen)
+	if err != nil || got.ID != "b" || len(frames) < 10 {
+		t.Fatalf("清空后应返回列表，并恢复 End 跳转末项: ID=%q, err=%v, %d 帧", got.ID, err, len(frames))
+	}
+	for _, assertion := range []struct {
+		frame int
+		text  string
+	}{
+		{0, "Enter Select  Esc Cancel  ? Help"}, {0, "Tab Full details"}, {1, "No matching contexts"}, {1, "Ctrl-U"},
+		{2, "Keyboard shortcuts"}, {2, "Home/End"}, {3, "Esc / Ctrl-C"},
+		{6, ">    beta"}, {7, "Search:"}, {9, ">    beta"},
+	} {
+		if !strings.Contains(frames[assertion.frame], assertion.text) {
+			t.Errorf("第 %d 帧缺少 %q\n%s", assertion.frame, assertion.text, frames[assertion.frame])
+		}
+	}
+	if strings.Contains(frames[1], "Enter Select") || strings.Contains(frames[5], "Search:") || strings.Contains(frames[8], "Search:") {
+		t.Error("零匹配不应提示确认，退格或 Ctrl-U 清空后搜索输入不应残留")
+	}
+}
+
+func TestNarrowPickerScrollsDetailsWithoutClipping(t *testing.T) {
+	server := "https://" + strings.Repeat("a", 260) + ".example.invalid:6443"
+	rows := []directory.Item{{
+		Entry:  catalog.Entry{ID: "a", Name: strings.Repeat("环境", 80), Context: "prod-ctx"},
+		Server: server, User: "operator", NamespaceImplicit: true,
+	}}
+	var frames []string
+	screen := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 60, height: 12,
+		events:  []tcell.Event{pickerKey(tcell.KeyTab), pickerKey(tcell.KeyEnd), pickerKey(tcell.KeyEscape)},
+		capture: func(frame string) { frames = append(frames, frame) },
+	}
+	if _, err := runPicker(t, rows, screen); !errors.Is(err, errCancelled) || len(frames) < 3 {
+		t.Fatalf("详情内应能滚动、取消: %v, %d 帧", err, len(frames))
+	}
+	if !strings.Contains(frames[0], "Tab Full details") ||
+		!strings.Contains(frames[1], "API Server:") || !strings.Contains(frames[1], "https://") || strings.Contains(frames[1], "…") {
+		t.Errorf("摘要应提示完整详情，详情应折行而不是省略：\n%s\n%s", frames[0], frames[1])
+	}
+	for _, want := range []string{".example.invalid:6443", "Context: prod-ctx", "Namespace: default (implicit)", "User: operator"} {
+		if !strings.Contains(frames[2], want) {
+			t.Errorf("滚动到底后缺少完整字段 %q\n%s", want, frames[2])
+		}
 	}
 }
 
@@ -238,16 +451,11 @@ func (s *pickerScreen) Init() error {
 func (s *pickerScreen) Show() {
 	s.SimulationScreen.Show()
 	if s.capture != nil {
-		cells, width, height := s.GetContents()
+		width, height := s.Size()
 		var frame strings.Builder
 		for y := 0; y < height; y++ {
-			for _, cell := range cells[y*width : (y+1)*width] {
-				if len(cell.Runes) == 0 {
-					frame.WriteByte(' ')
-				} else {
-					frame.WriteString(string(cell.Runes))
-				}
-			}
+			// 跳过宽字符的续格；模拟屏的物理续格可能还留有前一帧的内容。
+			frame.WriteString(pickerText(s, 0, y, width))
 			frame.WriteByte('\n')
 		}
 		s.capture(frame.String())

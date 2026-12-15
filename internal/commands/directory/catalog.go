@@ -97,12 +97,28 @@ func describeEntry(tx library.Transaction, entry catalog.Entry) Item {
 	}
 }
 
-func Filter(items []Item, query, group, probeStatus string) []Item {
-	words := strings.Fields(query)
+// Filter 描述列表的筛选条件。所有非零条件按 AND 组合。
+type Filter struct {
+	Query, Group, Status, Namespace, Context string
+	Tags                                     []string
+}
+
+func (f Filter) Apply(items []Item) []Item {
+	words := strings.Fields(f.Query)
 	return slices.DeleteFunc(slices.Clone(items), func(item Item) bool {
-		if (group != "" && !strings.EqualFold(group, item.Group)) ||
-			(probeStatus != "" && !strings.EqualFold(probeStatus, item.Status())) {
+		if (f.Group != "" && !strings.EqualFold(f.Group, item.Group)) ||
+			(f.Status != "" && !strings.EqualFold(f.Status, item.Status())) ||
+			(f.Namespace != "" && !strings.EqualFold(f.Namespace, item.Namespace)) ||
+			(f.Context != "" && !strings.EqualFold(f.Context, item.Context)) {
 			return true
+		}
+		for _, tag := range f.Tags {
+			if tag == "" {
+				continue
+			}
+			if !slices.ContainsFunc(item.Tags, func(value string) bool { return strings.EqualFold(value, tag) }) {
+				return true
+			}
 		}
 		return !item.Entry.Matches(words)
 	})
@@ -124,7 +140,7 @@ func Candidates(items []Item, query string) []Item {
 	if len(exact) > 0 {
 		return exact
 	}
-	return Filter(items, query, "", "")
+	return Filter{Query: query}.Apply(items)
 }
 
 func (w directory) Edit(original catalog.Entry, updated catalog.Metadata) error {
