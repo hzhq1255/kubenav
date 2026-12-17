@@ -68,7 +68,7 @@ func TestCatalogListMarksGlobalDefaultNotSession(t *testing.T) {
 		invoke(t, "y\n", "import", "--no-edit", "--name", fixture.name, source)
 	}
 	invoke(t, "", "use", "生产")
-	session := strings.TrimSpace(invoke(t, "", "-e", "staging"))
+	session := strings.TrimSpace(invoke(t, "", "path", "staging"))
 	t.Setenv("KUBECONFIG", session)
 
 	for _, tt := range []struct{ locale, legend string }{{"en", "* = global default"}, {"zh-CN", "* 表示全局默认"}} {

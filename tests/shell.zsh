@@ -1,45 +1,20 @@
 #!/usr/bin/env zsh
 set -eu
-
 binary=${1:A}
 plugin=${0:A:h:h}/kubenav.plugin.zsh
 sandbox=$(mktemp -d "${TMPDIR:-/tmp}/kubenav-shell.XXXXXXXX")
-trap '
-    [[ -z ${alpha_pid-} ]] || kill "$alpha_pid" 2>/dev/null || true
-    [[ -z ${beta_pid-} ]] || kill "$beta_pid" 2>/dev/null || true
-    rm -rf -- "$sandbox"
-' EXIT
+trap 'rm -rf -- "$sandbox"' EXIT
 export HOME="$sandbox/home" KUBENAV_HOME="$sandbox/library with spaces"
-export KSWITCH_HOME="$sandbox/unused legacy library"
-export XDG_CONFIG_HOME="$sandbox/english"
-export PATH="${binary:h}:$PATH"
-unset KUBECONFIG _KSWITCH_ZSH_WRAPPER
-mkdir -m 700 "$HOME" "$HOME/.kube"
-mkdir -p -m 700 "$XDG_CONFIG_HOME/kswitch"
+export XDG_CONFIG_HOME="$sandbox/english" PATH="${binary:h}:$PATH" TMPDIR="$sandbox"
+unset KUBECONFIG KUBENAV_SESSION KUBENAV_ALIAS
+mkdir -p -m 700 "$HOME/.kube" "$XDG_CONFIG_HOME/kswitch"
 print -r -- '{"language":"en"}' > "$XDG_CONFIG_HOME/kswitch/config.json"
+autoload -Uz compinit
+compinit -D -i
+export KUBE_PS1_CONTEXT=untouched
 source "$plugin"
-(( ! $+functions[kswitch] && ! $+aliases[kswitch] ))
-zsh -fic '
-    set -eu
-    # 模拟先加载的旧插件，保留它的命令、补全和提示符钩子。
-    function kswitch() { print -r -- legacy; }
-    function _get_current_kswtich_cluster_function() { kswitch; }
-    function _legacy_complete() { return 0; }
-    function _sync_kube_context() { return 0; }
-    autoload -Uz add-zsh-hook
-    add-zsh-hook precmd _sync_kube_context
-    autoload -Uz compinit
-    # 保留补全审计，忽略不安全项，避免在无终端时请求确认。
-    compinit -D -i
-    compdef _legacy_complete kswitch
-    source "$1"
-    [[ ${_comps[kubenav]} == _kubenav_complete && ${_comps[kswitch]} == _legacy_complete ]]
-    [[ $(kswitch) == legacy && $(_get_current_kswtich_cluster_function) == legacy ]]
-    legacy_hook=${precmd_functions[(Ie)_sync_kube_context]}
-    kubenav_hook=${precmd_functions[(Ie)_kubenav_prompt]}
-    (( legacy_hook && legacy_hook < kubenav_hook ))
-' completion "$plugin"
-
+(( ! $+functions[kubenav] && $+functions[kn] && ! $+functions[_kubenav_prompt] ))
+[[ $_comps[kubenav] == _kubenav_complete && $_comps[kn] == _kubenav_use_complete ]]
 for name in global alpha beta; do
     cat > "$sandbox/$name.yaml" <<EOF
 apiVersion: v1
@@ -57,187 +32,59 @@ contexts:
 EOF
     print -r -- y | kubenav import --no-edit "$sandbox/$name.yaml"
 done
-
-# 验证插件从二进制取命令和选项，而非维护第二张静态表。
 (
-    typeset -a offered=()
-    function compadd() { offered+=("$@"); }
-    function _files() { offered+=("file-completion"); }
-    words=(kubenav '')
+    typeset -a results=()
+    function compadd() { results+=("$@"); }
+    words=(kn '')
     CURRENT=2
+    _kubenav_use_complete
+    (( ${results[(Ie)alpha]} && ! ${results[(Ie)--env]} ))
+    results=()
+    words=(kubenav '')
     _kubenav_complete
-    (( ${offered[(Ie)restore]} && ${offered[(Ie)--env]} && ${offered[(Ie)alpha]} ))
-    offered=()
-    words=(kubenav import '')
-    CURRENT=3
-    _kubenav_complete
-    (( ${offered[(Ie)--context]} && ${offered[(Ie)--description]} && ${offered[(Ie)file-completion]} ))
-    offered=()
-    words=(kubenav current --)
-    _kubenav_complete
-    (( ${offered[(Ie)--get-config-name]} && ${offered[(Ie)--get-context]} &&
-       ${offered[(Ie)--get-user]} && ${offered[(Ie)--get-cluster]} &&
-       ${offered[(Ie)--get-namespace]} ))
-    offered=()
-    words=(kubenav ns '')
-    CURRENT=3
-    _kubenav_complete
-    (( ${#offered} == 0 ))
+    (( ${results[(Ie)run]} && ${results[(Ie)restore]} && ! ${results[(Ie)alpha]} ))
+    KUBENAV_ALIAS=knav
+    source "$plugin"
+    [[ $_comps[knav] == _kubenav_use_complete ]]
+    knav alpha
+    function knav() { print legacy; }
+    compdef _files knav
+    source "$plugin" 2>"$sandbox/conflict"
+    [[ $(knav) == legacy && $_comps[knav] == _files && -s $sandbox/conflict ]]
 )
-
+rm "$HOME/.kube/config"
 cp "$sandbox/global.yaml" "$HOME/.kube/config"
-if kubenav global; then
-    print -u2 -- "switch unexpectedly overwrote a regular file"
-    exit 1
-fi
-[[ ! -L "$HOME/.kube/config" ]]
+if kn global; then exit 1; fi
 cmp -s "$sandbox/global.yaml" "$HOME/.kube/config"
 mv "$HOME/.kube/config" "$HOME/.kube/config.original"
-
-kubenav global
-[[ -z ${KUBECONFIG-} && -L "$HOME/.kube/config" ]]
+kn global
+initial=$(readlink "$HOME/.kube/config")
+for name in alpha beta; do
+    kubenav run "$name" -- zsh -fc '
+        set -eu
+        source "$1"
+        [[ $(kubenav current --get-config-name) == "$2" ]]
+        [[ $(kubenav path) == "$KUBECONFIG" && $KUBECONFIG != $(kubenav path "$2") ]]
+        print -r -- "$KUBECONFIG" > "$3/$2.copy"
+        kubenav ns local
+        kubenav run global -- kubenav current --get-namespace | grep -qx ns-global
+        [[ $(kubenav current --get-namespace) == local ]]
+        if kubenav shell global; then exit 1; fi
+        if KUBECONFIG=bad kn global; then exit 1; fi
+        kn global
+        kn "$2"
+        [[ $(kubenav current --get-namespace) == ns-$2 ]]
+    ' child "$plugin" "$name" "$sandbox" &
+    if [[ $name == alpha ]]; then alpha_pid=$!; else beta_pid=$!; fi
+done
+wait "$alpha_pid"
+wait "$beta_pid"
+[[ ! -e $(<"$sandbox/alpha.copy") && ! -e $(<"$sandbox/beta.copy") ]]
+[[ $(readlink "$HOME/.kube/config") == "$initial" && -z ${KUBECONFIG-} && $KUBE_PS1_CONTEXT == untouched ]]
 [[ $(kubenav current --get-config-name) == global ]]
 [[ $(kubenav current --get-context) == context-global ]]
 [[ $(kubenav current --get-user) == operator ]]
 [[ $(kubenav current --get-cluster) == cluster ]]
 [[ $(kubenav current --get-namespace) == ns-global ]]
-initial=$(readlink "$HOME/.kube/config")
-
-# 用文件 + 有界轮询代替阻塞 FIFO：任一子会话提前退出时，另一端在限定时间内
-# 就会失败返回，而不是永久阻塞到 CI 超时（曾导致 macOS job 15 分钟被取消）。
-for name in alpha beta; do
-    zsh -fc '
-        set -eu
-        source "$1"
-        if [[ $2 == alpha ]]; then
-            export XDG_CONFIG_HOME="$3/chinese"
-            kubenav -e "$2" > "$3/switch-$2" || { print error > "$3/ready-$2"; exit 1; }
-        else
-            kubenav use --env "$2" > "$3/switch-$2" || { print error > "$3/ready-$2"; exit 1; }
-        fi
-        target=$KUBECONFIG
-        print ready > "$3/ready-$2"
-        # 等待父进程发出继续信号；最多 20 秒，避免 CI 上无限阻塞。
-        for i in {1..200}; do
-            [[ -e "$3/go-$2" ]] && break
-            sleep 0.1
-        done
-        [[ -e "$3/go-$2" ]] || { print -u2 -- "no go signal for $2"; exit 1; }
-        [[ $KUBECONFIG == "$target" && -f "$target" ]]
-        result=$(kubenav current)
-        [[ $result == *"Context: context-$2"* || $result == *"上下文：context-$2"* ]]
-        _kubenav_prompt
-        [[ $KUBE_PS1_CLUSTER == "$2" && $KUBE_PS1_CONTEXT == "context-$2" && $KUBE_PS1_NAMESPACE == "ns-$2" ]]
-        [[ $KUBE_PS1_CLUSTER_FUNCTION == _kubenav_cluster &&
-           $($KUBE_PS1_CLUSTER_FUNCTION) == "$2" && $(_get_current_kswtich_cluster_function) == "$2" ]]
-        [[ $(printenv KUBECONFIG) == "$target" ]]
-        for var in KUBE_PS1_CLUSTER_FUNCTION KUBE_PS1_CLUSTER KUBE_PS1_CONTEXT KUBE_PS1_NAMESPACE; do
-            [[ $(typeset -p $var) != export* ]] || {
-                print -u2 -- "$var must not be exported"
-                exit 1
-            }
-        done
-        if kubenav -e nonexistent; then exit 1; fi
-        [[ $KUBECONFIG == "$target" ]]
-    ' session "$plugin" "$name" "$sandbox" &
-    if [[ $name == alpha ]]; then alpha_pid=$!; else beta_pid=$!; fi
-done
-
-# 有界收集 ready：任一子会话提前退出就立刻判定失败，不再永久阻塞。
-read_status() {
-    local file=$1 pid=$2 i
-    for i in {1..100}; do
-        [[ -s $file ]] && { print -r -- "$(<"$file")"; return 0; }
-        kill -0 "$pid" 2>/dev/null || { print -r -- "exited"; return 0; }
-        sleep 0.1
-    done
-    print -r -- "timeout"
-}
-alpha_status=$(read_status "$sandbox/ready-alpha" "$alpha_pid")
-beta_status=$(read_status "$sandbox/ready-beta" "$beta_pid")
-if [[ $alpha_status != ready || $beta_status != ready ]]; then
-    print -u2 -- "a session-local switch failed (alpha=$alpha_status beta=$beta_status)"
-fi
-if [[ $alpha_status == ready && $beta_status == ready ]]; then
-    grep -q '^已切换当前会话：' "$sandbox/switch-alpha"
-    grep -q '^Switched (env): ' "$sandbox/switch-beta"
-    [[ $(readlink "$HOME/.kube/config") == "$initial" && -z ${KUBECONFIG-} ]]
-    kubenav use beta
-    kubenav use global
-    # 用 __complete 的 ID/名称协议取 ID；人读表格只用于展示，不作为解析入口。
-    beta_id=$(kubenav __complete | paste - - | awk -F'\t' '$2 == "beta" {print $1; exit}')
-    [[ -n $beta_id ]] || { print -u2 -- "cannot resolve beta ID from __complete"; exit 1; }
-    print -r -- "$beta_id" | kubenav
-    [[ $(kubenav current) == *"Context: context-beta"* ]]
-    kubenav use global
-fi
-[[ $alpha_status != ready ]] || print go > "$sandbox/go-alpha"
-[[ $beta_status != ready ]] || print go > "$sandbox/go-beta"
-wait "$alpha_pid"
-[[ $alpha_status == ready ]] || exit 1
-wait "$beta_pid"
-unset alpha_pid beta_pid
-[[ -z ${KUBECONFIG-} && $(readlink "$HOME/.kube/config") == "$initial" ]]
-[[ ! -e "$KSWITCH_HOME" ]]
-configs=("$KUBENAV_HOME"/configs/*.yaml)
-(( ${#configs} == 3 ))
-
-# 不经过包装函数修改默认入口及同一路径的命名空间，下一轮立即反映变化。
-(
-    _kubenav_prompt
-    [[ $KUBE_PS1_CLUSTER == global ]]
-    command kubenav use alpha
-    _kubenav_prompt
-    [[ $KUBE_PS1_CLUSTER == alpha ]]
-    kubenav -e beta
-    command kubenav use global
-    _kubenav_prompt
-    [[ $KUBE_PS1_CLUSTER == beta && $KUBE_PS1_NAMESPACE == ns-beta ]]
-    command kubenav ns updated
-    _kubenav_prompt
-    [[ $KUBE_PS1_CLUSTER == beta && $KUBE_PS1_NAMESPACE == updated ]]
-    unset KUBECONFIG
-    _kubenav_prompt
-    [[ $KUBE_PS1_CLUSTER == global ]]
-)
-
-# 插件输出校验与提示符诊断：用假二进制模拟异常输出，不接触真实库。
-plugin_guard="$sandbox/plugin-guard"
-mkdir -p "$plugin_guard/bin"
-cat > "$plugin_guard/bin/kubenav" <<'EOS'
-#!/bin/sh
-case "$1" in
-    current)
-        echo x >> "$HOME/calls"
-        case "$MODE" in
-            fail) echo 'read failed' >&2; exit 1 ;;
-            short) echo partial ;;
-            *) echo warning >&2; printf 'dev\nctx\nns\n' ;;
-        esac ;;
-    *) printf '%s\n' "$MODE" ;;
-esac
-EOS
-chmod +x "$plugin_guard/bin/kubenav"
-(
-    PATH="$plugin_guard/bin:$PATH"
-    export KUBECONFIG="$initial" MODE=ok KUBE_PS1_CLUSTER=old
-    _kubenav_prompt
-    [[ $(_kubenav_cluster) == dev && $(_get_current_kswtich_cluster_function) == dev && $(<"$HOME/calls") == x ]]
-    if printenv KUBE_PS1_CLUSTER >/dev/null; then exit 1; fi
-    for MODE in fail short; do
-        _kubenav_prompt 2>"$sandbox/err"
-        grep -q "current --prompt" "$sandbox/err"
-        [[ -z $(_kubenav_cluster) && -z ${KUBE_PS1_CONTEXT-} && -z ${KUBE_PS1_NAMESPACE-} ]]
-        _kubenav_prompt 2>"$sandbox/err"
-        [[ ! -s "$sandbox/err" ]]
-        MODE=ok
-        _kubenav_prompt
-        [[ $KUBE_PS1_CLUSTER == dev ]]
-    done
-    for MODE in "" relative "$HOME" "$HOME/missing" "$initial:$initial" "$initial"$'\n' "$initial"$'\nextra'; do
-        if kubenav -e dev 2>"$sandbox/err"; then exit 1; fi
-        [[ $KUBECONFIG == "$initial" && -s "$sandbox/err" ]]
-    done
-)
-
-print -r -- "PASS: completion, legacy plugin coexistence, path guards, concurrent sessions, prompt refresh and recovery"
+if kn -e beta; then exit 1; fi
+[[ $(kn --help) == $(kubenav use -h) ]]

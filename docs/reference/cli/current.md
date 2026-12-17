@@ -1,6 +1,6 @@
 # `kubenav current`
 
-> 核对基准：2026-12-15 / v0.3.1-dev 工作区
+> 核对基准：2026-12-17 / 0.4.0 工作区
 
 显示当前进程实际生效的 kubeconfig 环境：可能是受管条目，也可能是库外文件或多文件合并结果。无选项时输出键值详情；`--prompt` 和 `--get-*` 是独立的机器输出模式。
 
@@ -8,6 +8,7 @@
 
 ```sh
 kubenav current
+kubenav current -o json
 kubenav current --prompt
 kubenav current --get-config-name
 kubenav current --get-context
@@ -27,7 +28,18 @@ kubenav current --get-namespace
 | `--get-cluster` | 只输出 kubeconfig 集群引用名 |
 | `--get-namespace` | 只输出生效命名空间；未设置时为 `default` |
 
-机器模式必须单独使用，不能组合，也不能附加其他参数；`current --help` 是参数错误，不是帮助入口。
+机器模式必须单独使用，不能组合，也不能附加其他参数。`current --help` 显示帮助。
+
+`-o` / `--output` 支持 `json` 和 `yaml`。成功时输出一个对象：
+
+| 字段 | 含义 |
+| --- | --- |
+| `scope` | `global` 默认入口、`environment` 显式环境、`session` 独立会话、`run` 单次执行 |
+| `entry`、`globalDefault` | 分别表示生效配置与全局默认关联的 `{id,name}`，无法关联时各自为 `null` |
+| `effective` | 实际配置的 `context`、`cluster`、`user`、`namespace`、`namespaceImplicit`、`server` |
+| `configPaths` | 按加载优先级排列的路径数组 |
+
+删除来源后，副本仍可读取，`entry` 为 `null`。手动指定受管路径仍属于 `environment`。失败时 stdout 为空。
 
 ## 行为
 
@@ -76,7 +88,7 @@ kubenav current --get-namespace
 - `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace`：各输出一行加换行。`--get-user` 没有用户引用时是空行；`--get-namespace` 未设置时输出 `default`。
 - 输出值经过终端安全净化：控制字符和格式字符替换为 `�`，字段顺序、换行和空值语义不变。
 - 机器模式失败时 stdout 为空，错误写入 stderr，退出码 `1`；不会输出部分字段。
-- `__complete`、`__command_metadata` 和 `-e` 的包装载荷不受本命令 UI 改版影响；详见[`help`](help.md)和[`use`](use.md)。
+- 补全与帮助协议见[帮助](help.md)。
 
 ## 相关文档
 

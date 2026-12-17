@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -18,7 +17,6 @@ type Environment interface {
 	Current(string) (Current, error)
 	ReadActive(string) (kube.Active, *catalog.Entry, error)
 	DefaultID() string
-	ShellPath(string) (string, error)
 	SwitchDefault(string) (catalog.Entry, error)
 	PrepareSwitch(string) (bool, error)
 	PlanRemoval(id, env string) (RemovalPlan, error)
@@ -45,6 +43,8 @@ func newActivation(home string, store activationStore) activation {
 
 // activation 管理全局默认入口以及调用方实际生效的配置。
 type activation struct {
+	copies               copyStore
+	marker, env          string
 	store                activationStore
 	loader               kube.EffectiveLoader
 	defaultConfig, guard string
@@ -61,6 +61,10 @@ func validatedEntry(tx library.Transaction, id string) (catalog.Entry, error) {
 
 // PrepareSwitch 在真正切换前接管条目，返回是否更新过摘要，供调用方提示。
 func (w activation) PrepareSwitch(id string) (adopted bool, err error) {
+	if w.marker != "" {
+		_, err = w.Scope()
+		return false, err
+	}
 	err = w.store.InTransaction(func(tx library.Transaction) error {
 		entry, err := managed.Find(tx, id)
 		if err != nil {
@@ -72,21 +76,10 @@ func (w activation) PrepareSwitch(id string) (adopted bool, err error) {
 	return adopted, err
 }
 
-func (w activation) ShellPath(id string) (string, error) {
-	path := w.store.Path(id)
-	err := w.store.InTransaction(func(tx library.Transaction) error {
-		if _, err := validatedEntry(tx, id); err != nil {
-			return err
-		}
-		if strings.ContainsRune(path, os.PathListSeparator) {
-			return errors.New("managed path cannot be represented as one KUBECONFIG entry")
-		}
-		return nil
-	})
-	return path, err
-}
-
 func (w activation) SwitchDefault(id string) (entry catalog.Entry, err error) {
+	if w.marker != "" {
+		return w.changeCopy(id, "")
+	}
 	err = w.defaultLock(func() error {
 		return w.store.InTransaction(func(tx library.Transaction) error {
 			entry, err = validatedEntry(tx, id)
@@ -195,11 +188,51 @@ func (w activation) DefaultID() string { return w.managedOrigin(w.defaultPath())
 // 在同一个快照中读取实际生效的配置并识别所属条目。
 // 全局锁防止软链接切换，库锁保证 client-go 读取受管路径前完成事务恢复。
 func (w activation) ReadActive(env string) (active kube.Active, managed *catalog.Entry, err error) {
+	active, managed, scope, err := w.effective(env)
+	// 副本可能早于来源的最近一次刷新，不能将副本探测结果写回新凭据。
+	if scope == "session" || scope == "run" {
+		managed = nil
+	}
+	return active, managed, err
+}
+
+func (w activation) effective(env string) (active kube.Active, managed *catalog.Entry, scope string, err error) {
+	scope = "global"
+	if env != "" {
+		scope = "environment"
+	}
 	err = w.defaultLock(func() error {
+		if w.marker != "" && env == w.env {
+			err = w.copies.WithCopies(func(tx library.Copies) error {
+				l, _, e := w.bound(tx)
+				if e != nil {
+					return nil
+				}
+				scope = l.Scope
+				active, e = w.loader.Current(w.defaultPath(), env)
+				if e != nil {
+					return e
+				}
+				entries, e := tx.List()
+				if e != nil {
+					return e
+				}
+				for _, item := range entries {
+					if item.ID == l.EntryID {
+						managed = &item
+						break
+					}
+				}
+				return nil
+			})
+			if scope == "session" || scope == "run" || err != nil {
+				return err
+			}
+		}
 		active, managed, err = w.readActive(env)
 		return err
 	})
-	return active, managed, err
+	return active, managed, scope, err
 }
 
 // readActive 假定已持有全局锁，供需要读写同一快照的用例在锁内复用。
@@ -243,6 +276,7 @@ func (w activation) readActive(env string) (active kube.Active, managed *catalog
 }
 
 type Current struct {
+	Scope                                    string
 	Details                                  kube.Details
 	Sources                                  []string
 	ContextSource, ClusterSource, UserSource string
@@ -250,7 +284,7 @@ type Current struct {
 }
 
 func (w activation) Current(env string) (Current, error) {
-	active, entry, err := w.ReadActive(env)
+	active, entry, scope, err := w.effective(env)
 	if err != nil {
 		return Current{}, err
 	}
@@ -258,6 +292,7 @@ func (w activation) Current(env string) (Current, error) {
 		Details: active.Details, Sources: active.Sources, Managed: entry,
 		ContextSource: active.Origins[0], ClusterSource: active.Origins[1],
 	}
+	result.Scope = scope
 	if len(active.Origins) > 2 {
 		result.UserSource = active.Origins[2]
 	}

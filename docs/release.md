@@ -10,7 +10,7 @@ KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PAT
 
 | 变更 | 版本影响 |
 | --- | --- |
-| 破坏 CLI 参数、退出码语义、`__complete`/`current --prompt`/`-e` 输出格式 | 不兼容 |
+| 破坏 CLI 参数、退出码语义、`__complete`/`current --prompt`/`path` 输出格式 | 不兼容 |
 | 破坏库布局、SQLite 结构、备份归档、事务恢复或摘要规则 | 不兼容 |
 | 破坏 zsh 插件协议或受支持插件/二进制组合 | 不兼容 |
 | 新增命令、选项、兼容的输出字段或平台 | 兼容功能 |
@@ -74,7 +74,7 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
    git push origin v0.2.0
    ```
 
-5. 标签推送触发 `.github/workflows/release.yml`：构建 `linux/darwin` × `amd64/arm64`，生成校验和，发布 GitHub Release。
+5. 标签推送触发 `.github/workflows/release.yml`：Linux Runner 以 `CGO_ENABLED=0` 交叉构建 `linux/darwin` × `amd64/arm64`，生成校验和，发布 GitHub Release。各平台原生测试和 Race 在 CI 独立执行。
 6. 检查发布页：四个归档、`checksums.txt` 和发布说明均存在，并与标签对应。
 
 ## 自动化边界

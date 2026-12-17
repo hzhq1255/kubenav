@@ -1,6 +1,6 @@
 # `kubenav restore`
 
-> 核对基准：2026-12-15 / v0.2.0-dev 工作区
+> 核对基准：2026-12-17 / 0.4.0 工作区
 
 校验一个 KubeNav 备份，预览目标和条目数量，确认后恢复到一个空配置库。恢复不切换全局默认，也不修改 `KUBECONFIG`。
 
@@ -17,7 +17,7 @@ kubenav restore FILE --to ROOT
 | --- | --- | --- |
 | `--to` | 空 | 恢复到指定配置库，而不是当前活动配置库 |
 
-选项必须写在 `FILE` 之前：`kubenav restore --to /tmp/new-library backup.tgz`。`FILE` 和 `--to` 的路径规则与 [`backup`](backup.md) 相同：只有 `~/` 展开为主目录，其他相对路径按当前工作目录解析。
+`--to` 可在 `FILE` 前后。路径规则与 [`backup`](backup.md) 相同：只有 `~/` 展开为主目录，其他相对路径按当前工作目录解析。v1 快照先在暂存区验证，再安装为 v2 活动库。
 
 ## 行为
 

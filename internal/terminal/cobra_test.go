@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestCobraUsePreservesRootShorthandAndPositionalFlags(t *testing.T) {
+func TestCobraUseLiteralNamesAndSelectors(t *testing.T) {
 	env := isolate(t)
 	t.Setenv("_KSWITCH_ZSH_WRAPPER", "")
 	names := []string{"completion", "__completeNoDesc", "cur", "current", "use", "--help", "-e", "--env", "--", "--env=true"}
@@ -24,23 +24,19 @@ func TestCobraUsePreservesRootShorthandAndPositionalFlags(t *testing.T) {
 	}
 	defaultPath := filepath.Join(env.home, ".kube", "config")
 	for _, tt := range []struct {
-		args  []string
-		name  string
-		local bool
-		pick  bool
+		args []string
+		name string
+		pick bool
 	}{
-		{args: []string{"completion"}, name: "completion"},
-		{args: []string{"__completeNoDesc"}, name: "__completeNoDesc"},
-		{args: []string{"cur"}, name: "cur"},
+		{args: []string{"use", "completion"}, name: "completion"},
+		{args: []string{"use", "__completeNoDesc"}, name: "__completeNoDesc"},
+		{args: []string{"use", "cur"}, name: "cur"},
 		{args: []string{"use", "current"}, name: "current"},
-		{args: []string{"use", "--help"}, name: "--help"},
-		{args: []string{"use", "--env=true"}, name: "--env=true"},
+		{args: []string{"use", "--", "--help"}, name: "--help"},
+		{args: []string{"use", "--", "--env=true"}, name: "--env=true"},
 		{args: []string{"use", "--", "-e"}, name: "-e"},
 		{args: []string{"use", "--", "--"}, name: "--"},
-		{args: []string{"use", "-e", "-e"}, name: "-e", local: true},
-		{args: []string{"use", "--env", "--env"}, name: "--env", local: true},
-		{args: []string{"-e", "--", "--"}, name: "--", local: true},
-		{args: []string{"--env", "use"}, name: "use", local: true},
+		{args: []string{"use", "--", "--env"}, name: "--env"},
 		{args: []string{"use", "--"}, name: "use", pick: true},
 		{name: "current", pick: true},
 	} {
@@ -51,14 +47,6 @@ func TestCobraUsePreservesRootShorthandAndPositionalFlags(t *testing.T) {
 				id := strings.TrimSuffix(filepath.Base(paths[tt.name]), ".yaml")
 				input = id + "\n"
 			}
-			var before string
-			if tt.local {
-				var err error
-				before, err = os.Readlink(defaultPath)
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
 			code := Execute(tt.args, strings.NewReader(input), &out, &stderr)
 			if code != 0 || (!tt.pick && stderr.Len() != 0) {
 				t.Fatalf("exit %d, stdout %q, stderr %q", code, &out, &stderr)
@@ -68,11 +56,7 @@ func TestCobraUsePreservesRootShorthandAndPositionalFlags(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := paths[tt.name]
-			if tt.local {
-				if out.String() != want+"\n" || link != before {
-					t.Fatalf("session output = %q, default = %q, want path %q and unchanged default", &out, link, want)
-				}
-			} else if link != want || !strings.HasPrefix(out.String(), "Switched global default: "+tt.name+" (") {
+			if link != want || !strings.HasPrefix(out.String(), "Switched global default: "+tt.name+" (") {
 				t.Fatalf("global output = %q, default = %q, want %q", &out, link, want)
 			}
 		})
@@ -82,17 +66,16 @@ func TestCobraUsePreservesRootShorthandAndPositionalFlags(t *testing.T) {
 	}
 }
 
-func TestHelpSubcommandTargetsKnownCommand(t *testing.T) {
+func TestHelpFlagsTargetKnownCommand(t *testing.T) {
 	isolate(t)
 	for _, tt := range []struct {
 		args []string
 		want []string
 	}{
-		{[]string{"help", "ls"}, []string{"kubenav ls [QUERY]", "List, search and filter managed contexts", "--output"}},
-		{[]string{"help", "ns"}, []string{"kubenav ns [NAMESPACE]", "Switch the effective namespace"}},
-		{[]string{"help", "use"}, []string{"kubenav use [NAME|ID]", "--env", "-e prints a path", "zsh plugin"}},
-		{[]string{"help", "unknown"}, []string{"Common examples", "Switch and inspect"}},
-		{[]string{"help"}, []string{"Common examples", "Switch and inspect"}},
+		{[]string{"ls", "--help"}, []string{"kubenav ls [QUERY]", "List, search and filter managed contexts", "--output"}},
+		{[]string{"ns", "-h"}, []string{"kubenav ns [NAMESPACE]", "Switch the effective namespace"}},
+		{[]string{"use", "--help"}, []string{"kubenav use [NAME|ID]", "active session"}},
+		{[]string{"--help"}, []string{"Common examples", "Switch and inspect"}},
 	} {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
 			out := invoke(t, "", tt.args...)
@@ -136,13 +119,10 @@ func TestCurrentGettersUseEffectiveConfig(t *testing.T) {
 func TestCobraCommandsPreserveSyntaxErrorsAndStreams(t *testing.T) {
 	isolate(t)
 	for _, args := range [][]string{
-		{"current", "--help"},
-		{"current", "--prompt=true"},
+		{"help"}, {"help", "use"}, {"cur"}, {"-e"}, {"use", "-e"}, {"use", "--env"},
 		{"current", "--", "--prompt"},
-		{"current", "--prompt", "--"},
 		{"current", "--get-context", "--get-user"},
 		{"current", "--prompt", "--get-cluster"},
-		{"current", "--get-config-name=true"},
 		{"use", "name", "-e"},
 		{"use", "-e", "name", "--env"},
 		{"--", "name"},

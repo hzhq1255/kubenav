@@ -17,14 +17,14 @@ func TestRootCommandRouting(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "--name", "ls", source)
 	entry := entries(t, env.store)[0]
 
-	help := invoke(t, "", "help")
+	help := invoke(t, "", "--help")
 	for _, part := range []string{"KubeNav", "kubenav import", "--context", "repeatable", "kubenav probe", "--timeout", "$XDG_CONFIG_HOME/kswitch/config.json"} {
 		if !strings.Contains(help, part) {
 			t.Errorf("help missing %q: %q", part, help)
 		}
 	}
-	for _, name := range []string{"help", "--help", "-h"} {
-		if got := invoke(t, "", name, "ignored"); got != help {
+	for _, name := range []string{"--help", "-h"} {
+		if got := invoke(t, "", name); got != help {
 			t.Errorf("%s: unexpected help: %q", name, got)
 		}
 	}
@@ -33,8 +33,8 @@ func TestRootCommandRouting(t *testing.T) {
 		t.Errorf("registered command must take precedence over an entry named ls: %q", got)
 	}
 	for _, args := range [][]string{{"-e", "ls"}, {"--env", "ls"}, {"use", "--env", "ls"}} {
-		if got := invoke(t, "", args...); got != env.store.Path(entry.ID)+"\n" {
-			t.Errorf("%v: unexpected session path: %q", args, got)
+		if got, err := attempt("", args...); err == nil {
+			t.Errorf("%v: old protocol accepted: %q", args, got)
 		}
 	}
 	if got := invoke(t, "", "__complete", "ignored"); got != entry.ID+"\nls\n" {
@@ -72,7 +72,7 @@ func TestRootShellDataBypassesLanguageOnlyForExactCalls(t *testing.T) {
 	t.Setenv("KUBECONFIG", source)
 	put(t, env.settingsPath, `{`)
 
-	if got := invoke(t, "", "__command_metadata", "flags", "use"); got != "-e\n--env\n" {
+	if got := invoke(t, "", "__command_metadata", "flags", "use"); got != "" {
 		t.Errorf("unexpected completion metadata: %q", got)
 	}
 

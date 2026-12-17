@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-15 / v0.3.0
+> 核对基准：2026-12-17 / 0.4.0 工作区
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -9,7 +9,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 | 负责 | 不负责 |
 | --- | --- |
 | 解析路径、语言偏好和包装模式，组装 `library.Store` 与各用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
-| 注册子命令、保留既有参数语法和简写路由 | 判定导入冲突、摘要接管或删除引用 |
+| 注册子命令、解析选项、适配子进程和标准流 | 判定导入冲突、摘要接管或删除引用 |
 | CLI 参数适配、交互菜单、预览/确认和结果输出 | 解析 kubeconfig、探测集群或生成备份归档 |
 | 全屏 TUI、内联选择器和命名空间选择器 | 作为公开 Go SDK 或让界面各自实现写入 |
 | 人读本地化和机器协议写出 | 决定持久化格式、退出条件或业务状态 |
@@ -30,7 +30,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 - `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace` 各输出一行；用户为空时为空行，缺省 namespace 输出 `default`。这些模式不加载语言偏好。
 - **`ls -o json|yaml` 投影。** `catalog_output.go` 把 `[]directory.Item` 投影为固定 camelCase 字段的 `catalogMachineEntry`，顶层始终是数组；空标签和空依赖经 `nonNilStrings` 输出 `[]`，探测时间按 UTC RFC3339Nano 输出，从未探测为空串。JSON 使用 `SetEscapeHTML(false)` 和两空格缩进，YAML 输出等价序列；空库和零匹配都写成 `[]`，不混入人读提示。`parseCatalogOutput` 接受大小写和首尾空白不敏感的 `table`、`json`、`yaml`，其他值返回参数错误。字段顺序不构成契约。
 - 机器模式直接写原流，不经过列表、宽度、颜色、折行或本地化组件；不探测终端宽度。字段顺序、换行、空行和转义属于兼容契约。
-- **`-e` 载荷。** 直接运行二进制时，成功只输出受管路径。设置 `_KSWITCH_ZSH_WRAPPER=1` 或 `tty` 时，先输出一行 `KSWITCH-ENV <人读提示>`，再输出原始路径；包装函数在首个换行处分割。提示随语言变化，但首行前缀、顺序、换行和路径本身冻结；不给载荷加色或重排。失败、取消和接管提醒只走 stderr。
+- **进程适配。** `shell`、`run` 在取得副本后启动进程、等待退出并清理，标准流不加样式。`path` 仅输出路径。`show` 与 `ls` 共享条目模型，`current` 单独报告作用域。
 - 退出码由 `Execute` 统一映射：成功 `0`、错误 `1`、显式取消 `2`。错误和取消写 stderr；取消是中性结果，不写成成功。
 
 ### 输出流与能力
@@ -42,7 +42,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 - 非 TTY 输入仍可完成编号选择与 `[y/N]` 确认；空确认表示取消，EOF 不循环等待。全屏选择器要求 stdin 和 stderr 都是 TTY 且 `TERM != dumb`，否则退回行式菜单。
 - **全屏选择器交互。** `↑`/`↓`、`PgUp`/`PgDn` 移动或翻页，列表模式下 `Home`/`End` 跳首尾；直接输入或 `/` 开始搜索，`Ctrl-U` 或退格清空并返回列表；`?` 开关帮助，`Tab` 打开可滚动的完整详情、再按 `Tab` 返回；`Esc`/`Ctrl-C` 取消，只有列表模式下有可见候选时 `Enter` 才确认。窗口小于 36 列或 12 行时只显示放大提示并只接受取消，恢复尺寸后按稳定 ID 保留筛选和焦点。重名或截断后显示相同的候选在名称后补初始候选位置的 `#序号`，碰撞检测会继续追加直到可区分；配置问题只显示「配置无效」，不展示历史探测状态。
 - **行式回退安全。** 编号菜单写 stderr，只能选择当前搜索结果显示的编号；初始候选的完整 ID 绕过菜单过滤仍可用。终端输入时允许就地纠正无效选择，重定向输入遇到无效选择直接报错；留空或 `q` 取消。
-- `tui` 要求 stdin 和 stdout 都是交互终端且 `TERM != dumb`；否则向 stderr 给出 `kubenav ls` / `kubenav help` 提示并返回错误，不模拟全屏。全屏小于 36 列 × 12 行时显示放大提示，保留取消/退出，不执行隐藏的写操作。
+- `tui` 要求 stdin 和 stdout 都是交互终端且 `TERM != dumb`；否则向 stderr 给出 `kubenav ls` / `kubenav --help` 提示并返回错误。全屏小于 36 列 × 12 行时显示放大提示，保留取消/退出，不执行隐藏的写操作。
 - CLI 的全屏选择器在未注入 `screen` 时使用控制终端（`/dev/tty`），不占用用于返回会话路径的 stdout；测试可以传入模拟屏幕。
 
 ### 结构化界面数据
@@ -86,7 +86,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 - 涉及并发、取消或 TUI 后台任务时补 `go test -race ./internal/terminal`
 - 重点测试：`ui_test.go`、`catalog_list_test.go`、`catalog_output_test.go`、`table_test.go`、`selector_test.go`、`namespace_test.go`、`import_test.go`、`operations_test.go`、`backup_test.go`、`probe_test.go`、`machine_bytes_test.go`、`registry_test.go`、`cobra_test.go`、`tui_test.go`
 - 人工或 PTY 检查 60/80/120 列、CJK/组合字符、彩色与 `NO_COLOR`（含空值）、`TERM=dumb`、管道/文件、仅一条流为 TTY；确认机器输出无 ANSI
-- 真实 zsh 的 `-e`、补全和提示符用 `zsh -f tests/shell.zsh <二进制>`；跨版本输出对照使用已发布二进制，同版本自测不能替代
+- 真实 zsh 的快捷命令、补全和隔离作用域用 `zsh -f tests/shell.zsh <二进制>`；跨版本输出对照使用已发布二进制。
 
 ## 相关文档
 

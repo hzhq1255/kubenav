@@ -1,6 +1,6 @@
 # `kubenav ls`
 
-> 核对基准：2026-12-15 / v0.3.0
+> 核对基准：2026-12-17 / 0.4.0 工作区
 
 读取受管目录并输出名称优先的列表，支持模糊搜索、按元数据或 kubeconfig 引用筛选，以及 JSON/YAML 机器输出。命令不访问集群，也不在列表中显示完整 ID、context 或用户引用。
 
@@ -34,7 +34,7 @@ kubenav ls -o json --status available
 | `--status` | 空 | 按状态精确筛选，忽略大小写 |
 | `-o`、`--output` | `table` | 输出格式：`table`、`json` 或 `yaml`，不区分大小写 |
 
-选项必须在搜索词之前：`kubenav ls --group 华东 dev`。`kubenav ls dev --group 华东` 会把 `--group` 当作搜索词的一部分。
+`kubenav ls --group 华东 dev` 与 `kubenav ls dev --group 华东` 等价。要搜索字面选项写 `kubenav ls -- --group`。
 
 ## 行为
 

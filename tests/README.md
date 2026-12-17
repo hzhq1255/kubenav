@@ -6,12 +6,12 @@
 python3 tests/e2e.py
 ```
 
-需要 Python 3.9+、tmux 和 zsh；`probe-loopback` 另用 `openssl` 在临时目录生成一次性 TLS 证书，以实测证书验证和 API 探测。默认使用已有模块缓存、Go 和 C 编译器离线构建当前工作区，不使用已安装的 `kubenav`。模块缓存尚未准备好时，先按仓库 README 准备依赖。
+需要 Python 3.9+、tmux 和 zsh；`probe-loopback` 另用 `openssl` 在临时目录生成一次性 TLS 证书。默认使用已有模块缓存和 Go 1.26 以上版本离线构建当前工作区，不使用已安装的 `kubenav`。模块缓存尚未准备好时，先按仓库 README 准备依赖。
 
 ```sh
 python3 tests/e2e.py --list
 python3 tests/e2e.py --case native-picker --case zsh-sessions-protocol
-python3 tests/e2e.py --binary /path/to/current/kubenav --baseline /path/to/bf5a4be/kswitch
+python3 tests/e2e.py --binary /path/to/current/kubenav --baseline /path/to/v0.3.1/kubenav
 ```
 
 `--case` 可重复。`--binary` 跳过当前工作区构建；`--baseline` 为历史兼容用例提供另行取得的旧二进制，运行器不会检出或构建历史版本。未传 `--baseline` 时，历史用例记录为 `skipped`。

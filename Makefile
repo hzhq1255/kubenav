@@ -18,7 +18,7 @@ install:
 	tmp=$$(mktemp "$$dir/.kubenav.XXXXXXXX"); \
 	trap 'rm -f "$$tmp"' 0; \
 	trap 'exit 1' HUP INT TERM; \
-	GO111MODULE=on CGO_ENABLED=1 "$(GO)" build -mod=readonly -o "$$tmp" ./cmd/kubenav; \
+	GO111MODULE=on CGO_ENABLED=0 "$(GO)" build -mod=readonly -o "$$tmp" ./cmd/kubenav; \
 	chmod 0755 "$$tmp"; \
 	mv -f "$$tmp" "$$target"; \
 	printf 'Installed %s\n' "$$target"

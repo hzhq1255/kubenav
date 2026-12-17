@@ -83,7 +83,7 @@ def cli_lifecycle(s):
     src = fixture(s.root / "origin.yaml", "shared")
     copy = src.read_bytes()
     other = fixture(s.root / "other.yaml", "shared")
-    s.command(("help", "import"), expected=("--legacy", "--context", "--all-contexts", "--refresh"))
+    s.command(("import", "--help"), expected=("--legacy", "--context", "--all-contexts", "--refresh"))
     s.command(("import",), replies=(("config-* files", "1"), ("Local kubeconfig path", str(src)),
                                     ("Name [origin]:", "Lab"), ("Group [—]:", "West"),
                                     ("Tags (comma-separated) [—]:", "blue,offline"),
@@ -113,7 +113,7 @@ def cli_lifecycle(s):
     s.command(("rm", lab), code=1, expected=("global default; switch it before deleting",))
     s.check(s.default.readlink() == managed(s, lab) and s.config_files() == initial,
             "全局引用拒绝保留入口和条目")
-    s.command(("Other",), expected=("Switched global default:", "Other", other_id))
+    s.command(("use","Other"), expected=("Switched global default:", "Other", other_id))
     s.command(f"KUBECONFIG={shlex.quote(str(managed(s, lab)))} kubenav rm {lab}",
               code=2, expected=("Referenced by this session's KUBECONFIG", str(managed(s, lab))),
               replies=(("Delete this entry and its credential file?", "n"),))
@@ -180,7 +180,7 @@ def local_multi_legacy_refresh(s):
     s.command(args, code=1)
     s.check(s.config_files() == stable and s.default.readlink() == Path(legacy.name),
             "来源引用失效的刷新失败，库与原入口均不变")
-    s.cli("use", "-e", one)
+    s.cli("path", one)
 
 
 @scenario
@@ -224,25 +224,25 @@ def native_picker(s):
     s.check("alpha.example.invalid" not in filtered, "按 API 地址筛选候选")
     s.keys(pane, "Escape")
     s.finish(serial, code=2)
-    serial = s.start(("Twin",))
+    serial = s.start(("use","Twin"))
     s.wait(pane, "Global default · Choose a context", screen=True)
     s.keys(pane, "Escape")
     s.finish(serial, code=2)
     s.check(s.default.readlink() == beta, "Esc 取消不改变全局软链")
     s.language("zh-CN")
-    serial = s.start(f"kubenav -e Twin > {shlex.quote(str(s.root / 'selection'))}")
+    serial = s.start(("shell","Twin"))
     s.wait(pane, "当前会话", "上下文", screen=True)
     s.text(pane, "blue")
     s.wait(pane, "blue", "alpha-context", screen=True)
     s.keys(pane, "Enter")
+    s.command(("current","--get-context"),expected=("alpha-context",))
+    s.input(pane,"exit")
     s.finish(serial)
-    s.check((s.root / "selection").read_bytes() == os.fsencode(alpha) + b"\n" and
-            s.default.readlink() == beta, "会话选择 stdout 仅含路径，且不切换全局")
+    s.check(s.default.readlink() == beta, "会话选择不切换全局")
     s.language("en")
-    fallback = s.cli("-e", "Twin", stdin=b"1\n", expected=("1. ", "2. ", "Twin", "* Twin"))
-    candidates = {os.fsencode(s.library / "configs" / path) + b"\n" for path in paths.values()}
-    s.check(fallback.stdout in candidates,
-            "编号回退同样只在 stdout 返回候选路径")
+    fallback = s.cli("use", "Twin", stdin=b"1\n", expected=("1. ", "2. ", "Twin", "* Twin"))
+    s.check(b"Switched global default" in fallback.stdout and s.default.readlink() in (alpha,beta),
+            "编号回退选择候选并更新默认入口")
 
 
 @scenario
@@ -253,47 +253,64 @@ def zsh_sessions_protocol(s):
     ids = {name: entry_id(s, name) for name in ("alpha", "beta", "global")}
     paths = {name: managed(s, entry) for name, entry in ids.items()}
     files = s.config_files()
-    s.cli("global", expected=("Switched global default:", "global", ids["global"]))
-    for pane in (alpha, beta):
-        s.command(f"source {shlex.quote(str(PLUGIN))}", pane=pane)
-    s.language("zh-CN")
-    s.command(("-e", "alpha"), pane=alpha, expected=("已切换当前会话：",))
-    s.language("en")
-    s.command(("use", "--env", "beta"), pane=beta, expected=("Switched (env):",))
+    s.cli("use","global", expected=("Switched global default:", "global", ids["global"]))
+    sessions = {}
+    for pane in (alpha,beta):
+        sessions[pane] = s.start(("shell",pane),pane=pane)
+        s.command(f"source {shlex.quote(str(PLUGIN))} && test -n \"$KUBENAV_SESSION\"", pane=pane)
     for name in ("alpha", "beta", "global"):
         s.cli("use", ids[name])
     s.check(s.default.readlink() == paths["global"], "第三个全局选择独立于两个 zsh")
     for pane in (alpha, beta):
         target = shlex.quote(str(paths[pane]))
-        s.command(f"[[ $KUBECONFIG == {target} ]] && _kubenav_prompt && "
-                  f"[[ $KUBE_PS1_CLUSTER == {pane} && $KUBE_PS1_CONTEXT == context-{pane}"
-                  f" && $KUBE_PS1_NAMESPACE == ns-{pane} ]] && print -r -- 'session and prompt preserved'",
-                  pane=pane, expected=("session and prompt preserved",))
-        s.command(("-e", "missing"), pane=pane, code=1)
-        s.command(f"[[ $KUBECONFIG == {target} ]]", pane=pane)
+        s.command(f"[[ $KUBECONFIG != {target} && $(kubenav path) == $KUBECONFIG && "
+                  f"$(kubenav current --get-namespace) == ns-{pane} ]]", pane=pane)
+        s.command("kn missing", pane=pane, code=1)
+        s.command(("ns","local"),pane=pane)
+        s.command(("shell","global"),pane=pane)
+        s.command(f"kn {pane} && [[ $(kubenav current --get-namespace) == ns-{pane} ]]",pane=pane)
+        s.input(pane,"exit")
+        s.finish(sessions[pane],pane=pane)
     s.check(s.config_files() == files, "反复切换未新增或改写受管文件")
+
+    # 等到子命令真正写出副本路径，再验证前台作业控制。
+    record = s.root / "foreground-path"
+    s.input(alpha, "kubenav run alpha -- sh -c " + shlex.quote(
+        'test -t 0 && test -t 1 && echo "$KUBECONFIG" > foreground-path && '
+        'printf "ready-%s\\n" foreground && exec cat'))
+    s.wait(alpha, "ready-foreground")
+    copy = Path(record.read_text().strip())
+    s.check(copy.is_file() and copy != paths["alpha"], "前台 run 使用独立副本")
+    s.keys(alpha, "C-z")
+    s.wait(alpha, "suspended")
+    s.check(copy.exists(), "挂起期间保留副本")
+    s.input(alpha, "fg")
+    s.input(alpha, "continued-input")
+    s.wait(alpha, "continued-input")
+    s.keys(alpha, "C-c")
+    s.command("test ! -e \"$(cat foreground-path)\"", pane=alpha)
+    s.check(not copy.exists(), "恢复前台后 Ctrl+C 回收副本")
 
     # 在 zsh 中调用真实补全函数，替换 compadd 以核对它提交给补全系统的候选。
     s.command("(autoload -Uz compinit; compinit -D -i; "
               f"source {shlex.quote(str(PLUGIN))}; [[ ${{_comps[kubenav]}} == _kubenav_complete ]] && "
               "function compadd() { offered+=(\"$@\"); }; words=(kubenav ''); CURRENT=2; "
-              "_kubenav_complete && (( ${offered[(Ie)restore]} && ${offered[(Ie)--env]} "
-              "&& ${offered[(Ie)alpha]} )); offered=(); words=(kubenav current --); CURRENT=3; "
+              "_kubenav_complete && (( ${offered[(Ie)restore]} && ${offered[(Ie)shell]} "
+              "&& ! ${offered[(Ie)alpha]} )); offered=(); words=(kubenav current --); CURRENT=3; "
               "_kubenav_complete && (( ${offered[(Ie)--get-config-name]} && ${offered[(Ie)--get-context]}"
               " && ${offered[(Ie)--get-user]} && ${offered[(Ie)--get-cluster]} )))", pane=alpha)
     complete = "".join(f"{entry}\n{name}\n" for name, entry in
                        sorted(ids.items(), key=lambda item: item[1])).encode()
     for language in ("en", "zh-CN"):
         s.language(language)
-        plain(s.cli("use", "-e", ids["alpha"]), os.fsencode(paths["alpha"]) + b"\n", s,
-              f"{language} -e 输出原始路径字节")
+        plain(s.cli("path", ids["alpha"]), os.fsencode(paths["alpha"]) + b"\n", s,
+              f"{language} path 输出原始路径字节")
         plain(s.cli("current", "--prompt"), b"global\ncontext-global\nns-global\n", s,
               f"{language} current --prompt 输出既有字段与顺序")
         plain(s.cli("__complete"), complete, s, f"{language} __complete 输出无诊断的 ID/名称对")
     s.language("en")
-    wrapper = s.cli("-e", "alpha", env={"_KSWITCH_ZSH_WRAPPER": "1"})
-    plain(wrapper, b"KSWITCH-ENV Switched (env): " + os.fsencode(paths["alpha"]) + b"\n" +
-          os.fsencode(paths["alpha"]) + b"\n", s, "包装协议头和原始路径分行")
+    wrapper = s.cli("-e", "alpha", code=1,env={"_KSWITCH_ZSH_WRAPPER": "1"})
+    s.check(not wrapper.stdout and s.default.readlink()==paths["global"],"旧包装调用失败且不改变全局")
     for field, value in (("config-name", "global"), ("context", "context-global"),
                          ("user", "fixture-user"), ("cluster", "fixture-cluster")):
         plain(s.cli("current", f"--get-{field}"), (value + "\n").encode(), s,
@@ -889,21 +906,21 @@ def historical_cli_protocol(s):
     s.shell()
     for label in ("first", "second"):
         import_file(s, fixture(s.root / f"{label}.yaml", f"{label}-context"), binary=s.baseline)
-    first = entry_id(s, "first")
-    s.check(entry_id(s, "first", {"KUBENAV_HOME": "", "KSWITCH_HOME": str(s.library)}) == first,
-            "当前版通过旧环境变量读取同一个条目")
     s.cli("use", "first", binary=s.baseline)
     cases = [
-        (("-e", first), 0, None, {}),
-        (("use", "--env", "second"), 0, None, {"_KSWITCH_ZSH_WRAPPER": "1"}),
         (("__complete",), 0, None, {}),
         (("current", "--prompt"), 0, None, {}),
+        *[(("current","--get-"+key),0,None,{}) for key in ("context","config-name","user","cluster","namespace")],
         (("use", "missing"), 1, None, {}),
         (("rm", "second"), 2, b"n\n", {}),
     ]
+    historical = [s.cli(*args,binary=s.baseline,code=code,stdin=stdin,env=env)
+                  for args,code,stdin,env in cases]
+    first = entry_id(s, "first")
+    s.check(entry_id(s, "first", {"KUBENAV_HOME": "", "KSWITCH_HOME": str(s.library)}) == first,
+            "当前版通过旧环境变量读取同一个条目")
     before = s.config_files()
-    for args, code, stdin, env in cases:
-        old = s.cli(*args, binary=s.baseline, code=code, stdin=stdin, env=env)
+    for old,(args, code, stdin, env) in zip(historical,cases):
         new = s.cli(*args, code=code, stdin=stdin, env=env)
         if code == 0:
             s.check(old.stdout == new.stdout and old.stderr == new.stderr == b"",

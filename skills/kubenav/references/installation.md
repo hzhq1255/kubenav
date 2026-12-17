@@ -6,10 +6,10 @@
 
 ```sh
 command -v kubenav
-kubenav help
+kubenav --help
 ```
 
-`kubenav` 没有 `--version` 选项，`kubenav help` 成功只说明二进制可以执行。判断版本是否支持本技能的命令，直接看 help 中是否存在对应命令和选项；缺失时按旧版本处理。
+用 `kubenav --help` 和 `kubenav COMMAND -h` 逐项确认当前版本提供的能力。
 
 ## 2. 安装发布二进制（推荐）
 
@@ -68,7 +68,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 ## 3. 从源码安装
 
-要求 Go 1.25 或更高版本，并启用 CGO。SQLite 驱动需要 C 编译器：macOS 安装 Xcode Command Line Tools，Debian/Ubuntu 安装 `build-essential`。
+要求 Go 1.26 或更高版本，常规构建不需要 C 编译器。
 
 ```sh
 git clone https://github.com/hzhq1255/kubenav.git
@@ -80,20 +80,20 @@ make install
 
 ```sh
 install -d "$HOME/.local/bin"
-CGO_ENABLED=1 go build -mod=readonly -o "$HOME/.local/bin/kubenav" ./cmd/kubenav
+CGO_ENABLED=0 go build -mod=readonly -o "$HOME/.local/bin/kubenav" ./cmd/kubenav
 ```
 
 也可以：
 
 ```sh
-CGO_ENABLED=1 go install github.com/hzhq1255/kubenav/cmd/kubenav@latest
+CGO_ENABLED=0 go install github.com/hzhq1255/kubenav/cmd/kubenav@latest
 ```
 
 `go install` 会放到 `GOBIN` 或 `$(go env GOPATH)/bin`，同样需要确保该目录在 `PATH` 中。
 
 ## 4. zsh 集成（可选）
 
-`-e` 会话切换、补全和 `KUBE_PS1_*` 提示符变量需要 `kubenav.plugin.zsh`。只安装二进制时，`kubenav -e NAME` 仍会打印校验后的路径，但不会改变当前 shell。
+`shell` 和 `run` 可直接使用二进制。插件提供 `kn` 快捷入口及补全，升级后重开终端以卸载旧包装函数。
 
 从源码仓库加载：
 
@@ -107,12 +107,12 @@ source /path/to/kubenav/kubenav.plugin.zsh
 ln -s /path/to/kubenav "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/kubenav"
 ```
 
-然后在 `~/.zshrc` 的 `plugins=(...)` 中加入 `kubenav`，放在旧的 kube-ps1/kswitch 插件之后。
+然后在 `~/.zshrc` 的 `plugins=(...)` 中加入 `kubenav`。
 
 ## 5. 验证
 
 ```sh
-kubenav help
+kubenav --help
 kubenav ls
 ```
 
@@ -124,7 +124,7 @@ kubenav ls
 | --- | --- |
 | `command not found: kubenav` | 把安装目录加入 `PATH`，或重新登录 shell |
 | 校验和不匹配 | 删除下载文件后重试；不要运行校验失败的归档 |
-| 构建报 CGO 或 `gcc` 错误 | 安装 C 编译器，或改用发布二进制 |
+| 构建报 CGO 或 `gcc` 错误 | 核对源码版本和 `CGO_ENABLED=0`，或改用发布二进制 |
 | GitHub API 限流或离线 | 固定一个版本标签，按 `kubenav_<tag>_<os>_<arch>.tar.gz` 直接拼下载地址 |
 | macOS 提示无法打开 | 确认来源可信后执行 `xattr -d com.apple.quarantine ~/.local/bin/kubenav` |
 | 缺少本技能提到的命令 | 安装的是旧版本，用相同方式升级；`kubenav` 没有自更新命令 |

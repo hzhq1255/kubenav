@@ -8,6 +8,7 @@ type Transaction interface {
 	Read(catalog.Entry) ([]byte, error)
 	ReadCurrent(catalog.Entry) ([]byte, error)
 	Apply([]Change) error
+	CopyReferences(string) (int, error)
 }
 
 // SnapshotReader 在同一个库会话内读取归档需要的数据。

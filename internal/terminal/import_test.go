@@ -192,7 +192,7 @@ func TestSearchAmbiguityAndEffectiveCurrent(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(env.home, ".kube", "config")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("cancelled selection changed the default")
 	}
-	invoke(t, "", all[0].ID)
+	invoke(t, "", "use", all[0].ID)
 	out = invoke(t, "", "current")
 	if !strings.Contains(out, "Managed entry: Shared") || !strings.Contains(out, all[0].ID) {
 		t.Fatal(out)

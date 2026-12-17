@@ -12,20 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: ubuntu-latest
-            goos: linux
-            goarch: amd64
-          - runner: ubuntu-24.04-arm
-            goos: linux
-            goarch: arm64
-          - runner: macos-latest
-            goos: darwin
-            goarch: arm64
-          - runner: macos-15-intel
-            goos: darwin
-            goarch: amd64
-    runs-on: ${{ matrix.runner }}
+        goos: [linux, darwin]
+        goarch: [amd64, arm64]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
@@ -34,7 +23,7 @@ jobs:
           go-version-file: go.mod
       - name: Build
         env:
-          CGO_ENABLED: "1"
+          CGO_ENABLED: "0"
           GO111MODULE: "on"
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}

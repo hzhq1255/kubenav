@@ -67,10 +67,12 @@ type restoreStage struct {
 }
 
 func (s Store) NewRestoreStage() (RestoreStage, error) {
+	backup := s.MigrationBackup
 	s, err := New(s.Root)
 	if err != nil {
 		return nil, err
 	}
+	s.MigrationBackup = backup
 	parent := filepath.Dir(s.Root)
 	if err := makeParents(parent); err != nil {
 		return nil, err
@@ -115,6 +117,13 @@ func (stage *restoreStage) Seal(entries []catalog.Entry) error {
 		return err
 	}
 	if _, err := stage.staging.configInventory(entries); err != nil {
+		return err
+	}
+	db, err := openDB(stage.SnapshotPath(), "rw")
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(upgradeV1(db), db.Close()); err != nil {
 		return err
 	}
 	if err := syncDir(configs); err != nil {

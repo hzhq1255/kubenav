@@ -17,8 +17,11 @@
 | `rm` | `commands/activation` | ✅ [rm](cli/rm.md) |
 | `show` | `commands/directory` | ✅ [show](cli/show.md) |
 | `tui` | `internal/terminal` | ✅ [tui](cli/tui.md) |
-| `use`、裸 `kubenav <名称>` | `commands/activation` | ✅ [use 与 zsh 会话](cli/use.md) |
-| `help [COMMAND]`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [help](cli/help.md) |
+| `use`、裸 `kubenav` | `commands/activation` | ✅ [use](cli/use.md) |
+| `shell` | `commands/activation` | ✅ [shell](cli/shell.md) |
+| `run` | `commands/activation` | ✅ [run](cli/run.md) |
+| `path` | `catalog`、`library` | ✅ [path](cli/path.md) |
+| `--help`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [帮助和补全](cli/help.md) |
 
 ## 模块
 

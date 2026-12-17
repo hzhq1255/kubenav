@@ -74,6 +74,22 @@ type v1Archive struct{}
 
 func New() Archive { return v1Archive{} }
 
+// 升级期间已经持有库锁，直接使用同一份快照，避免二次加锁。
+type lockedSource struct{ library.SnapshotReader }
+
+func (s lockedSource) WithSnapshot(fn func(library.SnapshotReader) error) error {
+	return fn(s.SnapshotReader)
+}
+
+func MigrationBackup(reader library.SnapshotReader, stage library.RestoreStage, path string) error {
+	archive := New()
+	if err := archive.Create(lockedSource{reader}, path); err != nil {
+		return err
+	}
+	_, err := archive.PrepareRestore(path, stage)
+	return err
+}
+
 func (v1Archive) Create(store SnapshotSource, output string) error {
 	parent := filepath.Dir(output)
 	if _, err := os.Lstat(output); err == nil {

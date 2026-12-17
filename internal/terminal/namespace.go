@@ -17,6 +17,11 @@ import (
 func (a app) newNamespaceCommand() *cobra.Command {
 	return exactCommand("ns [NAMESPACE]", "Switch the effective namespace", func(args []string) error {
 		env := os.Getenv("KUBECONFIG")
+		if a.local {
+			if _, err := a.runtime.Scope(); err != nil {
+				return err
+			}
+		}
 		var namespace string
 		switch len(args) {
 		case 0:
@@ -37,6 +42,9 @@ func (a app) newNamespaceCommand() *cobra.Command {
 		u := newCLIUI(a.out, a.lang)
 		if err := u.result("Updated namespace", fmt.Sprintf(a.lang.text("%s (%s)"), change.Namespace, change.Name), uiSuccess); err != nil {
 			return err
+		}
+		if a.local {
+			return u.note(a.lang.text("Only this session was updated."), uiPlain)
 		}
 		return u.note(a.lang.text("This updates the shared managed entry for all terminals that use it."), uiPlain)
 	})

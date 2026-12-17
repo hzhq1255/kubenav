@@ -4,7 +4,7 @@ KubeNav 按 Kubernetes context 管理 kubeconfig。每个条目有独立 ID、�
 
 ## 安装
 
-支持 macOS 和 Linux。需要 Go 1.25 或更新版本及 C 编译器（macOS Command Line Tools，Linux 的 GCC 或 Clang）。SQLite 随源码构建，不需要单独安装。使用 SSH 导入时需安装 OpenSSH 客户端；切换搜索不需要 fzf。
+支持 macOS 和 Linux。源码构建需要 Go 1.26 或更新版本。SQLite 随二进制提供，常规构建无需 C 编译器。SSH 导入需要 OpenSSH 客户端。
 
 ```sh
 git clone https://github.com/hzhq1255/kubenav.git
@@ -12,25 +12,28 @@ cd kubenav
 make install
 ```
 
-`make install` 默认安装到 `~/.local/bin/kubenav`，构建成功后才替换目标二进制，不改动 kubeconfig 或 zsh 插件。可用 `make install BINDIR=/path/to/bin` 指定安装目录。没有 `make` 时，可以用 `GO111MODULE=on CGO_ENABLED=1 go build -o "$HOME/.local/bin/kubenav" ./cmd/kubenav`（先创建目录）。
+`make install` 默认安装到 `~/.local/bin/kubenav`，构建成功后才替换目标二进制，不改动 kubeconfig 或 zsh 插件。可用 `make install BINDIR=/path/to/bin` 指定安装目录。没有 `make` 时，可以用 `CGO_ENABLED=0 go build -o "$HOME/.local/bin/kubenav" ./cmd/kubenav`（先创建目录）。
 
-在 `~/.zshrc` 中把 `$HOME/.local/bin` 加入 `PATH`。要使用 `-e`、补全或 kube-ps1 集成，在 `compinit` 之后加载这个仓库的插件：
+在 `~/.zshrc` 中把 `$HOME/.local/bin` 加入 `PATH`。如需补全和 `kn` 快捷命令，在 `compinit` 后加载插件：
 
 ```zsh
 export PATH="$HOME/.local/bin:$PATH"
 source /path/to/kubenav/kubenav.plugin.zsh
 ```
 
-使用 Oh My Zsh 时，也可将本仓库放在 `${ZSH_CUSTOM:-$ZSH/custom}/plugins/kubenav` 并加入 `plugins=(... kubenav)`，无需再手动 `source`。纯 zsh 插件仍使用原命令；若同时使用两个插件，将 `kubenav` 放在旧插件之后，让它最后更新 kube-ps1 提示符。两者的全局切换都作用于 `~/.kube/config`。CLI 本身无需 Oh My Zsh 或 kubectl。
+使用 Oh My Zsh 时，也可将本仓库放在 `${ZSH_CUSTOM:-$ZSH/custom}/plugins/kubenav` 并加入 `plugins=(... kubenav)`。`kn` 等价于 `kubenav use`；如有命名冲突，在加载前设置 `KUBENAV_ALIAS=knav`。
 
-从同一版本更新二进制和插件。`kubenav help` 的命令及选项列表与 zsh 的静态补全候选来自同一份命令定义；条目补全和 kube-ps1 的数据格式不变。
+**从 0.3 升级**：同步更新插件并重开终端。把 `kubenav dev` 改为 `kubenav use dev`，把 `-e` 改为 `shell` 或 `run`，帮助改用 `kubenav --help`、`kubenav use -h`。插件不再覆盖 `kubenav` 或管理提示符。选项可放在目标前后；以 `-` 开头的名称用 `--` 分隔。
 
 ```sh
 kubenav                               # 在内置选择器中搜索并切换
-kubenav dev                           # 按名称切换；重名时选择具体条目
+kubenav use dev                       # 按名称切换；重名时选择具体条目
 kubenav use 9abd…                     # 用 show 或 __complete 得到的完整 ID 消除歧义
-kubenav -e dev                        # 经 zsh 包装函数作用于当前会话
-kubenav use --env dev                 # 与 -e 相同
+kubenav shell dev -n team-a           # 独立会话，exit 返回原终端
+kubenav run dev -- kubectl get pods   # 仅为这次执行创建副本
+kubenav path                          # 当前配置入口；加名称或 ID 查受管路径
+kubenav show dev -o json              # 与 ls -o json 中的单条对象一致
+kubenav current -o yaml               # 作用域、来源、全局默认、实际值和路径
 kubenav current                       # 查看实际生效的 context 和来源
 kubenav current --get-config-name     # 只输出配置名称
 kubenav current --get-context         # 只输出 context 名称
@@ -65,13 +68,13 @@ kubenav tui                           # 打开全屏终端管理界面
 
 CLI 和 TUI 共用 `language`：`zh-CN` 为简体中文，`en` 为英文，`auto` 按 `LC_ALL`、`LC_MESSAGES`、`LANG` 中第一个非空值选择。编辑文件后，下次运行即生效。`KUBENAV_HOME` 只切换配置库，不影响语言；库的备份和恢复不会更改此设置。供 zsh 使用的路径、补全和提示符数据不翻译。中文版 `ls --status` 接受中文状态或原英文状态，例如 `kubenav ls --status 未探测`。
 
-在 `kubenav tui` 中，用 `Tab` 或 `←` / `→` 在左侧操作栏和右侧目录之间切换；`↑` / `↓` 移动，`Enter` 打开详情或执行选中的操作。`/` 搜索，`g` 按分组筛选，`s` 按探测状态筛选，`x` 清除筛选。对选中条目按 `e` 编辑、`p` 探测、`u` 切换全局默认、`d` 删除。`a` 导入，`b` 备份，`r` 恢复，`?` 看快捷键，`q` 退出。
+在 `kubenav tui` 中，用 `Tab` 或 `←` / `→` 在左侧操作栏和右侧目录之间切换；`↑` / `↓` 移动，`Enter` 打开详情或执行选中的操作。`/` 搜索，`g` 按分组筛选，`s` 按探测状态筛选，`x` 清除筛选。对选中条目按 `e` 编辑、`p` 探测、`u` 切换当前会话或全局默认、`d` 删除。`a` 导入，`b` 备份，`r` 恢复，`?` 看快捷键，`q` 退出。
 
 导入时用空格勾选 context。导入预览、删除和恢复的确认框默认选中取消，确认时用方向键选中执行项再按 `Enter`；预览较长时用 `PgUp` / `PgDn` 翻页。`Esc` 关闭或取消当前弹窗。
 
-全局切换原子更新 `~/.kube/config` 软链。若它是普通文件，KubeNav 会拒绝切换；将文件安全保留到其他位置后再切换。加载插件后，`-e` 在当前 zsh 导出 `KUBECONFIG`，子进程会继承。用 `unset KUBECONFIG` 回到全局默认。直接运行二进制只输出路径，见[无插件时的用法](docs/guides/switch-scope.md)。
+普通终端的 `use` 原子更新 `~/.kube/config` 软链，拒绝覆盖普通文件。`shell` 和 `run` 内的 `use`、`ns` 只改临时副本，管理命令仍操作真实库。详见[作用域指南](docs/guides/switch-scope.md)。
 
-`current` 按 Kubernetes 客户端的规则合并 `KUBECONFIG` 多路径，也可查看库外配置。受管条目的上次探测是历史记录，需要实时验证时运行 `kubenav probe`。插件每轮提示符读取一次实际配置，`KUBE_PS1_*` 仅供当前 shell 展示。
+`current` 按 Kubernetes 客户端规则合并 `KUBECONFIG` 多路径，也可查看库外配置。需要实时验证时运行 `kubenav probe`。
 
 ## 导入和旧插件迁移
 
@@ -90,7 +93,7 @@ kubenav import --refresh ./config.yaml          # 按原来源和 context 刷新
 
 本地证书、密钥和 `tokenFile` 按源文件目录解析后内嵌；SSH 来源的引用在远端读取。源凭据轮换后需要刷新。SSH 使用已有别名、密钥、端口和跳板配置，要求非交互登录及主机密钥已受信任。路径默认 `/root/.kube/config`，也接受相对远端家目录的路径。导入只解析配置，不运行 exec 认证程序；后续使用 kubectl 时仍可能运行它，因此只导入可信来源。SSH 来源的相对路径 exec 命令需先改为本机可安装的 PATH 命令或绝对路径。
 
-SQLite 和 YAML 默认仍存放在 `~/.config/kswitch`，支持 `XDG_CONFIG_HOME` 或 `KUBENAV_HOME`。未设置 `KUBENAV_HOME` 时仍接受旧的 `KSWITCH_HOME`。每个条目使用 `configs/<id>.yaml`，文件模式为 `600`。请在源文件中修改配置后用 `--refresh` 更新，由 KubeNav 维护受管 YAML 和校验和。全局切换与 `-e` 复用这些文件。
+SQLite 和 YAML 默认存放在 `~/.config/kswitch`，支持 `XDG_CONFIG_HOME` 或 `KUBENAV_HOME`。未设置 `KUBENAV_HOME` 时仍接受旧的 `KSWITCH_HOME`。每个条目使用 `configs/<id>.yaml`，文件模式为 `600`。请在源文件中修改配置后用 `--refresh` 更新。
 
 ## 探测和删除
 
@@ -116,11 +119,13 @@ kubenav ns                # 列出候选，* 标记当前命名空间
 kubenav ns team-a         # 直接切换
 ```
 
-命名空间属于 context。切换会写入当前受管条目的 `namespace` 字段并更新摘要：条目 ID、分组、标签、描述和已有探测结果都不变，所有使用该条目的终端都生效。受管文件被 `kubens` 等外部工具改过时，KubeNav 以磁盘当前文件为准接管并更新摘要，`ns` 覆盖当前 context 的 namespace；只有当前生效配置不在配置库中，或文件结构已损坏时才拒绝。
+普通终端的 `ns` 更新当前受管 YAML 和摘要，影响直接使用该文件的所有终端，保留管理信息和探测历史。在 `shell` 或 `run` 中只更新副本；切换条目会重新读取受管文件。
 
 候选项优先从集群读取（`GET /api/v1/namespaces`），使用当前 kubeconfig 的凭据和 TLS 设置，不运行外部认证程序。交互选择器会先用本地候选立即显示，服务端列表到达后再替换为服务端结果，等待期间会显示加载提示；按 `Esc` 可取消在途请求并立即退出。能访问 API 时以服务端返回的列表为准，不再混入本地候选。集群不可达、认证失败或使用 exec/auth-provider 认证时，退回本地配置库中出现过的命名空间加 `default`，并提示候选仅来自本地及原因，也可以直接输入任意合法名称。名称按 Kubernetes 规则校验（小写字母、数字和 `-`，最长 63 字符）。
 
 ## 备份、恢复和回退
+
+首次打开 v1 活动库时，KubeNav 先在库内 `backups/pre-migration-v1-YYYYMMDD-HHMMSS.tgz` 生成并验证含凭据的私有备份，再升级到 v2。失败时保留旧库。不要让 0.3 直接打开 v2；需要降级时，用旧二进制将 v1 归档恢复到空目录。备份不包含会话、临时副本和历史备份。
 
 ```sh
 kubenav backup ./kubenav-backup.tar.gz
@@ -139,7 +144,7 @@ KUBENAV_HOME="$HOME/.config/kubenav-recovered" kubenav ls
 ## 本地验证
 
 ```sh
-export GO111MODULE=on CGO_ENABLED=1
+export GO111MODULE=on CGO_ENABLED=0
 go mod download
 GOPROXY=off GOSUMDB=off go test -v -count=1 -timeout 90s ./...
 go build -o ./kubenav ./cmd/kubenav
@@ -152,7 +157,7 @@ zsh -f tests/shell.zsh "$PWD/kubenav"
 
 `skills/kubenav/` 存放供 AI 编码代理使用的操作说明和评测用例：
 
-- `SKILL.md`：命令作用域（全局默认 vs `-e` 会话）、机器可读协议、`ns` 与 `probe` 的语义、导入/备份约束和排障路径。
+- `SKILL.md`：全局、独立会话与单次执行作用域、机器协议、导入备份约束和排障路径。
 - `evals/evals.json`：用于回归该说明的评测提示与验收点。
 - [TESTING.md](skills/kubenav/TESTING.md)：分层检查、独立评测和基线管理。结论见 [评测记录](skills/kubenav/evals/RESULTS.md)，`skills/kubenav/workspace/` 只保留历史脱敏归档。
 

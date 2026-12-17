@@ -280,6 +280,9 @@ func removalDocument(l language, preview activation.RemovalPreview, allowed bool
 	}}}
 	if allowed {
 		references := tuiSection{title: tuiCopy(l, "References", "引用"), notes: []tuiNote{{l.text("Global default: not referenced"), uiPlain}}}
+		if preview.Copies > 0 {
+			references.notes = append(references.notes, tuiNote{l.text("Active sessions will keep using their copies after deletion."), uiWarning})
+		}
 		for _, ref := range preview.References {
 			label := "Referenced by this session's KUBECONFIG"
 			if ref.Err != nil {

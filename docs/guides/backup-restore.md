@@ -1,0 +1,16 @@
+# 备份、恢复与降级
+
+> 核对基准：2026-12-17 / 0.4.0 工作区
+
+先选不存在的归档路径和新的恢复目录。归档包含凭据，使用私有目录保存。
+
+```sh
+work=$(mktemp -d)
+kubenav backup "$work/library.tgz"
+kubenav restore "$work/library.tgz" --to "$work/restored"
+KUBENAV_HOME="$work/restored" kubenav ls -o json
+```
+
+确认前核对目标、条目数和外部依赖。恢复后对照原库的 ID、context 和来源；受管绝对路径随目录变化。恢复不会替换全局软链、外部依赖或现有会话。
+
+**从 0.4 回退到 0.3.1**：保留 v2 活动库。若需保留升级后的变更，用新版重新备份；若只需升级前的数据，取库根 `backups/pre-migration-v1-*.tgz` 中对应时点的归档。用旧版 `kubenav restore --to "$work/old" "$archive"` 恢复到空目录，指定 `KUBENAV_HOME="$work/old"` 核对后再切换。旧版要求 `--to` 在归档参数之前。

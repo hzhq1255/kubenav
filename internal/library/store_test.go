@@ -236,7 +236,7 @@ func TestStorageCommitFailureRollsBack(t *testing.T) {
 	if err := s.With(func(tx *Session) error {
 		// 另一连接中的 SQLite 读事务允许写事务暂存元数据，但会阻止它提交。
 		u := url.URL{Scheme: "file", Path: filepath.Join(s.Root, dbName), RawQuery: "mode=ro"}
-		other, err := sql.Open("sqlite3", u.String())
+		other, err := sql.Open("sqlite", u.String())
 		if err != nil {
 			return err
 		}

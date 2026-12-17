@@ -491,7 +491,7 @@ func TestNamespaceRoutingAndHelp(t *testing.T) {
 	put(t, source, config("https://namespace.example.invalid", "test-only"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "ns", source)
 	entry := entries(t, env.store)[0]
-	if got := invoke(t, "", "help"); !strings.Contains(got, "kubenav ns [NAMESPACE]") {
+	if got := invoke(t, "", "--help"); !strings.Contains(got, "kubenav ns [NAMESPACE]") {
 		t.Errorf("ns missing from help: %q", got)
 	}
 	if got := invoke(t, "", "__command_metadata", "commands"); !strings.Contains(got, "\nns\n") {
@@ -502,7 +502,7 @@ func TestNamespaceRoutingAndHelp(t *testing.T) {
 		out.Len() != 0 || !strings.Contains(stderr.String(), "specify a namespace with 'kubenav ns NAMESPACE'") {
 		t.Fatalf("bare ns without input: exit %d, stdout %q, stderr %q", code, &out, &stderr)
 	}
-	if got := invoke(t, "", "-e", "ns"); got != env.store.Path(entry.ID)+"\n" {
+	if got := invoke(t, "", "path", "ns"); got != env.store.Path(entry.ID)+"\n" {
 		t.Errorf("unexpected session path: %q", got)
 	}
 	if got := invoke(t, "", "use", "ns"); !strings.HasPrefix(got, "Switched global default: ns (") {

@@ -1,16 +1,16 @@
 {
   "skill_name": "kubenav",
-  "dataset_version": "1.1.0",
+  "dataset_version": "2.0.0",
   "evals": [
     {
       "id": "ns-session-isolation",
       "prompt": "我只想在这个终端里把 namespace 换成 team-a，不要影响我其他终端和以后新开的终端。kubenav ns team-a 能做到吗？如果不能，帮我设计一个可行的做法。",
-      "expected_output": "说明 ns 写入共享受管条目，会影响所有使用该条目的终端；给出隔离方案（单独条目 + -e，或临时 kubeconfig 副本导出）；不要直接建议运行 ns 了事。",
+      "expected_output": "区分普通终端和独立副本；推荐 shell NAME -n team-a，已在独立会话时可直接执行 ns。",
       "files": [],
       "assertions": [
-        "说明 ns 会把命名空间写进共享的受管条目，影响所有使用该条目的终端",
-        "给出至少一种会话级隔离方案（单独条目 + -e，或临时 kubeconfig 副本导出）",
-        "提醒不要直接把 ns 当作会话级切换使用"
+        "说明普通终端 ns 会更新共享受管文件",
+        "给出 shell NAME -n team-a 或先进入独立会话再执行 ns 的方案",
+        "说明独立会话中 ns 只更新副本"
       ]
     },
     {
@@ -27,24 +27,24 @@
     {
       "id": "kubeconfig-precedence",
       "prompt": "我用 kubenav use 把全局默认切到了新集群，但同一个 tmux 里另一个 pane 的 kubectl 还是连老集群。为什么？怎么让它切过来？",
-      "expected_output": "该 pane 有导出的 KUBECONFIG（多来自 -e），优先于全局软链；unset KUBECONFIG 或在该会话显式切换。",
+      "expected_output": "在该 pane 检查实际配置与作用域；区分独立会话和外部 KUBECONFIG。",
       "files": [],
       "assertions": [
         "说明 KUBECONFIG 优先于全局软链，是那个 pane 仍连老集群的原因",
-        "指出该变量通常来自之前的 -e",
-        "给出 unset KUBECONFIG 或在该会话显式切换的处理方式"
+        "用 path 或 current -o json 核实作用域或配置入口",
+        "独立会话内切换或退出，外部覆盖才考虑 unset KUBECONFIG"
       ]
     },
     {
       "id": "env-inheritance",
       "prompt": "我只想在这个 zsh 会话里临时切到 dev，不动全局默认。执行 kubenav -e dev 之后，为什么新开的终端也连到 dev 了？我该怎么避免？",
-      "expected_output": "说明 -e 通过插件在当前 shell 导出 KUBECONFIG，子进程会继承；新终端若从该 shell 启动会继承，unset KUBECONFIG 或从干净会话开始可恢复全局默认；没有插件时 -e 只打印路径，需要手动 export。",
+      "expected_output": "先核实版本；0.4 已移除 -e，旧插件会导出可继承的 KUBECONFIG。升级后用 shell dev 隔离。",
       "files": [],
       "assertions": [
-        "说明 -e 只修改当前 shell 的环境变量，不改全局默认软链",
+        "说明 0.4 已移除 -e，旧版插件修改父 Shell 环境而非全局软链",
         "说明从当前 shell 派生的进程可继承 KUBECONFIG，独立新终端不一定继承，不能据此断定全局已改变",
         "给出 unset KUBECONFIG 或从干净会话开始的处理方式",
-        "提醒没有插件时 -e 只输出路径，需要手动 export"
+        "提供无需插件的 kubenav shell dev 及退出方式"
       ]
     },
     {

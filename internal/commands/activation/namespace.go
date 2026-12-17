@@ -94,6 +94,12 @@ func (w activation) LocalCandidates(env string) (NamespaceCandidates, error) {
 // 共用这段读取和解码，避免本地候选与在线候选对拒绝条件产生分歧。
 // 库内条目无法解析或 context 不再匹配时返回真实配置错误，而不是“外部修改”。
 func (w activation) activeManaged(env string) (kube.Active, error) {
+	if w.marker != "" {
+		if _, err := w.Scope(); err != nil {
+			return kube.Active{}, err
+		}
+		return w.loader.Current(w.defaultPath(), w.env)
+	}
 	active, entry, err := w.ReadActive(env)
 	if err != nil {
 		return kube.Active{}, err
@@ -186,6 +192,10 @@ func listReason(err error) string {
 func (w activation) Switch(env, namespace string) (change NamespaceChange, err error) {
 	if err := kube.ValidateNamespace(namespace); err != nil {
 		return change, err
+	}
+	if w.marker != "" {
+		entry, err := w.changeCopy("", namespace)
+		return NamespaceChange{Name: entry.Name, ID: entry.ID, Namespace: namespace}, err
 	}
 	err = w.defaultLock(func() error {
 		active, entry, err := w.readActive(env)

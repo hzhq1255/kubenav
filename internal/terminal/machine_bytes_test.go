@@ -31,14 +31,17 @@ func TestV011MachineOutputBytes(t *testing.T) {
 		}
 	}
 	check(0, "", "", "__complete")
-	check(0, "backup\ncurrent\nedit\nimport\nls\nns\nprobe\nrestore\nrm\nshow\ntui\nuse\nhelp\n", "", "__command_metadata", "commands")
+	check(0, "backup\ncurrent\nedit\nimport\nls\nns\npath\nprobe\nrestore\nrm\nrun\nshell\nshow\ntui\nuse\n", "", "__command_metadata", "commands")
 	for name, want := range map[string]string{
-		"current": "--get-cluster\n--get-config-name\n--get-context\n--get-namespace\n--get-user\n",
+		"current": "--get-cluster\n--get-config-name\n--get-context\n--get-namespace\n--get-user\n-o\n--output\n",
 		"import":  "--all-contexts\n--context\n--description\n--group\n--legacy\n--name\n--no-edit\n--refresh\n--remote-path\n--ssh\n--tags\n",
 		"ls":      "--context\n--group\n--namespace\n-o\n--output\n--status\n--tag\n",
 		"probe":   "--all\n--timeout\n",
 		"restore": "--to\n",
-		"use":     "-e\n--env\n",
+		"use":     "",
+		"run":     "-n\n--namespace\n",
+		"shell":   "-n\n--namespace\n--shell\n",
+		"show":    "-o\n--output\n",
 		"ns":      "",
 		"other":   "",
 	} {
@@ -52,14 +55,11 @@ func TestV011MachineOutputBytes(t *testing.T) {
 	path := store.Path(entry.ID)
 	for _, ws := range []string{"", "1", "tty"} {
 		t.Setenv("_KSWITCH_ZSH_WRAPPER", ws)
-		data := path + "\n"
-		if ws != "" {
-			data = "KSWITCH-ENV Switched (env): " + strings.ReplaceAll(path, "\n", "�") + "\n" + data
-		}
-		check(0, data, "", "-e", entry.ID)
-		check(0, data, "", "use", "--env", entry.ID)
+		check(0, path+"\n", "", "path", entry.ID)
+		check(1, "", "", "-e", entry.ID)
+		check(1, "", "", "use", "--env", entry.ID)
 		check(1, "", "", "-e", "missing")
-		check(2, "", "q\n", "-e")
+		check(1, "", "q\n", "-e")
 	}
 	check(0, entry.ID+"\ne\u0301环境�[red]\n", "", "__complete")
 	check(0, entry.ID+"\ne\u0301环境�[red]\n", "", "__complete", "ignored")
@@ -86,5 +86,5 @@ func TestV011MachineOutputBytes(t *testing.T) {
 	check(1, "", "", "current", "--prompt")
 	check(1, "", "", "current", "--get-user")
 	put(t, env.settingsPath, `{"language":"zh-CN"}`)
-	check(0, "KSWITCH-ENV 已切换当前会话："+strings.ReplaceAll(path, "\n", "�")+"\n"+path+"\n", "", "-e", entry.ID)
+	check(1, "", "", "-e", entry.ID)
 }

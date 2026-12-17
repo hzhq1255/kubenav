@@ -1,6 +1,6 @@
 # `kubenav import`
 
-> 核对基准：2026-12-15 / v0.2.0-dev 工作区
+> 核对基准：2026-12-17 / 0.4.0 工作区
 
 从本地文件、旧版 `~/.kube/config-*` 或 SSH 主机读取 kubeconfig，选择上下文、编辑新条目的管理信息，预览后确认写入配置库。来源文件不会被改写。
 
@@ -28,7 +28,7 @@ kubenav import --ssh HOST [--remote-path PATH] [OPTIONS]
 | `--tags` | 空 | 新条目的初始标签，英文逗号分隔 |
 | `--description` | 空 | 新条目的初始描述 |
 
-选项必须写在 `FILE` 之前（标准库 `flag` 语法）：`kubenav import --no-edit source.yaml`。`kubenav import source.yaml --no-edit` 会多出一个位置参数并按参数错误处理。
+选项可放在 `FILE` 前后：`kubenav import --no-edit source.yaml` 与 `kubenav import source.yaml --no-edit` 等价。
 
 ## 行为
 

@@ -14,11 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
-      CGO_ENABLED: "1"
+      CGO_ENABLED: "0"
       GO111MODULE: "on"
     steps:
       - uses: actions/checkout@v6
@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.25.x"
+          go-version-file: go.mod
       - name: Install zsh on Linux
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y zsh
@@ -44,12 +44,15 @@ jobs:
           go build -o "$RUNNER_TEMP/kubenav" ./cmd/kubenav
           zsh -n kubenav.plugin.zsh
           zsh -f tests/shell.zsh "$RUNNER_TEMP/kubenav"
+      - name: Race detector
+        if: matrix.os == 'ubuntu-24.04'
+        run: CGO_ENABLED=1 go test -race ./...
 
   e2e:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      CGO_ENABLED: "1"
+      CGO_ENABLED: "0"
       GO111MODULE: "on"
     steps:
       - uses: actions/checkout@v6
@@ -57,7 +60,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.25.x"
+          go-version-file: go.mod
       - name: Install tmux, zsh and openssl
         run: sudo apt-get update && sudo apt-get install -y tmux zsh openssl
       - name: Download Go dependencies

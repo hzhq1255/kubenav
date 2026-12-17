@@ -563,7 +563,7 @@ func TestTUINonTTYOffersAlternativesWithoutControlSequences(t *testing.T) {
 		}
 		text := diag.String()
 		if !strings.Contains(text, tc.reason) || !strings.Contains(text, "kubenav ls") ||
-			!strings.Contains(text, "kubenav help") || strings.ContainsRune(text, '\x1b') {
+			!strings.Contains(text, "kubenav --help") || strings.ContainsRune(text, '\x1b') {
 			t.Fatalf("unexpected diagnostic: %q", text)
 		}
 	}

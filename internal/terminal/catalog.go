@@ -283,8 +283,6 @@ func (a app) newListCommand() *cobra.Command {
 		namespace := fs.String("namespace", "", "Filter by exact namespace")
 		context := fs.String("context", "", "Filter by exact context")
 		fs.Var(&tags, "tag", "Filter by tag (repeatable, comma-separated values are ANDed)")
-		fs.StringVar(&output, "output", "table", "Output format: table, json or yaml")
-		fs.StringVar(&output, "o", "table", "Output format: table, json or yaml")
 		return func(args []string) error {
 			return a.list(directory.Filter{
 				Query:     strings.Join(args, " "),
@@ -296,13 +294,7 @@ func (a app) newListCommand() *cobra.Command {
 			}, output)
 		}
 	})
-	// 标准库 flag 负责解析 -o；pflag 只用于帮助和补全元数据，把 -o 呈现为 --output 的简写。
-	if alias := cmd.Flags().Lookup("o"); alias != nil {
-		alias.Hidden = true
-	}
-	if flag := cmd.Flags().Lookup("output"); flag != nil {
-		flag.Shorthand = "o"
-	}
+	cmd.Flags().StringVarP(&output, "output", "o", "table", "Output format: table, json or yaml")
 	return cmd
 }
 
@@ -316,12 +308,30 @@ func (t *tagList) Set(value string) error {
 }
 
 func (a app) newShowCommand() *cobra.Command {
-	return exactCommand("show [NAME|ID]", "Show config details", func(args []string) error {
+	cmd := &cobra.Command{Use: "show [NAME|ID]", Short: "Show config details"}
+	output := cmd.Flags().StringP("output", "o", "", "Output format: json or yaml")
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if len(args) > 1 {
 			return flagSyntax
 		}
+		if cmd.Flags().Changed("output") {
+			format, err := parseCatalogOutput(*output)
+			if err != nil || format == catalogOutputTable || len(args) != 1 {
+				return flagSyntax
+			}
+			id, err := a.exact(args[0])
+			if err != nil {
+				return err
+			}
+			item, err := a.directory.Item(id)
+			if err != nil {
+				return err
+			}
+			return writeMachine(a.out, catalogObjects([]directory.Item{item}, a.environment.DefaultID(), a.directory.ConfigPath)[0], format)
+		}
 		return a.show(strings.Join(args, ""))
-	})
+	}
+	return cmd
 }
 
 func (a app) newEditCommand() *cobra.Command {

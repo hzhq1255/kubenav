@@ -20,17 +20,20 @@ import (
 var errCancelled = errors.New("cancelled")
 
 type app struct {
-	console      console
-	out          io.Writer
-	environment  activation.Environment
-	namespaces   activation.Namespace
-	directory    directory.Directory
-	importer     importconfig.Importer
-	observation  probe.Observation
-	transfer     transfer.Transfer
-	terminal     bool
-	lang         language
-	shellWrapper bool
+	console     console
+	out         io.Writer
+	environment activation.Environment
+	namespaces  activation.Namespace
+	directory   directory.Directory
+	importer    importconfig.Importer
+	observation probe.Observation
+	transfer    transfer.Transfer
+	terminal    bool
+	lang        language
+	runtime     activation.Runtime
+	lookup      pathLookup
+	local       bool
+	stdin       io.Reader
 }
 
 type console struct {
@@ -88,6 +91,10 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 	err := run(args, in, out, stderr)
 	if err == nil {
 		return 0
+	}
+	var status childStatus
+	if errors.As(err, &status) {
+		return int(status)
 	}
 	u := newCLIUI(stderr, english)
 	if errors.Is(err, errCancelled) {

@@ -1,6 +1,6 @@
 # `internal/commands/activation`
 
-> 核对基准：2026-12-15 / v0.2.0-dev 工作区
+> 核对基准：2026-12-17 / 0.4.0 工作区
 
 生效环境、全局/会话切换、安全删除和命名空间切换。`use`、`current`、`rm` 和 `ns` 共用这里的环境读取、引用保护和写入锁。
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | 读取调用进程实际生效的配置并识别所属受管条目 | 解析 CLI 参数、选择条目或渲染界面 |
 | 校验并切换全局默认软链 | 直接读写 SQLite；只通过 `library.Transaction` |
-| 校验会话路径并返回给 zsh 包装函数 | 修改父 shell 环境变量 |
+| 绑定会话、生成独立配置、复核作用域 | 修改父 shell 环境变量 |
 | 删除前检查全局默认和当前会话引用，并在锁内复核 | 枚举其他终端无法检查的引用 |
 | 读取命名空间候选、在线列表失败时回退，并改写受管条目命名空间 | 执行外部认证程序或验证命名空间是否真实存在 |
 
@@ -19,10 +19,10 @@
 - **锁顺序固定。** 需要同时持有全局默认锁和库锁时，先取全局默认锁（`~/.kswitch-default.guard`），再在 `library.InTransaction` 内复核和写入。全局锁保护软链切换；库锁同时完成事务恢复。
 - **不持锁等待用户或网络。** 确认、选择器和集群列表读取在锁外进行；`Switch` 只在已取得目标和候选后进入锁内复核，命名空间列表在库事务外请求。
 - **认领需要完整匹配。** `ReadActive` 读取合并后的配置；只有所有引用来源都指向同一受管 ID，且条目通过 `managed.Reconcile` 校验、context 与实际生效 context 一致时，才在 `Current.Managed` 中认领。不能认领时仍返回实际生效详情。
-- **写前接管。** `SwitchDefault`、`ShellPath`、`PlanRemoval`、`PrepareSwitch` 和 `Switch` 都先经 `managed.Reconcile` 接受结构有效的外部修改；`PrepareSwitch` 单独返回 `adopted` 供界面提示。
+- **写前接管。** 读取受管来源时经 `managed.Reconcile` 接受结构有效的外部修改；`PrepareSwitch` 给全局切换返回 `adopted`。
 - **全局默认只改软链。** 目标已存在且不是软链时拒绝覆盖；新链接先在同目录创建临时链接，再 `rename` 到目标；已指向同一路径时只做持久化。切换成功后同步 `.kube` 和 HOME 目录项。
 - **删除提交复核。** `PlanRemoval` 生成 `RemovalPreview`（条目、路径、API 地址、当前会话引用）；`Commit` 重新加锁，要求条目名称和摘要未变化、仍未成为全局默认，然后先同步默认入口再删除条目和凭据文件。
-- **会话切换不改全局默认。** `ShellPath` 只校验并返回 `configs/<id>.yaml` 路径；路径含 `KUBECONFIG` 列表分隔符时拒绝。
+- **会话切换不改全局默认。** `NewRuntime` 绑定进程标记和配置入口。`Open` 创建副本或原地切换；`Attach` 登记进程，`Close` 回收。复制时相对证书、密钥、令牌文件和相对可执行路径以受管文件目录为基准。
 - **命名空间写入是共享的。** `Switch` 只改当前生效受管条目当前 context 的 namespace，保留 ID、管理信息和探测历史；生效配置不是受管条目时拒绝写入，不尝试降级为库外修改。
 - **取消优先。** `CandidatesContext` 在调用方取消或超时时返回 `ctx.Err()`，不用离线候选掩盖取消；只有列表请求自身失败且上下文仍有效时才回退。
 - **错误不带凭据。** 只返回固定分类和可操作原因；不返回 kubeconfig 正文、token 或下游原始响应。
@@ -38,7 +38,7 @@
 | `Current(env)`、`Current` 值 | 实际生效详情、配置来源顺序、context/cluster/user 来源和可认领条目 |
 | `ReadActive(env)` | 同时返回 `kube.Active` 和可认领条目；供探测复用 |
 | `DefaultID()` | 全局默认指向的受管 ID；无法识别时为空 |
-| `PrepareSwitch(id)`、`ShellPath(id)`、`SwitchDefault(id)` | 接管并提示、取会话路径、切换全局默认 |
+| `PrepareSwitch(id)`、`SwitchDefault(id)` | 校验后按当前作用域切换副本或默认软链 |
 | `PlanRemoval(id, env)`、`RemovalPlan`、`RemovalPreview` | 预览并提交删除；`Preview` 返回结构化数据，`Commit` 重新复核 |
 
 ### 命名空间
