@@ -10,7 +10,7 @@ KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PAT
 
 | 变更 | 版本影响 |
 | --- | --- |
-| 破坏 CLI 参数、退出码语义、`__complete`/`current --prompt`/`-e` 输出格式 | 不兼容 |
+| 破坏 CLI 参数、退出码语义、`__complete`/`current --prompt`/`path` 输出格式 | 不兼容 |
 | 破坏库布局、SQLite 结构、备份归档、事务恢复或摘要规则 | 不兼容 |
 | 破坏 zsh 插件协议或受支持插件/二进制组合 | 不兼容 |
 | 新增命令、选项、兼容的输出字段或平台 | 兼容功能 |
@@ -26,6 +26,10 @@ KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PAT
 - 发布时把 `[Unreleased]` 改为 `[X.Y.Z] - YYYY-MM-DD`，并在顶部保留新的空 `[Unreleased]`。
 - 条目写用户可观察的行为，不写内部实现细节；兼容性或迁移要求要明确。
 - Release 工作流按标签读取对应版本段落作为发布说明，段落缺失会让发布失败。
+
+## 测试门禁
+
+按[测试规范](testing.md#交付与发布)核对待发布提交的原生矩阵、完整 E2E 批次和历史兼容证据。检查覆盖率摘要及回退原因；覆盖率告警本身不阻断发布。测试失败、必跑场景跳过、关键兼容性未验证或评审仍有 P0/P1 时不得打标签。
 
 ## 知识库同步门禁
 
@@ -64,7 +68,9 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 
 ## 发布流程
 
-1. 在 `main` 上确认 CI 通过，工作区干净。
+PR CI 用 `tests/package.sh` 在 Linux 构建四份候选归档，各目标平台解包后执行隔离 zsh 测试。E2E 使用固定的 0.3.1 源码构建历史基线。标签工作流复用同一打包脚本；正式发布后仍需核对实际归档和校验和。
+
+1. 在 `main` 上确认 CI 通过，工作区干净，满足[测试门禁](#测试门禁)。
 2. 按上文判定版本号，更新 `CHANGELOG.md` 并提交。
 3. 按[知识库同步门禁](#知识库同步门禁)复核上一个发布标签到 `HEAD` 的 `docs/` diff，并运行检查；未通过时不要继续。
 4. 在 `main` 的最新提交上创建附注标签：
@@ -74,7 +80,7 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
    git push origin v0.2.0
    ```
 
-5. 标签推送触发 `.github/workflows/release.yml`：构建 `linux/darwin` × `amd64/arm64`，生成校验和，发布 GitHub Release。
+5. 标签推送触发 `.github/workflows/release.yml`：Linux Runner 以 `CGO_ENABLED=0` 交叉构建 `linux/darwin` × `amd64/arm64`，生成校验和，发布 GitHub Release。各平台原生测试和 Race 在 CI 独立执行。
 6. 检查发布页：四个归档、`checksums.txt` 和发布说明均存在，并与标签对应。
 
 ## 自动化边界

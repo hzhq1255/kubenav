@@ -36,6 +36,7 @@ git diff --name-only <base>...HEAD
 
 - `docs/architecture.md`：包职责、命令归属、用例边界、兼容契约、已知差距。
 - `docs/coding-rules.md`：接口、错误、写入、变更完整性、验证。
+- `docs/testing.md`：测试分层、失败后状态、回归证据、覆盖率口径和发布门禁。
 - `AGENTS.md`：项目级硬约束。
 
 评审结论必须能指回这些文档的具体章节；指不回去的，按“个人偏好”处理，不能升级为阻断项。
@@ -60,6 +61,7 @@ python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 | 兼容性 | CLI、退出码、机器协议、库/备份格式、旧值是否保留 | 改 `__complete` 顺序；删除旧中文状态值；无迁移改 schema |
 | 完整性 | 受影响的入口、帮助、README、docs、skills 是否同步 | 只改 CLI 不改 TUI；新 flag 不进补全/帮助 |
 | 验证证据 | 测试是否覆盖拒绝、取消、并发、旧数据 | 只测成功路径；用同版本自测代替旧样例 |
+| 测试质量 | 回归用例能否识别原缺陷，失败后是否检查状态，覆盖率告警是否解释 | 复制实现计算预期、仅断言错误、重试掩盖失败、将跳过计为通过 |
 
 ### 5. 识别“垃圾代码”信号
 
@@ -75,6 +77,8 @@ python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 - **命名与语义漂移**：同一概念多个名字，或旧名字继续承载新语义。
 
 ### 6. 定级
+
+测试发现按影响定级：可能破坏真实数据、泄露凭据或关键数据安全行为无证据为 P0；遗漏关键入口、必要回归或跨版本验证为 P1；一般覆盖缺口、重复和不稳定测试为 P2；命名和组织建议为 P3。覆盖率数字本身不构成 P0/P1。
 
 | 级别 | 判定 | 处理 |
 | --- | --- | --- |
@@ -112,4 +116,4 @@ python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 
 - 行为变化后的文档同步：`docs-maintenance`。
 - KubeNav 命令用法与机器协议：`skills/kubenav`。
-- 本技能不替代测试；验证要求见 `docs/coding-rules.md`。
+- 本技能不替代测试；验证要求见 `docs/testing.md`。

@@ -78,10 +78,12 @@ func (u useCase) Restore(path, root string, confirm func(RestorePreview) error) 
 		if err != nil {
 			return "", err
 		}
-		store, err = library.New(target)
+		destination, err := library.New(target)
 		if err != nil {
 			return "", err
 		}
+		destination.MigrationBackup = backup.MigrationBackup
+		store = destination
 	}
 	stage, err := store.NewRestoreStage()
 	if err != nil {

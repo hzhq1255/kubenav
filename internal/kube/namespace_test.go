@@ -106,6 +106,38 @@ func TestListNamespacesCapsCount(t *testing.T) {
 }
 
 func TestListNamespacesClassifiesFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name, status string
+		code         int
+	}{
+		{"forbidden", Forbidden, http.StatusForbidden},
+		{"redirect", UnexpectedNamespaceStatus, http.StatusTemporaryRedirect},
+		{"oversize", InvalidNamespaceList, http.StatusOK},
+		{"truncated", Network, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				if tc.name == "redirect" {
+					w.Header().Set("Location", "/other")
+				}
+				if tc.name == "truncated" {
+					w.Header().Set("Content-Length", "1024")
+				}
+				w.WriteHeader(tc.code)
+				if tc.name == "oversize" {
+					fmt.Fprint(w, strings.Repeat(" ", maxNamespacePageSize+1))
+				}
+			}))
+			defer server.Close()
+			names, err := ListNamespaces(context.Background(), trustedProbeConfig(t, server, ""), 0)
+			var failure ListError
+			if !errors.As(err, &failure) || failure.Status != tc.status || len(names) != 0 || requests.Load() != 1 {
+				t.Fatalf("unexpected result: %v (%d requests)", err, requests.Load())
+			}
+		})
+	}
 	t.Run("authentication", func(t *testing.T) {
 		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusUnauthorized)

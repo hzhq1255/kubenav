@@ -3,7 +3,7 @@
 - [x] 汇总插件、二进制、技能/文档、测试/发布问题
 - [x] 完成 SemVer 逐项分类（见 [Plan](plan.md)）
 - [x] 0.3.1 patch：A1 插件输出校验
-- [ ] 0.4.0：A2 退出 kube-ps1 主动集成，不注册 precmd、不读写用户的 `KUBE_PS1_*`、移除旧回调；保留 `-e`、补全和 Go 机器协议。验收和迁移见 [路线图](../../../docs/roadmap.md)。
+- [x] 0.4.0：A2 转入[会话工作项](../2026-12-16-session-scope/task.md)：插件提供补全和 `kn` 快捷切换，移除 `-e` / `--env`、旧包装协议和 kube-ps1 集成。
 - [x] 0.3.1 patch：A3 提示符失败诊断
 - [x] 0.3.1 patch：A4 `KUBE_PS1_*` 停止 export
 - [x] 0.3.1 patch：A5 提示符性能
@@ -21,7 +21,7 @@
 - [x] 0.3.1 patch：D3 docs-maintenance 发布 diff 复核（脚本 + 说明）
 - [x] 0.3.1 发布前：全量 Go/race/zsh/tmux E2E/文档/边界检查
 - [ ] 0.3.1 发布：已准备版本日志，按 `dev` → `main` PR、远端 CI、发布复核和附注标签流程推进
-- [ ] 0.4.0：A7 `--unset` / 跟随全局默认
+- 已取消：A7 `--unset` 及配套文档 C3b；独立会话用 `exit` 返回父 Shell，见[决策记录](../2026-12-16-session-scope/plan.md)。
 - [ ] 0.4.0：B3b 放宽选项顺序（兼容评估后）
 - [ ] 0.4.0：B7 `show -o json/yaml`
 - [ ] 0.4.0：B8 `ls` 机器输出形状评估

@@ -42,11 +42,11 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 			}
 		}
 	}
-	assertOutput(invoke(t, "", "help"), "Show the effective kubeconfig")
+	assertOutput(invoke(t, "", "--help"), "Show the effective kubeconfig")
 	if err := os.Remove(env.settingsPath); err != nil {
 		t.Fatal(err)
 	}
-	assertOutput(invoke(t, "", "help"), "查看实际生效的配置")
+	assertOutput(invoke(t, "", "--help"), "查看实际生效的配置")
 	source := filepath.Join(env.home, "demo.yaml")
 	put(t, source, config("https://cli.example.invalid", "test-cli")+`- name: secondary
   context: {cluster: cluster, user: operator, namespace: other}
@@ -70,7 +70,7 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 	if value := invoke(t, "", "__complete"); value != item.ID+"\n生产环境\n" {
 		t.Fatalf("unexpected completion fields: %q", value)
 	}
-	if value := invoke(t, "", "-e", item.ID); value != env.store.Path(item.ID)+"\n" {
+	if value := invoke(t, "", "path", item.ID); value != env.store.Path(item.ID)+"\n" {
 		t.Fatalf("unexpected path-only env output: %q", value)
 	}
 	bundle := filepath.Join(env.home, "bundle.tar.gz")

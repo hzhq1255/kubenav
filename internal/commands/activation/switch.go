@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -16,9 +15,9 @@ import (
 // Environment 是切换、实际生效配置读取及安全删除共用的能力。
 type Environment interface {
 	Current(string) (Current, error)
+	Effective(string) (Current, error)
 	ReadActive(string) (kube.Active, *catalog.Entry, error)
 	DefaultID() string
-	ShellPath(string) (string, error)
 	SwitchDefault(string) (catalog.Entry, error)
 	PrepareSwitch(string) (bool, error)
 	PlanRemoval(id, env string) (RemovalPlan, error)
@@ -45,6 +44,8 @@ func newActivation(home string, store activationStore) activation {
 
 // activation 管理全局默认入口以及调用方实际生效的配置。
 type activation struct {
+	copies               copyStore
+	marker, env          string
 	store                activationStore
 	loader               kube.EffectiveLoader
 	defaultConfig, guard string
@@ -61,6 +62,9 @@ func validatedEntry(tx library.Transaction, id string) (catalog.Entry, error) {
 
 // PrepareSwitch 在真正切换前接管条目，返回是否更新过摘要，供调用方提示。
 func (w activation) PrepareSwitch(id string) (adopted bool, err error) {
+	if scope, err := w.Scope(); err != nil || scope != "global" {
+		return false, err
+	}
 	err = w.store.InTransaction(func(tx library.Transaction) error {
 		entry, err := managed.Find(tx, id)
 		if err != nil {
@@ -72,29 +76,27 @@ func (w activation) PrepareSwitch(id string) (adopted bool, err error) {
 	return adopted, err
 }
 
-func (w activation) ShellPath(id string) (string, error) {
-	path := w.store.Path(id)
-	err := w.store.InTransaction(func(tx library.Transaction) error {
-		if _, err := validatedEntry(tx, id); err != nil {
-			return err
-		}
-		if strings.ContainsRune(path, os.PathListSeparator) {
-			return errors.New("managed path cannot be represented as one KUBECONFIG entry")
-		}
-		return nil
-	})
-	return path, err
-}
-
 func (w activation) SwitchDefault(id string) (entry catalog.Entry, err error) {
+	if w.marker != "" {
+		return w.changeCopy(id, "", nil)
+	}
 	err = w.defaultLock(func() error {
-		return w.store.InTransaction(func(tx library.Transaction) error {
+		commit := func(tx library.Transaction) error {
 			entry, err = validatedEntry(tx, id)
 			if err != nil {
 				return err
 			}
 			return replaceDefault(w.defaultPath(), w.store.Path(id))
-		})
+		}
+		if w.env != "" && w.copies != nil {
+			return w.copies.WithCopies(func(tx library.Copies) error {
+				if err := w.checkUnmarked(tx); err != nil {
+					return err
+				}
+				return commit(tx)
+			})
+		}
+		return w.store.InTransaction(commit)
 	})
 	return entry, err
 }
@@ -195,67 +197,147 @@ func (w activation) DefaultID() string { return w.managedOrigin(w.defaultPath())
 // 在同一个快照中读取实际生效的配置并识别所属条目。
 // 全局锁防止软链接切换，库锁保证 client-go 读取受管路径前完成事务恢复。
 func (w activation) ReadActive(env string) (active kube.Active, managed *catalog.Entry, err error) {
-	err = w.defaultLock(func() error {
-		active, managed, err = w.readActive(env)
-		return err
-	})
-	return active, managed, err
+	state, err := w.effective(env, false)
+	// 副本可能早于来源的最近一次刷新，不能将副本探测结果写回新凭据。
+	if state.Scope == "session" || state.Scope == "run" {
+		state.Managed = nil
+	}
+	return state.active, state.Managed, err
 }
 
-// readActive 假定已持有全局锁，供需要读写同一快照的用例在锁内复用。
-func (w activation) readActive(env string) (active kube.Active, managed *catalog.Entry, err error) {
-	sources := []string{w.defaultPath()}
+type effectiveState struct {
+	active          kube.Active
+	entryErr        error
+	Scope           string
+	Managed, Global *catalog.Entry
+}
+
+func (w activation) effective(env string, includeGlobal bool) (state effectiveState, err error) {
+	state.Scope = "global"
 	if env != "" {
-		sources = filepath.SplitList(env)
+		state.Scope = "environment"
 	}
-	mayUseLibrary := false
-	for _, source := range sources {
-		if source != "" && w.managedOrigin(source) != "" {
-			mayUseLibrary = true
-			break
+	err = w.defaultLock(func() error {
+		var globalID string
+		if includeGlobal {
+			globalID = w.DefaultID()
 		}
-	}
-	if !mayUseLibrary {
-		active, err = w.loader.Current(w.defaultPath(), env)
-		return active, nil, err
-	}
-	err = w.store.InTransaction(func(tx library.Transaction) error {
-		active, err = w.loader.Current(w.defaultPath(), env)
-		if err != nil {
-			return err
-		}
-		id := w.managedOrigin(active.Origins[0])
-		if id == "" {
-			return nil
-		}
-		for _, origin := range active.Origins[1:] {
-			if w.managedOrigin(origin) != id {
+		read := func(tx library.Transaction, copyID string) error {
+			state.active, err = w.loader.Current(w.defaultPath(), env)
+			if err != nil {
+				return err
+			}
+			if copyID == "" {
+				// 实际配置可读但不能认领时，current 仍展示该配置。
+				state.Managed, state.entryErr = w.activeEntry(tx, state.active)
+			}
+			if globalID == "" && copyID == "" {
 				return nil
 			}
+			entries, err := tx.List()
+			if err != nil {
+				return err
+			}
+			for _, item := range entries {
+				if item.ID == globalID {
+					state.Global = &item
+				}
+				if item.ID == copyID {
+					state.Managed = &item
+				}
+			}
+			return nil
 		}
-		item, checkErr := validatedEntry(tx, id)
-		if checkErr == nil && active.Details.Context == item.Context {
-			managed = &item
+		if w.marker != "" && env == w.env {
+			return w.copies.WithCopies(func(tx library.Copies) error {
+				l, _, e := w.bound(tx)
+				if e != nil {
+					return read(tx, "")
+				}
+				state.Scope = l.Scope
+				return read(tx, l.EntryID)
+			})
 		}
-		return nil
+		if globalID == "" && !w.usesLibrary(env) {
+			state.active, err = w.loader.Current(w.defaultPath(), env)
+			state.entryErr = errNotManaged
+			return err
+		}
+		return w.store.InTransaction(func(tx library.Transaction) error { return read(tx, "") })
 	})
-	return active, managed, err
+	return state, err
+}
+
+func (w activation) usesLibrary(env string) bool {
+	if env == "" {
+		return w.DefaultID() != ""
+	}
+	for _, source := range filepath.SplitList(env) {
+		if source != "" && w.managedOrigin(source) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+var errNotManaged = errors.New("current kubeconfig is not a managed entry; switch to a managed entry first")
+
+func (w activation) activeEntry(tx library.Transaction, active kube.Active) (*catalog.Entry, error) {
+	if len(active.Origins) == 0 {
+		return nil, errNotManaged
+	}
+	id := w.managedOrigin(active.Origins[0])
+	if id == "" {
+		return nil, errNotManaged
+	}
+	for _, origin := range active.Origins[1:] {
+		if w.managedOrigin(origin) != id {
+			return nil, errNotManaged
+		}
+	}
+	item, err := validatedEntry(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if active.Details.Context != item.Context {
+		return nil, errors.New("managed entry context does not match the active config; re-import or switch to another entry")
+	}
+	return &item, nil
 }
 
 type Current struct {
+	Scope                                    string
 	Details                                  kube.Details
 	Sources                                  []string
 	ContextSource, ClusterSource, UserSource string
 	Managed                                  *catalog.Entry
+	Global                                   *catalog.Entry
+}
+
+func (c Current) GlobalID() string {
+	if c.Global == nil {
+		return ""
+	}
+	return c.Global.ID
 }
 
 func (w activation) Current(env string) (Current, error) {
-	active, entry, err := w.ReadActive(env)
+	return w.current(env, true)
+}
+
+// Effective 只查询当前配置，外部路径不因无关全局默认而打开或迁移库。
+func (w activation) Effective(env string) (Current, error) {
+	return w.current(env, false)
+}
+
+func (w activation) current(env string, includeGlobal bool) (Current, error) {
+	state, err := w.effective(env, includeGlobal)
 	if err != nil {
 		return Current{}, err
 	}
+	active := state.active
 	result := Current{
-		Details: active.Details, Sources: active.Sources, Managed: entry,
+		Details: active.Details, Sources: active.Sources, Managed: state.Managed, Global: state.Global, Scope: state.Scope,
 		ContextSource: active.Origins[0], ClusterSource: active.Origins[1],
 	}
 	if len(active.Origins) > 2 {

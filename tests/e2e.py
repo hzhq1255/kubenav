@@ -107,10 +107,10 @@ def prepare_binary(scratch, explicit, summary):
     cache, modules = os.fsdecode(cached.stdout).splitlines()
     path = scratch / "kubenav"
     env.update(PATH=host["PATH"], GOENV="off", GOTOOLCHAIN="local", GOCACHE=cache,
-               GOMODCACHE=modules, GOPROXY="off", GOSUMDB="off", CGO_ENABLED="1")
+               GOMODCACHE=modules, GOPROXY="off", GOSUMDB="off", CGO_ENABLED="0")
     result = run_process([go, "build", "-mod=readonly", "-o", str(path), "./cmd/kubenav"],
                          env=env, cwd=ROOT, timeout=180)
-    require(result.returncode == 0, f"离线构建失败（退出 {result.returncode}）；检查依赖缓存及 C 编译器")
+    require(result.returncode == 0, f"离线构建失败（退出 {result.returncode}）；检查依赖缓存")
     summary["binary"] = binary_record(path, "worktree")
     return path
 
@@ -131,6 +131,8 @@ class Sandbox:
             directory.mkdir(parents=True)
         (self.bin_dir / "kubenav").symlink_to(binary)
         self.env = minimal_env(self.home)
+        if os.environ.get("GOCOVERDIR"):
+            self.env["GOCOVERDIR"] = str(Path(os.environ["GOCOVERDIR"]).resolve())
         self.env.update(SHELL=zsh, TMPDIR=str(root), KUBENAV_HOME=str(self.library),
                         XDG_CONFIG_HOME=str(self.xdg), PATH=f"{self.bin_dir}:{os.defpath}")
         self.language("en")

@@ -20,6 +20,58 @@ import (
 	"github.com/hzhq1255/kubenav/internal/library"
 )
 
+func TestNamespaceSelectionRejectsChangedContent(t *testing.T) {
+	home, store := managedNamespaceFixture(t, namespaceConfig("https://prod.invalid", "original"), "1")
+	t.Setenv("TMPDIR", home)
+	parent := activation.NewRuntime(home, store, "", "")
+	id := strings.Repeat("1", 32)
+	for _, scope := range []string{"session", "global"} {
+		t.Run(scope, func(t *testing.T) {
+			r, env, path := parent, "", store.Path(id)
+			if scope == "session" {
+				l, err := parent.Open(scope, id, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() {
+					if err := parent.Close(l); err != nil {
+						t.Error(err)
+					}
+				}()
+				env, path = l.Path, l.Path
+				r = activation.NewRuntime(home, store, l.ID, l.Path)
+			}
+			menu, err := r.LocalCandidates(env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.Switch(env, "concurrent"); err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.CandidatesContext(context.Background(), env, time.Second, &menu.Target); err == nil || !strings.Contains(err.Error(), "re-run ns") {
+				t.Fatalf("stale refresh: %v", err)
+			}
+			if _, err := r.SwitchSelected(env, "original", menu.Target); err == nil || !strings.Contains(err.Error(), "re-run ns") {
+				t.Fatalf("stale commit: %v", err)
+			}
+			if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+				t.Fatal("overwrote concurrent update")
+			}
+			fresh, err := r.LocalCandidates(env)
+			if err != nil || fresh.Current != "concurrent" {
+				t.Fatalf("reload: %v", err)
+			}
+			if _, err := r.SwitchSelected(env, "confirmed", fresh.Target); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestNamespaceSwitchPersistsIntoManagedEntry(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "")
@@ -408,7 +460,7 @@ func TestNamespaceCandidatesContextCancellationStopsList(t *testing.T) {
 			}
 			done := make(chan result, 1)
 			go func() {
-				candidates, err := activation.NewNamespace(home, store).CandidatesContext(ctx, "", 30*time.Second)
+				candidates, err := activation.NewNamespace(home, store).CandidatesContext(ctx, "", 30*time.Second, nil)
 				done <- result{candidates, err}
 			}()
 			<-started

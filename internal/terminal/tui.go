@@ -21,11 +21,11 @@ const tuiHelp = `Tab or ←/→  Move focus between actions and catalog
 Enter  Open details or activate the selected action
 /  Search       g  Filter group       s  Filter probe status       x  Clear filters
 a  Import       R  Refresh source     c  Current context
-e  Edit         u  Switch global      d  Delete
+e  Edit         u  Switch             d  Delete
 p  Probe        P  Probe all          b  Backup                   r  Restore
 ?  Help         q  Quit              Esc  Close or cancel a dialog
 
-The * marker shows the global default. Use kubenav -e from zsh to switch only that shell.`
+The * marker shows the global default. Use kubenav shell for an isolated session.`
 
 type terminalUI struct {
 	backend    app
@@ -43,6 +43,7 @@ type terminalUI struct {
 	rowFocus, sideFocus                   int
 	query, group, probeStatus             string
 	globalID                              string
+	switchScope                           string
 	width, height, innerWidth             int
 	sideVisible, tooSmall                 bool
 
@@ -54,7 +55,7 @@ type terminalUI struct {
 }
 
 func (a app) tui() error {
-	hint := tuiCopy(a.lang, "Use kubenav ls to browse entries or kubenav help for commands.", "可用 kubenav ls 查看条目，或用 kubenav help 查看命令。")
+	hint := tuiCopy(a.lang, "Use kubenav ls to browse entries or kubenav --help for commands.", "可用 kubenav ls 查看条目，或用 kubenav --help 查看命令。")
 	// 全屏接管的是进程的终端，不是任意实现了 Fd 的 writer。
 	if !a.terminal || !isTerminal(a.out) || os.Getenv("TERM") == "dumb" {
 		fmt.Fprintln(a.console.out, hint)
@@ -214,6 +215,15 @@ func (u *terminalUI) reload(prefer []string) error {
 	}
 	u.rows = rows
 	u.globalID = u.backend.environment.DefaultID()
+	scope, scopeErr := u.backend.runtime.Scope()
+	switch {
+	case scopeErr != nil:
+		u.switchScope = tuiCopy(u.backend.lang, "u: blocked", "u: 禁止切换")
+	case scope == "global":
+		u.switchScope = tuiCopy(u.backend.lang, "u: global", "u: 全局")
+	default:
+		u.switchScope = tuiCopy(u.backend.lang, "u: session", "u: 会话")
+	}
 	u.renderRows(prefer)
 	return nil
 }
@@ -244,7 +254,12 @@ func (u *terminalUI) renderRows(prefer []string) {
 	}
 	prefix := u.label("Global default")
 	product := tuiCopy(u.backend.lang, "Context library", "Kubernetes 配置库")
-	u.header.SetText(u.theme.paint("KubeNav", uiHeading) + u.theme.paint("  /  "+product, uiPlain) + "\n" +
+	if cellWidth(product)+cellWidth(u.switchScope)+15 > u.width {
+		product = ""
+	} else {
+		product = "  /  " + product
+	}
+	u.header.SetText(u.theme.paint("KubeNav", uiHeading) + u.theme.paint(product+"  ·  "+u.switchScope, uiPlain) + "\n" +
 		u.theme.paint(prefix+clipCells(display(global), max(1, u.width-2-cellWidth(prefix)), false, "…"), uiPlain))
 	u.renderFilters(width)
 	if len(u.visible) == 0 {
@@ -615,7 +630,7 @@ func (u *terminalUI) help() {
 		}},
 		{title: tuiCopy(l, "Entries", "条目"), fields: []detailField{
 			field("c", l.text("Current context")),
-			field("e / u / d", tuiCopy(l, "Edit / switch global default / delete", "编辑 / 切换全局默认 / 删除")),
+			field("e / u / d", tuiCopy(l, "Edit / switch session or default / delete", "编辑 / 切换会话或全局默认 / 删除")),
 			field("p / P", tuiCopy(l, "Probe selected / probe all", "探测所选条目 / 探测全部")),
 			field("R", l.text("Refresh source")),
 		}, notes: []tuiNote{{l.text("* = global default"), uiPlain}}},

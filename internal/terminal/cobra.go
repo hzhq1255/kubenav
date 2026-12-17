@@ -16,24 +16,22 @@ const (
 )
 
 func (a app) executeCobra(args []string) error {
+	if len(args) > 0 && args[0] == "__kn_env" {
+		return a.shortcutEnv(args[1:])
+	}
 	root := a.cobraRoot()
 	if len(args) > 0 && args[0] == "__complete" {
 		return a.completeCommand(args[1:])
 	}
-	if len(args) > 0 {
-		name := args[0]
-		for _, cmd := range root.Commands() {
-			if name == cmd.Name() {
-				root.SetArgs(args)
-				return root.Execute()
-			}
-		}
-		if !envArg(name) && (len(args) != 1 || strings.HasPrefix(name, "-")) {
-			return flagSyntax
-		}
+	if len(args) == 0 {
+		args = []string{useCommandName}
 	}
-	// 裸调用、会话切换简写和单名称简写统一走 use。
-	root.SetArgs(append([]string{useCommandName}, args...))
+	if findCommand(root, args[0]) == nil {
+		return flagSyntax
+	}
+	root.SetHelpFunc(func(cmd *cobra.Command, _ []string) { writeCommandHelp(a.out, a.lang, cmd) })
+	root.SetFlagErrorFunc(func(*cobra.Command, error) error { return flagSyntax })
+	root.SetArgs(args)
 	return root.Execute()
 }
 
@@ -47,25 +45,14 @@ func (a app) cobraRoot() *cobra.Command {
 	root.SetIn(a.console.in)
 	root.SetOut(a.out)
 	root.SetErr(a.console.out)
-	use := exactCommand(useCommandName+" [NAME|ID]", "Switch; -e prints a path, the zsh plugin exports it", func(args []string) error {
-		local := len(args) > 0 && envArg(args[0])
-		if local {
-			args = args[1:]
-		}
-		if len(args) > 0 && args[0] == "--" {
-			args = args[1:]
-		}
-		switch len(args) {
-		case 0:
-			return a.use("", local)
-		case 1:
-			return a.use(args[0], local)
-		default:
+	use := exactCommand(useCommandName+" [NAME|ID]", "Switch the active session or global default", func(args []string) error {
+		if len(args) > 1 {
 			return flagSyntax
 		}
+		return a.use(strings.Join(args, ""))
 	})
-	use.Flags().BoolP("env", "e", false, "Switch the current zsh session")
 	root.AddCommand(
+		a.processCommand(false), a.processCommand(true), a.pathCommand(),
 		use, a.newCurrentCommand(), a.newNamespaceCommand(),
 		a.newListCommand(), a.newShowCommand(), a.newEditCommand(), a.newImportCommand(),
 		a.newProbeCommand(), a.newRemoveCommand(), a.newBackupCommand(), a.newRestoreCommand(), a.newTUICommand(),
@@ -73,26 +60,19 @@ func (a app) cobraRoot() *cobra.Command {
 	return root
 }
 
-// Cobra 负责注册和分派；保留旧语法，不让全局帮助或 pflag 抢占形似选项的位置参数。
 func exactCommand(use, short string, run func([]string) error) *cobra.Command {
 	return &cobra.Command{
-		Use: use, Short: short, DisableFlagParsing: true,
+		Use: use, Short: short,
 		RunE: func(_ *cobra.Command, args []string) error { return run(args) },
 	}
 }
 
-// 同一份 FlagSet 用于旧语法解析和 Cobra 元数据。标准库接受单横杠长选项，
-// 并在首个位置参数处停止解析，这两点都与 pflag 默认语法不同。
+// 复用已有选项声明，由 Cobra 统一解析。
 func flagCommand(use, short string, define func(*flag.FlagSet) func([]string) error) *cobra.Command {
 	fs := flag.NewFlagSet(strings.Fields(use)[0], flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	run := define(fs)
-	cmd := exactCommand(use, short, func(args []string) error {
-		if err := fs.Parse(args); err != nil {
-			return flagSyntax
-		}
-		return run(fs.Args())
-	})
+	cmd := exactCommand(use, short, run)
 	cmd.Flags().AddGoFlagSet(fs)
 	return cmd
 }
@@ -116,7 +96,11 @@ func writeCommandHelp(out io.Writer, lang language, cmd *cobra.Command) {
 		if f.Hidden {
 			return
 		}
-		writeHelpLine(u, uiIndent, strings.Join(flagNames(f), ", "), lang.text(f.Usage))
+		usage := lang.text(f.Usage)
+		if f.Name == "help" {
+			usage = lang.text("Show this help")
+		}
+		writeHelpLine(u, uiIndent, strings.Join(flagNames(f), ", "), usage)
 	})
 }
 
@@ -127,14 +111,14 @@ func writeCLIHelp(out io.Writer, lang language, root *cobra.Command) {
 	fmt.Fprintln(out)
 	u.heading(t("Common examples"))
 	writeHelpLine(u, uiIndent, root.Name(), t("Search and switch the global default"))
-	writeHelpLine(u, uiIndent, root.Name()+" -e dev", t("Switch only this zsh session"))
+	writeHelpLine(u, uiIndent, root.Name()+" shell dev", t("Start an isolated shell"))
 	writeHelpLine(u, uiIndent, root.Name()+" current", t("Show what is active now"))
 	fmt.Fprintln(out)
 	for _, group := range []struct {
 		title string
 		names string
 	}{
-		{"Switch and inspect", "use current ns ls show"},
+		{"Switch and inspect", "use shell run path current ns ls show"},
 		{"Manage and verify entries", "import edit rm probe"},
 		{"Library and terminal", "backup restore tui"},
 	} {
@@ -153,7 +137,7 @@ func writeCLIHelp(out io.Writer, lang language, root *cobra.Command) {
 			}
 		}
 		if group.title == "Library and terminal" {
-			writeHelpLine(u, uiIndent, root.Name()+" help", t("Show this help"))
+			writeHelpLine(u, uiIndent, root.Name()+" --help", t("Show this help"))
 		}
 		fmt.Fprintln(out)
 	}
@@ -190,7 +174,6 @@ func writeCommandMetadata(out io.Writer, root *cobra.Command, args []string) {
 		for _, cmd := range root.Commands() {
 			fmt.Fprintln(out, cmd.Name())
 		}
-		fmt.Fprintln(out, "help")
 		return
 	}
 	for _, cmd := range root.Commands() {
@@ -207,8 +190,4 @@ func writeCommandMetadata(out io.Writer, root *cobra.Command, args []string) {
 		})
 		return
 	}
-}
-
-func envArg(arg string) bool {
-	return arg == "-e" || arg == "--env"
 }

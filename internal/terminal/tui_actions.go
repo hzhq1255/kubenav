@@ -28,7 +28,7 @@ func (u *terminalUI) currentContext() {
 		if err != nil {
 			return tuiOutcome{}, err
 		}
-		title, groups := currentDetailFields(u.backend.lang, active, u.backend.environment.DefaultID(), env != "")
+		title, groups := currentDetailFields(u.backend.lang, active, active.GlobalID(), env != "")
 		return tuiOutcome{doc: tuiFields(title, groups...)}, nil
 	})
 }
@@ -101,7 +101,11 @@ func (u *terminalUI) switchSelected() {
 	if !ok {
 		return
 	}
-	u.runTask("Global switch", func() (tuiOutcome, error) {
+	task, label := "Global switch", "Switched global default"
+	if u.backend.local {
+		task, label = "Session switch", "Switched session"
+	}
+	u.runTask(task, func() (tuiOutcome, error) {
 		adopted, err := u.backend.environment.PrepareSwitch(item.ID)
 		if err != nil {
 			return tuiOutcome{}, err
@@ -110,7 +114,7 @@ func (u *terminalUI) switchSelected() {
 		entry, err := u.backend.environment.SwitchDefault(item.ID)
 		result := tuiOutcome{reload: true}
 		if err == nil {
-			result.notice = u.resultNote("Switched global default", entry.Name, uiSuccess)
+			result.notice = u.resultNote(label, entry.Name, uiSuccess)
 		}
 		if adopted {
 			var notes []tuiNote

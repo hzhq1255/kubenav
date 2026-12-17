@@ -81,7 +81,7 @@ func TestSettingsUseXDGAndKeepExistingFiles(t *testing.T) {
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("shell completion created settings: %v", err)
 	}
-	if out := invoke(t, "", "help"); !strings.Contains(out, "查看实际生效的配置") ||
+	if out := invoke(t, "", "--help"); !strings.Contains(out, "查看实际生效的配置") ||
 		!strings.Contains(out, "~/.config/kswitch/config.json") ||
 		!strings.Contains(out, "$XDG_CONFIG_HOME/kswitch/config.json）中设置 language") ||
 		strings.Contains(out, "--lang") {
@@ -97,7 +97,7 @@ func TestSettingsUseXDGAndKeepExistingFiles(t *testing.T) {
 
 	const existing = "{\n  \"language\": \"en\",\n  \"custom\": {\"keep\": true}\n}\n"
 	put(t, path, existing)
-	if out := invoke(t, "", "help"); !strings.Contains(out, "Show the effective kubeconfig") {
+	if out := invoke(t, "", "--help"); !strings.Contains(out, "Show the effective kubeconfig") {
 		t.Fatalf("did not apply saved language:\n%s", out)
 	}
 	assertUnchanged(existing)

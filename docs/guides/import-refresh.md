@@ -1,0 +1,21 @@
+# 导入与刷新
+
+> 核对基准：2026-12-17 / 0.4.0 工作区
+
+从可信文件中选取 context。输入可包含多个 context，每个选中的 context 独立成为一个受管条目。
+
+```sh
+kubenav import ./team.yaml --context dev --no-edit
+kubenav ls -o json
+```
+
+在预览中核对来源和 API 地址，确认后记录条目 ID。`--no-edit` 仅跳过元数据编辑。首次导入不会切换默认环境。
+
+来源轮换后，在原目录使用相同文件名和 context 刷新：
+
+```sh
+kubenav import --refresh --context dev ./team.yaml
+kubenav show "$ID" -o json
+```
+
+将 `ID` 设为前一步记录的值。核对 `context`、`server`、`configProblem` 和 `source`。若未识别为刷新，先取消并核对来源。已有会话不会自动改用新凭据，在会话内执行 `kubenav use "$ID"` 重新生成副本。

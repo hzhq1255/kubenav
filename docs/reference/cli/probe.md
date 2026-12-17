@@ -1,6 +1,8 @@
 # `kubenav probe`
 
-> 核对基准：2026-12-15 / v0.2.0-dev 工作区
+> 核对基准：2026-12-17 / 0.4.0 工作区
+
+在 `shell` 或 `run` 中不指定目标时，探测实际副本，不把结果写到可能已刷新的来源条目。指定受管目标时仍按其当前凭据探测和保存历史。
 
 检查 API Server 是否可用。判定依据是 `/version` 能否返回合法版本；身份检查作为单独字段展示，不改变服务可用性结论，但身份认证被拒绝（`401`）仍使命令失败。
 
@@ -18,7 +20,7 @@ kubenav probe --all [--timeout DURATION]
 | `--all` | `false` | 探测全部受管条目，不能同时给名称 |
 | `--timeout` | `5s` | 单次探测超时，必须大于 `0` 且不超过 `1m` |
 
-选项必须写在位置参数之前（标准库 `flag` 语法）：`kubenav probe --timeout 8s dev`。`kubenav probe dev --timeout 8s` 会按参数错误处理。
+选项可在目标前后：`kubenav probe --timeout 8s dev` 与 `kubenav probe dev --timeout 8s` 等价。
 
 ## 行为
 

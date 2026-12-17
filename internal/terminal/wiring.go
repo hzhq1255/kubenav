@@ -7,13 +7,21 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
 	"github.com/hzhq1255/kubenav/internal/library"
+	"os"
 )
 
 func newApp(home string, store library.Store) app {
-	environment := activation.New(home, store)
+	marker, ok := os.LookupEnv("KUBENAV_SESSION")
+	if ok && marker == "" {
+		marker = "invalid"
+	}
+	environment := activation.NewRuntime(home, store, marker, os.Getenv("KUBECONFIG"))
 	return app{
+		runtime:     environment,
+		lookup:      store,
+		local:       ok,
 		environment: environment,
-		namespaces:  activation.NewNamespace(home, store),
+		namespaces:  environment,
 		directory:   directory.New(store),
 		importer:    importconfig.New(home, store),
 		observation: probe.New(store, environment),

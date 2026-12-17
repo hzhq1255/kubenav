@@ -18,6 +18,7 @@ type Reference struct {
 }
 
 type RemovalPreview struct {
+	Copies       int
 	Entry        catalog.Entry
 	Path, Server string
 	References   []Reference
@@ -40,6 +41,7 @@ func (p removalPlan) Preview() RemovalPreview { return p.preview }
 func (w activation) PlanRemoval(id, env string) (RemovalPlan, error) {
 	var entry catalog.Entry
 	var server string
+	var copies int
 	err := w.store.InTransaction(func(tx library.Transaction) error {
 		var err error
 		entry, err = managed.Find(tx, id)
@@ -47,6 +49,9 @@ func (w activation) PlanRemoval(id, env string) (RemovalPlan, error) {
 			var details kube.Details
 			entry, details, _, err = managed.Reconcile(tx, entry)
 			server = details.Server
+			if err == nil {
+				copies, err = tx.CopyReferences(id)
+			}
 		}
 		return err
 	})
@@ -54,7 +59,7 @@ func (w activation) PlanRemoval(id, env string) (RemovalPlan, error) {
 		return nil, err
 	}
 	preview := RemovalPreview{
-		Entry: entry, Path: w.store.Path(id), Server: server,
+		Entry: entry, Path: w.store.Path(id), Server: server, Copies: copies,
 	}
 	preview.References, err = w.removalReferences(preview.Path, env)
 	return removalPlan{preview: preview, environment: w, original: entry, checkErr: err}, err
@@ -64,7 +69,7 @@ func (p removalPlan) Commit() error {
 	if p.checkErr != nil {
 		return p.checkErr
 	}
-	return p.environment.remove(p.original)
+	return p.environment.remove(p.original, p.preview.Copies)
 }
 
 func (w activation) removalReferences(path, env string) ([]Reference, error) {
@@ -85,7 +90,7 @@ func (w activation) removalReferences(path, env string) ([]Reference, error) {
 	return result, nil
 }
 
-func (w activation) remove(original catalog.Entry) error {
+func (w activation) remove(original catalog.Entry, previewCount int) error {
 	return w.defaultLock(func() error {
 		return w.store.InTransaction(func(tx library.Transaction) error {
 			fresh, err := managed.Find(tx, original.ID)
@@ -93,6 +98,13 @@ func (w activation) remove(original catalog.Entry) error {
 				return err
 			}
 			if fresh.Name != original.Name || fresh.Digest != original.Digest {
+				return errors.New("entry changed after preview; re-run rm")
+			}
+			count, err := tx.CopyReferences(original.ID)
+			if err != nil {
+				return err
+			}
+			if count > previewCount {
 				return errors.New("entry changed after preview; re-run rm")
 			}
 			global, err := references(w.defaultPath(), w.store.Path(original.ID))

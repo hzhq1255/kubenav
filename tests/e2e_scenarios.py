@@ -78,12 +78,144 @@ def plain(result, expected, s, description):
 
 
 @scenario
+def rejected_imports(s):
+    # 每个输入都通过正常 CLI 读取边界，确认即使预先输入 y 也不会发布无效条目。
+    source = s.root / "input.yaml"
+    for cluster, auth in (
+        ({"server": "https://user:secret@example.invalid"}, None),
+        ({"certificate-authority": "missing", "insecure-skip-tls-verify": True}, None),
+        ({"certificate-authority": "missing", "certificate-authority-data": "YWJj"}, None),
+        ({}, {"client-certificate": "missing"}),
+        ({}, {"client-key": "missing"}),
+        ({}, {"client-key-data": "YWJj"}),
+        ({}, {"exec": {"apiVersion": "client.authentication.k8s.io/v1", "command": ""}}),
+    ):
+        fixture(source, "broken", cluster=cluster, auth=auth)
+        s.cli("import", "--no-edit", source, stdin=b"y\n", code=1, absent=(SECRET, "user:secret"))
+    fixture(source, "first", "second")
+    raw = json.loads(source.read_bytes())
+    raw["contexts"][1]["context"]["user"] = "absent"
+    source.write_text(json.dumps(raw), encoding="utf-8")
+    for answer, code in ((b"0\n", 1), (b"q\n", 2), (b"2\n", 1)):
+        s.cli("import", "--no-edit", source, stdin=answer, code=code, absent=(SECRET,))
+    s.check(not s.config_files(), "非法 TLS、凭据、认证和选择输入均不写入")
+    s.cli("import", "--no-edit", source, stdin=b"all\ny\n", expected=("1 not written",), absent=(SECRET,))
+    s.check(len(s.config_files()) == 1, "部分导入只提交有效 context")
+
+
+@scenario
+def session_failures(s):
+    for args in (("probe", "--all"), ("probe", "missing"), ("probe", "--timeout", "0s"),
+                 ("probe",), ("current", "-o", "json"), ("current", "-o", "invalid"),
+                 ("current", "--prompt", "--get-context"), ("ns", "one", "two"),
+                 ("restore", "missing", "--to", "/"), ("backup", "one", "two")):
+        s.cli(*args, code=1, absent=(SECRET,))
+    for args in (("path", "unknown"), ("current", "--get-context"), ("use", "missing"),
+                 ("restore",), ("backup",), ("edit", "missing"), ("rm", "missing")):
+        result = s.cli(*args, code=1)
+        s.check(not result.stdout and result.stderr, "无效查询不在 stdout 混入诊断")
+    for answer, status in ((b"q\n", 2), (b"bad\n", 1), (b"local\n\n", 2),
+                           (b"ssh\nfixture\n/cancel\n", 2), (b"legacy\n", 1)):
+        s.cli("import", stdin=answer, code=status)
+    s.check(not s.config_files(), "取消或来源不可用时没有导入")
+    source = fixture(s.root / "dev.yaml", "dev")
+    import_file(s, source)
+    import_file(s, fixture(s.root / "prod.yaml", "prod"))
+    s.cli("use", "prod")
+    original = s.default.readlink()
+    dev = entry_id(s, "dev")
+    before = s.config_files()
+    for args in (("import", "--legacy", source), ("import", "--context", "dev", "--all-contexts", source),
+                 ("import", "--ssh", "fixture", "--remote-path", "~someone/other"),
+                 ("import", "--ssh", "fixture", "--remote-path", "/"),
+                 ("import", "--ssh", "-invalid"), ("import", s.root / "missing.yaml"),
+                 ("restore", s.root / "missing.tgz")):
+        s.cli(*args, code=1, absent=(SECRET,))
+    s.cli("import", "--ssh", "fixture", env={"PATH": str(s.bin_dir)}, code=1,
+          expected=("OpenSSH client executable not found",))
+    s.cli("run", "dev", "--", "kubenav", "current", expected=("dev",), absent=(SECRET,))
+    s.cli("shell", "dev", env={"SHELL": ""}, stdin=b"exit 0\n", absent=(SECRET,))
+    s.cli("run", "dev", "--", "sh", "-ec", '''
+        export KUBECONFIG=prod.yaml
+        test "$(kubenav current --get-context)" = prod
+        if kubenav use dev; then exit 1; fi
+    ''', absent=(SECRET,))
+    s.cli("run", "dev", "--", "sh", "-ec", '''
+        kubenav use prod
+        kubenav ns local
+        test "$(kubenav current --get-namespace)" = local
+        if kubenav shell dev; then exit 1; fi
+        unset KUBENAV_SESSION
+        if kubenav use dev || kubenav ns danger; then exit 1; fi
+    ''', absent=(SECRET,))
+    s.cli("run", "dev", "--", "true", env={"TMPDIR": str(s.root / "bad:path")}, code=1)
+    for flag in ("--prompt", "--get-context"):
+        s.cli("current", flag, env={"KUBECONFIG": str(s.root / "absent")}, code=1)
+    for args in (("run", "dev", "-n", "Bad_NS", "--", "touch", "started"),
+                 ("run", "dev", "--", "./missing"), ("shell", "dev", "--shell", ""),
+                 ("shell", "prod", "dev"), ("shell", "missing"), ("path", "dev", "prod")):
+        s.cli(*args, code=1, absent=(SECRET,))
+    s.check(not (s.root / "started").exists() and not list(s.root.glob("kubenav-*/config")),
+            "参数错误及启动失败均不留下凭据")
+    s.cli("shell", "--shell", "/bin/sh", stdin=b"1\nexit 37\n", code=37)
+    for target in ("dev", dev):
+        s.cli("run", "--", target, "--", "touch", "started", code=1)
+    s.check(not (s.root / "started").exists(), "普通目标不能用双分隔符启动子进程")
+    plain(s.cli("run", dev, "--", "printf", "%s", "-n"), b"-n", s, "分隔符后原样透传")
+    s.cli("run", "dev", "--", "sh", "-c", "kill -TERM $$", code=143)
+    s.cli("run", "dev", "--", "sh", "-ec", '''
+        printf 'bad: [' > "$KUBECONFIG"
+        if kubenav use prod || kubenav ns other; then exit 1; fi
+        test "$(cat "$KUBECONFIG")" = 'bad: ['
+    ''', absent=(SECRET,))
+    s.check(s.config_files() == before and not list(s.root.glob("kubenav-*/config")),
+            "损坏副本禁止切换，子进程结束后仍回收")
+    for status in (0, 37):
+        result = s.cli("run", "dev", "--", "sh", "-ec", '''
+            printf '%s' "$KUBECONFIG"
+            printf 'foreign' > replacement
+            mv replacement "$KUBECONFIG"
+            exit "$1"
+        ''', "sh", str(status), code=status or 1, absent=(SECRET,))
+        foreign = Path(result.stdout.decode())
+        s.check(foreign.parent.parent == s.root and foreign.read_bytes() == b"foreign" and
+                bool(result.stderr), "清理失败保留替换文件、报告诊断并保留非零退出码")
+        foreign.unlink()
+    s.cli("run", "dev", "--", "sh", "-ec", '''
+        printf 'n\\n' | kubenav rm dev || test $? = 2
+        kubenav current --get-config-name | grep -qx dev
+        printf 'y\\n' | kubenav rm dev
+        printf 'y\\n' | kubenav import --no-edit dev.yaml
+        kubenav ns retained
+        kubenav current -o json > detached.json
+    ''', expected=("Active sessions",), absent=(SECRET,))
+    detached = json.loads((s.root / "detached.json").read_bytes())
+    s.check(detached["entry"] is None and detached["scope"] == "run" and
+            detached["effective"]["namespace"] == "retained" and entry_id(s, "dev") != dev,
+            "删除后副本仍可用，重建同名来源不重新关联")
+    path = managed(s, entry_id(s, "dev"))
+    for broken in (None, b"invalid: ["):
+        if broken is None:
+            path.unlink()
+        else:
+            path.write_bytes(broken)
+            path.chmod(0o600)
+        plain(s.cli("path", "dev"), os.fsencode(path) + b"\n", s, "路径查询不依赖凭据内容")
+        item = json.loads(s.cli("show", "dev", "-o", "json", absent=(SECRET,)).stdout)
+        s.check(bool(item["configProblem"]), "损坏或缺失的文件仍可查询管理信息")
+        s.cli("run", "dev", "--", "touch", "started", code=1)
+        s.cli("backup", s.root / "bad.tgz", code=1)
+    s.check(not (s.root / "started").exists() and not (s.root / "bad.tgz").exists()
+            and s.default.readlink() == original, "拒绝损坏来源，未启动子进程、发布备份或切换全局")
+
+
+@scenario
 def cli_lifecycle(s):
     pane = s.shell()
     src = fixture(s.root / "origin.yaml", "shared")
     copy = src.read_bytes()
     other = fixture(s.root / "other.yaml", "shared")
-    s.command(("help", "import"), expected=("--legacy", "--context", "--all-contexts", "--refresh"))
+    s.command(("import", "--help"), expected=("--legacy", "--context", "--all-contexts", "--refresh"))
     s.command(("import",), replies=(("config-* files", "1"), ("Local kubeconfig path", str(src)),
                                     ("Name [origin]:", "Lab"), ("Group [—]:", "West"),
                                     ("Tags (comma-separated) [—]:", "blue,offline"),
@@ -113,7 +245,7 @@ def cli_lifecycle(s):
     s.command(("rm", lab), code=1, expected=("global default; switch it before deleting",))
     s.check(s.default.readlink() == managed(s, lab) and s.config_files() == initial,
             "全局引用拒绝保留入口和条目")
-    s.command(("Other",), expected=("Switched global default:", "Other", other_id))
+    s.command(("use","Other"), expected=("Switched global default:", "Other", other_id))
     s.command(f"KUBECONFIG={shlex.quote(str(managed(s, lab)))} kubenav rm {lab}",
               code=2, expected=("Referenced by this session's KUBECONFIG", str(managed(s, lab))),
               replies=(("Delete this entry and its credential file?", "n"),))
@@ -180,12 +312,22 @@ def local_multi_legacy_refresh(s):
     s.command(args, code=1)
     s.check(s.config_files() == stable and s.default.readlink() == Path(legacy.name),
             "来源引用失效的刷新失败，库与原入口均不变")
-    s.cli("use", "-e", one)
+    s.cli("path", one)
+
+
+def prepare_child_prompt(s):
+    # 子 Shell 也要隔离宿主启动文件，避免 Ubuntu 全局 compinit 在提示符之前请求确认。
+    (s.home / ".zshenv").write_text("unsetopt GLOBAL_RCS\n", encoding="utf-8")
+    # 外层测试 zsh 用 -f 跳过启动文件。只有实际进入交互子 Shell 后才显示此提示符。
+    (s.home / ".zshrc").write_text(
+        '[[ -n $KUBENAV_SESSION && -f $KUBECONFIG ]] && PS1="__KN_CHILD_READY__ "\n',
+        encoding="utf-8")
 
 
 @scenario
 def native_picker(s):
     pane = s.shell()
+    prepare_child_prompt(s)
     import_file(s, fixture(s.root / "alpha.yaml", "alpha-context"),
                 "--name", "Twin", "--group", "Platform", "--tags", "shared,blue")
     import_file(s, fixture(s.root / "beta.yaml", "beta-context"),
@@ -220,80 +362,156 @@ def native_picker(s):
     serial = s.start(())
     s.wait(pane, "Global default · Choose a context", "API Server", screen=True)
     s.text(pane, "beta.example")
-    filtered = s.wait(pane, "beta.example.invalid", screen=True)
+    filtered = s.wait(pane, "Search: beta.example", "beta.example.invalid", screen=True,
+                      missing=("alpha.example.invalid",))
     s.check("alpha.example.invalid" not in filtered, "按 API 地址筛选候选")
     s.keys(pane, "Escape")
     s.finish(serial, code=2)
-    serial = s.start(("Twin",))
+    serial = s.start(("use","Twin"))
     s.wait(pane, "Global default · Choose a context", screen=True)
     s.keys(pane, "Escape")
     s.finish(serial, code=2)
     s.check(s.default.readlink() == beta, "Esc 取消不改变全局软链")
     s.language("zh-CN")
-    serial = s.start(f"kubenav -e Twin > {shlex.quote(str(s.root / 'selection'))}")
+    serial = s.start(("shell","Twin"))
     s.wait(pane, "当前会话", "上下文", screen=True)
     s.text(pane, "blue")
     s.wait(pane, "blue", "alpha-context", screen=True)
     s.keys(pane, "Enter")
+    s.wait(pane, "__KN_CHILD_READY__", command=serial)
+    s.command(("current","--get-context"),expected=("alpha-context",))
+    s.input(pane,"exit")
     s.finish(serial)
-    s.check((s.root / "selection").read_bytes() == os.fsencode(alpha) + b"\n" and
-            s.default.readlink() == beta, "会话选择 stdout 仅含路径，且不切换全局")
+    s.check(s.default.readlink() == beta, "会话选择不切换全局")
     s.language("en")
-    fallback = s.cli("-e", "Twin", stdin=b"1\n", expected=("1. ", "2. ", "Twin", "* Twin"))
-    candidates = {os.fsencode(s.library / "configs" / path) + b"\n" for path in paths.values()}
-    s.check(fallback.stdout in candidates,
-            "编号回退同样只在 stdout 返回候选路径")
+    fallback = s.cli("use", "Twin", stdin=b"1\n", expected=("1. ", "2. ", "Twin", "* Twin"))
+    s.check(b"Switched global default" in fallback.stdout and s.default.readlink() in (alpha,beta),
+            "编号回退选择候选并更新默认入口")
 
 
 @scenario
 def zsh_sessions_protocol(s):
     alpha, beta = s.shell("alpha"), s.shell("beta")
+    prepare_child_prompt(s)
     for name in ("alpha", "beta", "global"):
         import_file(s, fixture(s.root / f"{name}.yaml", f"context-{name}", namespace=f"ns-{name}"))
     ids = {name: entry_id(s, name) for name in ("alpha", "beta", "global")}
     paths = {name: managed(s, entry) for name, entry in ids.items()}
     files = s.config_files()
-    s.cli("global", expected=("Switched global default:", "global", ids["global"]))
+    s.cli("use","global", expected=("Switched global default:", "global", ids["global"]))
     for pane in (alpha, beta):
         s.command(f"source {shlex.quote(str(PLUGIN))}", pane=pane)
-    s.language("zh-CN")
-    s.command(("-e", "alpha"), pane=alpha, expected=("已切换当前会话：",))
-    s.language("en")
-    s.command(("use", "--env", "beta"), pane=beta, expected=("Switched (env):",))
+    select = s.start("kn -e", pane=alpha)
+    s.wait(alpha, "Current terminal", "alpha", screen=True)
+    s.text(alpha, "alpha")
+    s.keys(alpha, "Enter")
+    s.finish(select, pane=alpha)
+    s.command(f"kn --env {ids['beta']}", pane=beta)
+    for pane in (alpha, beta):
+        s.command(f"[[ $(kubenav current --get-config-name) == {pane} && "
+                  f"$KUBECONFIG == $(kubenav path {pane}) ]]", pane=pane)
+        s.command("kn --unset && [[ -z ${KUBECONFIG+x} && $(kubenav current --get-config-name) == global ]]", pane=pane)
+    s.check(s.default.readlink() == paths["global"], "快捷入口只切换各自的 KUBECONFIG")
+    sessions = {}
+    for pane in (alpha,beta):
+        sessions[pane] = s.start(("shell",pane),pane=pane)
+        s.wait(pane, "__KN_CHILD_READY__", command=sessions[pane])
+        s.command(f"source {shlex.quote(str(PLUGIN))} && test -n \"$KUBENAV_SESSION\"", pane=pane)
     for name in ("alpha", "beta", "global"):
         s.cli("use", ids[name])
     s.check(s.default.readlink() == paths["global"], "第三个全局选择独立于两个 zsh")
+    def assert_scope(scope, name, namespace, *prefix, env=None):
+        raw=s.cli(*prefix,"current","-o","json",env=env,absent=(SECRET,)).stdout
+        value=json.loads(raw)
+        expected={"id":ids[name],"name":name} if name else None
+        s.check(set(value)=={"scope","entry","globalDefault","effective","configPaths"} and
+                value["scope"]==scope and value["entry"]==expected and
+                value["globalDefault"]=={"id":ids["global"],"name":"global"} and
+                value["effective"]["namespace"]==namespace and value["configPaths"],
+                f"{scope} 实际作用域、来源、全局默认与 namespace 一致")
+        return value
+    assert_scope("global","global","ns-global")
+    assert_scope("run","alpha","isolated","run","alpha","-n","isolated","--","kubenav")
+    for pane in (alpha,beta):
+        s.command(("shell","alpha","-n",f"team-{pane}"),pane=pane)
+        s.command("kubenav current -o json > scope.json",pane=pane)
+        value=json.loads((s.root/"scope.json").read_text())
+        s.check(value["scope"]=="session" and value["entry"]["id"]==ids["alpha"] and
+                value["effective"]["namespace"]==f"team-{pane}" and
+                value["globalDefault"]["id"]==ids["global"],"同源会话使用各自的临时 namespace")
+    for pane in (alpha,beta):
+        s.command(("current","--get-namespace"),pane=pane,expected=(f"team-{pane}",))
+    s.command("kubenav run alpha -n left -- kubenav current --get-namespace > left.out & p=$!; "
+              "kubenav run alpha -n right -- kubenav current --get-namespace > right.out && "
+              "wait $p && [[ $(<left.out) == left && $(<right.out) == right && "
+              "$(kubenav current --get-namespace) == team-alpha ]]",pane=alpha)
+    s.command(("shell","--shell","bash"),pane=alpha,code=1,expected=("exit the session",))
+    s.command(("shell","beta","--shell","bash"),pane=alpha,code=1)
+    s.command(("current","--get-namespace"),pane=alpha,expected=("team-alpha",))
     for pane in (alpha, beta):
+        s.command(("shell",pane),pane=pane)
         target = shlex.quote(str(paths[pane]))
-        s.command(f"[[ $KUBECONFIG == {target} ]] && _kubenav_prompt && "
-                  f"[[ $KUBE_PS1_CLUSTER == {pane} && $KUBE_PS1_CONTEXT == context-{pane}"
-                  f" && $KUBE_PS1_NAMESPACE == ns-{pane} ]] && print -r -- 'session and prompt preserved'",
-                  pane=pane, expected=("session and prompt preserved",))
-        s.command(("-e", "missing"), pane=pane, code=1)
-        s.command(f"[[ $KUBECONFIG == {target} ]]", pane=pane)
+        s.command(f"[[ $KUBECONFIG != {target} && $(kubenav path) == $KUBECONFIG && "
+                  f"$(kubenav current --get-namespace) == ns-{pane} ]]", pane=pane)
+        s.command("kn missing", pane=pane, code=1)
+        s.command("kn -e global", pane=pane, code=1)
+        s.command("kn --unset", pane=pane, code=1)
+        s.command(f"[[ $(kubenav current --get-config-name) == {pane} ]]", pane=pane)
+        s.command(("ns","local"),pane=pane)
+        s.command(("shell","global"),pane=pane)
+        s.command(f"kn {pane} && [[ $(kubenav current --get-namespace) == ns-{pane} ]]",pane=pane)
+        s.input(pane,"exit")
+        s.finish(sessions[pane],pane=pane)
     s.check(s.config_files() == files, "反复切换未新增或改写受管文件")
+
+    # 等到子命令真正写出副本路径，再验证前台作业控制。
+    record = s.root / "foreground-path"
+    s.input(alpha, "kubenav run alpha -- sh -c " + shlex.quote(
+        'test -t 0 && test -t 1 && echo "$KUBECONFIG" > foreground-path && '
+        'printf "ready-%s\\n" foreground && while read -r line; do printf "received:%s\\n" "$line"; '
+        'case "$line" in resize-*) while [ "$(stty size)" != "30 ${line#resize-}" ]; do sleep 0.05; done; stty size;; esac; done'))
+    s.wait(alpha, "ready-foreground")
+    copy = Path(record.read_text().strip())
+    s.check(copy.is_file() and copy != paths["alpha"], "前台 run 使用独立副本")
+    for width in (80,120):
+        s.mux("resize-window","-t",f"={alpha}:0","-x",str(width),"-y","30")
+        s.input(alpha,f"resize-{width}")
+        s.wait(alpha,f"received:resize-{width}",f"30 {width}")
+    s.mux("resize-window","-t",f"={alpha}:0","-x","180","-y","42")
+    s.keys(alpha, "C-z")
+    s.wait(alpha, "suspended")
+    s.check(copy.exists(), "挂起期间保留副本")
+    s.input(alpha, "fg")
+    s.input(alpha, "continued-input")
+    s.wait(alpha, "received:continued-input")
+    s.keys(alpha, "C-c")
+    s.input(alpha, "printf 'after-%s\\n' interrupt")
+    s.wait(alpha, "after-interrupt")
+    s.command("test ! -e \"$(cat foreground-path)\"", pane=alpha)
+    s.check(not copy.exists(), "恢复前台后 Ctrl+C 回收副本")
 
     # 在 zsh 中调用真实补全函数，替换 compadd 以核对它提交给补全系统的候选。
     s.command("(autoload -Uz compinit; compinit -D -i; "
               f"source {shlex.quote(str(PLUGIN))}; [[ ${{_comps[kubenav]}} == _kubenav_complete ]] && "
               "function compadd() { offered+=(\"$@\"); }; words=(kubenav ''); CURRENT=2; "
-              "_kubenav_complete && (( ${offered[(Ie)restore]} && ${offered[(Ie)--env]} "
-              "&& ${offered[(Ie)alpha]} )); offered=(); words=(kubenav current --); CURRENT=3; "
+              "_kubenav_complete && (( ${offered[(Ie)restore]} && ${offered[(Ie)shell]} "
+              "&& ! ${offered[(Ie)alpha]} )); offered=(); words=(kubenav current --); CURRENT=3; "
               "_kubenav_complete && (( ${offered[(Ie)--get-config-name]} && ${offered[(Ie)--get-context]}"
               " && ${offered[(Ie)--get-user]} && ${offered[(Ie)--get-cluster]} )))", pane=alpha)
     complete = "".join(f"{entry}\n{name}\n" for name, entry in
                        sorted(ids.items(), key=lambda item: item[1])).encode()
     for language in ("en", "zh-CN"):
         s.language(language)
-        plain(s.cli("use", "-e", ids["alpha"]), os.fsencode(paths["alpha"]) + b"\n", s,
-              f"{language} -e 输出原始路径字节")
+        plain(s.cli("path", ids["alpha"]), os.fsencode(paths["alpha"]) + b"\n", s,
+              f"{language} path 输出原始路径字节")
+        plain(s.cli("__kn_env", "select", ids["alpha"]), os.fsencode(paths["alpha"]) + b"\n", s,
+              f"{language} kn -e 仅返回校验后的路径")
         plain(s.cli("current", "--prompt"), b"global\ncontext-global\nns-global\n", s,
               f"{language} current --prompt 输出既有字段与顺序")
         plain(s.cli("__complete"), complete, s, f"{language} __complete 输出无诊断的 ID/名称对")
     s.language("en")
-    wrapper = s.cli("-e", "alpha", env={"_KSWITCH_ZSH_WRAPPER": "1"})
-    plain(wrapper, b"KSWITCH-ENV Switched (env): " + os.fsencode(paths["alpha"]) + b"\n" +
-          os.fsencode(paths["alpha"]) + b"\n", s, "包装协议头和原始路径分行")
+    wrapper = s.cli("-e", "alpha", code=1,env={"_KSWITCH_ZSH_WRAPPER": "1"})
+    s.check(not wrapper.stdout and s.default.readlink()==paths["global"],"旧包装调用失败且不改变全局")
     for field, value in (("config-name", "global"), ("context", "context-global"),
                          ("user", "fixture-user"), ("cluster", "fixture-cluster")):
         plain(s.cli("current", f"--get-{field}"), (value + "\n").encode(), s,
@@ -302,6 +520,8 @@ def zsh_sessions_protocol(s):
     outside = fixture(s.root / "outside.yaml", "outside-context", auth={},
                       server="https://127.0.0.1:1")
     external = {"KUBECONFIG": f"{outside}{os.pathsep}{paths['alpha']}"}
+    value=assert_scope("environment",None,"lab",env=external)
+    s.check(value["configPaths"]==[str(outside),str(paths["alpha"])],"外部多路径保持原始优先级")
     plain(s.cli("current", "--get-config-name", env=external), b"outside-context\n", s,
           "库外 context 名称及 KUBECONFIG 合并顺序优先于默认")
     plain(s.cli("current", "--get-user", env=external), b"\n", s, "未配置用户时输出空行")
@@ -889,21 +1109,21 @@ def historical_cli_protocol(s):
     s.shell()
     for label in ("first", "second"):
         import_file(s, fixture(s.root / f"{label}.yaml", f"{label}-context"), binary=s.baseline)
-    first = entry_id(s, "first")
-    s.check(entry_id(s, "first", {"KUBENAV_HOME": "", "KSWITCH_HOME": str(s.library)}) == first,
-            "当前版通过旧环境变量读取同一个条目")
     s.cli("use", "first", binary=s.baseline)
     cases = [
-        (("-e", first), 0, None, {}),
-        (("use", "--env", "second"), 0, None, {"_KSWITCH_ZSH_WRAPPER": "1"}),
         (("__complete",), 0, None, {}),
         (("current", "--prompt"), 0, None, {}),
+        *[(("current","--get-"+key),0,None,{}) for key in ("context","config-name","user","cluster","namespace")],
         (("use", "missing"), 1, None, {}),
         (("rm", "second"), 2, b"n\n", {}),
     ]
+    historical = [s.cli(*args,binary=s.baseline,code=code,stdin=stdin,env=env)
+                  for args,code,stdin,env in cases]
+    first = entry_id(s, "first")
+    s.check(entry_id(s, "first", {"KUBENAV_HOME": "", "KSWITCH_HOME": str(s.library)}) == first,
+            "当前版通过旧环境变量读取同一个条目")
     before = s.config_files()
-    for args, code, stdin, env in cases:
-        old = s.cli(*args, binary=s.baseline, code=code, stdin=stdin, env=env)
+    for old,(args, code, stdin, env) in zip(historical,cases):
         new = s.cli(*args, code=code, stdin=stdin, env=env)
         if code == 0:
             s.check(old.stdout == new.stdout and old.stderr == new.stderr == b"",
@@ -915,3 +1135,48 @@ def historical_cli_protocol(s):
                     f"{args[0]} 的失败或取消不串入机器流，并保留诊断含义")
     s.check(s.config_files() == before and s.default.readlink() == managed(s, first),
             "旧库读取和取消操作不改变条目或原默认")
+
+    # 两个独立的旧库：外部合法编辑与已有空布局均由真实历史二进制产生。
+    old = s.root / "old"
+    target = s.root / "empty"
+    def legacy(root, *args, **kwargs):
+        return s.cli(*args, env={"KUBENAV_HOME":str(root)},binary=s.baseline,**kwargs)
+    for root in (old,target):
+        legacy(root,"import","--no-edit",s.root/"first.yaml",stdin=b"y\n")
+    old_env={"KUBENAV_HOME":str(old)}
+    legacy(old,"use","first")
+    external_env={**old_env,"KUBECONFIG":str(s.root/"second.yaml")}
+    path=Path(s.cli("path","first",env=old_env).stdout.decode().strip())
+    original=path.read_bytes()
+    db_before=(old/"kswitch.db").read_bytes()
+    def check_external():
+        for flag in ("--prompt","--get-context","--get-config-name","--get-cluster","--get-user","--get-namespace"):
+            expected=s.cli("current",flag,binary=s.baseline,env=external_env)
+            plain(s.cli("current",flag,env=external_env),expected.stdout,s,"纯外部配置保持旧版协议："+flag)
+        s.check((old/"kswitch.db").read_bytes()==db_before and not (old/"backups").exists(),
+                "单字段和提示符读取不打开无关旧库或触发迁移")
+    check_external()
+    path.write_bytes(b"bad: [")
+    check_external()
+    s.cli("ls",env=old_env,code=1)
+    s.check(not list((old/"backups").glob("*.tgz")),"无效配置阻止迁移")
+    path.write_bytes(original+b"\n# external edit\n")
+    s.cli("ls",env=old_env)
+    archive,=(old/"backups").glob("*.tgz")
+    restored=s.root/"downgrade"
+    legacy(restored,"restore",archive,stdin=b"y\n")
+    s.check((restored/"configs"/path.name).read_bytes()==path.read_bytes(),
+            "旧版可恢复合法编辑后的迁移备份")
+    legacy(target,"rm","first",stdin=b"y\n")
+    before_db=(target/"kswitch.db").read_bytes()
+    s.cli("restore",archive,"--to",target,stdin=b"n\n",code=2)
+    s.check((target/"kswitch.db").read_bytes()==before_db and not (target/"backups").exists(),
+            "取消恢复不升级空旧库")
+    s.cli("restore",archive,"--to",target,stdin=b"y\n")
+    retained,=(target/"backups").glob("*.tgz")
+    saved=retained.read_bytes()
+    target_env={"KUBENAV_HOME":str(target)}
+    s.cli("rm","first",env=target_env,stdin=b"y\n")
+    s.cli("restore",archive,"--to",target,stdin=b"y\n")
+    s.check(retained.read_bytes()==saved and (target/"configs"/path.name).read_bytes()==path.read_bytes(),
+            "空 v1 和已有备份的空 v2 均可恢复，历史备份原样保留")

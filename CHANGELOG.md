@@ -4,6 +4,31 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
+### 升级前必读
+
+- **同步更新二进制和 zsh 插件**，然后新开终端。`kubenav dev` 改为 `kubenav use dev` 或 `kn dev`；`kubenav -e dev` 改为 `kn -e dev`；`kubenav help` 改为 `kubenav --help`。
+- **配置库升级**：首次打开旧库时，先在库内 `backups/` 创建并校验 v1 备份，再迁移到 Schema v2。备份含凭据，请妥善保管。旧版不能直接打开 v2 库。回退时保留原库，用旧版将 v1 归档恢复到空目录。会话记录、临时副本和历史备份不进入归档。
+- 插件不再包装 `kubenav` 或管理 kube-ps1 提示符。若旧终端仍报 `_get_current_kswtich_cluster_function` 找不到，可在该终端执行 `unset KUBE_PS1_CLUSTER_FUNCTION` 清除失效回调。
+
+### 新增
+
+- zsh 快捷入口支持 `kn -e [NAME|ID]`、`kn --env` 和 `kn --unset`，可用 `KUBENAV_ALIAS` 改名。`kn -e` 只切换当前终端的 `KUBECONFIG`，子进程会继承，`ns` 仍修改共享文件。隔离会话中拒绝这些环境操作。
+- `shell NAME` 启动独立交互会话，`run NAME -- CMD ...` 为单次执行创建副本。均支持 `-n`；副本内的 `use`、`ns` 和 TUI 切换不影响全局默认。
+- `path [NAME|ID]` 输出当前入口或受管路径。`show`、`current` 支持 `-o json|yaml`，分别返回条目详情和实际生效环境。
+
+### 变更
+
+- 命令选项可放在目标前后。以连字符开头的目标需用 `--` 分隔，例如 `kubenav run -- -name -- CMD`。普通目标使用 `kubenav run NAME -- CMD`。
+- 源码构建要求 Go 1.26。Linux 和 macOS 均提供 amd64、arm64 归档，使用纯 Go SQLite。
+
+### 修复
+
+- 交互式 `ns` 拒绝把旧菜单的选择写入已切换或修改的配置。`shell` 编号选择保留后续管道输入。
+- 会话标记丢失但仍指向已登记副本时，拒绝切换全局。原地修改副本后仍可安全清理；失效记录不阻塞来源删除。TUI 标明切换范围，`current` 在同一快照读取全局默认和生效环境。
+- 旧库升级接管合法的外部修改；取消恢复不升级目标库。已有空库可保留历史迁移备份进行恢复。zsh 保留主命令已有的补全。
+
 ## [0.3.1] - 2026-12-15
 
 ### 修复

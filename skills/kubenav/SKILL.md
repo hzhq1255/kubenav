@@ -1,7 +1,7 @@
 ---
 name: kubenav
-description: 使用 KubeNav（kubenav）在终端管理 Kubernetes kubeconfig：切换集群或 context、修改命名空间、导入或迁移配置、探测 API Server、备份与恢复配置库。当用户要切换环境、修改 namespace、导入 kubeconfig、检查集群是否可达、备份或恢复配置库、排查切换未生效，或询问 kubenav TUI、zsh 会话切换（kubenav -e）、受管配置库、摘要和机器可读输出时使用。
-compatibility: 需要 kubenav 在 PATH 中；可选 zsh 插件用于 kubenav -e。
+description: 使用 KubeNav 管理 Kubernetes kubeconfig。切换集群、context 或 namespace，开启隔离会话、单次执行命令、导入迁移配置、探测 API Server、备份恢复、排查切换未生效，或询问 kubenav TUI、zsh 快捷命令、受管库、摘要和机器输出时使用。
+compatibility: 对应 kubenav 0.4；需要二进制在 PATH 中。zsh 插件仅用于补全和快捷入口。
 ---
 
 # KubeNav
@@ -14,17 +14,19 @@ KubeNav 是一个独立的 Go CLI/TUI，用配置库管理 kubeconfig 条目。�
 
 ```sh
 command -v kubenav
-kubenav help
+kubenav --help
 ```
 
-如果 `kubenav` 不存在，阅读 [references/installation.md](references/installation.md) 并尝试安装。安装会写入项目之外的位置，先说明要装什么、装到哪里；如果平台不支持、下载失败或缺少构建工具链，报告阻塞原因，不要猜测。如果 `kubenav help` 中缺少下文用到的命令或选项，说明安装的版本比本技能旧：只使用 help 中列出的能力，并告知用户。
+若未安装，阅读 [安装说明](references/installation.md)，先说明安装目标和位置。按实际帮助判断能力。旧版缺少 `shell` 或 `run` 时，告知用户版本差异，不用共享写入替代隔离操作。
 
-几乎所有任务都涉及两种切换作用域：
+先确认作用域：
 
-- `kubenav` / `kubenav use NAME` 修改**全局默认**，原子地把 `~/.kube/config` 重新指向目标。
-- `kubenav -e NAME`（或 `use --env`）由插件在当前 zsh 导出 `KUBECONFIG`，子进程会继承，全局默认不变。没有插件时用 `target=$(command kubenav -e NAME) && export KUBECONFIG="$target"`，失败时保留原值。
+- 普通终端的 `kubenav use NAME` 修改**全局默认**，原子更新 `~/.kube/config` 软链。
+- 需要用户持续交互时，在目标终端执行 `kubenav shell NAME [-n NS]`，`exit` 返回父 Shell。代理只执行一次命令时用 `kubenav run NAME [-n NS] -- CMD ...`，使用唯一精确名称或完整 ID。
+- `shell` 编号菜单之后的输入交给子进程。只有目标名以 `-` 开头时才用 `kubenav run -- -name -- CMD`。交互式 `ns` 若提示配置变化，重新核对目标并打开菜单，不要直接重放旧选择。
+- `shell` / `run` 内 `use`、`ns` 和 TUI 切换只改副本；管理命令仍写真实库。切换不会记忆临时 namespace。允许嵌套 `run`，禁止从 `run` 启动 `kubenav shell`。
 
-`KUBECONFIG` 优先于全局软链。因此之前执行过 `kubenav -e` 的 shell 会一直使用自己的配置，直到 `unset KUBECONFIG`。
+`KUBECONFIG` 优先于全局软链，子进程可继承。先检查 `kubenav path` 和 `kubenav current -o json`。标记缺失但仍指向已登记副本、标记与路径冲突或文件被替换时，退出会话后重试，不要强制清除标记或递归删除临时目录。
 
 ## 常用命令
 
@@ -32,7 +34,9 @@ kubenav help
 kubenav                      # 名称优先的交互式选择器
 kubenav use NAME             # 切换全局默认；有歧义时打开选择器
 kubenav use ID               # 按稳定 ID 精确切换（适合脚本）
-kubenav -e NAME              # 只切换当前 shell（需要 zsh 插件）
+kubenav shell NAME -n NS     # 独立交互会话
+kubenav run ID -- CMD        # 单次隔离执行
+kubenav path [NAME|ID]       # 当前配置入口或受管文件路径
 kubenav current              # 生效 context、引用、来源、全局默认和上次探测
 kubenav ls [--group G] [--tag T] [--namespace NS] [--context CTX] [--status S] [QUERY]
 kubenav ls -o json|yaml [QUERY]   # 机器可读条目数组
@@ -48,30 +52,29 @@ kubenav rm NAME|ID           # 拒绝删除全局默认条目
 kubenav tui                  # 全屏管理界面
 ```
 
-退出码：`0` 成功、`1` 错误、`2` 显式取消（选择器按 `Esc`、拒绝确认、编号菜单输入 `q`）。脚本应按退出码分支，不要匹配提示文字。
+退出码：`0` 成功、`1` 错误、`2` 显式取消。`run` 和 `shell` 启动进程后透传退出状态。脚本不要匹配提示文字。
 
 ## 已知限制
 
-- 没有子命令帮助。`kubenav help ns` 输出的仍是全局帮助；`kubenav ns --help` 会把 `--help` 当成命名空间参数并校验失败。`import`、`probe`、`ls` 等带选项的命令，从全局帮助中查看其选项。
-- 选项必须写在位置参数之前（例如 `kubenav probe --timeout 5s NAME`）。标准库 `flag` 在遇到首个位置参数后停止解析，写在后面的选项会被当成多余参数并报参数错误。
+- `kubenav COMMAND --help` 查看子命令。选项可在目标前后；`--` 结束解析。0.4 移除了 `help` 子命令、顶层名称简写和二进制的 `-e` / `--env`；zsh 快捷入口 `kn -e` 仍可用。
 
 ## 机器可读输出
 
 以下格式是稳定契约。人读表格只用于展示，样式可能变化；脚本不要解析 `ls` 默认的 `table` 输出、`show`、`probe` 的输出。`ls -o json|yaml` 是例外，按契约使用。
 
 - `kubenav __complete`：交替输出 `ID` 和名称，每个条目一对，按 ID 升序排列。与 `ls` 的名称排序不同。
-- `kubenav current --prompt`：输出三行，依次是显示名称、context、namespace。zsh 提示符钩子使用的就是它。
+- `kubenav current --prompt`：显示名称、context、namespace 各一行。
 - `kubenav current --get-config-name|--get-context|--get-user|--get-cluster|--get-namespace`：输出单个值（namespace 为空时回退到 `default`）。适合提示符和脚本。
 - `kubenav ls -o json|yaml`：按名称排序的条目数组，包含稳定 ID、context、分组、标签、命名空间（含 `namespaceImplicit`）、API 地址、来源、探测历史、`globalDefault` 和生效 `status`。筛选条件（`--group`、`--tag`、`--namespace`、`--context`、`--status` 和 `QUERY`）先应用，空结果为 `[]`。字段契约见 `docs/reference/cli/ls.md`。
 - `kubenav __command_metadata commands|flags CMD`：静态补全元数据。
 
-`kubenav -e` 在标准输出只打印路径。包装模式下，插件会先消费一行内部前缀 `KSWITCH-ENV`；不要基于这个前缀构造脚本。
+`show NAME|ID -o json|yaml` 返回 `ls` 的单条对象，只接受精确目标。`current -o json|yaml` 用 `scope` 判断作用域，以 `effective` 和 `configPaths` 确认实际环境，`entry` 与 `globalDefault` 可分别为 null。`path` 原样输出非空 `KUBECONFIG` 或默认入口，指定目标时只查受管路径，不验证 YAML。查询失败无数据输出。
 
 ## 命名空间切换
 
 `kubenav ns` 打开选择器，先立即渲染本地候选，再在后台从 `GET /api/v1/namespaces` 刷新。集群可达时以服务端列表为准；不可达时回退到本地已知命名空间加 `default`，并显示原因（权限不足、超时、需要外部认证等）。`kubenav ns NAME` 直接切换。
 
-修改会写入当前生效受管条目的 YAML，因此所有使用该条目的终端都会看到变化。ID、分组、标签、描述和探测历史保持不变，只有摘要和命名空间变化。
+在独立会话内只改副本。普通终端会写入共享受管 YAML，影响所有直接使用该条目的终端。
 
 前提：生效配置必须是受管条目（不能是库外 kubeconfig）。如果 YAML 被 `kubens`、`kubectx` 等工具改过，KubeNav 会以磁盘当前文件为准，结构有效时自动接管并更新摘要；`ns` 随后覆盖当前 context 的 namespace。只有文件无法解析或 context 不匹配时才失败。`kubenav ns NAME` 可离线使用，只校验名称是否符合 DNS-1123，不确认命名空间是否真实存在，拼写错误也会写入。
 
@@ -95,14 +98,16 @@ kubenav tui                  # 全屏管理界面
 
 ## 安全与恢复
 
-- 受管 YAML 归 KubeNav 管理，但外部写入不再作为错误。KubeNav 读取时以磁盘当前文件为准：结构有效就更新目录摘要并继续，`use`/`-e` 切换前提示「配置已更新，切换将使用当前文件。」，`ns` 覆盖目标字段。`kubens`、`kubectx` 产生的修改因此可以直接继续使用。只有文件无法解析、context 不匹配或引用失效时才失败；此时从备份恢复或重新导入。
+- 0.4 首次打开旧库时创建并验证 `backups/pre-migration-v1-*.tgz`，再升级活动库。备份含凭据，不含会话；旧版需用 v1 备份恢复到空库。受管文件的合法外部修改可在切换时接管；结构损坏时从备份恢复或重新导入。
 - `backup` 生成权限为 `0600` 的未加密归档，其中包含凭据。它拒绝覆盖已有文件。`restore` 只接受不存在或为空的目标，发布前先校验，并且不会改变全局默认。
 - 不允许删除当前全局默认条目；先切换到其他条目。
 - 执行破坏性操作前，优先查看 `show`/预览输出，并使用用户指定路径做备份。
 
 ## zsh 集成
 
-插件 `kubenav.plugin.zsh` 负责应用 `-e` 和补全。目标必须是单个存在的普通文件的绝对路径，异常输出不写入 `KUBECONFIG`。每轮 `precmd` 调用一次 `current --prompt`，不跨轮缓存，`KUBE_PS1_*` 只供当前 shell 展示。读取失败会清空显示，连续失败只提示一次。排查时直接运行 `kubenav current --prompt`，并检查插件是否在旧插件之后加载。
+插件 `kubenav.plugin.zsh` 在 `compinit` 后加载，提供补全和 `kn`（默认转交 `kubenav use`）。冲突时先设 `KUBENAV_ALIAS` 改名。插件不覆盖主命令或管理提示符。
+
+仅切换用户当前 zsh 的配置时，在目标终端运行 `kn -e [NAME|ID]` 或 `kn --env dev`；不带目标打开选择器，特殊名称用 `kn -e -- -name`。子进程会继承 `KUBECONFIG`，代理在自己的子进程执行不能修改用户终端。`kn --unset` 清除覆盖而非恢复旧值。仍引用共享文件，`ns` 会改原文件；需要独立副本用 `shell` 或 `run`，其中禁止上述环境操作。
 
 ## 选择器
 
@@ -118,8 +123,8 @@ kubenav tui                  # 全屏管理界面
 
 以下情况没有单一选项能自动做对，需要根据用户的真实意图决定。
 
-- **“只在当前终端换命名空间。”** 不直接支持：`ns` 写入共享的受管条目，所有使用该条目的终端都会变化。如果用户确实需要隔离，建议为该命名空间单独建条目（复制 YAML，修改 namespace 和 context 名称，导入后 `-e`），或复制一份临时 kubeconfig 只在该 shell 导出。先说明限制，不要悄悄执行 `ns`。
-- **“我切换了默认，但另一个终端还连着旧集群。”** 那个终端很可能导出了 `KUBECONFIG`（通常来自之前的 `-e`）。`KUBECONFIG` 的优先级高于全局软链。处理方式是 `unset KUBECONFIG`，或在那个会话里显式切换。
+- **“只在当前终端换命名空间。”** 已进入独立会话可用 `ns`；否则在目标终端用 `kubenav shell NAME -n team-a`。
+- **“另一个终端仍连旧集群。”** 在该终端检查 `path` 和 `current -o json`。独立会话内执行 `use` 或退出；普通终端确认无需外部配置后才 `unset KUBECONFIG`。
 - **Probe 的身份列显示“身份检查接口不可用”。** 集群缺少 `SelfSubjectReview`（1.27 及更早版本常见）。这只是附注：服务仍报告可用，命令退出码为 `0`，无需处理。只有 `authentication failed`（401）才表示凭据不可用。
 - **“可用”不等于“一切正常”。** 它只证明 API Server 有响应且版本请求成功。授权、RBAC 和工作负载访问不在 probe 的检查范围内。
 - **批量或不可逆操作。** 执行 `--legacy` 迁移、refresh、restore 或删除前，先在用户指定路径执行 `backup` 并展示预览。库外配置仍按未受管处理；受管文件的外部修改会自动接管，不要因此拒绝用户。

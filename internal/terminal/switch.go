@@ -1,45 +1,86 @@
 package terminal
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/spf13/cobra"
 )
 
-func (a app) use(query string, local bool) error {
+// shortcutEnv 只为 zsh 快捷入口解析环境操作。选择结果走 stdout，菜单和诊断走 stderr。
+func (a app) shortcutEnv(args []string) error {
+	if len(args) == 0 {
+		return flagSyntax
+	}
+	op, args := args[0], args[1:]
+	switch op {
+	case "help":
+		if len(args) != 0 {
+			return flagSyntax
+		}
+		u := newCLIUI(a.out, a.lang)
+		u.heading(a.lang.text("Zsh shortcut only"))
+		writeHelpLine(u, uiIndent, "-e, --env [NAME|ID]", a.lang.text("Set KUBECONFIG in this shell (shared file)"))
+		writeHelpLine(u, uiIndent, "--unset", a.lang.text("Clear KUBECONFIG in this shell"))
+		return nil
+	case "unset":
+		if len(args) != 0 {
+			return flagSyntax
+		}
+	case "select":
+		if len(args) > 0 && args[0] == "--" {
+			args = args[1:]
+		} else if len(args) > 0 && strings.HasPrefix(args[0], "-") {
+			return flagSyntax
+		}
+		if len(args) > 1 {
+			return flagSyntax
+		}
+	default:
+		return flagSyntax
+	}
+	scope, err := a.runtime.Scope()
+	if err != nil {
+		return err
+	}
+	if scope != "global" {
+		return errors.New("exit shell or run before changing KUBECONFIG")
+	}
+	if op == "unset" {
+		return nil
+	}
+	item, err := a.chooseWithTitle(strings.Join(args, ""), "Current terminal · Choose a context")
+	if err != nil {
+		return err
+	}
+	path := a.directory.ConfigPath(item.ID)
+	if strings.ContainsAny(path, ":\r\n") {
+		return errors.New("managed path cannot be represented as one KUBECONFIG entry")
+	}
+	if _, err := a.environment.PrepareSwitch(item.ID); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(a.out, path)
+	return err
+}
+
+func (a app) use(query string) error {
 	title := "Global default · Choose a context"
-	if local {
+	scope, err := a.runtime.Scope()
+	if err != nil {
+		return err
+	}
+	if scope != "global" {
 		title = "Current session · Choose a context"
 	}
 	item, err := a.chooseWithTitle(query, title)
 	if err != nil {
 		return err
 	}
-	if !local {
-		return a.switchDefault(item.ID)
-	}
-	adopted, err := a.environment.PrepareSwitch(item.ID)
-	if err != nil {
-		return err
-	}
-	if adopted {
-		fmt.Fprintln(a.console.out, a.lang.text("Config changed; switching will use the current file."))
-	}
-	target, err := a.environment.ShellPath(item.ID)
-	if err != nil {
-		return err
-	}
-	// 原始路径与给 zsh 包装函数的本地化提示分开输出。
-	if a.shellWrapper {
-		message := fmt.Sprintf(a.lang.text("Switched (env): %s"), display(target))
-		if _, err := fmt.Fprintln(a.out, "KSWITCH-ENV "+message); err != nil {
-			return err
-		}
-	}
-	_, err = fmt.Fprintln(a.out, target)
-	return err
+	return a.switchDefault(item.ID)
 }
 
 func (a app) switchDefault(id string) error {
@@ -52,7 +93,11 @@ func (a app) switchDefault(id string) error {
 	}
 	entry, err := a.environment.SwitchDefault(id)
 	if err == nil {
-		newCLIUI(a.out, a.lang).result("Switched global default", entry.Name+" ("+entry.ID+")", uiSuccess)
+		label := "Switched global default"
+		if a.local {
+			label = "Switched session"
+		}
+		newCLIUI(a.out, a.lang).result(label, entry.Name+" ("+entry.ID+")", uiSuccess)
 	}
 	return err
 }
@@ -98,21 +143,71 @@ func currentMode(args []string) (currentOutput, bool) {
 }
 
 func (a app) newCurrentCommand() *cobra.Command {
-	cmd := exactCommand(currentCommandName, "Show the effective kubeconfig", func(args []string) error {
-		mode, ok := currentMode(args)
-		if !ok {
-			return flagSyntax
-		}
-		return a.current(mode)
-	})
+	cmd := &cobra.Command{Use: currentCommandName, Short: "Show the effective kubeconfig"}
+	output := cmd.Flags().StringP("output", "o", "", "Output format: json or yaml")
+	prompt := cmd.Flags().Bool("prompt", false, "")
+	_ = cmd.Flags().MarkHidden("prompt")
 	for _, field := range currentFields {
 		cmd.Flags().Bool(string(field.mode), false, field.help)
+	}
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if len(args) != 0 || cmd.Flags().NFlag() > 1 {
+			return flagSyntax
+		}
+		if cmd.Flags().Changed("output") {
+			format, err := parseCatalogOutput(*output)
+			if err != nil || format == catalogOutputTable {
+				return flagSyntax
+			}
+			return a.currentMachine(format)
+		}
+		if *prompt {
+			return a.current(currentPrompt)
+		}
+		for _, field := range currentFields {
+			if selected, _ := cmd.Flags().GetBool(string(field.mode)); selected {
+				return a.current(field.mode)
+			}
+		}
+		if cmd.Flags().NFlag() != 0 {
+			return flagSyntax
+		}
+		return a.current(currentDetails)
 	}
 	return cmd
 }
 
+type entryRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (a app) currentMachine(format catalogOutputFormat) error {
+	env := os.Getenv("KUBECONFIG")
+	cur, err := a.environment.Current(env)
+	if err != nil {
+		return err
+	}
+	var entry, global *entryRef
+	if cur.Managed != nil {
+		entry = &entryRef{cur.Managed.ID, cur.Managed.Name}
+	}
+	if cur.Global != nil {
+		global = &entryRef{cur.Global.ID, cur.Global.Name}
+	}
+	d := cur.Details
+	return writeMachine(a.out, map[string]any{
+		"scope": cur.Scope, "entry": entry, "globalDefault": global, "configPaths": cur.Sources,
+		"effective": map[string]any{"context": d.Context, "namespace": d.Namespace, "namespaceImplicit": d.NamespaceImplicit, "cluster": d.Cluster, "user": d.User, "server": d.Server},
+	}, format)
+}
+
 func (a app) current(mode currentOutput) error {
-	active, err := a.environment.Current(os.Getenv("KUBECONFIG"))
+	read := a.environment.Effective
+	if mode == currentDetails {
+		read = a.environment.Current
+	}
+	active, err := read(os.Getenv("KUBECONFIG"))
 	if err != nil {
 		return err
 	}
@@ -145,7 +240,7 @@ func (a app) current(mode currentOutput) error {
 		_, err := fmt.Fprintln(a.out, display(value))
 		return err
 	}
-	title, groups := currentDetailFields(a.lang, active, a.environment.DefaultID(), os.Getenv("KUBECONFIG") != "")
+	title, groups := currentDetailFields(a.lang, active, active.GlobalID(), os.Getenv("KUBECONFIG") != "")
 	newCLIUI(a.out, a.lang).detail(title, groups...)
 	return nil
 }
@@ -159,6 +254,12 @@ func currentDetailFields(lang language, active activation.Current, defaultID str
 	origin := lang.text("Global default")
 	if fromEnv {
 		origin = "KUBECONFIG"
+	}
+	if active.Scope == "session" {
+		origin = lang.text("Isolated shell")
+	}
+	if active.Scope == "run" {
+		origin = lang.text("Isolated command")
 	}
 	scope = append(scope, field("Activation", origin))
 	defaultValue := defaultID

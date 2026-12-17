@@ -1,75 +1,43 @@
 # 切换作用域对照
 
-> 核对基准：2026-12-15 / v0.3.1-dev
+> 核对基准：2026-12-17 / 0.4.0 工作区
 
-KubeNav 有三个容易混淆的“切换”作用域。选错会让改动波及不该影响的终端或共享条目。
+## 换默认集群
 
-| 作用域 | 命令 | 改什么 | 影响谁 | 何时用 |
-| --- | --- | --- | --- | --- |
-| 全局默认 | `kubenav use NAME`、裸 `kubenav NAME` | `~/.kube/config` 软链 | 所有未设置 `KUBECONFIG` 的终端 | 换常用集群 |
-| 当前会话 | `kubenav -e NAME`（需 zsh 包装） | 当前 shell 的 `KUBECONFIG` | 只有当前终端及其子进程 | 临时对比、并行操作 |
-| 命名空间 | `kubenav ns NAMESPACE` | 受管条目 YAML 中的 `namespace` | 所有使用该条目的终端 | 整个条目确实要换命名空间 |
+在普通终端执行 `kubenav use dev`。用 `kubenav current -o json` 查看 `globalDefault` 和 `entry`。如果 `scope` 是 `environment`，先用 `kubenav path` 确认是否有显式 `KUBECONFIG` 覆盖默认入口。
 
-关键点：`ns` 写的是共享条目，不是会话状态。
+## 只切换当前 zsh 的配置路径
 
-## 场景一：换默认集群
-
-```sh
-kubenav use prod
-kubenav current --get-config-name   # prod
+```zsh
+kn -e dev
+kubenav current -o json   # scope 为 environment，globalDefault 不变
+kn --unset
+kubenav path              # 恢复默认入口
 ```
 
-新开的终端和没有自定义 `KUBECONFIG` 的终端都会使用它。
+也可以用 `kn -e` 交互选择。新建的子进程会继承路径，其他已打开的终端不受影响。`--unset` 直接清除变量，不保留先前的覆盖值。需要临时修改命名空间时用下面的独立副本。
 
-## 场景二：只在当前终端用另一个集群
-
-已加载 `kubenav.plugin.zsh` 时：
+## 只在当前终端换命名空间
 
 ```sh
-kubenav -e staging
-kubenav current --get-config-name   # staging
+kubenav shell dev -n team-a
+kubenav current --get-namespace
+kubenav ns team-b
+kubenav use staging
+exit
 ```
 
-没有插件时，改用以下命令。`command` 直接调用二进制，只有成功取得路径才导出，取消或失败时保留原值。
+`exit` 一次即返回父终端。切换到 staging 时读取其受管命名空间。普通终端直接执行 `ns` 会更新共享受管文件。
+
+## 只执行一次
 
 ```sh
-target=$(command kubenav -e staging) && export KUBECONFIG="$target"
-kubenav current --get-config-name
+kubenav run dev -n team-a -- kubectl get pods
+kubenav run dev -- kubenav current -o json
 ```
 
-## 场景三：只想让当前终端换命名空间
+脚本使用唯一精确名称或完整 ID。第二条应显示 `scope=run`，不继承上一条的 `team-a`。
 
-`kubenav ns team-a` **不能**做到这一点，它会把共享条目的命名空间改掉，其他终端也会跟着变。
+## 从 0.3 迁移
 
-正确做法是给该命名空间建一个独立条目，再只在当前会话切换：
-
-```sh
-# 准备一份 context 名与现有条目不同的 kubeconfig
-kubenav import --name prod-team-a prod-team-a.yaml
-kubenav -e prod-team-a              # 已加载 zsh 插件
-kubenav current --get-namespace     # team-a
-```
-
-导入按受管 YAML 摘要去重，内容完全相同会以 `identical to` 跳过；复制条目时必须同时修改 context 名，否则不会产生新条目。
-
-如果不想进库，也可以直接复制一份 kubeconfig 到临时路径，改好 `namespace` 后 `export KUBECONFIG=<临时路径>`。
-
-## 验证
-
-| 想确认 | 命令 |
-| --- | --- |
-| 全局默认是哪个条目 | `kubenav current --get-config-name`（无 `KUBECONFIG` 时）|
-| 当前终端实际用哪份配置 | `echo "$KUBECONFIG"` |
-| 当前命名空间 | `kubenav current --get-namespace` |
-| 条目列表与状态 | `kubenav ls` |
-
-`current` 读取的是实际生效配置，可能来自库外文件或多文件合并；能读到配置不等于它属于受管条目。受管文件被外部修改时，KubeNav 会在读取时接管结构有效的当前内容。
-
-## 常见失败
-
-| 现象 | 原因 |
-| --- | --- |
-| `-e` 打印了路径，但终端没变化 | 包装函数未加载，或没有执行 `export` |
-| 切换或 `ns` 时提示「配置已更新」 | 受管 YAML 被外部工具修改；KubeNav 已接管当前文件，不需要额外处理 |
-| `ns` 报“不属于受管条目” | 当前生效的是库外配置，先 `use` 到受管条目 |
-| 导入提示 `identical to` | 内容与已有条目相同；换 namespace 时需同时改 context 名 |
+把 `kubenav dev` 改成 `kubenav use dev`；有插件时可用 `kn dev`。把 `kubenav -e` / `kubenav use --env` 改成 `kn -e`。同步更新插件并新开终端，移除旧提示符回调。若修改过会话里的 `KUBECONFIG` 或库目录，`current` 仍按实际配置读取；切换被拒绝时退出会话后重试。

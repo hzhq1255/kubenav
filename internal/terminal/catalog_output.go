@@ -64,6 +64,10 @@ type catalogMachineProbe struct {
 }
 
 func writeCatalogMachine(out io.Writer, items []directory.Item, defaultID string, configPath func(string) string, format catalogOutputFormat) error {
+	return writeMachine(out, catalogObjects(items, defaultID, configPath), format)
+}
+
+func catalogObjects(items []directory.Item, defaultID string, configPath func(string) string) []catalogMachineEntry {
 	entries := make([]catalogMachineEntry, 0, len(items))
 	for _, item := range items {
 		problem := ""
@@ -103,6 +107,10 @@ func writeCatalogMachine(out io.Writer, items []directory.Item, defaultID string
 			Dependencies: nonNilStrings(item.Dependencies),
 		})
 	}
+	return entries
+}
+
+func writeMachine(out io.Writer, entries any, format catalogOutputFormat) error {
 	switch format {
 	case catalogOutputJSON:
 		encoder := json.NewEncoder(out)

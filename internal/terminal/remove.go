@@ -41,6 +41,9 @@ func writeCLIRemovalPreview(u cliUI, preview activation.RemovalPreview, includeR
 		return
 	}
 	u.note(tr("Global default: not referenced"), uiPlain)
+	if preview.Copies > 0 {
+		u.note(tr("Active sessions will keep using their copies after deletion."), uiWarning)
+	}
 	for _, ref := range preview.References {
 		label := "Referenced by this session's KUBECONFIG"
 		if ref.Err != nil {
@@ -59,6 +62,9 @@ func writeRemovalPreview(out io.Writer, lang language, preview activation.Remova
 		return
 	}
 	fmt.Fprintln(out, tr("Global default: not referenced"))
+	if preview.Copies > 0 {
+		fmt.Fprintln(out, tr("Active sessions will keep using their copies after deletion."))
+	}
 	for _, ref := range preview.References {
 		if ref.Err != nil {
 			fmt.Fprintf(out, tr("Could not check KUBECONFIG path: %s\n"), display(ref.Path))

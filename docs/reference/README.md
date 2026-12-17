@@ -11,14 +11,17 @@
 | `edit` | `commands/directory` | ✅ [edit](cli/edit.md) |
 | `import` | `commands/importconfig` | ✅ [import](cli/import.md) |
 | `ls` | `commands/directory` | ✅ [ls](cli/ls.md) |
-| `ns` | `commands/activation` | ✅ [ns](cli/ns.md) |
+| `ns` | `commands/activation` | ✅ [ns：候选与提交复核](cli/ns.md) |
 | `probe` | `commands/probe` | ✅ [probe](cli/probe.md) |
 | `restore` | `commands/transfer` | ✅ [restore](cli/restore.md) |
 | `rm` | `commands/activation` | ✅ [rm](cli/rm.md) |
 | `show` | `commands/directory` | ✅ [show](cli/show.md) |
 | `tui` | `internal/terminal` | ✅ [tui](cli/tui.md) |
-| `use`、裸 `kubenav <名称>` | `commands/activation` | ✅ [use 与 zsh 会话](cli/use.md) |
-| `help [COMMAND]`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [help](cli/help.md) |
+| `use`、裸 `kubenav`、zsh `kn` | `commands/activation` | ✅ [use 与当前终端环境](cli/use.md) |
+| `shell` | `commands/activation` | ✅ [shell：编号选择与输入继承](cli/shell.md) |
+| `run` | `commands/activation` | ✅ [run：目标与命令分隔](cli/run.md) |
+| `path` | `catalog`、`library` | ✅ [path](cli/path.md) |
+| `--help`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [帮助和补全](cli/help.md) |
 
 ## 模块
 
@@ -32,7 +35,7 @@
 | `internal/commands/probe` | 探测编排、取消与历史保存 | ✅ [probe](modules/probe.md) |
 | `internal/commands/transfer` | 整库备份、校验与恢复 | ✅ [transfer](modules/transfer.md) |
 | `internal/catalog` | 条目、来源、搜索与冲突规则（纯目录） | ✅ [catalog](modules/catalog.md) |
-| `internal/library` | SQLite、私有 YAML、锁、摘要、事务恢复 | ✅ [library](modules/library.md) |
+| `internal/library` | SQLite 迁移、私有 YAML、会话归属与回收、锁、摘要、事务恢复 | ✅ [library](modules/library.md) |
 | `internal/managed` | 按 ID 读取并校验受管条目 | ✅ [managed](modules/managed.md) |
 | `internal/kube` | kubeconfig 解析、合并、引用校验、API 探测 | ✅ [kube](modules/kube.md) |
 | `internal/backup` | v1 归档格式与校验 | ✅ [backup](modules/backup.md) |

@@ -67,10 +67,12 @@ type restoreStage struct {
 }
 
 func (s Store) NewRestoreStage() (RestoreStage, error) {
+	backup := s.MigrationBackup
 	s, err := New(s.Root)
 	if err != nil {
 		return nil, err
 	}
+	s.MigrationBackup = backup
 	parent := filepath.Dir(s.Root)
 	if err := makeParents(parent); err != nil {
 		return nil, err
@@ -117,6 +119,13 @@ func (stage *restoreStage) Seal(entries []catalog.Entry) error {
 	if _, err := stage.staging.configInventory(entries); err != nil {
 		return err
 	}
+	db, err := openDB(stage.SnapshotPath(), "rw")
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(upgradeV1(db), db.Close()); err != nil {
+		return err
+	}
 	if err := syncDir(configs); err != nil {
 		return err
 	}
@@ -129,7 +138,11 @@ func (stage *restoreStage) Seal(entries []catalog.Entry) error {
 }
 
 func (s Store) CheckRestoreTarget() error {
-	return s.With(func(tx *Session) error {
+	return s.withLock(Store.checkRestoreLocked)
+}
+
+func (s Store) checkRestoreLocked() error {
+	return s.lockedSession(true, func(tx *Session) error {
 		_, err := tx.restoreTargetInPlace()
 		return err
 	})
@@ -140,29 +153,36 @@ func (stage *restoreStage) Install() error {
 	if !stage.sealed {
 		return errors.New("restore stage is not sealed")
 	}
-	return stage.target.With(func(tx *Session) error {
-		inPlace, err := tx.restoreTargetInPlace()
-		if err != nil {
+	return stage.target.withLock(func(s Store) error {
+		if err := s.checkRestoreLocked(); err != nil {
 			return err
 		}
-		if inPlace {
-			changes := make([]Change, 0, len(stage.entries))
-			for _, entry := range stage.entries {
-				data, err := readConfig(stage.ConfigPath(entry.ID), entry.Digest)
-				if err != nil {
-					return err
-				}
-				changes = append(changes, Change{Entry: entry, Data: data})
-			}
-			return tx.Apply(changes)
-		}
-		// 原生目录重命名可以替换空目录，但会拒绝覆盖非空目录。
-		target := tx.store.Root
-		if err := unix.Renameat(unix.AT_FDCWD, stage.staging.Root, unix.AT_FDCWD, target); err != nil {
-			return err
-		}
-		return syncDir(filepath.Dir(target))
+		return s.lockedSession(false, stage.installLocked)
 	})
+}
+
+func (stage *restoreStage) installLocked(tx *Session) error {
+	inPlace, err := tx.restoreTargetInPlace()
+	if err != nil {
+		return err
+	}
+	if inPlace {
+		changes := make([]Change, 0, len(stage.entries))
+		for _, entry := range stage.entries {
+			data, err := readConfig(stage.ConfigPath(entry.ID), entry.Digest)
+			if err != nil {
+				return err
+			}
+			changes = append(changes, Change{Entry: entry, Data: data})
+		}
+		return tx.Apply(changes)
+	}
+	// 原生目录重命名可以替换空目录，但会拒绝覆盖非空目录。
+	target := tx.store.Root
+	if err := unix.Renameat(unix.AT_FDCWD, stage.staging.Root, unix.AT_FDCWD, target); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(target))
 }
 
 func (tx *Session) restoreTargetInPlace() (bool, error) {
@@ -179,6 +199,19 @@ func (tx *Session) restoreTargetInPlace() (bool, error) {
 	}
 	if err != nil {
 		return false, err
+	}
+	for i, file := range files {
+		if file.Name() == "backups" {
+			if err := privateDir(filepath.Join(tx.store.Root, file.Name())); err != nil {
+				return false, err
+			}
+			// 只允许已有库保留其私有备份目录，不替换或遍历其中的文件。
+			if tx.db == nil {
+				return false, errors.New("restore target directory contains existing files")
+			}
+			files = slices.Delete(files, i, i+1)
+			break
+		}
 	}
 	for i, file := range files {
 		if file.Name() == SettingsFilename && file.Type().IsRegular() {

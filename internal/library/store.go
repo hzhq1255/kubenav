@@ -18,7 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
-	_ "github.com/mattn/go-sqlite3"
+	_ "modernc.org/sqlite"
 )
 
 type Change struct {
@@ -30,7 +30,8 @@ type Change struct {
 }
 
 type Store struct {
-	Root string
+	Root            string
+	MigrationBackup func(SnapshotReader, RestoreStage, string) error
 }
 
 // Session 仅在 With 回调期间有效，且必须串行使用。
@@ -44,11 +45,28 @@ type Session struct {
 const SettingsFilename = "config.json"
 
 const (
-	dbName          = "kswitch.db"
-	configDir       = "configs"
-	configSuffix    = ".yaml"
-	maxConfigBytes  = 16 << 20
-	schemaVersion   = 1
+	dbName         = "kswitch.db"
+	configDir      = "configs"
+	configSuffix   = ".yaml"
+	maxConfigBytes = 16 << 20
+	schemaVersion  = 2
+	archiveSchema  = 1
+	sessionsDDL    = `CREATE TABLE sessions (
+		id TEXT PRIMARY KEY NOT NULL,
+		scope TEXT NOT NULL CHECK(scope IN ('session', 'run')),
+		entry_id TEXT NOT NULL,
+		path TEXT NOT NULL,
+		dir_key TEXT NOT NULL,
+		file_key TEXT NOT NULL,
+		next_key TEXT NOT NULL DEFAULT '',
+		digest TEXT NOT NULL,
+		next_entry TEXT NOT NULL DEFAULT '',
+		next_digest TEXT NOT NULL DEFAULT '',
+		owner INTEGER NOT NULL,
+		owner_start TEXT NOT NULL,
+		waiter_start TEXT NOT NULL,
+		waiter INTEGER NOT NULL
+	) STRICT`
 	applicationID   = 0x4b535743
 	probeTimeFormat = time.RFC3339Nano
 	entryColumns    = "id, digest, context, name, group_name, description, tags, source_kind, source_locator, source_path, probe_time, probe_status, probe_version"
@@ -128,10 +146,12 @@ func (s Store) WithLock(fn func() error) error {
 }
 
 func (s Store) withLock(fn func(Store) error) error {
+	backup := s.MigrationBackup
 	s, err := New(s.Root)
 	if err != nil {
 		return err
 	}
+	s.MigrationBackup = backup
 	parent := filepath.Dir(s.Root)
 	if err := makeParents(parent); err != nil {
 		return err
@@ -140,19 +160,22 @@ func (s Store) withLock(fn func(Store) error) error {
 }
 
 func (s Store) With(fn func(*Session) error) error {
-	return s.withLock(func(s Store) error {
-		tx := &Session{store: s}
-		defer func() {
-			tx.err = errors.New("library session is closed")
-			if tx.db != nil {
-				_ = tx.db.Close()
-			}
-		}()
-		if err := tx.open(); err != nil {
-			return err
+	return s.withLock(func(s Store) error { return s.lockedSession(false, fn) })
+}
+
+// lockedSession 要求调用方已持有库锁；预检不恢复事务或升级。
+func (s Store) lockedSession(preview bool, fn func(*Session) error) error {
+	tx := &Session{store: s}
+	defer func() {
+		tx.err = errors.New("library session is closed")
+		if tx.db != nil {
+			_ = tx.db.Close()
 		}
-		return fn(tx)
-	})
+	}()
+	if err := tx.open(preview); err != nil {
+		return err
+	}
+	return fn(tx)
 }
 
 // Lock 在 fn 执行期间持有排他建议锁。锁文件会保留，让等待者和后续调用始终锁定同一个 inode。
@@ -178,7 +201,7 @@ func Lock(path string, fn func() error) error {
 	return fn()
 }
 
-func (tx *Session) open() error {
+func (tx *Session) open(preview bool) error {
 	if err := privateDir(tx.store.Root); errors.Is(err, os.ErrNotExist) {
 		return nil
 	} else if err != nil {
@@ -214,16 +237,35 @@ func (tx *Session) open() error {
 	if err := privateDir(filepath.Join(tx.store.Root, configDir)); err != nil {
 		return err
 	}
-	db, err := openDB(path, "rw")
+	mode := "rw"
+	if preview {
+		if _, err := os.Lstat(path + "-journal"); !errors.Is(err, os.ErrNotExist) {
+			return errors.New("library needs recovery")
+		}
+		mode = "ro"
+	}
+	db, err := openDB(path, mode)
 	if err != nil {
 		return err
 	}
 	tx.db = db
-	if err := checkSchema(db); err != nil {
+	var version int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	_, err = tx.recover("")
-	return err
+	if err := validateSchema(db, version); err != nil {
+		return err
+	}
+	if preview {
+		return nil
+	}
+	if _, err = tx.recover(""); err != nil {
+		return err
+	}
+	if version == archiveSchema {
+		return tx.migrateV1()
+	}
+	return nil
 }
 
 func (tx *Session) initialize() error {
@@ -252,7 +294,7 @@ func (tx *Session) initialize() error {
 	if err != nil {
 		return err
 	}
-	initErr := initSchema(db)
+	initErr := initSchema(db, schemaVersion)
 	if err := errors.Join(initErr, db.Close()); err != nil {
 		return err
 	}
@@ -270,18 +312,18 @@ func (tx *Session) initialize() error {
 func openDB(path, mode string) (*sql.DB, error) {
 	dsn := ":memory:"
 	if path != "" {
-		params := url.Values{"mode": {mode}}
+		params := url.Values{"mode": {mode}, "_txlock": {"deferred"}, "_pragma": {"busy_timeout(5000)", "trusted_schema(OFF)"}}
 		if mode == "ro" {
 			params.Set("immutable", "1")
-			params.Set("_query_only", "1")
+			params.Add("_pragma", "query_only(1)")
 		} else {
-			params.Set("_journal_mode", "DELETE")
-			params.Set("_synchronous", "EXTRA")
+			params.Add("_pragma", "journal_mode(DELETE)")
+			params.Add("_pragma", "synchronous(EXTRA)")
 		}
 		u := url.URL{Scheme: "file", Path: path, RawQuery: params.Encode()}
 		dsn = u.String()
 	}
-	db, err := sql.Open("sqlite3", dsn)
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +335,7 @@ func openDB(path, mode string) (*sql.DB, error) {
 	return db, nil
 }
 
-func initSchema(db *sql.DB) error {
+func initSchema(db *sql.DB, version int) error {
 	sqlTx, err := db.Begin()
 	if err != nil {
 		return err
@@ -304,9 +346,14 @@ func initSchema(db *sql.DB) error {
 		stateDDL,
 		"INSERT INTO storage_state VALUES (1, '')",
 		fmt.Sprintf("PRAGMA application_id = %d", applicationID),
-		fmt.Sprintf("PRAGMA user_version = %d", schemaVersion),
+		fmt.Sprintf("PRAGMA user_version = %d", version),
 	} {
 		if _, err := sqlTx.Exec(stmt); err != nil {
+			return err
+		}
+	}
+	if version == schemaVersion {
+		if _, err := sqlTx.Exec(sessionsDDL); err != nil {
 			return err
 		}
 	}
@@ -314,6 +361,10 @@ func initSchema(db *sql.DB) error {
 }
 
 func checkSchema(db *sql.DB) error {
+	return validateSchema(db, schemaVersion)
+}
+
+func validateSchema(db *sql.DB, want int) error {
 	var app, version int
 	if err := db.QueryRow("PRAGMA application_id").Scan(&app); err != nil {
 		return err
@@ -321,16 +372,21 @@ func checkSchema(db *sql.DB) error {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if app != applicationID || version != schemaVersion {
+	if app != applicationID || version != want || (want != schemaVersion && want != archiveSchema) {
 		return errors.New("unsupported library database format or version")
 	}
-	expected := map[string]struct {
+	type object struct {
 		kind, table string
 		ddl         sql.NullString
-	}{
+	}
+	expected := map[string]object{
 		"entries":                    {"table", "entries", sql.NullString{String: entriesDDL, Valid: true}},
 		"storage_state":              {"table", "storage_state", sql.NullString{String: stateDDL, Valid: true}},
 		"sqlite_autoindex_entries_1": {"index", "entries", sql.NullString{}},
+	}
+	if version == schemaVersion {
+		expected["sessions"] = object{"table", "sessions", sql.NullString{String: sessionsDDL, Valid: true}}
+		expected["sqlite_autoindex_sessions_1"] = object{"index", "sessions", sql.NullString{}}
 	}
 	rows, err := db.Query("SELECT type, name, tbl_name, sql FROM sqlite_schema")
 	if err != nil {
@@ -474,26 +530,20 @@ func readPrivateConfig(path string) ([]byte, error) {
 }
 
 func (tx *Session) Snapshot(path string) error {
-	if tx.err != nil {
-		return tx.err
+	entries, err := tx.List()
+	if err != nil {
+		return err
 	}
+	return snapshotEntries(path, entries)
+}
+
+func snapshotEntries(path string, entries []catalog.Entry) error {
 	if path == "" {
 		return errors.New("snapshot path is empty")
 	}
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return err
-	}
-	db := tx.db
-	if db == nil {
-		db, err = openDB("", "")
-		if err != nil {
-			return err
-		}
-		defer db.Close()
-		if err := initSchema(db); err != nil {
-			return err
-		}
 	}
 	if err := createPrivateFile(path, nil); err != nil {
 		return err
@@ -504,7 +554,7 @@ func (tx *Session) Snapshot(path string) error {
 			_ = os.Remove(path)
 		}
 	}()
-	if _, err := db.Exec("VACUUM INTO ?", path); err != nil {
+	if err := writeV1Snapshot(path, entries); err != nil {
 		return err
 	}
 	if err := syncPath(path); err != nil {
@@ -534,7 +584,7 @@ func ReadSnapshot(path string) ([]catalog.Entry, error) {
 		return nil, err
 	}
 	defer db.Close()
-	if err := checkSchema(db); err != nil {
+	if err := validateSchema(db, archiveSchema); err != nil {
 		return nil, err
 	}
 	var integrity string
