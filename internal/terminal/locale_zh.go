@@ -217,6 +217,7 @@ var zhCN = map[string]string{
 	"namespace must not be empty":                                                          "命名空间不能为空。",
 	"namespace %q must be at most 63 characters":                                           "命名空间 %q 不能超过 63 个字符。",
 	"namespace %q must be lowercase alphanumeric or '-', starting and ending alphanumeric": "命名空间 %q 只能含小写字母、数字或连字符，且首尾必须是字母或数字。",
+	"namespace target changed; re-run ns":                                                  "生效配置已变化，请重新执行 ns。",
 	"current kubeconfig is not a managed entry; switch to a managed entry first":           "当前 kubeconfig 不属于受管条目；请先切换到受管条目。",
 	"cannot serialize managed kubeconfig":                                                  "无法生成受管 kubeconfig。",
 

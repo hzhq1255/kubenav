@@ -3,6 +3,7 @@ package activation
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sort"
 	"time"
 
@@ -18,16 +19,25 @@ import (
 // 命名空间，条目的名称、ID 和元信息保持不变。
 type Namespace interface {
 	Candidates(env string, timeout time.Duration) (NamespaceCandidates, error)
-	CandidatesContext(ctx context.Context, env string, timeout time.Duration) (NamespaceCandidates, error)
+	CandidatesContext(ctx context.Context, env string, timeout time.Duration, expected *NamespaceTarget) (NamespaceCandidates, error)
 	LocalCandidates(env string) (NamespaceCandidates, error)
 	Switch(env, namespace string) (NamespaceChange, error)
+	SwitchSelected(env, namespace string, target NamespaceTarget) (NamespaceChange, error)
 }
+
+// NamespaceTarget 只标识菜单读取时的目标，不能据此取得写入权限。
+type NamespaceTarget struct {
+	id, digest string
+}
+
+var errNamespaceChanged = errors.New("namespace target changed; re-run ns")
 
 // NamespaceCandidates 是命名空间候选及其来源。Online 为 true 时 Names 恰好是
 // 集群返回的列表；为 false 时 Names 是离线回退集合，Reason 说明回退原因。
 type NamespaceCandidates struct {
 	Names   []string
-	Current string // 生效配置的当前命名空间；在线结果未读取时为空。
+	Current string
+	Target  NamespaceTarget
 	Online  bool
 	Reason  string // 离线回退原因，使用 kube 状态分类；在线或无法尝试时为空。
 }
@@ -44,7 +54,7 @@ const namespaceListUnavailable = "namespace list unavailable"
 // Candidates 使用 context.Background() 委托 CandidatesContext，保持原有调用方
 // 不必传 context。
 func (w activation) Candidates(env string, timeout time.Duration) (NamespaceCandidates, error) {
-	return w.CandidatesContext(context.Background(), env, timeout)
+	return w.CandidatesContext(context.Background(), env, timeout, nil)
 }
 
 // CandidatesContext 返回可切换的命名空间。生效配置属于受管条目且集群列表成功
@@ -54,14 +64,17 @@ func (w activation) Candidates(env string, timeout time.Duration) (NamespaceCand
 // ctx 取消或超时时立即返回 ctx.Err()，不用离线候选掩盖调用方的取消；timeout
 // 继续限制列表请求本身（与 ctx 截止时间取较早者）。
 // 生效配置不是受管条目时立即返回与 Switch 相同的拒绝错误，不生成无法提交的候选。
-func (w activation) CandidatesContext(ctx context.Context, env string, timeout time.Duration) (NamespaceCandidates, error) {
-	active, err := w.activeManaged(env)
+func (w activation) CandidatesContext(ctx context.Context, env string, timeout time.Duration, expected *NamespaceTarget) (NamespaceCandidates, error) {
+	active, target, err := w.activeManaged(env)
 	if err != nil {
 		return NamespaceCandidates{}, err
 	}
+	if expected != nil && target != *expected {
+		return NamespaceCandidates{}, errNamespaceChanged
+	}
 	names, listErr := kube.ListNamespaces(ctx, active.Config, timeout)
 	if listErr == nil {
-		return NamespaceCandidates{Names: normalized(names), Online: true}, nil
+		return NamespaceCandidates{Names: normalized(names), Online: true, Current: active.Details.Namespace, Target: target}, nil
 	}
 	// 列表失败可能来自调用方取消或截止时间；这类控制流直接返回，避免回退掩盖。
 	if err := ctx.Err(); err != nil {
@@ -71,7 +84,7 @@ func (w activation) CandidatesContext(ctx context.Context, env string, timeout t
 	if err != nil {
 		return NamespaceCandidates{}, err
 	}
-	return NamespaceCandidates{Names: offline, Current: active.Details.Namespace, Reason: listReason(listErr)}, nil
+	return NamespaceCandidates{Names: offline, Current: active.Details.Namespace, Target: target, Reason: listReason(listErr)}, nil
 }
 
 // LocalCandidates 只汇总本地受管库中的命名空间候选，不访问集群。Names 是当前
@@ -79,7 +92,7 @@ func (w activation) CandidatesContext(ctx context.Context, env string, timeout t
 // 次读取得到的生效命名空间；Online 恒为 false 且 Reason 为空。生效配置不是受管
 // 条目时立即返回与 Switch 相同的拒绝错误，与 Candidates 的读取和解码错误一致。
 func (w activation) LocalCandidates(env string) (NamespaceCandidates, error) {
-	active, err := w.activeManaged(env)
+	active, target, err := w.activeManaged(env)
 	if err != nil {
 		return NamespaceCandidates{}, err
 	}
@@ -87,25 +100,42 @@ func (w activation) LocalCandidates(env string) (NamespaceCandidates, error) {
 	if err != nil {
 		return NamespaceCandidates{}, err
 	}
-	return NamespaceCandidates{Names: names, Current: active.Details.Namespace}, nil
+	return NamespaceCandidates{Names: names, Current: active.Details.Namespace, Target: target}, nil
 }
 
 // activeManaged 读取生效配置并确认它属于受管条目；Candidates 与 LocalCandidates
 // 共用这段读取和解码，避免本地候选与在线候选对拒绝条件产生分歧。
 // 库内条目无法解析或 context 不再匹配时返回真实配置错误，而不是“外部修改”。
-func (w activation) activeManaged(env string) (kube.Active, error) {
-	scope, err := w.Scope()
-	if err != nil {
-		return kube.Active{}, err
+func (w activation) activeManaged(env string) (kube.Active, NamespaceTarget, error) {
+	if w.marker != "" {
+		var active kube.Active
+		var target NamespaceTarget
+		err := w.copies.WithCopies(func(tx library.Copies) error {
+			l, data, err := w.bound(tx)
+			if err != nil {
+				return err
+			}
+			// 来源、摘要和在线请求配置必须来自同一次读取，不能重新打开路径。
+			target = NamespaceTarget{l.EntryID, library.Digest(data)}
+			active.Config, active.Details, err = kube.ParseManaged(data, "")
+			if err == nil {
+				resolveCopyPaths(active.Config, filepath.Dir(l.Path))
+			}
+			return err
+		})
+		return active, target, err
 	}
-	if scope != "global" {
-		return w.loader.Current(w.defaultPath(), w.env)
+	if _, err := w.Scope(); err != nil {
+		return kube.Active{}, NamespaceTarget{}, err
 	}
 	state, err := w.effective(env, false)
 	if err != nil {
-		return kube.Active{}, err
+		return kube.Active{}, NamespaceTarget{}, err
 	}
-	return state.active, state.entryErr
+	if state.entryErr != nil {
+		return kube.Active{}, NamespaceTarget{}, state.entryErr
+	}
+	return state.active, NamespaceTarget{state.Managed.ID, state.Managed.Digest}, nil
 }
 
 // offlineCandidates 汇总当前命名空间、"default" 和库内条目配置中的命名空间。
@@ -153,6 +183,14 @@ func listReason(err error) string {
 // 生效配置不是受管条目、命名空间不合法或条目在读取后被外部修改时拒绝写入。
 // 命名空间不影响版本和身份探测，因此保留历史探测结果，不清空 Probe。
 func (w activation) Switch(env, namespace string) (change NamespaceChange, err error) {
+	return w.switchNamespace(env, namespace, nil)
+}
+
+func (w activation) SwitchSelected(env, namespace string, target NamespaceTarget) (NamespaceChange, error) {
+	return w.switchNamespace(env, namespace, &target)
+}
+
+func (w activation) switchNamespace(env, namespace string, expected *NamespaceTarget) (change NamespaceChange, err error) {
 	if err := kube.ValidateNamespace(namespace); err != nil {
 		return change, err
 	}
@@ -161,7 +199,7 @@ func (w activation) Switch(env, namespace string) (change NamespaceChange, err e
 		return change, err
 	}
 	if scope != "global" {
-		entry, err := w.changeCopy("", namespace)
+		entry, err := w.changeCopy("", namespace, expected)
 		return NamespaceChange{Name: entry.Name, ID: entry.ID, Namespace: namespace}, err
 	}
 	err = w.defaultLock(func() error {
@@ -175,6 +213,9 @@ func (w activation) Switch(env, namespace string) (change NamespaceChange, err e
 				return err
 			}
 			fresh := *entry
+			if expected != nil && *expected != (NamespaceTarget{fresh.ID, fresh.Digest}) {
+				return errNamespaceChanged
+			}
 			data, err := tx.Read(fresh)
 			if err != nil {
 				return err

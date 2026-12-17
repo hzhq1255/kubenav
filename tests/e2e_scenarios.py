@@ -157,7 +157,11 @@ def session_failures(s):
         s.cli(*args, code=1, absent=(SECRET,))
     s.check(not (s.root / "started").exists() and not list(s.root.glob("kubenav-*/config")),
             "参数错误及启动失败均不留下凭据")
-    plain(s.cli("run", "--", dev, "--", "printf", "%s", "-n"), b"-n", s, "双分隔符后原样透传")
+    s.cli("shell", "--shell", "/bin/sh", stdin=b"1\nexit 37\n", code=37)
+    for target in ("dev", dev):
+        s.cli("run", "--", target, "--", "touch", "started", code=1)
+    s.check(not (s.root / "started").exists(), "普通目标不能用双分隔符启动子进程")
+    plain(s.cli("run", dev, "--", "printf", "%s", "-n"), b"-n", s, "分隔符后原样透传")
     s.cli("run", "dev", "--", "sh", "-c", "kill -TERM $$", code=143)
     s.cli("run", "dev", "--", "sh", "-ec", '''
         printf 'bad: [' > "$KUBECONFIG"

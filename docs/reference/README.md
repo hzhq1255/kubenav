@@ -11,15 +11,15 @@
 | `edit` | `commands/directory` | ✅ [edit](cli/edit.md) |
 | `import` | `commands/importconfig` | ✅ [import](cli/import.md) |
 | `ls` | `commands/directory` | ✅ [ls](cli/ls.md) |
-| `ns` | `commands/activation` | ✅ [ns](cli/ns.md) |
+| `ns` | `commands/activation` | ✅ [ns：候选与提交复核](cli/ns.md) |
 | `probe` | `commands/probe` | ✅ [probe](cli/probe.md) |
 | `restore` | `commands/transfer` | ✅ [restore](cli/restore.md) |
 | `rm` | `commands/activation` | ✅ [rm](cli/rm.md) |
 | `show` | `commands/directory` | ✅ [show](cli/show.md) |
 | `tui` | `internal/terminal` | ✅ [tui](cli/tui.md) |
 | `use`、裸 `kubenav` | `commands/activation` | ✅ [use](cli/use.md) |
-| `shell` | `commands/activation` | ✅ [shell](cli/shell.md) |
-| `run` | `commands/activation` | ✅ [run](cli/run.md) |
+| `shell` | `commands/activation` | ✅ [shell：编号选择与输入继承](cli/shell.md) |
+| `run` | `commands/activation` | ✅ [run：目标与命令分隔](cli/run.md) |
 | `path` | `catalog`、`library` | ✅ [path](cli/path.md) |
 | `--help`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [帮助和补全](cli/help.md) |
 

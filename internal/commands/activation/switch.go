@@ -78,7 +78,7 @@ func (w activation) PrepareSwitch(id string) (adopted bool, err error) {
 
 func (w activation) SwitchDefault(id string) (entry catalog.Entry, err error) {
 	if w.marker != "" {
-		return w.changeCopy(id, "")
+		return w.changeCopy(id, "", nil)
 	}
 	err = w.defaultLock(func() error {
 		commit := func(tx library.Transaction) error {

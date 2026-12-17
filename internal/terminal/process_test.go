@@ -48,7 +48,7 @@ func TestChildLaunchFailuresAndCleanup(t *testing.T) {
 	if files, err := filepath.Glob(filepath.Join(env.home, "kubenav-*")); err != nil || len(files) > 0 {
 		t.Fatalf("leaked copy: %v %v", files, err)
 	}
-	if got := invoke(t, "", "run", "--", id, "--", "printf", "%s", "--help"); got != "--help" {
+	if got := invoke(t, "", "run", id, "--", "printf", "%s", "--help"); got != "--help" {
 		t.Fatalf("child arguments: %q", got)
 	}
 	for _, status := range []int{0, 37} {
@@ -62,6 +62,50 @@ func TestChildLaunchFailuresAndCleanup(t *testing.T) {
 		if err != nil || string(data) != "foreign" || code != max(status, 1) || diag.Len() == 0 {
 			t.Fatalf("cleanup lost status or replacement: %d %v %s", code, err, diag.String())
 		}
+	}
+}
+
+func TestShellSelectionPreservesPipeAndRunRejectsMissingTarget(t *testing.T) {
+	env := isolate(t)
+	t.Setenv("TMPDIR", env.home)
+	path := filepath.Join(env.home, "echo.yaml")
+	put(t, path, config("https://echo.invalid", "synthetic"))
+	invoke(t, "y\n", "import", "--no-edit", path)
+	for _, selection := range []string{"", "1\n", "/echo\n1\n"} {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.WriteString(selection + "exit 37\n"); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"shell", "--shell", "/bin/sh"}
+		if selection == "" {
+			args = append(args, "echo")
+		}
+		var out, diag bytes.Buffer
+		code := Execute(args, r, &out, &diag)
+		r.Close()
+		if code != 37 {
+			t.Errorf("selection %q: exit %d, %s", selection, code, diag.String())
+		}
+	}
+	for _, target := range []string{"echo", entries(t, env.store)[0].ID} {
+		var out, diag bytes.Buffer
+		in := strings.NewReader("preserved")
+		code := Execute([]string{"run", "--", target, "--", "printf", "CHILD_STARTED"}, in, &out, &diag)
+		if code != 1 || out.Len() != 0 || diag.Len() == 0 || in.Len() != len("preserved") {
+			t.Errorf("ambiguous target %q: %d %q", target, code, out.String())
+		}
+	}
+	other := filepath.Join(env.home, "other.yaml")
+	put(t, other, config("https://other.invalid", "other"))
+	invoke(t, "y\n", "import", "--no-edit", "--name=-other", other)
+	if got := invoke(t, "", "run", "--", "-other", "--", "printf", "%s", "--help"); got != "--help" {
+		t.Fatalf("escaped target: %q", got)
 	}
 }
 

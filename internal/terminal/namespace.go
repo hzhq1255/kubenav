@@ -20,74 +20,73 @@ func (a app) newNamespaceCommand() *cobra.Command {
 		if _, err := a.runtime.Scope(); err != nil {
 			return err
 		}
-		var namespace string
 		switch len(args) {
 		case 0:
-			var err error
-			namespace, err = a.chooseNamespace(env)
+			namespace, target, err := a.chooseNamespace(env)
 			if err != nil {
 				return err
 			}
+			return a.namespaceResult(a.namespaces.SwitchSelected(env, namespace, target))
 		case 1:
-			namespace = args[0]
+			return a.namespaceResult(a.namespaces.Switch(env, args[0]))
 		default:
 			return flagSyntax
 		}
-		change, err := a.namespaces.Switch(env, namespace)
-		if err != nil {
-			return err
-		}
-		u := newCLIUI(a.out, a.lang)
-		if err := u.result("Updated namespace", fmt.Sprintf(a.lang.text("%s (%s)"), change.Namespace, change.Name), uiSuccess); err != nil {
-			return err
-		}
-		if a.local {
-			return u.note(a.lang.text("Only this session was updated."), uiPlain)
-		}
-		return u.note(a.lang.text("This updates the shared managed entry for all terminals that use it."), uiPlain)
 	})
 }
 
-func (a app) chooseNamespace(env string) (string, error) {
+func (a app) namespaceResult(change activation.NamespaceChange, err error) error {
+	if err != nil {
+		return err
+	}
+	u := newCLIUI(a.out, a.lang)
+	if err := u.result("Updated namespace", fmt.Sprintf(a.lang.text("%s (%s)"), change.Namespace, change.Name), uiSuccess); err != nil {
+		return err
+	}
+	if a.local {
+		return u.note(a.lang.text("Only this session was updated."), uiPlain)
+	}
+	return u.note(a.lang.text("This updates the shared managed entry for all terminals that use it."), uiPlain)
+}
+
+func (a app) chooseNamespace(env string) (string, activation.NamespaceTarget, error) {
 	if a.fullScreenSelector() {
-		name, err := a.chooseInteractiveNamespace(nil, env)
+		name, target, err := a.chooseInteractiveNamespace(nil, env)
 		if !errors.Is(err, errSelectorUnavailable) {
-			return name, err
+			return name, target, err
 		}
 	}
 	// 重定向了输入但没有提供选择时，不查询集群，也不显示无法操作的菜单。
 	if _, err := a.console.in.Peek(1); errors.Is(err, io.EOF) {
-		return "", errors.New("specify a namespace with 'kubenav ns NAMESPACE' when not in an interactive terminal")
+		return "", activation.NamespaceTarget{}, errors.New("specify a namespace with 'kubenav ns NAMESPACE' when not in an interactive terminal")
 	} else if err != nil {
-		return "", err
+		return "", activation.NamespaceTarget{}, err
 	}
 	candidates, err := a.namespaces.Candidates(env, defaultProbeTimeout)
 	if err != nil {
-		return "", err
+		return "", activation.NamespaceTarget{}, err
 	}
-	active, err := a.environment.Effective(env)
-	if err != nil {
-		return "", err
-	}
-	current := active.Details.Namespace
+	current := candidates.Current
 	if current == "" {
 		current = "default"
 	}
-	return a.chooseNumberedNamespace(candidates, current)
+	name, err := a.chooseNumberedNamespace(candidates, current)
+	return name, candidates.Target, err
 }
 
-func (a app) chooseInteractiveNamespace(screen tcell.Screen, env string) (string, error) {
+func (a app) chooseInteractiveNamespace(screen tcell.Screen, env string) (string, activation.NamespaceTarget, error) {
 	local, err := a.namespaces.LocalCandidates(env)
 	if err != nil {
-		return "", err
+		return "", activation.NamespaceTarget{}, err
 	}
 	current := local.Current
 	if current == "" {
 		current = "default"
 	}
-	return a.chooseNamespaceOnScreen(screen, local.Names, current, func(ctx context.Context) (activation.NamespaceCandidates, error) {
-		return a.namespaces.CandidatesContext(ctx, env, defaultProbeTimeout)
+	name, err := a.chooseNamespaceOnScreen(screen, local.Names, current, func(ctx context.Context) (activation.NamespaceCandidates, error) {
+		return a.namespaces.CandidatesContext(ctx, env, defaultProbeTimeout, &local.Target)
 	})
+	return name, local.Target, err
 }
 
 func (a app) namespaceHint(candidates activation.NamespaceCandidates) string {

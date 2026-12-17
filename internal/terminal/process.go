@@ -1,8 +1,10 @@
 package terminal
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -44,6 +46,13 @@ func (a app) pathCommand() *cobra.Command {
 	})
 }
 
+// 菜单与子进程共用 stdin，不能让菜单预读选择行之后的内容。
+type menuInput struct{ io.Reader }
+
+func (m menuInput) Read(p []byte) (int, error) {
+	return m.Reader.Read(p[:min(1, len(p))])
+}
+
 func (a app) processCommand(run bool) *cobra.Command {
 	cmd := &cobra.Command{Use: "shell [NAME|ID]", Short: "Start an isolated shell"}
 	var shell string
@@ -61,7 +70,7 @@ func (a app) processCommand(run bool) *cobra.Command {
 		}
 		if run {
 			dash := cmd.ArgsLenAtDash()
-			if dash == 0 && len(args) > 1 && args[1] == "--" {
+			if dash == 0 && len(args) > 1 && strings.HasPrefix(args[0], "-") && args[1] == "--" {
 				args = append(args[:1:1], args[2:]...)
 				dash = 1
 			}
@@ -94,6 +103,7 @@ func (a app) processCommand(run bool) *cobra.Command {
 		} else if shell = os.Getenv("SHELL"); shell == "" {
 			shell = "/bin/sh"
 		}
+		a.console.in = bufio.NewReader(menuInput{a.stdin})
 		item, err := a.chooseWithTitle(strings.Join(args, ""), "Current session · Choose a context")
 		if err != nil {
 			return err

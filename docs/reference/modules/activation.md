@@ -49,7 +49,8 @@
 | `Namespace`、`NewNamespace` | 与 `New` 共用同一受管库和默认入口 |
 | `Candidates`、`CandidatesContext` | 在线候选；失败时回退本地候选并给出固定原因 |
 | `LocalCandidates` | 不访问集群的本地候选 |
-| `NamespaceCandidates` | `Names`、`Current`、`Online` 和回退 `Reason` |
+| `NamespaceCandidates` | `Names`、`Current`、`Online`、回退 `Reason` 和目标快照 `Target` |
+| `SwitchSelected(env, namespace, target)` | 与异步刷新共用菜单目标；锁内核对来源 ID 和内容摘要再写入 |
 | `Switch(env, namespace)` | 校验并写入当前受管 context 的 namespace；返回 `NamespaceChange` |
 
 `RemovalPreview` 是删除预览的稳定数据形状；CLI 与 TUI 各自排版，不解析 CLI 文本。

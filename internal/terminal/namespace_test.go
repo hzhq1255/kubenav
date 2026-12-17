@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,60 @@ import (
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/rivo/tview"
 )
+
+type menuConfirmation func()
+
+func (confirm menuConfirmation) Read(p []byte) (int, error) {
+	confirm()
+	return copy(p, "\n"), io.EOF
+}
+
+func TestNumberedNamespaceRejectsStaleCopy(t *testing.T) {
+	env := isolate(t)
+	t.Setenv("TMPDIR", env.home)
+	for _, name := range []string{"alpha", "beta"} {
+		path := filepath.Join(env.home, name+".yaml")
+		data := strings.Replace(config("https://"+name+".invalid", "test"), "namespace: team", "namespace: team-"+name, 1)
+		data = strings.Replace(data, `user: {token: "test"}`, `user: {exec: {command: unused, apiVersion: client.authentication.k8s.io/v1, interactiveMode: Never}}`, 1)
+		put(t, path, data)
+		invoke(t, "y\n", "import", "--no-edit", path)
+	}
+	invoke(t, "", "use", "alpha")
+	a := testApp(env, english)
+	id := a.environment.DefaultID()
+	l, err := a.runtime.Open("run", id, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := a.runtime.Close(l); err != nil {
+			t.Error(err)
+		}
+	}()
+	t.Setenv("KUBENAV_SESSION", l.ID)
+	t.Setenv("KUBECONFIG", l.Path)
+	var out, diag bytes.Buffer
+	var switched []byte
+	// Peek 先拿到编号；读取该行的换行符时，另一调用已在同一副本切换。
+	in := io.MultiReader(strings.NewReader("2"), menuConfirmation(func() {
+		if !strings.Contains(diag.String(), "2. * team-alpha") {
+			t.Fatalf("unexpected menu: %s", diag.String())
+		}
+		invoke(t, "", "use", "beta")
+		switched, err = os.ReadFile(l.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}))
+	code := Execute([]string{"ns"}, in, &out, &diag)
+	after, err := os.ReadFile(l.Path)
+	if err != nil || code != 1 || !strings.Contains(diag.String(), "re-run ns") || out.Len() != 0 || !bytes.Equal(after, switched) || a.environment.DefaultID() != id {
+		t.Fatalf("stale selection: status=%d, %s %s, read=%v", code, out.String(), diag.String(), err)
+	}
+	if got := invoke(t, "", "current", "--get-namespace"); got != "team-beta\n" {
+		t.Fatal(got)
+	}
+}
 
 type fakeNamespaces struct {
 	localCandidates   func(string) (activation.NamespaceCandidates, error)
@@ -32,8 +87,12 @@ func (f fakeNamespaces) Candidates(env string, timeout time.Duration) (activatio
 	return f.candidates(env, timeout)
 }
 
-func (f fakeNamespaces) CandidatesContext(ctx context.Context, env string, timeout time.Duration) (activation.NamespaceCandidates, error) {
+func (f fakeNamespaces) CandidatesContext(ctx context.Context, env string, timeout time.Duration, _ *activation.NamespaceTarget) (activation.NamespaceCandidates, error) {
 	return f.candidatesContext(ctx, env, timeout)
+}
+
+func (f fakeNamespaces) SwitchSelected(env, namespace string, _ activation.NamespaceTarget) (activation.NamespaceChange, error) {
+	return f.switchTo(env, namespace)
 }
 
 func (f fakeNamespaces) Switch(env, namespace string) (activation.NamespaceChange, error) {
@@ -132,7 +191,7 @@ func TestNamespaceNumberedMenu(t *testing.T) {
 					if env != path || timeout != 5*time.Second {
 						t.Fatalf("Candidates(%q, %v), want (%q, 5s)", env, timeout, path)
 					}
-					return activation.NamespaceCandidates{Names: tc.names, Online: tc.online, Reason: tc.reason}, nil
+					return activation.NamespaceCandidates{Names: tc.names, Current: "team", Online: tc.online, Reason: tc.reason}, nil
 				},
 				switchTo: func(env, namespace string) (activation.NamespaceChange, error) {
 					switched = true
@@ -291,7 +350,7 @@ func simulateNamespacePicker(t *testing.T, a app, env string, events ...tcell.Ev
 		},
 	}
 	go func() {
-		name, err := a.chooseInteractiveNamespace(p.screen, env)
+		name, _, err := a.chooseInteractiveNamespace(p.screen, env)
 		p.done <- namespaceSelection{name, err}
 	}()
 	t.Cleanup(func() { _ = p.screen.PostEvent(pickerKey(tcell.KeyEscape)) })

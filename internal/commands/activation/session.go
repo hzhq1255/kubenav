@@ -10,6 +10,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/library"
 	"k8s.io/client-go/tools/clientcmd"
+	"k8s.io/client-go/tools/clientcmd/api"
 )
 
 type copyStore interface {
@@ -93,6 +94,15 @@ func copyConfig(data []byte, base, namespace string) ([]byte, error) {
 		}
 		config.Contexts[d.Context].Namespace = namespace
 	}
+	resolveCopyPaths(config, base)
+	out, err := clientcmd.Write(*config)
+	if err != nil || len(out) > kube.MaxConfigBytes {
+		return nil, errors.New("cannot serialize managed kubeconfig")
+	}
+	return out, nil
+}
+
+func resolveCopyPaths(config *api.Config, base string) {
 	resolve := func(path *string) {
 		if *path != "" && !filepath.IsAbs(*path) {
 			*path = base + string(filepath.Separator) + *path
@@ -109,11 +119,6 @@ func copyConfig(data []byte, base, namespace string) ([]byte, error) {
 			resolve(&u.Exec.Command)
 		}
 	}
-	out, err := clientcmd.Write(*config)
-	if err != nil || len(out) > kube.MaxConfigBytes {
-		return nil, errors.New("cannot serialize managed kubeconfig")
-	}
-	return out, nil
 }
 
 func (w activation) Open(scope, id, namespace string) (lease library.Lease, err error) {
@@ -125,7 +130,7 @@ func (w activation) Open(scope, id, namespace string) (lease library.Lease, err 
 		if parent == "run" {
 			return lease, errors.New("cannot start shell inside run")
 		}
-		_, err = w.changeCopy(id, namespace)
+		_, err = w.changeCopy(id, namespace, nil)
 		return lease, err
 	}
 	err = w.copies.WithCopies(func(tx library.Copies) error {
@@ -163,11 +168,14 @@ func (w activation) Close(l library.Lease) error {
 	return w.copies.WithCopies(func(tx library.Copies) error { return tx.CloseCopy(l) })
 }
 
-func (w activation) changeCopy(id, namespace string) (entry catalog.Entry, err error) {
+func (w activation) changeCopy(id, namespace string, expected *NamespaceTarget) (entry catalog.Entry, err error) {
 	err = w.copies.WithCopies(func(tx library.Copies) error {
 		l, data, err := w.bound(tx)
 		if err != nil {
 			return err
+		}
+		if expected != nil && *expected != (NamespaceTarget{l.EntryID, library.Digest(data)}) {
+			return errNamespaceChanged
 		}
 		base := filepath.Dir(l.Path)
 		if id != "" {
