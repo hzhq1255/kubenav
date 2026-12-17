@@ -16,3 +16,7 @@
 ## 发布前
 
 本地 amd64 冒烟为转译；四种原生平台 CI、合并后 `main` CI、上一个标签至 `HEAD` 的知识库差异及最终归档校验待执行。未访问真实集群或内部 SSH。
+
+### PR #13 增量复核
+
+`b839e7f` 的四个原生 `verify` 均通过；首次 Linux tmux 作业中 `native-picker` 等待超时，`zsh-sessions-protocol` 报 OSError。`tests/e2e_scenarios.py:186` 起改用临时 HOME 中的子 Shell 提示符同步输入，并用前台程序响应验证 `fg`，不以终端回显充当证据。仅测试夹具变更，不修改程序或真实 zsh 配置；本地定向复测 2/2，增量评审未发现 P0/P1。已按 `v0.3.1..b839e7f` 复核终端、模块、手册及知识库索引。

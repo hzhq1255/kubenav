@@ -183,9 +183,17 @@ def local_multi_legacy_refresh(s):
     s.cli("path", one)
 
 
+def prepare_child_prompt(s):
+    # 外层测试 zsh 用 -f 跳过启动文件。只有实际进入交互子 Shell 后才显示此提示符。
+    (s.home / ".zshrc").write_text(
+        '[[ -n $KUBENAV_SESSION && -f $KUBECONFIG ]] && PS1="__KN_CHILD_READY__ "\n',
+        encoding="utf-8")
+
+
 @scenario
 def native_picker(s):
     pane = s.shell()
+    prepare_child_prompt(s)
     import_file(s, fixture(s.root / "alpha.yaml", "alpha-context"),
                 "--name", "Twin", "--group", "Platform", "--tags", "shared,blue")
     import_file(s, fixture(s.root / "beta.yaml", "beta-context"),
@@ -235,6 +243,7 @@ def native_picker(s):
     s.text(pane, "blue")
     s.wait(pane, "blue", "alpha-context", screen=True)
     s.keys(pane, "Enter")
+    s.wait(pane, "__KN_CHILD_READY__", command=serial)
     s.command(("current","--get-context"),expected=("alpha-context",))
     s.input(pane,"exit")
     s.finish(serial)
@@ -248,6 +257,7 @@ def native_picker(s):
 @scenario
 def zsh_sessions_protocol(s):
     alpha, beta = s.shell("alpha"), s.shell("beta")
+    prepare_child_prompt(s)
     for name in ("alpha", "beta", "global"):
         import_file(s, fixture(s.root / f"{name}.yaml", f"context-{name}", namespace=f"ns-{name}"))
     ids = {name: entry_id(s, name) for name in ("alpha", "beta", "global")}
@@ -257,6 +267,7 @@ def zsh_sessions_protocol(s):
     sessions = {}
     for pane in (alpha,beta):
         sessions[pane] = s.start(("shell",pane),pane=pane)
+        s.wait(pane, "__KN_CHILD_READY__", command=sessions[pane])
         s.command(f"source {shlex.quote(str(PLUGIN))} && test -n \"$KUBENAV_SESSION\"", pane=pane)
     for name in ("alpha", "beta", "global"):
         s.cli("use", ids[name])
@@ -277,7 +288,7 @@ def zsh_sessions_protocol(s):
     record = s.root / "foreground-path"
     s.input(alpha, "kubenav run alpha -- sh -c " + shlex.quote(
         'test -t 0 && test -t 1 && echo "$KUBECONFIG" > foreground-path && '
-        'printf "ready-%s\\n" foreground && exec cat'))
+        'printf "ready-%s\\n" foreground && while read -r line; do printf "received:%s\\n" "$line"; done'))
     s.wait(alpha, "ready-foreground")
     copy = Path(record.read_text().strip())
     s.check(copy.is_file() and copy != paths["alpha"], "前台 run 使用独立副本")
@@ -286,8 +297,10 @@ def zsh_sessions_protocol(s):
     s.check(copy.exists(), "挂起期间保留副本")
     s.input(alpha, "fg")
     s.input(alpha, "continued-input")
-    s.wait(alpha, "continued-input")
+    s.wait(alpha, "received:continued-input")
     s.keys(alpha, "C-c")
+    s.input(alpha, "printf 'after-%s\\n' interrupt")
+    s.wait(alpha, "after-interrupt")
     s.command("test ! -e \"$(cat foreground-path)\"", pane=alpha)
     s.check(not copy.exists(), "恢复前台后 Ctrl+C 回收副本")
 
