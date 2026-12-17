@@ -20,3 +20,5 @@
 ### PR #13 增量复核
 
 `b839e7f` 的四个原生 `verify` 均通过；首次 Linux tmux 作业中 `native-picker` 等待超时，`zsh-sessions-protocol` 报 OSError。`tests/e2e_scenarios.py:186` 起改用临时 HOME 中的子 Shell 提示符同步输入，并用前台程序响应验证 `fg`，不以终端回显充当证据。仅测试夹具变更，不修改程序或真实 zsh 配置；本地定向复测 2/2，增量评审未发现 P0/P1。已按 `v0.3.1..b839e7f` 复核终端、模块、手册及知识库索引。
+
+`d9887a2` 的 Linux tmux 仍失败。在 Ubuntu 24.04 容器以普通用户和可写补全目录复现全局 `compinit` 等待确认。`prepare_child_prompt` 在临时 ZDOTDIR 禁用后续全局启动脚本，保留子 Shell 自身的 `.zshrc` 和真实交互。另修正 API 搜索尚未刷新就读取旧列表的竞态。按编码规则的隔离验证要求复核，未改业务边界或协议，P0/P1 为 0。相同容器及 macOS 均通过两项定向测试。

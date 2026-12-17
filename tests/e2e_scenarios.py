@@ -184,6 +184,8 @@ def local_multi_legacy_refresh(s):
 
 
 def prepare_child_prompt(s):
+    # 子 Shell 也要隔离宿主启动文件，避免 Ubuntu 全局 compinit 在提示符之前请求确认。
+    (s.home / ".zshenv").write_text("unsetopt GLOBAL_RCS\n", encoding="utf-8")
     # 外层测试 zsh 用 -f 跳过启动文件。只有实际进入交互子 Shell 后才显示此提示符。
     (s.home / ".zshrc").write_text(
         '[[ -n $KUBENAV_SESSION && -f $KUBECONFIG ]] && PS1="__KN_CHILD_READY__ "\n',
@@ -228,7 +230,8 @@ def native_picker(s):
     serial = s.start(())
     s.wait(pane, "Global default · Choose a context", "API Server", screen=True)
     s.text(pane, "beta.example")
-    filtered = s.wait(pane, "beta.example.invalid", screen=True)
+    filtered = s.wait(pane, "Search: beta.example", "beta.example.invalid", screen=True,
+                      missing=("alpha.example.invalid",))
     s.check("alpha.example.invalid" not in filtered, "按 API 地址筛选候选")
     s.keys(pane, "Escape")
     s.finish(serial, code=2)
