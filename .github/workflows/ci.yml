@@ -85,9 +85,11 @@ jobs:
     env:
       CGO_ENABLED: "0"
       GO111MODULE: "on"
+      COVERAGE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
@@ -104,5 +106,51 @@ jobs:
       - name: Build historical baseline
         working-directory: baseline-0.3.1
         run: CGO_ENABLED=1 go build -mod=readonly -o "$RUNNER_TEMP/kubenav-0.3.1" ./cmd/kubenav
-      - name: tmux end-to-end
-        run: python3 tests/e2e.py --baseline "$RUNNER_TEMP/kubenav-0.3.1"
+      - name: Identify coverage toolchain
+        run: echo "COV_KEY=statements-v1-$(go env GOOS)-$(go env GOARCH)-$(go env GOVERSION)" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        id: coverage-base
+        if: env.COVERAGE_BASE != ''
+        with:
+          key: ${{ env.COV_KEY }}-${{ env.COVERAGE_BASE }}
+          path: ${{ runner.temp }}/coverage-baseline.json
+      - name: Collect Go, tmux and zsh coverage
+        shell: bash
+        env:
+          BASE_HIT: ${{ steps.coverage-base.outputs.cache-hit }}
+        run: |
+          cov="$RUNNER_TEMP/coverage"
+          mkdir -p "$cov/raw" "$cov/shell"
+          go test -count=1 -covermode=set -coverpkg=./... -coverprofile="$cov/unit.out" ./...
+          go build -cover -covermode=set -coverpkg=./... -o "$cov/kubenav" ./cmd/kubenav
+          GOCOVERDIR="$cov/raw" python3 tests/e2e.py --binary "$cov/kubenav" --baseline "$RUNNER_TEMP/kubenav-0.3.1"
+          GOCOVERDIR="$cov/shell" zsh -f tests/shell.zsh "$cov/kubenav"
+          go tool covdata textfmt -i="$cov/raw" -o="$cov/e2e.out"
+          go tool covdata textfmt -i="$cov/shell" -o="$cov/zsh.out"
+          args=()
+          if [[ "$BASE_HIT" == true ]]; then
+            args+=(--baseline "$RUNNER_TEMP/coverage-baseline.json")
+          fi
+          if [[ -n "$COVERAGE_BASE" ]] && git cat-file -e "$COVERAGE_BASE^{commit}" 2>/dev/null; then
+            git diff --no-renames -U0 "$COVERAGE_BASE" HEAD -- cmd internal > "$cov/changes.diff"
+            args+=(--diff "$cov/changes.diff")
+          fi
+          python3 tests/coverage.py "$cov" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          go tool cover -html="$cov/combined.out" -o "$cov/combined.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: statement-coverage-linux-amd64
+          path: |
+            ${{ runner.temp }}/coverage/*.out
+            ${{ runner.temp }}/coverage/combined.html
+            ${{ runner.temp }}/coverage/summary.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Prepare main baseline
+        if: github.ref == 'refs/heads/main'
+        run: cp "$RUNNER_TEMP/coverage/summary.json" "$RUNNER_TEMP/coverage-baseline.json"
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          key: ${{ env.COV_KEY }}-${{ github.sha }}
+          path: ${{ runner.temp }}/coverage-baseline.json

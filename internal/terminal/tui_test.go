@@ -521,6 +521,95 @@ func TestTUIEmptyLibraryAndUndersizedConfirm(t *testing.T) {
 	}
 }
 
+func TestTUIRejectsEmptySelectionAndSupportsCancellation(t *testing.T) {
+	env := isolate(t)
+	path := filepath.Join(env.home, "multiple.yaml")
+	put(t, path, config("https://example.invalid", "synthetic")+`- name: secondary
+  context: {cluster: cluster, user: operator, namespace: other}
+`)
+	d, quit := startTestUI(t, testApp(env, english))
+	d.expect("KubeNav")
+	for _, step := range []struct{ key, title string }{{"a", "Import source"}, {"b", "Backup output path"}, {"r", "Backup input path"}} {
+		d.typeText(step.key)
+		d.expect(step.title)
+		d.press(tcell.KeyEscape)
+		d.expect("Cancelled.")
+	}
+	d.typeText("P")
+	d.expect("No entries to probe")
+	open := func() {
+		d.typeText("a")
+		d.expect("Import source")
+		d.press(tcell.KeyEnter)
+		d.expect("Local kubeconfig path")
+		d.typeText(path)
+		d.press(tcell.KeyEnter)
+		d.expect("Select contexts", "[x] * shared", "[ ]   secondary")
+	}
+	open()
+	d.typeText(" ")
+	d.press(tcell.KeyEnter)
+	d.expect("Select at least one context")
+	d.typeText("a")
+	d.expect("[x]   secondary")
+	d.press(tcell.KeyEscape)
+	d.expect("Cancelled.")
+	open()
+	d.press(tcell.KeyEnter)
+	d.expect("Management info")
+	d.press(tcell.KeyCtrlU, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
+	d.expect("A name is required.")
+	d.typeText("Selected")
+	d.press(tcell.KeyTab, tcell.KeyBacktab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyBacktab, tcell.KeyEnter)
+	d.expect("Import preview", "add: Selected")
+	d.press(tcell.KeyPgDn, tcell.KeyHome)
+	d.typeText("n")
+	d.expect("Cancelled.")
+	quit()
+	if len(entries(t, env.store)) != 0 {
+		t.Fatal("cancelled import wrote to library")
+	}
+}
+
+func TestTUILegacyPartialImport(t *testing.T) {
+	env := isolate(t)
+	legacy := filepath.Join(env.home, ".kube", "config-")
+	put(t, legacy+"valid", config("https://legacy.invalid", "synthetic"))
+	put(t, legacy+"invalid", "bad: [")
+	d, quit := startTestUI(t, testApp(env, english))
+	d.expect("KubeNav")
+	d.typeText("a")
+	d.expect("Import source")
+	d.press(tcell.KeyDown, tcell.KeyEnter)
+	d.expect("Management info", "valid")
+	d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
+	d.expect("Import preview", "1 to write; 1 will not be written.")
+	d.typeText("y")
+	d.expect("Saved 1 entries; 1 not written.")
+	d.press(tcell.KeyEscape)
+	d.expect("1/1 contexts")
+	d.typeText("e")
+	d.expect("Management info")
+	d.press(tcell.KeyEscape)
+	d.expect("Cancelled.")
+	d.typeText("e")
+	d.expect("Management info")
+	d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
+	d.expect("Edit preview", "None")
+	d.typeText("n")
+	d.expect("Cancelled.")
+	if err := os.Remove(legacy + "valid"); err != nil {
+		t.Fatal(err)
+	}
+	d.typeText("R")
+	d.expect("No changes to write.")
+	d.press(tcell.KeyEscape)
+	quit()
+	if got := entries(t, env.store); len(got) != 1 || got[0].Name != "valid" {
+		t.Fatal("failed refresh changed library")
+	}
+}
+
 func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 	a := &terminalUI{backend: app{lang: english}, theme: tuiTheme{plain: true}}
 	// 以不可分割的字素开头，确保换行后仍包含整个值和末尾。
@@ -532,7 +621,7 @@ func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 			Metadata: catalog.Metadata{Name: "Mixed [red] name"}, Dependencies: []string{"external token file"}},
 		{Action: catalog.ImportSkip, Reason: catalog.ImportSameBatch, Metadata: catalog.Metadata{Name: "Duplicate"}},
 	}, []importconfig.ImportProblem{{Source: path, Context: "broken", Err: errors.New("invalid fixture")}})
-	deleteDoc := removalDocument(english, activation.RemovalPreview{Entry: catalog.Entry{ID: id, Name: "Target"}, Path: path,
+	deleteDoc := removalDocument(english, activation.RemovalPreview{Entry: catalog.Entry{ID: id, Name: "Target"}, Path: path, Copies: 1,
 		References: []activation.Reference{{Path: "/known-reference"}, {Path: "/unknown-reference", Err: errors.New("check failed")}}}, true)
 	restoreDoc := restoreDocument(english, transfer.RestorePreview{Target: path, Count: 7, Dependencies: map[string]int{"configured proxy": 2}})
 
@@ -541,7 +630,7 @@ func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 		want []string
 	}{
 		{importDoc, []string{"refresh:", "keep ID and management info:", "previous probe result", "external token file", "skip: Duplicate", "Invalid", "invalid fixture", "Mixed [red[] name"}},
-		{deleteDoc, []string{"Global default: not referenced", "KUBECONFIG", "/known-reference", "/unknown-reference", "Other shells"}},
+		{deleteDoc, []string{"Global default: not referenced", "KUBECONFIG", "/known-reference", "/unknown-reference", "Other shells", "Active sessions will keep using"}},
 		{restoreDoc, []string{"Entries: 7", "configured proxy: 2", "historical", "KUBECONFIG"}},
 	} {
 		for _, width := range []int{56, 76, 82} {

@@ -20,6 +20,17 @@ python3 tests/e2e.py --binary /path/to/current/kubenav --baseline /path/to/v0.3.
 
 每次运行在 [`results/`](../results/README.md) 生成独立批次。失败返回非零，正常中断保留已写入的结果；未执行的选中用例登记为 `not_run`。`--list` 和参数校验不会创建批次。
 
+## 覆盖率复核
+
+采集步骤见 [CI 的 `e2e` 作业](../.github/workflows/ci.yml)，口径见[测试规范](../docs/testing.md#覆盖率与回退)。在仓库根目录，将本次 CI 产物解压到 `cov/`，另存同平台、同工具链基准提交的 `summary.json` 后可重算：
+
+```sh
+git diff --no-renames -U0 "$base" HEAD -- cmd internal > cov/changes.diff
+python3 tests/coverage.py cov --baseline /path/to/base/summary.json --diff cov/changes.diff
+```
+
+`base` 是本次比较的基准提交。两个参数可独立省略。脚本只读 `unit.out`、`e2e.out`、`zsh.out` 和可选比较输入，重建 `combined.out` 和 `summary.json`；不要混用不同运行的三份文件。
+
 ## 验收边界
 
 - 本地套件覆盖 CLI/TUI/zsh 交互、合成旧文件迁移、模拟 SSH、回环探测、命名空间切换（在线列表与 exec 离线兜底）和同版本整库恢复。真实 SSH、目标集群、外部认证及真实迁移/回退需另行授权；macOS/Ubuntu 远端 CI 仍是发布门槛。

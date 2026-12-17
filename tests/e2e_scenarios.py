@@ -78,6 +78,134 @@ def plain(result, expected, s, description):
 
 
 @scenario
+def rejected_imports(s):
+    # 每个输入都通过正常 CLI 读取边界，确认即使预先输入 y 也不会发布无效条目。
+    source = s.root / "input.yaml"
+    for cluster, auth in (
+        ({"server": "https://user:secret@example.invalid"}, None),
+        ({"certificate-authority": "missing", "insecure-skip-tls-verify": True}, None),
+        ({"certificate-authority": "missing", "certificate-authority-data": "YWJj"}, None),
+        ({}, {"client-certificate": "missing"}),
+        ({}, {"client-key": "missing"}),
+        ({}, {"client-key-data": "YWJj"}),
+        ({}, {"exec": {"apiVersion": "client.authentication.k8s.io/v1", "command": ""}}),
+    ):
+        fixture(source, "broken", cluster=cluster, auth=auth)
+        s.cli("import", "--no-edit", source, stdin=b"y\n", code=1, absent=(SECRET, "user:secret"))
+    fixture(source, "first", "second")
+    raw = json.loads(source.read_bytes())
+    raw["contexts"][1]["context"]["user"] = "absent"
+    source.write_text(json.dumps(raw), encoding="utf-8")
+    for answer, code in ((b"0\n", 1), (b"q\n", 2), (b"2\n", 1)):
+        s.cli("import", "--no-edit", source, stdin=answer, code=code, absent=(SECRET,))
+    s.check(not s.config_files(), "非法 TLS、凭据、认证和选择输入均不写入")
+    s.cli("import", "--no-edit", source, stdin=b"all\ny\n", expected=("1 not written",), absent=(SECRET,))
+    s.check(len(s.config_files()) == 1, "部分导入只提交有效 context")
+
+
+@scenario
+def session_failures(s):
+    for args in (("probe", "--all"), ("probe", "missing"), ("probe", "--timeout", "0s"),
+                 ("probe",), ("current", "-o", "json"), ("current", "-o", "invalid"),
+                 ("current", "--prompt", "--get-context"), ("ns", "one", "two"),
+                 ("restore", "missing", "--to", "/"), ("backup", "one", "two")):
+        s.cli(*args, code=1, absent=(SECRET,))
+    for args in (("path", "unknown"), ("current", "--get-context"), ("use", "missing"),
+                 ("restore",), ("backup",), ("edit", "missing"), ("rm", "missing")):
+        result = s.cli(*args, code=1)
+        s.check(not result.stdout and result.stderr, "无效查询不在 stdout 混入诊断")
+    for answer, status in ((b"q\n", 2), (b"bad\n", 1), (b"local\n\n", 2),
+                           (b"ssh\nfixture\n/cancel\n", 2), (b"legacy\n", 1)):
+        s.cli("import", stdin=answer, code=status)
+    s.check(not s.config_files(), "取消或来源不可用时没有导入")
+    source = fixture(s.root / "dev.yaml", "dev")
+    import_file(s, source)
+    import_file(s, fixture(s.root / "prod.yaml", "prod"))
+    s.cli("use", "prod")
+    original = s.default.readlink()
+    dev = entry_id(s, "dev")
+    before = s.config_files()
+    for args in (("import", "--legacy", source), ("import", "--context", "dev", "--all-contexts", source),
+                 ("import", "--ssh", "fixture", "--remote-path", "~someone/other"),
+                 ("import", "--ssh", "fixture", "--remote-path", "/"),
+                 ("import", "--ssh", "-invalid"), ("import", s.root / "missing.yaml"),
+                 ("restore", s.root / "missing.tgz")):
+        s.cli(*args, code=1, absent=(SECRET,))
+    s.cli("import", "--ssh", "fixture", env={"PATH": str(s.bin_dir)}, code=1,
+          expected=("OpenSSH client executable not found",))
+    s.cli("run", "dev", "--", "kubenav", "current", expected=("dev",), absent=(SECRET,))
+    s.cli("shell", "dev", env={"SHELL": ""}, stdin=b"exit 0\n", absent=(SECRET,))
+    s.cli("run", "dev", "--", "sh", "-ec", '''
+        export KUBECONFIG=prod.yaml
+        test "$(kubenav current --get-context)" = prod
+        if kubenav use dev; then exit 1; fi
+    ''', absent=(SECRET,))
+    s.cli("run", "dev", "--", "sh", "-ec", '''
+        kubenav use prod
+        kubenav ns local
+        test "$(kubenav current --get-namespace)" = local
+        if kubenav shell dev; then exit 1; fi
+        unset KUBENAV_SESSION
+        if kubenav use dev || kubenav ns danger; then exit 1; fi
+    ''', absent=(SECRET,))
+    s.cli("run", "dev", "--", "true", env={"TMPDIR": str(s.root / "bad:path")}, code=1)
+    for flag in ("--prompt", "--get-context"):
+        s.cli("current", flag, env={"KUBECONFIG": str(s.root / "absent")}, code=1)
+    for args in (("run", "dev", "-n", "Bad_NS", "--", "touch", "started"),
+                 ("run", "dev", "--", "./missing"), ("shell", "dev", "--shell", ""),
+                 ("shell", "prod", "dev"), ("shell", "missing"), ("path", "dev", "prod")):
+        s.cli(*args, code=1, absent=(SECRET,))
+    s.check(not (s.root / "started").exists() and not list(s.root.glob("kubenav-*/config")),
+            "参数错误及启动失败均不留下凭据")
+    plain(s.cli("run", "--", dev, "--", "printf", "%s", "-n"), b"-n", s, "双分隔符后原样透传")
+    s.cli("run", "dev", "--", "sh", "-c", "kill -TERM $$", code=143)
+    s.cli("run", "dev", "--", "sh", "-ec", '''
+        printf 'bad: [' > "$KUBECONFIG"
+        if kubenav use prod || kubenav ns other; then exit 1; fi
+        test "$(cat "$KUBECONFIG")" = 'bad: ['
+    ''', absent=(SECRET,))
+    s.check(s.config_files() == before and not list(s.root.glob("kubenav-*/config")),
+            "损坏副本禁止切换，子进程结束后仍回收")
+    for status in (0, 37):
+        result = s.cli("run", "dev", "--", "sh", "-ec", '''
+            printf '%s' "$KUBECONFIG"
+            printf 'foreign' > replacement
+            mv replacement "$KUBECONFIG"
+            exit "$1"
+        ''', "sh", str(status), code=status or 1, absent=(SECRET,))
+        foreign = Path(result.stdout.decode())
+        s.check(foreign.parent.parent == s.root and foreign.read_bytes() == b"foreign" and
+                bool(result.stderr), "清理失败保留替换文件、报告诊断并保留非零退出码")
+        foreign.unlink()
+    s.cli("run", "dev", "--", "sh", "-ec", '''
+        printf 'n\\n' | kubenav rm dev || test $? = 2
+        kubenav current --get-config-name | grep -qx dev
+        printf 'y\\n' | kubenav rm dev
+        printf 'y\\n' | kubenav import --no-edit dev.yaml
+        kubenav ns retained
+        kubenav current -o json > detached.json
+    ''', expected=("Active sessions",), absent=(SECRET,))
+    detached = json.loads((s.root / "detached.json").read_bytes())
+    s.check(detached["entry"] is None and detached["scope"] == "run" and
+            detached["effective"]["namespace"] == "retained" and entry_id(s, "dev") != dev,
+            "删除后副本仍可用，重建同名来源不重新关联")
+    path = managed(s, entry_id(s, "dev"))
+    for broken in (None, b"invalid: ["):
+        if broken is None:
+            path.unlink()
+        else:
+            path.write_bytes(broken)
+            path.chmod(0o600)
+        plain(s.cli("path", "dev"), os.fsencode(path) + b"\n", s, "路径查询不依赖凭据内容")
+        item = json.loads(s.cli("show", "dev", "-o", "json", absent=(SECRET,)).stdout)
+        s.check(bool(item["configProblem"]), "损坏或缺失的文件仍可查询管理信息")
+        s.cli("run", "dev", "--", "touch", "started", code=1)
+        s.cli("backup", s.root / "bad.tgz", code=1)
+    s.check(not (s.root / "started").exists() and not (s.root / "bad.tgz").exists()
+            and s.default.readlink() == original, "拒绝损坏来源，未启动子进程、发布备份或切换全局")
+
+
+@scenario
 def cli_lifecycle(s):
     pane = s.shell()
     src = fixture(s.root / "origin.yaml", "shared")

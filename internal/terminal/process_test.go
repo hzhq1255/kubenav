@@ -3,14 +3,67 @@ package terminal
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/library"
 	"sigs.k8s.io/yaml"
 )
+
+type failedAttachment struct {
+	activation.Runtime
+	failure error
+}
+
+func (r failedAttachment) Attach(library.Lease, int) error { return r.failure }
+
+func TestChildLaunchFailuresAndCleanup(t *testing.T) {
+	env := isolate(t)
+	t.Setenv("TMPDIR", env.home)
+	source := filepath.Join(env.home, "prod.yaml")
+	put(t, source, config("https://prod.invalid", "synthetic"))
+	invoke(t, "y\n", "import", "--no-edit", source)
+	id := entries(t, env.store)[0].ID
+	a := testApp(env, english)
+	failure := errors.New("owner update failed")
+	a.runtime = failedAttachment{a.runtime, failure}
+	if err := a.launch("run", id, "", []string{"/bin/sleep", "10"}); !errors.Is(err, failure) {
+		t.Fatalf("unexpected attach error: %v", err)
+	}
+	for _, args := range [][]string{
+		{"shell", "prod", "--shell", ""}, {"shell", "prod", "extra"}, {"shell", "missing"},
+		{"run", "prod", "-n", "Bad_Name", "--", "true"}, {"run", "prod", "--", filepath.Join(env.home, "missing")},
+		{"path", "one", "two"},
+	} {
+		if _, err := attempt("", args...); err == nil {
+			t.Fatalf("accepted %v", args)
+		}
+	}
+	if files, err := filepath.Glob(filepath.Join(env.home, "kubenav-*")); err != nil || len(files) > 0 {
+		t.Fatalf("leaked copy: %v %v", files, err)
+	}
+	if got := invoke(t, "", "run", "--", id, "--", "printf", "%s", "--help"); got != "--help" {
+		t.Fatalf("child arguments: %q", got)
+	}
+	for _, status := range []int{0, 37} {
+		var out, diag bytes.Buffer
+		code := Execute([]string{"run", "prod", "--", "/bin/sh", "-ec", `
+			printf '%s' "$KUBECONFIG"
+			printf 'foreign' > "$KUBECONFIG.other"
+			mv "$KUBECONFIG.other" "$KUBECONFIG"
+			exit "$1"`, "sh", fmt.Sprint(status)}, strings.NewReader(""), &out, &diag)
+		data, err := os.ReadFile(out.String())
+		if err != nil || string(data) != "foreign" || code != max(status, 1) || diag.Len() == 0 {
+			t.Fatalf("cleanup lost status or replacement: %d %v %s", code, err, diag.String())
+		}
+	}
+}
 
 func TestIsolatedRunAndMachineResults(t *testing.T) {
 	env := isolate(t)

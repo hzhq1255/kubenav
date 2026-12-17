@@ -92,6 +92,25 @@ contexts:
 `, server, token)
 }
 
+func TestImportCancelledAndInvalidSources(t *testing.T) {
+	env := isolate(t)
+	for _, input := range []string{"", "q\n", "unknown\n", "local\n", "local\n\n", "ssh\nexample.invalid\n/cancel\n", "legacy\n"} {
+		if out, err := attempt(input, "import"); err == nil || strings.Contains(out, "Saved") {
+			t.Fatalf("unexpected import: %q", out)
+		}
+	}
+	path := filepath.Join(env.home, "invalid.yaml")
+	for _, user := range []string{`{client-certificate: missing}`, `{client-key: missing}`, `{client-key-data: YWJj}`, `{exec: {command: ""}}`, `{client-key: key, client-key-data: YWJj}`} {
+		put(t, path, strings.Replace(config("https://invalid.example", "private"), `{token: "private"}`, user, 1))
+		if out, err := attempt("y\n", "import", "--no-edit", path); err == nil || strings.Contains(out, "Saved") {
+			t.Fatalf("invalid auth accepted: %s", user)
+		}
+	}
+	if len(entries(t, env.store)) != 0 {
+		t.Fatal("rejected imports changed library")
+	}
+}
+
 func TestImportPreviewDuplicatesRefreshAndLegacy(t *testing.T) {
 	env := isolate(t)
 	server := "https://same.example.invalid"

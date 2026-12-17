@@ -36,16 +36,4 @@
 
 ## 验证
 
-先复用现有测试；只有现有测试无法覆盖相关回归，或任务要求时，再增加针对性用例。按实际影响选择检查：
-
-| 改动 | 覆盖重点 |
-| --- | --- |
-| 目录规则 | `internal/catalog`：同名项、重复导入、刷新及冲突判定 |
-| 导入、编辑、删除或 CLI/TUI | 对应的 `internal/commands` 包和 `internal/terminal`：从受影响的入口走正常流程，覆盖取消、歧义或预览后的变更 |
-| 路径或 zsh 协议 | 使用临时 HOME 和真实 zsh 验证；路径改动覆盖软链接、`..`、空格等相关输入，SSH 路径与引用用模拟 SSH 验证；切换失败时核对 `KUBECONFIG` |
-| SQLite、YAML 或备份 | `internal/library`、`internal/backup`：旧库或备份可读、快照一致、异常中断后的恢复或回滚 |
-| Kubernetes 探测 | `internal/kube`：使用回环 HTTP/TLS 服务和样例凭据，验证超时、认证及请求失败 |
-
-Go 代码变更运行 `go vet ./...` 和相关 `go test`。共享用例、存储或并发变更运行全量测试，对并发路径补跑 `go test -race ./...`。构建、全量离线测试和 zsh 验证命令见 [CI 工作流](../.github/workflows/ci.yml)与 [README](../README.md#本地验证)。
-
-使用临时 HOME、配置库、样例凭据和模拟 SSH。验证不得读取或改写真实 `~/.kube`、`~/.ssh` 或已安装插件；接入真实 SSH 或内部集群需另行授权。区分本机结果和远端 CI 结果。
+按[测试规范](testing.md)选择层级、隔离环境并核对回归证据。目录规则在 `internal/catalog` 验证同名项、重复导入、刷新及冲突判定；路径变更特别检查 `..` 与软链组合。区分本机结果和远端 CI 结果。
