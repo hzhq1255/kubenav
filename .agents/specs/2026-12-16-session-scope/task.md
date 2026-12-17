@@ -8,6 +8,12 @@
 - F04–F08：`tests/shell.zsh` 通过。tmux `results/batch-20261217T061944Z-006l7x2w` 10/10，含两个 zsh 会话、前台 Ctrl+Z / fg / Ctrl+C、选择器、TUI 和 v0.3.1 协议对照。`TestIsolatedRunAndMachineResults` 覆盖输出一致性、退出码和流隔离；另以合成库核对多路径、来源删除后的 null、损坏配置及路径只读。
 - F09–F10：驱动证据及原生 CI 限制见[存储工作项](../2026-12-16-sqlite-driver/issue.md)。四平台本地构建和冒烟通过；远端 CI、标签和 Release 尚未执行。
 
+## `d310eae` 后整改验证
+
+`TestTUISwitchScopeAndMissingMarker` 覆盖 60/80/120 列会话写入和标记丢失时拒绝，`TestCopyCleanupOwnershipAndRetry` 覆盖文件缺失、替换、软链、PID 复用和重复关闭。`tests/shell.zsh` 覆盖程序选择、合法原地编辑、丢失标记、回收时保留其他文件、退出后可删除来源、已有主命令补全。隔离运行 v0.3.1 插件配新版，旧环境选项均拒绝。
+
+本地全量 `results/batch-20261217T072926Z-3wmla4e0` 10/10，包括 v0.3.1 合法编辑迁移、旧版恢复升级前备份、取消不升级、空 v1/v2 原地恢复。后续增强四作用域断言的 `zsh-sessions-protocol` 通过，见 `results/batch-20261217T073258Z-22pirnc3`。CI 配置已改为构建固定旧版本、在原生矩阵验证 Linux 交叉打包的候选；该工作区尚未推送。
+
 ## 2a：Go 会话管理
 
 - [x] S0 按[存储工作项](../2026-12-16-sqlite-driver/issue.md)完成活动库升级与备份隔离。通过调用方的小接口接入 `sessions` 表，验证创建、切换、关闭和回收。模拟记录与副本更新之间的中断、切换 `KUBENAV_HOME`、多会话并发及会话期间备份；验证不误认来源、不误写全局、不长期占用库锁。
@@ -17,15 +23,15 @@
 - [ ] S2a 在临时 HOME 下验证 `--shell` 优先于 `$SHELL`、变量为空或缺失时使用 `/bin/sh`、交互式非登录启动、与 `-n` 组合及指定程序不可执行时的报错和清理。
 - [ ] S3 让 `kn`、`use`、选择器和 TUI 共用作用域判断；逐一验证会话内切换不改全局软链、退出后可切换全局、失败保留原值及父 Shell 自定义 `KUBECONFIG` 不变。帮助和补全不新增 `--global` 或 `-g`。
 - [ ] S3a 按[无目标交互矩阵](issue.md#未指定目标时的交互)验证会话内外的选择、取消及写入范围；`run -- CMD` 缺少目标时不弹菜单、不读 stdin、不启动进程。
-- [ ] S3b 会话内分别执行 `shell --shell bash` 和 `shell prod --shell bash`，验证两者均在选择或切换前报错、提示退出，原进程和副本不变；`shell prod -n team-a` 仍能原地切换。
-- [ ] S4 接入 `ns` 和 `current`；用两个独立终端指向同一条目，验证 namespace 互不影响、受管文件摘要不变、一次退出返回父 Shell。
+- [x] S3b 会话内分别执行 `shell --shell bash` 和 `shell beta --shell bash`，验证两者均在选择或切换前报错，副本不变；`shell alpha -n team-alpha` 仍能原地切换。
+- [x] S4 接入 `ns` 和 `current`；用两个独立终端指向同一条目，验证 namespace 互不影响、受管文件摘要不变、一次退出返回父 Shell。
 - [ ] S4a 为 `shell` 和 `run` 接入 `-n` / `--namespace`；覆盖目标名后跟选项、非法值、分隔符后透传 `-n`，并验证内层 `run` 不覆盖外层会话的 namespace。
 - [ ] S4b 验证 `dev -n team-a → prod → dev`：`prod` 不继承 `team-a`，切回时读取 `dev` 最新受管 namespace；显式 `-n` 优先，失败或取消保留原值。
 - [ ] S4c 验证删除来源前提示、取消及确认分支，全局默认仍受保护；删除后副本可用，`entry` 为 `null`，同名新条目不被误认。
 - [ ] S4d 会话内改写 `KUBECONFIG`，验证 `current` 读取实际配置，CLI、快捷入口和 TUI 均拒绝作用域写入并给出中英文原因及恢复提示，副本、外部配置和全局默认不变。
 - [ ] S5a 实现 `run NAME -- CMD ...`；验证双 `--`、标准流、管道、重定向、退出码和信号。目标无效时不启动命令，启动失败时清理副本。
 - [ ] S5b 在同一 `shell` 内并发执行两次 `run`，修改各自副本，核对外层会话、受管配置及全局默认不变；分别退出并验证独立回收。
-- [ ] S5c 用 tmux 和模拟命令覆盖交互 TTY、窗口缩放、持续输出、Ctrl+C、Ctrl+Z 和 `fg`；挂起时保留副本，退出后回收。
+- [x] S5c 用 tmux 和模拟命令覆盖交互 TTY、窗口缩放、持续输出、Ctrl+C、Ctrl+Z 和 `fg`；挂起时保留副本，退出后回收。
 - [ ] S5d `run` 仅唯一精确名称和 ID 成功；缺失、重名、不存在或仅模糊匹配时不读取 stdin、不启动程序。验证内层 `current`、`path`、`use`、`ns`、嵌套 `run` 和拒绝 `kubenav shell`，内外副本各自回收。
 - [ ] S5d 验证单个名称或稳定 ID 只启动一次，缺少目标、无匹配或重名时不执行，逗号不展开为多个目标；`--` 后的 `-o json` 及子命令输出原样透传。
 

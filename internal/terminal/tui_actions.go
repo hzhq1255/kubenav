@@ -28,7 +28,7 @@ func (u *terminalUI) currentContext() {
 		if err != nil {
 			return tuiOutcome{}, err
 		}
-		title, groups := currentDetailFields(u.backend.lang, active, u.backend.environment.DefaultID(), env != "")
+		title, groups := currentDetailFields(u.backend.lang, active, active.GlobalID(), env != "")
 		return tuiOutcome{doc: tuiFields(title, groups...)}, nil
 	})
 }

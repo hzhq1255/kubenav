@@ -67,6 +67,8 @@
 
 ## 0.4.0 验收要点
 
+`d310eae` 后整改：`zsh-sessions-protocol` 核对 global、run、同源 session 和外部多路径 environment，`entry`、`globalDefault`、临时 namespace 和路径顺序；`TestIsolatedRunAndMachineResults` 核对 `ls` JSON 与 `show` YAML。`current` 的两种引用在一次全局锁和库锁中生成。历史传输协议仍由独立的 v0.3.1 二进制对照。
+
 - [ ] 对改动的人读界面按设计规范补布局测试：60/80/120 列、中英文、CJK 与组合字符、空值、长 ID 和路径、非 TTY、`NO_COLOR`、`TERM=dumb`。机器输出独立验证，不受终端样式和宽度影响。
 - [ ] 同一受管条目的 `ls` 与 `show` 共享字段一致；JSON 与 YAML 解码后语义等价，不含凭据正文或展示文案。
 - [ ] 验证 `show` 人读模式仍可交互；机器模式下精确名称和稳定 ID 成功，缺少目标、重名、无匹配和唯一模糊匹配均不弹菜单、不读 stdin。配置损坏但条目可读时退出码为 0，`configProblem` 非空。

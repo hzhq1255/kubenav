@@ -41,11 +41,36 @@ func (w activation) bound(tx library.Copies) (library.Lease, []byte, error) {
 	if err != nil || syscall.Kill(l.Owner, 0) != nil {
 		return library.Lease{}, nil, errConflict
 	}
+	if l.Edited {
+		if _, err := kube.InspectManaged(data, ""); err != nil {
+			return library.Lease{}, nil, errConflict
+		}
+	}
 	return l, data, nil
+}
+
+// 标记可能被启动脚本过滤。已登记的副本不能当作普通外部配置切换全局。
+func (w activation) checkUnmarked(tx library.Copies) error {
+	if w.env == "" {
+		return nil
+	}
+	conflict, err := tx.ReferencesCopy(filepath.SplitList(w.env))
+	if err != nil {
+		return err
+	}
+	if conflict {
+		return errConflict
+	}
+	return nil
 }
 
 func (w activation) Scope() (string, error) {
 	if w.marker == "" {
+		if w.env != "" && w.copies != nil {
+			if err := w.copies.WithCopies(w.checkUnmarked); err != nil {
+				return "", err
+			}
+		}
 		return "global", nil
 	}
 	var scope string
@@ -109,6 +134,8 @@ func (w activation) Open(scope, id, namespace string) (lease library.Lease, err 
 			if err != nil {
 				return err
 			}
+		} else if err := w.checkUnmarked(tx); err != nil {
+			return err
 		}
 		entry, err := validatedEntry(tx, id)
 		if err != nil {

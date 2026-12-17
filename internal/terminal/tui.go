@@ -43,6 +43,7 @@ type terminalUI struct {
 	rowFocus, sideFocus                   int
 	query, group, probeStatus             string
 	globalID                              string
+	switchScope                           string
 	width, height, innerWidth             int
 	sideVisible, tooSmall                 bool
 
@@ -214,6 +215,15 @@ func (u *terminalUI) reload(prefer []string) error {
 	}
 	u.rows = rows
 	u.globalID = u.backend.environment.DefaultID()
+	scope, scopeErr := u.backend.runtime.Scope()
+	switch {
+	case scopeErr != nil:
+		u.switchScope = tuiCopy(u.backend.lang, "u: blocked", "u: 禁止切换")
+	case scope == "global":
+		u.switchScope = tuiCopy(u.backend.lang, "u: global", "u: 全局")
+	default:
+		u.switchScope = tuiCopy(u.backend.lang, "u: session", "u: 会话")
+	}
 	u.renderRows(prefer)
 	return nil
 }
@@ -244,7 +254,12 @@ func (u *terminalUI) renderRows(prefer []string) {
 	}
 	prefix := u.label("Global default")
 	product := tuiCopy(u.backend.lang, "Context library", "Kubernetes 配置库")
-	u.header.SetText(u.theme.paint("KubeNav", uiHeading) + u.theme.paint("  /  "+product, uiPlain) + "\n" +
+	if cellWidth(product)+cellWidth(u.switchScope)+15 > u.width {
+		product = ""
+	} else {
+		product = "  /  " + product
+	}
+	u.header.SetText(u.theme.paint("KubeNav", uiHeading) + u.theme.paint(product+"  ·  "+u.switchScope, uiPlain) + "\n" +
 		u.theme.paint(prefix+clipCells(display(global), max(1, u.width-2-cellWidth(prefix)), false, "…"), uiPlain))
 	u.renderFilters(width)
 	if len(u.visible) == 0 {

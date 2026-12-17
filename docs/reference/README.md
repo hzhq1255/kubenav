@@ -35,7 +35,7 @@
 | `internal/commands/probe` | 探测编排、取消与历史保存 | ✅ [probe](modules/probe.md) |
 | `internal/commands/transfer` | 整库备份、校验与恢复 | ✅ [transfer](modules/transfer.md) |
 | `internal/catalog` | 条目、来源、搜索与冲突规则（纯目录） | ✅ [catalog](modules/catalog.md) |
-| `internal/library` | SQLite、私有 YAML、锁、摘要、事务恢复 | ✅ [library](modules/library.md) |
+| `internal/library` | SQLite 迁移、私有 YAML、会话归属与回收、锁、摘要、事务恢复 | ✅ [library](modules/library.md) |
 | `internal/managed` | 按 ID 读取并校验受管条目 | ✅ [managed](modules/managed.md) |
 | `internal/kube` | kubeconfig 解析、合并、引用校验、API 探测 | ✅ [kube](modules/kube.md) |
 | `internal/backup` | v1 归档格式与校验 | ✅ [backup](modules/backup.md) |

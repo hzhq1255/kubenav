@@ -64,6 +64,8 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 
 ## 发布流程
 
+PR CI 用 `tests/package.sh` 在 Linux 构建四份候选归档，各目标平台解包后执行隔离 zsh 测试。E2E 使用固定的 0.3.1 源码构建历史基线。标签工作流复用同一打包脚本；正式发布后仍需核对实际归档和校验和。
+
 1. 在 `main` 上确认 CI 通过，工作区干净。
 2. 按上文判定版本号，更新 `CHANGELOG.md` 并提交。
 3. 按[知识库同步门禁](#知识库同步门禁)复核上一个发布标签到 `HEAD` 的 `docs/` diff，并运行检查；未通过时不要继续。

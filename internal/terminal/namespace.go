@@ -17,10 +17,8 @@ import (
 func (a app) newNamespaceCommand() *cobra.Command {
 	return exactCommand("ns [NAMESPACE]", "Switch the effective namespace", func(args []string) error {
 		env := os.Getenv("KUBECONFIG")
-		if a.local {
-			if _, err := a.runtime.Scope(); err != nil {
-				return err
-			}
+		if _, err := a.runtime.Scope(); err != nil {
+			return err
 		}
 		var namespace string
 		switch len(args) {
@@ -67,7 +65,7 @@ func (a app) chooseNamespace(env string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	active, err := a.environment.Current(env)
+	active, err := a.environment.Effective(env)
 	if err != nil {
 		return "", err
 	}

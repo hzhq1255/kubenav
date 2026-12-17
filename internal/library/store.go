@@ -56,10 +56,15 @@ const (
 		scope TEXT NOT NULL CHECK(scope IN ('session', 'run')),
 		entry_id TEXT NOT NULL,
 		path TEXT NOT NULL,
+		dir_key TEXT NOT NULL,
+		file_key TEXT NOT NULL,
+		next_key TEXT NOT NULL DEFAULT '',
 		digest TEXT NOT NULL,
 		next_entry TEXT NOT NULL DEFAULT '',
 		next_digest TEXT NOT NULL DEFAULT '',
 		owner INTEGER NOT NULL,
+		owner_start TEXT NOT NULL,
+		waiter_start TEXT NOT NULL,
 		waiter INTEGER NOT NULL
 	) STRICT`
 	applicationID   = 0x4b535743
@@ -155,19 +160,22 @@ func (s Store) withLock(fn func(Store) error) error {
 }
 
 func (s Store) With(fn func(*Session) error) error {
-	return s.withLock(func(s Store) error {
-		tx := &Session{store: s}
-		defer func() {
-			tx.err = errors.New("library session is closed")
-			if tx.db != nil {
-				_ = tx.db.Close()
-			}
-		}()
-		if err := tx.open(); err != nil {
-			return err
+	return s.withLock(func(s Store) error { return s.lockedSession(false, fn) })
+}
+
+// lockedSession 要求调用方已持有库锁；预检不恢复事务或升级。
+func (s Store) lockedSession(preview bool, fn func(*Session) error) error {
+	tx := &Session{store: s}
+	defer func() {
+		tx.err = errors.New("library session is closed")
+		if tx.db != nil {
+			_ = tx.db.Close()
 		}
-		return fn(tx)
-	})
+	}()
+	if err := tx.open(preview); err != nil {
+		return err
+	}
+	return fn(tx)
 }
 
 // Lock 在 fn 执行期间持有排他建议锁。锁文件会保留，让等待者和后续调用始终锁定同一个 inode。
@@ -193,7 +201,7 @@ func Lock(path string, fn func() error) error {
 	return fn()
 }
 
-func (tx *Session) open() error {
+func (tx *Session) open(preview bool) error {
 	if err := privateDir(tx.store.Root); errors.Is(err, os.ErrNotExist) {
 		return nil
 	} else if err != nil {
@@ -229,7 +237,14 @@ func (tx *Session) open() error {
 	if err := privateDir(filepath.Join(tx.store.Root, configDir)); err != nil {
 		return err
 	}
-	db, err := openDB(path, "rw")
+	mode := "rw"
+	if preview {
+		if _, err := os.Lstat(path + "-journal"); !errors.Is(err, os.ErrNotExist) {
+			return errors.New("library needs recovery")
+		}
+		mode = "ro"
+	}
+	db, err := openDB(path, mode)
 	if err != nil {
 		return err
 	}
@@ -240,6 +255,9 @@ func (tx *Session) open() error {
 	}
 	if err := validateSchema(db, version); err != nil {
 		return err
+	}
+	if preview {
+		return nil
 	}
 	if _, err = tx.recover(""); err != nil {
 		return err
@@ -512,17 +530,18 @@ func readPrivateConfig(path string) ([]byte, error) {
 }
 
 func (tx *Session) Snapshot(path string) error {
-	if tx.err != nil {
-		return tx.err
+	entries, err := tx.List()
+	if err != nil {
+		return err
 	}
+	return snapshotEntries(path, entries)
+}
+
+func snapshotEntries(path string, entries []catalog.Entry) error {
 	if path == "" {
 		return errors.New("snapshot path is empty")
 	}
 	path, err := filepath.Abs(path)
-	if err != nil {
-		return err
-	}
-	entries, err := tx.List()
 	if err != nil {
 		return err
 	}

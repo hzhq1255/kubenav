@@ -10,10 +10,11 @@ import (
 
 func (a app) use(query string) error {
 	title := "Global default · Choose a context"
-	if a.local {
-		if _, err := a.runtime.Scope(); err != nil {
-			return err
-		}
+	scope, err := a.runtime.Scope()
+	if err != nil {
+		return err
+	}
+	if scope != "global" {
 		title = "Current session · Choose a context"
 	}
 	item, err := a.chooseWithTitle(query, title)
@@ -132,17 +133,8 @@ func (a app) currentMachine(format catalogOutputFormat) error {
 	if cur.Managed != nil {
 		entry = &entryRef{cur.Managed.ID, cur.Managed.Name}
 	}
-	if id := a.environment.DefaultID(); id != "" {
-		entries, err := a.directory.Entries()
-		if err != nil {
-			return err
-		}
-		for _, e := range entries {
-			if e.ID == id {
-				global = &entryRef{id, e.Name}
-				break
-			}
-		}
+	if cur.Global != nil {
+		global = &entryRef{cur.Global.ID, cur.Global.Name}
 	}
 	d := cur.Details
 	return writeMachine(a.out, map[string]any{
@@ -152,7 +144,11 @@ func (a app) currentMachine(format catalogOutputFormat) error {
 }
 
 func (a app) current(mode currentOutput) error {
-	active, err := a.environment.Current(os.Getenv("KUBECONFIG"))
+	read := a.environment.Effective
+	if mode == currentDetails {
+		read = a.environment.Current
+	}
+	active, err := read(os.Getenv("KUBECONFIG"))
 	if err != nil {
 		return err
 	}
@@ -185,7 +181,7 @@ func (a app) current(mode currentOutput) error {
 		_, err := fmt.Fprintln(a.out, display(value))
 		return err
 	}
-	title, groups := currentDetailFields(a.lang, active, a.environment.DefaultID(), os.Getenv("KUBECONFIG") != "")
+	title, groups := currentDetailFields(a.lang, active, active.GlobalID(), os.Getenv("KUBECONFIG") != "")
 	newCLIUI(a.out, a.lang).detail(title, groups...)
 	return nil
 }

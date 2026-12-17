@@ -54,6 +54,8 @@ F10 在 F09 驱动迁移后实施。发布工作流使用 Linux Runner，以 `CG
 
 ## 验收
 
+`d310eae` 后整改：`historical-cli-protocol` 已用 0.3.1 库验证无效 YAML 拒绝、合法改动接管、旧版恢复迁移备份、取消不变、带历史备份的空库重复恢复。候选打包脚本四平台本地冒烟通过；正式远端构建和原生归档测试另行验收。
+
 - [x] 两候选均通过 `go test -count=1 ./...`、`go vet ./...` 和开启 CGO 的 `go test -race ./...`，覆盖快照与写锁、提交失败回滚、崩溃恢复。旧版备份由候选恢复，旧版与候选交替新增条目，旧版回读并恢复候选备份。比较 `ls` 全部字段，排除随库位置变化的 `configPath` 和 `globalDefault`。
 - [x] 临时测试回读上述 PRAGMA 值，验证含空格、中文和特殊字符的路径、只读写入拒绝、无额外文件及静态库持有独占锁时不可变连接仍可读。
 - [x] 两候选各四个无 CGO 产物均通过导入、列出、切换及 `current --get-context`。macOS arm64 本机、macOS amd64 经转译、Linux 使用断网的本地 OrbStack Alpine arm64 容器（amd64 经转译）。构建主机为 macOS，Linux Runner 和原生 amd64 验收留到阶段 5。

@@ -94,55 +94,18 @@ func (w activation) LocalCandidates(env string) (NamespaceCandidates, error) {
 // 共用这段读取和解码，避免本地候选与在线候选对拒绝条件产生分歧。
 // 库内条目无法解析或 context 不再匹配时返回真实配置错误，而不是“外部修改”。
 func (w activation) activeManaged(env string) (kube.Active, error) {
-	if w.marker != "" {
-		if _, err := w.Scope(); err != nil {
-			return kube.Active{}, err
-		}
-		return w.loader.Current(w.defaultPath(), w.env)
-	}
-	active, entry, err := w.ReadActive(env)
+	scope, err := w.Scope()
 	if err != nil {
 		return kube.Active{}, err
 	}
-	if entry != nil {
-		return active, nil
+	if scope != "global" {
+		return w.loader.Current(w.defaultPath(), w.env)
 	}
-	return kube.Active{}, w.unmanagedReason(active)
-}
-
-// unmanagedReason 区分真正的库外配置与库内条目损坏。
-// ReadActive 无法认领条目时，这里按来源重新读取并给出配置层原因。
-func (w activation) unmanagedReason(active kube.Active) error {
-	notManaged := errors.New("current kubeconfig is not a managed entry; switch to a managed entry first")
-	if len(active.Origins) == 0 {
-		return notManaged
-	}
-	id := w.managedOrigin(active.Origins[0])
-	if id == "" {
-		return notManaged
-	}
-	for _, origin := range active.Origins[1:] {
-		if w.managedOrigin(origin) != id {
-			return notManaged
-		}
-	}
-	var reason error
-	err := w.store.InTransaction(func(tx library.Transaction) error {
-		entry, err := managed.Find(tx, id)
-		if err != nil {
-			reason = err
-			return nil
-		}
-		_, _, _, reason = managed.Reconcile(tx, entry)
-		return nil
-	})
+	state, err := w.effective(env, false)
 	if err != nil {
-		return err
+		return kube.Active{}, err
 	}
-	if reason != nil {
-		return reason
-	}
-	return errors.New("managed entry context does not match the active config; re-import or switch to another entry")
+	return state.active, state.entryErr
 }
 
 // offlineCandidates 汇总当前命名空间、"default" 和库内条目配置中的命名空间。
@@ -193,28 +156,25 @@ func (w activation) Switch(env, namespace string) (change NamespaceChange, err e
 	if err := kube.ValidateNamespace(namespace); err != nil {
 		return change, err
 	}
-	if w.marker != "" {
+	scope, err := w.Scope()
+	if err != nil {
+		return change, err
+	}
+	if scope != "global" {
 		entry, err := w.changeCopy("", namespace)
 		return NamespaceChange{Name: entry.Name, ID: entry.ID, Namespace: namespace}, err
 	}
 	err = w.defaultLock(func() error {
-		active, entry, err := w.readActive(env)
-		if err != nil {
-			return err
-		}
-		if entry == nil {
-			return w.unmanagedReason(active)
-		}
 		return w.store.InTransaction(func(tx library.Transaction) error {
-			fresh, err := managed.Find(tx, entry.ID)
+			active, err := w.loader.Current(w.defaultPath(), env)
 			if err != nil {
 				return err
 			}
-			// 读取后可能又被其他工具改写；先接管当前内容，再基于它改 namespace。
-			fresh, _, _, err = managed.Reconcile(tx, fresh)
+			entry, err := w.activeEntry(tx, active)
 			if err != nil {
 				return err
 			}
+			fresh := *entry
 			data, err := tx.Read(fresh)
 			if err != nil {
 				return err

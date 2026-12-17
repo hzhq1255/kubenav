@@ -23,7 +23,7 @@
 - **全局默认只改软链。** 目标已存在且不是软链时拒绝覆盖；新链接先在同目录创建临时链接，再 `rename` 到目标；已指向同一路径时只做持久化。切换成功后同步 `.kube` 和 HOME 目录项。
 - **删除提交复核。** `PlanRemoval` 生成 `RemovalPreview`（条目、路径、API 地址、当前会话引用）；`Commit` 重新加锁，要求条目名称和摘要未变化、仍未成为全局默认，然后先同步默认入口再删除条目和凭据文件。
 - **会话切换不改全局默认。** `NewRuntime` 绑定进程标记和配置入口。`Open` 创建副本或原地切换；`Attach` 登记进程，`Close` 回收。复制时相对证书、密钥、令牌文件和相对可执行路径以受管文件目录为基准。
-- **命名空间写入是共享的。** `Switch` 只改当前生效受管条目当前 context 的 namespace，保留 ID、管理信息和探测历史；生效配置不是受管条目时拒绝写入，不尝试降级为库外修改。
+- **命名空间写入遵循作用域。** `Switch` 在会话内只改副本；普通终端只改当前生效受管条目的 namespace。`Current` 同时返回实际来源和全局默认，终端层不再分次查询拼接。
 - **取消优先。** `CandidatesContext` 在调用方取消或超时时返回 `ctx.Err()`，不用离线候选掩盖取消；只有列表请求自身失败且上下文仍有效时才回退。
 - **错误不带凭据。** 只返回固定分类和可操作原因；不返回 kubeconfig 正文、token 或下游原始响应。
 - **视图数据在终端层。** `Current` 和 `RemovalPreview` 是稳定数据；`currentDetailFields`、删除预览的字段顺序和文案由 `internal/terminal` 生成，本包不返回 `detailField` 或 TUI 文档。
@@ -36,6 +36,7 @@
 | --- | --- |
 | `Environment`、`New` | 环境读取、全局/会话切换、删除规划 |
 | `Current(env)`、`Current` 值 | 实际生效详情、配置来源顺序、context/cluster/user 来源和可认领条目 |
+| `Effective(env)` | 仅查询实际生效环境，提示符和 getter 无需全局默认关联 |
 | `ReadActive(env)` | 同时返回 `kube.Active` 和可认领条目；供探测复用 |
 | `DefaultID()` | 全局默认指向的受管 ID；无法识别时为空 |
 | `PrepareSwitch(id)`、`SwitchDefault(id)` | 校验后按当前作用域切换副本或默认软链 |
@@ -57,7 +58,7 @@
 
 | 改动 | 约束 |
 | --- | --- |
-| 调整认领条件 | 同步 `ReadActive`、`Current` 和 `unmanagedReason`；保持“实际生效”与“库内条目”可区分 |
+| 调整认领条件 | 同步 `ReadActive`、`Current` 和 `activeEntry`；保持“实际生效”与“库内条目”可区分 |
 | 新增写入路径 | 沿用“先全局锁、后库锁、锁内复核”的顺序；预览与提交分开 |
 | 改删除判定 | 补全局默认、当前会话引用、检查失败和提交前变化四类用例；`RemovalPreview` 不新增凭据 |
 | 改命名空间来源 | 在线列表仍走 `kube.ListNamespaces`；回退原因只使用固定分类 |

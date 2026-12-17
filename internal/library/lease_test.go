@@ -2,9 +2,77 @@ package library
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestCopyCleanupOwnershipAndRetry(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	s := storeFor(t, filepath.Join(dir, "library"))
+	a := fixedChange("1", "one")
+	mustApply(t, s, a)
+	if err := s.With(func(tx *Session) error {
+		create := func() Lease {
+			l, err := tx.CreateCopy("run", a.Entry.ID, a.Data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return l
+		}
+		l := create()
+		if err := os.Remove(l.Path); err != nil {
+			return err
+		}
+		if err := tx.CloseCopy(l); err != nil {
+			return err
+		}
+		if err := tx.CloseCopy(l); err != nil {
+			return err
+		}
+		assertMissing(t, filepath.Dir(l.Path))
+		l = create()
+		other := filepath.Join(dir, "other")
+		if err := createPrivateFile(other, a.Data); err != nil {
+			return err
+		}
+		if err := os.Rename(other, l.Path); err != nil {
+			return err
+		}
+		if _, _, err := tx.ReadCopy(l.ID, l.Path); !errors.Is(err, errCopyIdentity) {
+			t.Fatal("accepted replacement")
+		}
+		if err := tx.CloseCopy(l); !errors.Is(err, errCopyIdentity) {
+			t.Fatal("removed replacement")
+		}
+		if _, err := tx.db.Exec("UPDATE sessions SET owner_start='reused',waiter_start='reused'"); err != nil {
+			return err
+		}
+		if processStart(os.Getpid()) != "" {
+			if n, err := tx.CopyReferences(a.Entry.ID); err != nil || n != 0 {
+				t.Fatalf("stale reference: %d %v", n, err)
+			}
+		}
+		if err := tx.reapCopies(); err != nil {
+			return err
+		}
+		assertMode(t, l.Path, 0600)
+		if err := os.Remove(l.Path); err != nil {
+			return err
+		}
+		if err := os.Symlink(s.Path(a.Entry.ID), l.Path); err != nil {
+			return err
+		}
+		if err := tx.CloseCopy(l); !errors.Is(err, errCopyIdentity) {
+			t.Fatal("accepted symlink")
+		}
+		assertMode(t, s.Path(a.Entry.ID), 0600)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestCopyRecoveryAndSnapshotBoundary(t *testing.T) {
 	dir := t.TempDir()
@@ -23,7 +91,11 @@ func TestCopyRecoveryAndSnapshotBoundary(t *testing.T) {
 		if err := createPrivateFile(l.Path+".next", b.Data); err != nil {
 			return err
 		}
-		_, err = tx.db.Exec("UPDATE sessions SET next_entry=?,next_digest=?", b.Entry.ID, b.Entry.Digest)
+		key, err := pathKey(l.Path+".next", 0600)
+		if err != nil {
+			return err
+		}
+		_, err = tx.db.Exec("UPDATE sessions SET next_entry=?,next_digest=?,next_key=?", b.Entry.ID, b.Entry.Digest, key)
 		return err
 	}); err != nil {
 		t.Fatal(err)

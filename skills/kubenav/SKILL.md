@@ -25,7 +25,7 @@ kubenav --help
 - 需要用户持续交互时，在目标终端执行 `kubenav shell NAME [-n NS]`，`exit` 返回父 Shell。代理只执行一次命令时用 `kubenav run NAME [-n NS] -- CMD ...`，使用唯一精确名称或完整 ID。
 - `shell` / `run` 内 `use`、`ns` 和 TUI 切换只改副本；管理命令仍写真实库。切换不会记忆临时 namespace。允许嵌套 `run`，禁止从 `run` 启动 `kubenav shell`。
 
-`KUBECONFIG` 优先于全局软链，子进程可继承。先检查 `kubenav path` 和 `kubenav current -o json`。会话标记与路径冲突时，退出会话后重试，不要强制清除标记。
+`KUBECONFIG` 优先于全局软链，子进程可继承。先检查 `kubenav path` 和 `kubenav current -o json`。标记缺失但仍指向已登记副本、标记与路径冲突或文件被替换时，退出会话后重试，不要强制清除标记或递归删除临时目录。
 
 ## 常用命令
 

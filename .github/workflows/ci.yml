@@ -10,7 +10,32 @@ permissions:
   contents: read
 
 jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Cross-build release candidates
+        run: |
+          for os in linux darwin; do
+            for arch in amd64 arm64; do
+              GOOS="$os" GOARCH="$arch" TAG=ci sh tests/package.sh
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-packages
+          path: dist/*.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
   verify:
+    needs: packages
     strategy:
       fail-fast: false
       matrix:
@@ -34,6 +59,14 @@ jobs:
         run: go mod download
       - name: Check docs
         run: python3 .agents/skills/docs-maintenance/scripts/check_docs.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-packages
+          path: dist
+      - name: Verify packaged binary on native host
+        run: |
+          tar -xzf "dist/kubenav_ci_$(go env GOOS)_$(go env GOARCH).tar.gz" -C "$RUNNER_TEMP"
+          zsh -f tests/shell.zsh "$RUNNER_TEMP/kubenav"
       - name: Build and test offline
         env:
           GOPROXY: "off"
@@ -41,9 +74,7 @@ jobs:
         run: |
           go vet ./...
           go test -v -count=1 -timeout 90s ./...
-          go build -o "$RUNNER_TEMP/kubenav" ./cmd/kubenav
           zsh -n kubenav.plugin.zsh
-          zsh -f tests/shell.zsh "$RUNNER_TEMP/kubenav"
       - name: Race detector
         if: matrix.os == 'ubuntu-24.04'
         run: CGO_ENABLED=1 go test -race ./...
@@ -65,5 +96,13 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y tmux zsh openssl
       - name: Download Go dependencies
         run: go mod download
+      - uses: actions/checkout@v6
+        with:
+          ref: 459ce6a28aa15e07f26ffd42233bcc40d1b40985
+          path: baseline-0.3.1
+          persist-credentials: false
+      - name: Build historical baseline
+        working-directory: baseline-0.3.1
+        run: CGO_ENABLED=1 go build -mod=readonly -o "$RUNNER_TEMP/kubenav-0.3.1" ./cmd/kubenav
       - name: tmux end-to-end
-        run: python3 tests/e2e.py
+        run: python3 tests/e2e.py --baseline "$RUNNER_TEMP/kubenav-0.3.1"

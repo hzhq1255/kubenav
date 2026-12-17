@@ -30,7 +30,7 @@ function _kubenav_use_complete() {
 () {
     emulate -L zsh
     local shortcut=${KUBENAV_ALIAS:-kn}
-    if (( $+functions[compdef] )); then
+    if (( $+functions[compdef] )) && [[ -z ${_comps[kubenav]-} ]]; then
         compdef _kubenav_complete kubenav
     fi
     if [[ $shortcut != [a-zA-Z_]* || $shortcut == *[^a-zA-Z0-9_-]* || $shortcut == kubenav ]] ||

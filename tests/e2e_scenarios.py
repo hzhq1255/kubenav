@@ -275,7 +275,36 @@ def zsh_sessions_protocol(s):
     for name in ("alpha", "beta", "global"):
         s.cli("use", ids[name])
     s.check(s.default.readlink() == paths["global"], "第三个全局选择独立于两个 zsh")
+    def assert_scope(scope, name, namespace, *prefix, env=None):
+        raw=s.cli(*prefix,"current","-o","json",env=env,absent=(SECRET,)).stdout
+        value=json.loads(raw)
+        expected={"id":ids[name],"name":name} if name else None
+        s.check(set(value)=={"scope","entry","globalDefault","effective","configPaths"} and
+                value["scope"]==scope and value["entry"]==expected and
+                value["globalDefault"]=={"id":ids["global"],"name":"global"} and
+                value["effective"]["namespace"]==namespace and value["configPaths"],
+                f"{scope} 实际作用域、来源、全局默认与 namespace 一致")
+        return value
+    assert_scope("global","global","ns-global")
+    assert_scope("run","alpha","isolated","run","alpha","-n","isolated","--","kubenav")
+    for pane in (alpha,beta):
+        s.command(("shell","alpha","-n",f"team-{pane}"),pane=pane)
+        s.command("kubenav current -o json > scope.json",pane=pane)
+        value=json.loads((s.root/"scope.json").read_text())
+        s.check(value["scope"]=="session" and value["entry"]["id"]==ids["alpha"] and
+                value["effective"]["namespace"]==f"team-{pane}" and
+                value["globalDefault"]["id"]==ids["global"],"同源会话使用各自的临时 namespace")
+    for pane in (alpha,beta):
+        s.command(("current","--get-namespace"),pane=pane,expected=(f"team-{pane}",))
+    s.command("kubenav run alpha -n left -- kubenav current --get-namespace > left.out & p=$!; "
+              "kubenav run alpha -n right -- kubenav current --get-namespace > right.out && "
+              "wait $p && [[ $(<left.out) == left && $(<right.out) == right && "
+              "$(kubenav current --get-namespace) == team-alpha ]]",pane=alpha)
+    s.command(("shell","--shell","bash"),pane=alpha,code=1,expected=("exit the session",))
+    s.command(("shell","beta","--shell","bash"),pane=alpha,code=1)
+    s.command(("current","--get-namespace"),pane=alpha,expected=("team-alpha",))
     for pane in (alpha, beta):
+        s.command(("shell",pane),pane=pane)
         target = shlex.quote(str(paths[pane]))
         s.command(f"[[ $KUBECONFIG != {target} && $(kubenav path) == $KUBECONFIG && "
                   f"$(kubenav current --get-namespace) == ns-{pane} ]]", pane=pane)
@@ -291,10 +320,16 @@ def zsh_sessions_protocol(s):
     record = s.root / "foreground-path"
     s.input(alpha, "kubenav run alpha -- sh -c " + shlex.quote(
         'test -t 0 && test -t 1 && echo "$KUBECONFIG" > foreground-path && '
-        'printf "ready-%s\\n" foreground && while read -r line; do printf "received:%s\\n" "$line"; done'))
+        'printf "ready-%s\\n" foreground && while read -r line; do printf "received:%s\\n" "$line"; '
+        'case "$line" in resize-*) while [ "$(stty size)" != "30 ${line#resize-}" ]; do sleep 0.05; done; stty size;; esac; done'))
     s.wait(alpha, "ready-foreground")
     copy = Path(record.read_text().strip())
     s.check(copy.is_file() and copy != paths["alpha"], "前台 run 使用独立副本")
+    for width in (80,120):
+        s.mux("resize-window","-t",f"={alpha}:0","-x",str(width),"-y","30")
+        s.input(alpha,f"resize-{width}")
+        s.wait(alpha,f"received:resize-{width}",f"30 {width}")
+    s.mux("resize-window","-t",f"={alpha}:0","-x","180","-y","42")
     s.keys(alpha, "C-z")
     s.wait(alpha, "suspended")
     s.check(copy.exists(), "挂起期间保留副本")
@@ -335,6 +370,8 @@ def zsh_sessions_protocol(s):
     outside = fixture(s.root / "outside.yaml", "outside-context", auth={},
                       server="https://127.0.0.1:1")
     external = {"KUBECONFIG": f"{outside}{os.pathsep}{paths['alpha']}"}
+    value=assert_scope("environment",None,"lab",env=external)
+    s.check(value["configPaths"]==[str(outside),str(paths["alpha"])],"外部多路径保持原始优先级")
     plain(s.cli("current", "--get-config-name", env=external), b"outside-context\n", s,
           "库外 context 名称及 KUBECONFIG 合并顺序优先于默认")
     plain(s.cli("current", "--get-user", env=external), b"\n", s, "未配置用户时输出空行")
@@ -948,3 +985,48 @@ def historical_cli_protocol(s):
                     f"{args[0]} 的失败或取消不串入机器流，并保留诊断含义")
     s.check(s.config_files() == before and s.default.readlink() == managed(s, first),
             "旧库读取和取消操作不改变条目或原默认")
+
+    # 两个独立的旧库：外部合法编辑与已有空布局均由真实历史二进制产生。
+    old = s.root / "old"
+    target = s.root / "empty"
+    def legacy(root, *args, **kwargs):
+        return s.cli(*args, env={"KUBENAV_HOME":str(root)},binary=s.baseline,**kwargs)
+    for root in (old,target):
+        legacy(root,"import","--no-edit",s.root/"first.yaml",stdin=b"y\n")
+    old_env={"KUBENAV_HOME":str(old)}
+    legacy(old,"use","first")
+    external_env={**old_env,"KUBECONFIG":str(s.root/"second.yaml")}
+    path=Path(s.cli("path","first",env=old_env).stdout.decode().strip())
+    original=path.read_bytes()
+    db_before=(old/"kswitch.db").read_bytes()
+    def check_external():
+        for flag in ("--prompt","--get-context","--get-config-name","--get-cluster","--get-user","--get-namespace"):
+            expected=s.cli("current",flag,binary=s.baseline,env=external_env)
+            plain(s.cli("current",flag,env=external_env),expected.stdout,s,"纯外部配置保持旧版协议："+flag)
+        s.check((old/"kswitch.db").read_bytes()==db_before and not (old/"backups").exists(),
+                "单字段和提示符读取不打开无关旧库或触发迁移")
+    check_external()
+    path.write_bytes(b"bad: [")
+    check_external()
+    s.cli("ls",env=old_env,code=1)
+    s.check(not list((old/"backups").glob("*.tgz")),"无效配置阻止迁移")
+    path.write_bytes(original+b"\n# external edit\n")
+    s.cli("ls",env=old_env)
+    archive,=(old/"backups").glob("*.tgz")
+    restored=s.root/"downgrade"
+    legacy(restored,"restore",archive,stdin=b"y\n")
+    s.check((restored/"configs"/path.name).read_bytes()==path.read_bytes(),
+            "旧版可恢复合法编辑后的迁移备份")
+    legacy(target,"rm","first",stdin=b"y\n")
+    before_db=(target/"kswitch.db").read_bytes()
+    s.cli("restore",archive,"--to",target,stdin=b"n\n",code=2)
+    s.check((target/"kswitch.db").read_bytes()==before_db and not (target/"backups").exists(),
+            "取消恢复不升级空旧库")
+    s.cli("restore",archive,"--to",target,stdin=b"y\n")
+    retained,=(target/"backups").glob("*.tgz")
+    saved=retained.read_bytes()
+    target_env={"KUBENAV_HOME":str(target)}
+    s.cli("rm","first",env=target_env,stdin=b"y\n")
+    s.cli("restore",archive,"--to",target,stdin=b"y\n")
+    s.check(retained.read_bytes()==saved and (target/"configs"/path.name).read_bytes()==path.read_bytes(),
+            "空 v1 和已有备份的空 v2 均可恢复，历史备份原样保留")

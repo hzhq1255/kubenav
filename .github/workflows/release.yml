@@ -21,22 +21,12 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Build
-        env:
-          CGO_ENABLED: "0"
-          GO111MODULE: "on"
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-        run: |
-          mkdir -p dist
-          go build -trimpath -ldflags "-s -w" -o dist/kubenav ./cmd/kubenav
-      - name: Package
+      - name: Build and package
         env:
           TAG: ${{ github.ref_name }}
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-        run: |
-          tar -C dist -czf "dist/kubenav_${TAG}_${GOOS}_${GOARCH}.tar.gz" kubenav
+        run: sh tests/package.sh
       - uses: actions/upload-artifact@v4
         with:
           name: kubenav-${{ matrix.goos }}-${{ matrix.goarch }}

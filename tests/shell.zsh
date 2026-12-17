@@ -49,7 +49,9 @@ done
     knav alpha
     function knav() { print legacy; }
     compdef _files knav
+    compdef _files kubenav
     source "$plugin" 2>"$sandbox/conflict"
+    [[ $_comps[kubenav] == _files ]]
     [[ $(knav) == legacy && $_comps[knav] == _files && -s $sandbox/conflict ]]
 )
 rm "$HOME/.kube/config"
@@ -59,6 +61,57 @@ cmp -s "$sandbox/global.yaml" "$HOME/.kube/config"
 mv "$HOME/.kube/config" "$HOME/.kube/config.original"
 kn global
 initial=$(readlink "$HOME/.kube/config")
+kubenav ls -o json | grep -q '"alpha"'
+cat > "$sandbox/selected-shell" <<'EOF'
+#!/bin/sh
+set -eu
+test "$#" = 1 && test "$1" = -i || exit 1
+test "$(kubenav current --get-namespace)" = selected
+echo "$KUBECONFIG"
+EOF
+chmod 700 "$sandbox/selected-shell"
+selected=$(SHELL=/nonexistent kubenav shell alpha --shell "$sandbox/selected-shell" -n selected)
+[[ -n $selected && ! -e $selected ]]
+selected=$(SHELL="$sandbox/selected-shell" kubenav shell alpha -n selected)
+[[ -n $selected && ! -e $selected ]]
+if kubenav shell alpha --shell "$sandbox/alpha.yaml"; then exit 1; fi
+[[ -z $(find "$sandbox" -name 'kubenav-*' -type d -mindepth 1 -print) ]]
+kubenav run alpha -- zsh -fc '
+    set -eu
+    source "$1"
+    print -r -- "$KUBECONFIG" > "$2/edited.copy"
+    print -r -- "# valid external edit" >> "$KUBECONFIG"
+    kubenav current -o json | grep -Eq "\"scope\"[[:space:]]*:[[:space:]]*\"run\""
+    kubenav ns private
+    [[ $(kubenav current --get-namespace) == private ]]
+    unset KUBENAV_SESSION
+    if kn beta || kubenav ns other || kubenav shell beta || kubenav run beta -- true; then exit 1; fi
+    if [[ ${KUBECONFIG:h}/CONFIG -ef $KUBECONFIG ]]; then
+        if KUBECONFIG="${KUBECONFIG:h}/CONFIG" kn beta; then exit 1; fi
+    fi
+    ln "$KUBECONFIG" "$2/hard-link"
+    ln -s "$KUBECONFIG" "$2/soft-link"
+    for alias_path in "$2/hard-link" "$2/soft-link" "$2/global.yaml:$2/hard-link"; do
+        if KUBECONFIG="$alias_path" kn beta; then exit 1; fi
+    done
+    rm "$2/hard-link" "$2/soft-link"
+    [[ $(kubenav current --get-namespace) == private ]]
+    print -r -- "# edited again" >> "$KUBECONFIG"
+    touch "${KUBECONFIG:h}/other"
+' child "$plugin" "$sandbox"
+edited=$(<"$sandbox/edited.copy")
+[[ ! -e $edited && -e ${edited:h}/other && $(readlink "$HOME/.kube/config") == "$initial" ]]
+kubenav run alpha -- true
+rc=0
+print -r -- n | kubenav rm alpha || rc=$?
+[[ $rc == 2 ]]
+KUBECONFIG="$sandbox/alpha.yaml" kn beta
+[[ $(kubenav current --get-config-name) == beta ]]
+kn global
+for old in -e --env; do
+    if kubenav "$old" alpha || kubenav use "$old" alpha; then exit 1; fi
+done
+[[ $(readlink "$HOME/.kube/config") == "$initial" ]]
 for name in alpha beta; do
     kubenav run "$name" -- zsh -fc '
         set -eu
