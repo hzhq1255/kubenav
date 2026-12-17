@@ -42,7 +42,7 @@
 | 2a · F02 [独立会话](../.agents/specs/2026-12-16-session-scope/issue.md#预期行为) | `shell` 支持 `--shell` 和 `-n`，会话内 `use`、`ns` 和 TUI 只改临时副本及会话状态 | 重复进入原地切换，失败保留原值，退出回收；删除来源前警告，副本继续可用；路径冲突时拒绝写入并提示 |
 | 2a · F03 [单次执行](../.agents/specs/2026-12-16-session-scope/issue.md#run-单目标执行与自动化) | `run NAME -- CMD` 精确选目标，独立副本，支持 `-n` 和嵌套 `run`，拒绝内层 `kubenav shell` | 选目标不读 stdin；透传标准流、交互、信号和退出码；结束回收，不影响外层会话 |
 | 2b · F04 [CLI 标准化](../.agents/specs/2026-12-16-session-scope/issue.md#选项与特殊名称) | 恢复原生参数解析，保留裸调用选择器，移除顶层名称简写、`help` 子命令和 `-e` / `--env`；帮助用 `-h` / `--help` | 选项前后置、`--` 和特殊名称可用；旧选项、未知命令不误切环境 |
-| 2b · F05 [zsh 插件](../.agents/specs/2026-12-16-session-scope/issue.md#zsh-快捷入口改名) | `kn` 转发 `use`，支持 `KUBENAV_ALIAS` 和补全；移除旧包装协议及 kube-ps1 钩子 | 不覆盖已有命令和补全，不改环境或提示符，跨版本对照保留的协议 |
+| 2b · F05 [zsh 插件](../.agents/specs/2026-12-16-session-scope/issue.md#zsh-快捷入口改名) | `kn` 支持 `-e`、`--env`、`--unset`、`KUBENAV_ALIAS` 和补全；移除旧包装协议及 kube-ps1 钩子 | 只按显式请求修改当前终端变量，拒绝脱离隔离副本；保留已有命令、补全和提示符 |
 | 2b · F06 [路径查询](../.agents/specs/2026-12-16-session-scope/issue.md#路径查询) | `path` 原样输出非空 `KUBECONFIG`（含多路径），否则返回全局默认入口；指定名称或 ID 返回单个受管绝对路径 | 只读、非交互，保留软链接入口；路径可确定时不因文件缺失或 YAML 损坏失败 |
 | 3 · F07 [条目详情](../.agents/specs/2026-12-16-machine-output/issue.md#show-目标选择) | `show -o json/yaml` 与 `ls` 共用条目模型 | 精确匹配、无交互、返回单个对象；跨版本对照 `ls` |
 | 3 · F08 [生效环境](../.agents/specs/2026-12-16-machine-output/issue.md#current-分层模型方案-b) | `current -o json/yaml` 区分作用域、来源条目、全局默认和实际生效配置 | 四种作用域与多路径验证，跨版本对照 `--prompt`、`--get-*` |

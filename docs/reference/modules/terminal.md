@@ -8,7 +8,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 
 | 负责 | 不负责 |
 | --- | --- |
-| 解析路径、语言偏好和包装模式，组装 `library.Store` 与各用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
+| 解析路径、语言偏好和 `__kn_env` 请求，组装 `library.Store` 与各用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
 | 注册子命令、解析选项、适配子进程和标准流 | 判定导入冲突、摘要接管或删除引用 |
 | CLI 参数适配、交互菜单、预览/确认和结果输出 | 解析 kubeconfig、探测集群或生成备份归档 |
 | 全屏 TUI、内联选择器和命名空间选择器 | 作为公开 Go SDK 或让界面各自实现写入 |
@@ -17,6 +17,8 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 ## 边界与不变量
 
 ### 共享用例
+
+- `__kn_env` 复用 `Scope`、条目选择器和 `PrepareSwitch`；不调用 `SwitchDefault`。只有 zsh 快捷入口负责导出或清除父 Shell 的变量。见[机器协议](../cli/help.md#机器协议)。
 
 - `app` 持有 `activation.Environment`、`activation.Namespace`、`directory.Directory`、`importconfig.Importer`、`probe.Observation` 和 `transfer.Transfer`，由 `wiring.go` 按能力组装。
 - CLI 和 TUI 调用同一用例方法；界面只决定输入方式、字段顺序、预览排版和结果呈现。TUI 不构造 CLI 参数，也不截取 CLI 输出作为业务判断依据。

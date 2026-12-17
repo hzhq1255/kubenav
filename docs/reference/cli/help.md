@@ -12,4 +12,6 @@
 - `__complete` 按目录顺序输出 ID、显示名称成对的行，名称中的控制字符按展示边界替换。空库输出为空。补全参数不参与筛选。
 - `current --prompt` 和 getter 见 [current](current.md)。数据行不加 ANSI、标签或本地化提示。
 
-在 `compinit` 后加载 `kubenav.plugin.zsh`。插件注册命令补全及 `kn`（可提前设置 `KUBENAV_ALIAS`），冲突时提示并保留已有命令和补全。快捷命令原样转发给 `kubenav use`。不定义 `kubenav` 函数或提示符钩子。
+- 插件内部使用 `__kn_env select [--] [NAME|ID]`，成功时 stdout 仅一个绝对路径和换行，拒绝冒号、CR 和 LF。菜单与诊断走 stderr。`__kn_env unset` 成功时不输出，`__kn_env help` 提供本地化选项说明。失败或取消时不导出变量。
+
+在 `compinit` 后加载 `kubenav.plugin.zsh`。插件注册命令补全及 `kn`（可提前设置 `KUBENAV_ALIAS`），冲突时提示并保留已有命令和补全。`kn --help` 在 `use` 帮助后列出[环境选项](use.md#当前终端的环境变量)，只有快捷入口补全 `-e`、`--env` 和 `--unset`。插件不定义 `kubenav` 函数或提示符钩子。

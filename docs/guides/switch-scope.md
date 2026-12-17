@@ -6,6 +6,17 @@
 
 在普通终端执行 `kubenav use dev`。用 `kubenav current -o json` 查看 `globalDefault` 和 `entry`。如果 `scope` 是 `environment`，先用 `kubenav path` 确认是否有显式 `KUBECONFIG` 覆盖默认入口。
 
+## 只切换当前 zsh 的配置路径
+
+```zsh
+kn -e dev
+kubenav current -o json   # scope 为 environment，globalDefault 不变
+kn --unset
+kubenav path              # 恢复默认入口
+```
+
+也可以用 `kn -e` 交互选择。新建的子进程会继承路径，其他已打开的终端不受影响。`--unset` 直接清除变量，不保留先前的覆盖值。需要临时修改命名空间时用下面的独立副本。
+
 ## 只在当前终端换命名空间
 
 ```sh
@@ -29,4 +40,4 @@ kubenav run dev -- kubenav current -o json
 
 ## 从 0.3 迁移
 
-把 `kubenav dev` 改成 `kubenav use dev`；有插件时可用 `kn dev`。把 `-e` / `use --env` 改成 `shell` 或 `run`。同步更新插件并新开终端，移除旧提示符回调。若修改过会话里的 `KUBECONFIG` 或库目录，`current` 仍按实际配置读取；切换被拒绝时退出会话后重试。
+把 `kubenav dev` 改成 `kubenav use dev`；有插件时可用 `kn dev`。把 `kubenav -e` / `kubenav use --env` 改成 `kn -e`。同步更新插件并新开终端，移除旧提示符回调。若修改过会话里的 `KUBECONFIG` 或库目录，`current` 仍按实际配置读取；切换被拒绝时退出会话后重试。

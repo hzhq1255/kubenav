@@ -77,6 +77,11 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						})
 					}, []string{"id-01", "id-02", lang.text("Service"), lang.text("available"), "v1.35.0",
 						lang.text("identity authentication failed"), "v1:404 → v1beta1:401", lang.text("selected entry no longer exists")}},
+					{"kn", func(out *layoutTTY) {
+						if err := (app{out: out, lang: lang}).shortcutEnv([]string{"help"}); err != nil {
+							t.Fatal(err)
+						}
+					}, []string{lang.text("Zsh shortcut only"), "--env", "--unset", "KUBECONFIG"}},
 					{"help", func(out *layoutTTY) { writeCLIHelp(out, lang, (app{}).cobraRoot()) },
 						[]string{lang.text("Common examples"), lang.text("Switch and inspect"), lang.text("Manage and verify entries"),
 							lang.text("Library and terminal"), "kubenav import [FILE]", "--no-edit", "--get-context", "$XDG_CONFIG_HOME/kswitch/config.json"}},

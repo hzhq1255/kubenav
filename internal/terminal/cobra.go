@@ -16,6 +16,9 @@ const (
 )
 
 func (a app) executeCobra(args []string) error {
+	if len(args) > 0 && args[0] == "__kn_env" {
+		return a.shortcutEnv(args[1:])
+	}
 	root := a.cobraRoot()
 	if len(args) > 0 && args[0] == "__complete" {
 		return a.completeCommand(args[1:])

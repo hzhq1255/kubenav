@@ -38,14 +38,24 @@ done
     words=(kn '')
     CURRENT=2
     _kubenav_use_complete
-    (( ${results[(Ie)alpha]} && ! ${results[(Ie)--env]} ))
+    (( ${results[(Ie)alpha]} && ${results[(Ie)--env]} && ${results[(Ie)-e]} && ${results[(Ie)--unset]} ))
+    results=()
+    words=(kn -e '')
+    CURRENT=3
+    _kubenav_use_complete
+    (( ${results[(Ie)beta]} && ! ${results[(Ie)--unset]} ))
     results=()
     words=(kubenav '')
+    CURRENT=2
     _kubenav_complete
     (( ${results[(Ie)run]} && ${results[(Ie)restore]} && ! ${results[(Ie)alpha]} ))
     KUBENAV_ALIAS=knav
     source "$plugin"
     [[ $_comps[knav] == _kubenav_use_complete ]]
+    knav --env alpha
+    [[ $KUBECONFIG == $(kubenav path alpha) ]]
+    knav --unset
+    (( ! ${+KUBECONFIG} ))
     knav alpha
     function knav() { print legacy; }
     compdef _files knav
@@ -61,6 +71,47 @@ cmp -s "$sandbox/global.yaml" "$HOME/.kube/config"
 mv "$HOME/.kube/config" "$HOME/.kube/config.original"
 kn global
 initial=$(readlink "$HOME/.kube/config")
+(
+    kn -e alp
+    first=$KUBECONFIG
+    [[ $first == $(kubenav path alpha) && $(kubenav current --get-context) == context-alpha ]]
+    [[ $(kn -e --help) == *KUBECONFIG* ]]
+    rc=0
+    kn -e <<< q || rc=$?
+    [[ $rc == 2 && $KUBECONFIG == $first ]]
+    if kn --unset extra || kn -e missing || kn -e alpha beta || kn -e --bad; then exit 1; fi
+    broken=$(kubenav path beta)
+    cp "$broken" "$sandbox/beta.saved"
+    print -r -- 'broken: [' > "$broken"
+    if kn -e beta; then exit 1; fi
+    [[ $KUBECONFIG == $first ]]
+    cat "$sandbox/beta.saved" > "$broken"
+    kn -e <<< 2
+    [[ $KUBECONFIG == $broken && $(readlink "$HOME/.kube/config") == "$initial" ]]
+    kn --unset
+    [[ -z ${KUBECONFIG+x} && $(kubenav current --get-config-name) == global ]]
+    sed 's/alpha/special/g' "$sandbox/alpha.yaml" > "$sandbox/special.yaml"
+    kubenav import --no-edit --name=-name "$sandbox/special.yaml" <<< y
+    kn --env -- -name
+    [[ $(kubenav current --get-config-name) == -name ]]
+    kn --unset
+    kubenav rm -- -name <<< y
+)
+(
+    # 模拟不匹配的二进制，不能把诊断、多路径或被截断的输出当成目标。
+    mkdir "$sandbox/stub"
+    cat > "$sandbox/stub/kubenav" <<'EOF'
+#!/bin/sh
+printf '%s' "$REPLY_PATH"
+EOF
+    chmod 700 "$sandbox/stub/kubenav"
+    export PATH="$sandbox/stub:$PATH" KUBECONFIG=unchanged
+    [[ $(REPLY_PATH=stub kubenav) == stub ]]
+    for response in "$initial" "$initial"$'\n\n' "$initial:$initial"$'\n' "$initial"$'\nmessage\n' "$sandbox/missing"$'\n'; do
+        if REPLY_PATH="$response" kn -e alpha; then exit 1; fi
+        [[ $KUBECONFIG == unchanged ]]
+    done
+)
 kubenav ls -o json | grep -q '"alpha"'
 cat > "$sandbox/selected-shell" <<'EOF'
 #!/bin/sh
@@ -80,11 +131,15 @@ kubenav run alpha -- zsh -fc '
     set -eu
     source "$1"
     print -r -- "$KUBECONFIG" > "$2/edited.copy"
+    if kn -e beta || kn --unset; then exit 1; fi
+    [[ $KUBECONFIG == $(<"$2/edited.copy") ]]
     print -r -- "# valid external edit" >> "$KUBECONFIG"
     kubenav current -o json | grep -Eq "\"scope\"[[:space:]]*:[[:space:]]*\"run\""
     kubenav ns private
     [[ $(kubenav current --get-namespace) == private ]]
     unset KUBENAV_SESSION
+    if kn -e beta || kn --unset; then exit 1; fi
+    [[ $KUBECONFIG == $(<"$2/edited.copy") ]]
     if kn beta || kubenav ns other || kubenav shell beta || kubenav run beta -- true; then exit 1; fi
     if [[ ${KUBECONFIG:h}/CONFIG -ef $KUBECONFIG ]]; then
         if KUBECONFIG="${KUBECONFIG:h}/CONFIG" kn beta; then exit 1; fi
@@ -139,5 +194,4 @@ wait "$beta_pid"
 [[ $(kubenav current --get-user) == operator ]]
 [[ $(kubenav current --get-cluster) == cluster ]]
 [[ $(kubenav current --get-namespace) == ns-global ]]
-if kn -e beta; then exit 1; fi
-[[ $(kn --help) == $(kubenav use -h) ]]
+[[ $(kn --help) == *--env*--unset* ]]

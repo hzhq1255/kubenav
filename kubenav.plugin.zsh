@@ -1,4 +1,4 @@
-# 入口和参数来自二进制；插件不改写当前终端的环境。
+# 只有快捷入口的显式环境操作会改变当前终端的 KUBECONFIG。
 function _kubenav_complete() {
     local -a candidates
     local sub=${words[2]-}
@@ -22,9 +22,45 @@ function _kubenav_complete() {
 }
 
 function _kubenav_use_complete() {
+    if (( CURRENT == 2 )); then
+        compadd -- -e --env --unset
+    elif [[ ${words[2]-} == --unset ]]; then
+        return 0
+    fi
     local -a words=(kubenav use "${words[@]:1}")
     local -i CURRENT=$(( CURRENT+1 ))
     _kubenav_complete
+}
+
+function _kubenav_shortcut() {
+    emulate -L zsh
+    case ${1-} in
+        -h|--help)
+            command kubenav use "$@" && command kubenav __kn_env help ;;
+        --unset)
+            shift
+            command kubenav __kn_env unset "$@" && unset KUBECONFIG ;;
+        -e|--env)
+            shift
+            if (( $# == 1 )) && [[ $1 == -h || $1 == --help ]]; then
+                command kubenav __kn_env help
+                return $?
+            fi
+            local target
+            # 保留结尾换行，拒绝多行输出或路径列表，避免意外加载其他配置。
+            target=$(command kubenav __kn_env select "$@" && print -rn -- .) || return $?
+            if [[ $target != /*$'\n'. ]]; then
+                print -ru2 -- 'kubenav: invalid KUBECONFIG response'
+                return 1
+            fi
+            target=${target%$'\n'.}
+            if [[ $target == *[:$'\r\n']* || ! -f $target ]]; then
+                print -ru2 -- 'kubenav: invalid KUBECONFIG path'
+                return 1
+            fi
+            export KUBECONFIG="$target" ;;
+        *) command kubenav use "$@" ;;
+    esac
 }
 
 () {
@@ -38,7 +74,7 @@ function _kubenav_use_complete() {
         print -ru2 -- 'kubenav: shortcut unavailable; set KUBENAV_ALIAS to another command name'
         return 0
     fi
-    functions[$shortcut]='command kubenav use "$@"'
+    functions[$shortcut]='_kubenav_shortcut "$@"'
     if (( $+functions[compdef] )); then
         compdef _kubenav_use_complete "$shortcut"
     fi

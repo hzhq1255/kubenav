@@ -56,7 +56,7 @@ kubenav tui                  # 全屏管理界面
 
 ## 已知限制
 
-- `kubenav COMMAND --help` 查看子命令。选项可在目标前后；`--` 结束解析。0.4 移除了 `help` 子命令、顶层名称简写和 `-e` / `--env`。
+- `kubenav COMMAND --help` 查看子命令。选项可在目标前后；`--` 结束解析。0.4 移除了 `help` 子命令、顶层名称简写和二进制的 `-e` / `--env`；zsh 快捷入口 `kn -e` 仍可用。
 
 ## 机器可读输出
 
@@ -105,7 +105,9 @@ kubenav tui                  # 全屏管理界面
 
 ## zsh 集成
 
-插件 `kubenav.plugin.zsh` 在 `compinit` 后加载，提供补全和 `kn`（转交 `kubenav use`）。冲突时先设 `KUBENAV_ALIAS` 改名。插件不覆盖主命令或管理提示符。
+插件 `kubenav.plugin.zsh` 在 `compinit` 后加载，提供补全和 `kn`（默认转交 `kubenav use`）。冲突时先设 `KUBENAV_ALIAS` 改名。插件不覆盖主命令或管理提示符。
+
+仅切换用户当前 zsh 的配置时，在目标终端运行 `kn -e [NAME|ID]` 或 `kn --env dev`；不带目标打开选择器，特殊名称用 `kn -e -- -name`。子进程会继承 `KUBECONFIG`，代理在自己的子进程执行不能修改用户终端。`kn --unset` 清除覆盖而非恢复旧值。仍引用共享文件，`ns` 会改原文件；需要独立副本用 `shell` 或 `run`，其中禁止上述环境操作。
 
 ## 选择器
 

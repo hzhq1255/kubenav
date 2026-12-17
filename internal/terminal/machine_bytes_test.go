@@ -9,6 +9,36 @@ import (
 	"github.com/hzhq1255/kubenav/internal/library"
 )
 
+func TestShortcutEnvironmentProtocol(t *testing.T) {
+	env := isolate(t)
+	source := filepath.Join(env.home, "dev.yaml")
+	put(t, source, config("https://dev.invalid", "test-only"))
+	invoke(t, "y\n", "import", "--no-edit", source)
+	path := env.store.Path(entries(t, env.store)[0].ID)
+	for _, tc := range []struct {
+		args  []string
+		input string
+		code  int
+		want  string
+	}{
+		{[]string{"select", "dev"}, "", 0, path + "\n"},
+		{[]string{"select"}, "1\n", 0, path + "\n"},
+		{[]string{"select"}, "q\n", 2, ""},
+		{[]string{"select", "--bad"}, "", 1, ""},
+		{[]string{"select", "dev", "extra"}, "", 1, ""},
+		{[]string{"unset"}, "", 0, ""},
+		{[]string{"unset", "dev"}, "", 1, ""},
+		{[]string{"unknown"}, "", 1, ""},
+		{nil, "", 1, ""},
+	} {
+		var out, diag bytes.Buffer
+		code := Execute(append([]string{"__kn_env"}, tc.args...), strings.NewReader(tc.input), &out, &diag)
+		if code != tc.code || out.String() != tc.want || (tc.input != "" || code != 0) && diag.Len() == 0 {
+			t.Errorf("%v: code=%d stdout=%q stderr=%q", tc.args, code, out.String(), diag.String())
+		}
+	}
+}
+
 // 固定 v0.1.1 的字节，而不是用活动 Cobra 注册或生产 display 函数计算期望值。
 func TestV011MachineOutputBytes(t *testing.T) {
 	env := isolate(t)
@@ -53,6 +83,7 @@ func TestV011MachineOutputBytes(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "--name", "e\u0301环境\t[red]", source)
 	entry := entries(t, store)[0]
 	path := store.Path(entry.ID)
+	check(1, "", "", "__kn_env", "select", entry.ID)
 	for _, ws := range []string{"", "1", "tty"} {
 		t.Setenv("_KSWITCH_ZSH_WRAPPER", ws)
 		check(0, path+"\n", "", "path", entry.ID)

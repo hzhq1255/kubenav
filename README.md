@@ -21,9 +21,18 @@ export PATH="$HOME/.local/bin:$PATH"
 source /path/to/kubenav/kubenav.plugin.zsh
 ```
 
-使用 Oh My Zsh 时，也可将本仓库放在 `${ZSH_CUSTOM:-$ZSH/custom}/plugins/kubenav` 并加入 `plugins=(... kubenav)`。`kn` 等价于 `kubenav use`；如有命名冲突，在加载前设置 `KUBENAV_ALIAS=knav`。
+使用 Oh My Zsh 时，也可将本仓库放在 `${ZSH_CUSTOM:-$ZSH/custom}/plugins/kubenav` 并加入 `plugins=(... kubenav)`。`kn dev` 等价于 `kubenav use dev`；如有命名冲突，在加载前设置 `KUBENAV_ALIAS=knav`。
 
-**从 0.3 升级**：同步更新插件并重开终端。把 `kubenav dev` 改为 `kubenav use dev`，把 `-e` 改为 `shell` 或 `run`，帮助改用 `kubenav --help`、`kubenav use -h`。插件不再覆盖 `kubenav` 或管理提示符。选项可放在目标前后；以 `-` 开头的名称用 `--` 分隔。
+**从 0.3 升级**：同步更新插件并重开终端。把 `kubenav dev` 改为 `kubenav use dev`，把 `kubenav -e dev` 改为 `kn -e dev`，帮助改用 `kubenav --help`、`kn -h`。插件不再覆盖 `kubenav` 或管理提示符。
+
+```zsh
+kn -e                  # 交互选择，只设置当前 zsh 的 KUBECONFIG
+kn --env dev           # 等价于 kn -e dev；子进程继承
+kn -e -- -name         # 目标名以连字符开头
+kn --unset             # 清除 KUBECONFIG，回到全局默认
+```
+
+`kn -e` 直接引用共享受管文件，`ns` 会修改该文件。需要独立副本时用 `kubenav shell` 或 `kubenav run`。详见[切换作用域对照](docs/guides/switch-scope.md)。
 
 ```sh
 kubenav                               # 在内置选择器中搜索并切换

@@ -17,7 +17,7 @@
 | `rm` | `commands/activation` | ✅ [rm](cli/rm.md) |
 | `show` | `commands/directory` | ✅ [show](cli/show.md) |
 | `tui` | `internal/terminal` | ✅ [tui](cli/tui.md) |
-| `use`、裸 `kubenav` | `commands/activation` | ✅ [use](cli/use.md) |
+| `use`、裸 `kubenav`、zsh `kn` | `commands/activation` | ✅ [use 与当前终端环境](cli/use.md) |
 | `shell` | `commands/activation` | ✅ [shell：编号选择与输入继承](cli/shell.md) |
 | `run` | `commands/activation` | ✅ [run：目标与命令分隔](cli/run.md) |
 | `path` | `catalog`、`library` | ✅ [path](cli/path.md) |

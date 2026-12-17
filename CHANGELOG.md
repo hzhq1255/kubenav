@@ -12,6 +12,7 @@
 
 ### 新增
 
+- zsh 快捷入口支持 `kn -e [NAME|ID]`、`kn --env` 和 `kn --unset`。只切换当前终端的 `KUBECONFIG`，仍使用共享文件。隔离会话中拒绝这些操作。
 - `shell NAME` 启动独立交互会话，`run NAME -- CMD ...` 为单次执行创建副本。均支持 `-n`；副本内的 `use`、`ns` 和 TUI 切换不影响全局默认。
 - `path [NAME|ID]` 输出当前入口或受管路径。`show`、`current` 支持 `-o json|yaml`，分别返回条目详情和实际生效环境。
 
@@ -22,7 +23,7 @@
 
 ### 移除
 
-- 顶层名称简写改用 `kubenav use NAME` 或 zsh 快捷命令 `kn NAME`。`help` 改用 `-h` / `--help`。`-e` / `--env` 改用 `shell` 或 `run`。
+- 顶层名称简写改用 `kubenav use NAME` 或 zsh 快捷命令 `kn NAME`。`help` 改用 `-h` / `--help`。二进制移除 `-e` / `--env`，改用 `kn -e`；需要隔离副本时用 `shell` 或 `run`。
 - 请同时更新 zsh 插件并重开终端。插件仅提供补全和快捷入口，不覆盖 `kubenav`，移除 kube-ps1 钩子。快捷名可用 `KUBENAV_ALIAS` 配置。
 
 ## [0.3.1] - 2026-12-15

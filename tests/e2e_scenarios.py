@@ -399,6 +399,19 @@ def zsh_sessions_protocol(s):
     paths = {name: managed(s, entry) for name, entry in ids.items()}
     files = s.config_files()
     s.cli("use","global", expected=("Switched global default:", "global", ids["global"]))
+    for pane in (alpha, beta):
+        s.command(f"source {shlex.quote(str(PLUGIN))}", pane=pane)
+    select = s.start("kn -e", pane=alpha)
+    s.wait(alpha, "Current terminal", "alpha", screen=True)
+    s.text(alpha, "alpha")
+    s.keys(alpha, "Enter")
+    s.finish(select, pane=alpha)
+    s.command(f"kn --env {ids['beta']}", pane=beta)
+    for pane in (alpha, beta):
+        s.command(f"[[ $(kubenav current --get-config-name) == {pane} && "
+                  f"$KUBECONFIG == $(kubenav path {pane}) ]]", pane=pane)
+        s.command("kn --unset && [[ -z ${KUBECONFIG+x} && $(kubenav current --get-config-name) == global ]]", pane=pane)
+    s.check(s.default.readlink() == paths["global"], "快捷入口只切换各自的 KUBECONFIG")
     sessions = {}
     for pane in (alpha,beta):
         sessions[pane] = s.start(("shell",pane),pane=pane)
@@ -441,6 +454,9 @@ def zsh_sessions_protocol(s):
         s.command(f"[[ $KUBECONFIG != {target} && $(kubenav path) == $KUBECONFIG && "
                   f"$(kubenav current --get-namespace) == ns-{pane} ]]", pane=pane)
         s.command("kn missing", pane=pane, code=1)
+        s.command("kn -e global", pane=pane, code=1)
+        s.command("kn --unset", pane=pane, code=1)
+        s.command(f"[[ $(kubenav current --get-config-name) == {pane} ]]", pane=pane)
         s.command(("ns","local"),pane=pane)
         s.command(("shell","global"),pane=pane)
         s.command(f"kn {pane} && [[ $(kubenav current --get-namespace) == ns-{pane} ]]",pane=pane)
@@ -488,6 +504,8 @@ def zsh_sessions_protocol(s):
         s.language(language)
         plain(s.cli("path", ids["alpha"]), os.fsencode(paths["alpha"]) + b"\n", s,
               f"{language} path 输出原始路径字节")
+        plain(s.cli("__kn_env", "select", ids["alpha"]), os.fsencode(paths["alpha"]) + b"\n", s,
+              f"{language} kn -e 仅返回校验后的路径")
         plain(s.cli("current", "--prompt"), b"global\ncontext-global\nns-global\n", s,
               f"{language} current --prompt 输出既有字段与顺序")
         plain(s.cli("__complete"), complete, s, f"{language} __complete 输出无诊断的 ID/名称对")

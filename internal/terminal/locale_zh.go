@@ -8,6 +8,12 @@ var zhCNProbeStatus = map[string]string{
 
 // 键使用英文原文。先翻译模板再填入参数，名称、路径、API 地址等目录数据保留原样。
 var zhCN = map[string]string{
+	"Current terminal · Choose a context":          "当前终端 · 选择环境",
+	"exit shell or run before changing KUBECONFIG": "请先退出 shell 或 run 再修改 KUBECONFIG。",
+	"Zsh shortcut only":                            "仅限 zsh 快捷入口",
+	"Set KUBECONFIG in this shell (shared file)":   "设置当前终端的 KUBECONFIG（共享文件）",
+	"Clear KUBECONFIG in this shell":               "清除当前终端的 KUBECONFIG",
+
 	"Switch the active session or global default": "切换当前独立会话或全局默认",
 	"Start an isolated shell":                     "启动独立 Shell 会话",
 	"Run a command with an isolated config":       "使用独立配置执行命令",

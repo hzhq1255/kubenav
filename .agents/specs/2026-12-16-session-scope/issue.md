@@ -75,7 +75,7 @@ knav dev
 
 ## 选项与特殊名称
 
-`kubenav ls -o json dev` 与 `kubenav ls dev -o json` 等价。未知选项报错，不触发切换。`kn` 原样转交 `use`：`kn help` 选择名为 `help` 的条目，`kn --help` 显示帮助，`kn -- --help` 与 `kubenav use -- --help` 都选择名为 `--help` 的条目。`kn -e` 是旧选项错误，`kn -- -e` 则按字面名称选择。
+`kubenav ls -o json dev` 与 `kubenav ls dev -o json` 等价。未知选项报错，不触发切换。`kn help` 选择名为 `help` 的条目，`kn --help` 显示帮助，`kn -- --help` 与 `kubenav use -- --help` 都选择名为 `--help` 的条目。F05 保留 `kn -e [NAME|ID]` / `kn --env` 设置当前 zsh 的共享文件路径，`kn --unset` 清除覆盖；隔离会话内拒绝两种操作。`kn -- -e` 则按字面名称选择。
 
 ## 选择交互 Shell
 

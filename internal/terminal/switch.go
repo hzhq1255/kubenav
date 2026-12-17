@@ -1,12 +1,71 @@
 package terminal
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/spf13/cobra"
 )
+
+// shortcutEnv 只为 zsh 快捷入口解析环境操作。选择结果走 stdout，菜单和诊断走 stderr。
+func (a app) shortcutEnv(args []string) error {
+	if len(args) == 0 {
+		return flagSyntax
+	}
+	op, args := args[0], args[1:]
+	switch op {
+	case "help":
+		if len(args) != 0 {
+			return flagSyntax
+		}
+		u := newCLIUI(a.out, a.lang)
+		u.heading(a.lang.text("Zsh shortcut only"))
+		writeHelpLine(u, uiIndent, "-e, --env [NAME|ID]", a.lang.text("Set KUBECONFIG in this shell (shared file)"))
+		writeHelpLine(u, uiIndent, "--unset", a.lang.text("Clear KUBECONFIG in this shell"))
+		return nil
+	case "unset":
+		if len(args) != 0 {
+			return flagSyntax
+		}
+	case "select":
+		if len(args) > 0 && args[0] == "--" {
+			args = args[1:]
+		} else if len(args) > 0 && strings.HasPrefix(args[0], "-") {
+			return flagSyntax
+		}
+		if len(args) > 1 {
+			return flagSyntax
+		}
+	default:
+		return flagSyntax
+	}
+	scope, err := a.runtime.Scope()
+	if err != nil {
+		return err
+	}
+	if scope != "global" {
+		return errors.New("exit shell or run before changing KUBECONFIG")
+	}
+	if op == "unset" {
+		return nil
+	}
+	item, err := a.chooseWithTitle(strings.Join(args, ""), "Current terminal · Choose a context")
+	if err != nil {
+		return err
+	}
+	path := a.directory.ConfigPath(item.ID)
+	if strings.ContainsAny(path, ":\r\n") {
+		return errors.New("managed path cannot be represented as one KUBECONFIG entry")
+	}
+	if _, err := a.environment.PrepareSwitch(item.ID); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(a.out, path)
+	return err
+}
 
 func (a app) use(query string) error {
 	title := "Global default · Choose a context"
