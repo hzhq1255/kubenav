@@ -1,5 +1,7 @@
 # 版本与发布
 
+> 核对基准：2026-12-18 / `main@88bd4cd`，补充发布前 Skill 同步与候选提交核验。
+
 KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`，标签格式为 `vMAJOR.MINOR.PATCH`。本文规定版本判定、更新日志和发布流程。
 
 ## 版本判定
@@ -33,20 +35,20 @@ KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PAT
 
 ## 知识库同步门禁
 
-凡包含命令、选项、退出码、机器协议、副作用、包职责或用户工作流变化的发版，必须按上一个发布标签到当前 `HEAD` 的 diff 复核 `docs/`：
+每次发版（含补丁）都要确认上一个正式发布标签，按该标签到候选 `HEAD` 的差异复核 `docs/` 和 `skills/kubenav/`：
 
 ```sh
-prev=$(git describe --tags --abbrev=0)
-git diff --name-status "$prev"..HEAD -- cmd internal kubenav.plugin.zsh README.md CHANGELOG.md docs
+prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*')
+git diff --name-status "$prev"..HEAD
 ```
 
 需要可重复的纯文本报告时，运行：
 
 ```sh
-python3 .agents/skills/docs-maintenance/scripts/release_diff.py
+python3 .agents/skills/docs-maintenance/scripts/release_diff.py --from "$prev"
 ```
 
-脚本按 `terminal` / `code` / `docs` / `tests` 分组列出变更并打印复核提示；它不判断语义，也不会因为缺少 `docs/` diff 直接失败。
+脚本分组列出变更并打印复核提示。文件列表只用于定位，仍需对照实现与测试核对内容。
 
 按 diff 区域核对：
 
@@ -66,13 +68,30 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 
 `check_docs.py` 只校验链接、索引和核对基准，不能代替 diff 复核。行为变化未同步对应知识库时，**不得创建发布标签**。
 
+## Skill 同步门禁
+
+逐项对照同一范围的变更，核对 `skills/kubenav/`：
+
+- 命令、参数、退出码、机器协议、副作用、作用域和安全边界：检查 `SKILL.md` 的指令和示例。
+- 安装、平台、插件和工作流：检查 `references/` 及正文引用。
+- 操作步骤或判断依据变化：检查 `evals/evals.json` 的场景与断言，按需更新数据集版本、检查规则和 `TESTING.md`。
+
+每次执行[评测流程](../skills/kubenav/TESTING.md)的 L1/L2。CI 运行以下结构校验和校验器单测：
+
+```sh
+python3 .agents/skills/skill-eval/scripts/check_suite.py skills/kubenav .agents/skills/release
+python3 -B -m unittest discover -s .agents/skills/skill-eval/tests -v
+```
+
+在 PR 或发布记录中列出同步文件或无需修改的依据。缺少必要同步、未完成复核或必检失败时不得打标签。L3 模型行为回归单列实际结果或未运行原因，不能用静态检查代替；同时分发 Skill 时还须完成 L4 分发冒烟。
+
 ## 发布流程
 
 PR CI 用 `tests/package.sh` 在 Linux 构建四份候选归档，各目标平台解包后执行隔离 zsh 测试。E2E 使用固定的 0.3.1 源码构建历史基线。标签工作流复用同一打包脚本；正式发布后仍需核对实际归档和校验和。
 
-1. 在 `main` 上确认 CI 通过，工作区干净，满足[测试门禁](#测试门禁)。
-2. 按上文判定版本号，更新 `CHANGELOG.md` 并提交。
-3. 按[知识库同步门禁](#知识库同步门禁)复核上一个发布标签到 `HEAD` 的 `docs/` diff，并运行检查；未通过时不要继续。
+1. 按 [release Skill](../.agents/skills/release/SKILL.md) 确定发布范围和版本，更新 `CHANGELOG.md`，经授权提交并合入 `main`。
+2. 对最终候选提交执行[知识库同步门禁](#知识库同步门禁)和 [Skill 同步门禁](#skill-同步门禁)。
+3. 核对[测试门禁](#测试门禁)、架构评审和 main CI。工作区须干净，本地 `main`、远端 `main` 和通过 CI 的提交须一致；提交变化后重新核对。
 4. 在 `main` 的最新提交上创建附注标签：
 
    ```sh

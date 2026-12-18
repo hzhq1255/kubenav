@@ -20,6 +20,10 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+      - name: Check Skill datasets and validator
+        run: |
+          python3 .agents/skills/skill-eval/scripts/check_suite.py skills/kubenav .agents/skills/release
+          python3 -B -m unittest discover -s .agents/skills/skill-eval/tests -v
       - name: Cross-build release candidates
         run: |
           for os in linux darwin; do

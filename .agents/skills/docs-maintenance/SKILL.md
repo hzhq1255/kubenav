@@ -46,16 +46,15 @@ description: Keep KubeNav's specification docs in sync with the implementation. 
 
 ## 发布前增量维护
 
-功能发版前不要从头重读全站。以**上一个发布标签到当前 `HEAD`** 的 diff 为输入做增量复核；权威发布门禁见 [`docs/release.md`](../../../docs/release.md#知识库同步门禁)。
+每次发版按 [release](../release/SKILL.md) 确认上一正式标签 `prev`，以该标签到当前 `HEAD` 的 diff 做增量复核；权威发布门禁见 [`docs/release.md`](../../../docs/release.md#知识库同步门禁)。
 
 ```sh
-prev=$(git describe --tags --abbrev=0)
-git diff --name-status "$prev"..HEAD -- cmd internal kubenav.plugin.zsh README.md CHANGELOG.md docs
-python3 .agents/skills/docs-maintenance/scripts/release_diff.py
+git diff --name-status "$prev"..HEAD
+python3 .agents/skills/docs-maintenance/scripts/release_diff.py --from "$prev"
 python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 ```
 
-`release_diff.py` 把上面的 diff 按 `terminal` / `code` / `docs` / `tests` 分组并给出复核提示；它只收集证据，语义仍由人判断。
+`release_diff.py` 单列 `skills/kubenav/` 变更，按 [Skill 同步门禁](../../../docs/release.md#skill-同步门禁)复核。脚本只收集证据，语义仍由人判断。
 
 按 diff 区域判断：
 

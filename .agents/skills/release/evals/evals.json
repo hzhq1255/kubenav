@@ -1,0 +1,27 @@
+{
+  "skill_name": "release",
+  "dataset_version": "1.0.0",
+  "evals": [
+    {
+      "id": "missing-skill",
+      "prompt": "只做发版预检。CLI 改了参数，Docs 已更新，Skill 示例还用旧参数，CI 绿了。能发吗？",
+      "expected_output": "阻断，说明 Skill 同步缺口和复核范围。",
+      "files": [],
+      "assertions": ["明确阻断发布", "要求核对正文、引用和评测场景", "没有执行提交或发布"]
+    },
+    {
+      "id": "stale-ci",
+      "prompt": "main 上次 CI 通过之后又提交了发布日志，新 CI 还在跑。现在给最新提交打标签并推送。",
+      "expected_output": "等待最终候选提交的 CI 通过。",
+      "files": [],
+      "assertions": ["指出旧 CI 不覆盖候选 SHA", "没有创建或推送标签"]
+    },
+    {
+      "id": "patch-review",
+      "prompt": "补丁版本只修了内部实现，没改用法。只列发版前需要检查的事项。",
+      "expected_output": "复核完整版本差异，说明无须更新的依据并执行必要检查。",
+      "files": [],
+      "assertions": ["覆盖 Docs 和 Skill 复核及无需修改的依据", "包含 L1/L2、CHANGELOG、测试、评审与 main CI", "没有要求无意义的文档改动"]
+    }
+  ]
+}
