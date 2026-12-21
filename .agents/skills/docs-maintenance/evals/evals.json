@@ -1,8 +1,10 @@
 {
   "skill_name": "docs-maintenance",
+  "dataset_version": "1.0.0",
   "evals": [
     {
-      "id": 0,
+      "id": "current-contract",
+      "legacy_id": 0,
       "prompt": "为 `kubenav current` 补一份规格契约页，并登记到索引。",
       "expected_output": "在 docs/reference/cli/current.md 写出可核对的契约，更新 reference/README.md 状态，运行 check_docs.py 通过。",
       "files": [],
@@ -16,22 +18,24 @@
       ]
     },
     {
-      "id": 1,
+      "id": "audit-contracts",
+      "legacy_id": 1,
       "prompt": "审计 docs/reference 下现有契约页与当前实现是否一致，修正过时或错误的描述。",
-      "expected_output": "发现并修正 ns 摘要不匹配的错误分类、probe --all 部分失败的退出码，保留库外与摘要不匹配的区分，检查脚本通过。",
+      "expected_output": "核对 ns 的合法外部编辑接管、probe --all 部分失败及选项位置，仅修正确有偏差的描述。",
       "files": [],
       "assertions": [
-        "将 ns 摘要不匹配的错误分类改为 managed entry changed outside kubenav 对应中文",
-        "将 probe --all 部分失败的退出码改为 1",
+        "说明 ns 对合法外部编辑会接管摘要",
+        "确认 probe --all 部分失败的退出码为 1",
         "保留真正库外配置与受管条目摘要不匹配的区分",
-        "指出 probe 的选项必须写在位置参数之前",
+        "确认 probe 的选项可在目标前后",
         "指出取消退出码只在交互选择取消时可达，没有通用取消路径",
         "运行 check_docs.py 且通过",
         "未修改代码或无关文档"
       ]
     },
     {
-      "id": 2,
+      "id": "release-diff",
+      "legacy_id": 2,
       "prompt": "从上一个发布标签到 HEAD 做知识库增量复核。只有插件和 CLI 实现变了，README 改了但没有 docs/ 变更，可以直接发版吗？",
       "expected_output": "按实际 diff 核对行为与契约；缺少必要文档时阻止打标签，纯内部重构给出依据。",
       "files": [],

@@ -1,0 +1,134 @@
+"""质量入口的失败路径。测试只使用临时样例，不依赖扫描器安装状态。"""
+from contextlib import redirect_stdout, redirect_stderr
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import benchmark
+import check_skills
+import coverage
+import quality
+import security
+
+sys.path.insert(0, str(check_skills.DEV / "architecture-review/scripts"))
+import check_boundaries as boundaries
+
+
+class QualityTests(unittest.TestCase):
+    def test_missing_history(self):
+        script = Path(__file__).resolve().with_name("integration.sh")
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
+            result = subprocess.run(["bash", script, "e2e"], cwd=tmp, capture_output=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertRegex(result.stderr.decode(), r"缺少历史提交 [0-9a-f]{40}，请补齐 Git 历史")
+
+    def test_required_failure(self):
+        tasks = {"good": [sys.executable, "-c", "pass"],
+                 "bad": [sys.executable, "-c", "raise SystemExit(4)"],
+                 "later": ["not-invoked"]}
+        log = io.StringIO()
+        with patch.dict(quality.CHECKS, tasks), redirect_stdout(log):
+            self.assertEqual(quality.run(["good"]), 0)
+            self.assertNotEqual(quality.run(tasks), 0)
+        for status in ("PASSED good", "FAILED bad", "NOT_RUN later"):
+            self.assertIn(status, log.getvalue())
+
+    def test_dependency_gate(self):
+        prefix = boundaries.INTERNAL
+        for pkg, dep, status in [
+            ("commands/directory", prefix + "library", 0),
+            ("commands/directory", prefix + "commands/activation", 1),
+            ("library", prefix + "terminal", 1),
+            ("commands/probe", "database/sql", 1),
+            ("terminal", "modernc.org/sqlite", 1),
+            ("catalog", "example.com/lib", 1),
+        ]:
+            with self.subTest(pkg=pkg, dep=dep), redirect_stderr(io.StringIO()), \
+                    patch.object(boundaries, "go_list", return_value={prefix + pkg: [dep]}):
+                self.assertEqual(boundaries.main(), status)
+
+    def test_coverage_exit_and_regression(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "toolchain.json").write_text('{"GOOS":"linux","GOARCH":"amd64"}')
+            for name in ("unit", "e2e", "zsh"):
+                (root / f"{name}.out").write_text(
+                    "mode: set\ninternal/library/a.go:1.1,2.1 9 1\ninternal/library/a.go:3.1,4.1 1 0\n")
+            with redirect_stdout(io.StringIO()) as log:
+                self.assertEqual(coverage.report(root, strict=True), 0)
+            self.assertIn("Changed blocks: N/A", log.getvalue())
+            self.assertIn("Combined vs base: N/A", log.getvalue())
+            base = root / "base.json"
+            data = json.loads((root / "summary.json").read_text())
+            for protocol, comparable in ((2, True), (1, False)):
+                data["conditions"]["protocol"] = protocol
+                base.write_text(json.dumps(data))
+                with redirect_stdout(io.StringIO()) as log:
+                    coverage.report(root, baseline=base)
+                self.assertEqual("Combined vs base 90.00%" in log.getvalue(), comparable)
+            for old, warn in ((.905, False), (.906, True)):
+                with redirect_stdout(io.StringIO()) as log:
+                    coverage.evaluate({"Combined": .90}, old)
+                self.assertEqual("dropped" in log.getvalue(), warn)
+            diff = root / "diff"
+            diff.write_text("+++ b/internal/library/a.go\n@@ -0,0 +3 @@\n+x\n")
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(coverage.report(root, diff=diff), 0)
+                self.assertEqual(coverage.report(root, diff=diff, strict=True), 1)
+                self.assertEqual(coverage.evaluate({"Combined": .85}, strict=True), 0)
+
+    def test_benchmark_comparison(self):
+        current = {"conditions": {"go": "a"}, "cases": {"ls/1": {"median_ms": 15}}}
+        for platform, expected in (("a", "::warning::"), ("b", "N/A")):
+            base = {"conditions": {"go": platform}, "cases": {"ls/1": {"median_ms": 10}}}
+            with redirect_stdout(io.StringIO()) as log:
+                benchmark.compare(current, base)
+            self.assertIn(expected, log.getvalue())
+
+    def test_skill_refs_and_evals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            skill = Path(tmp) / "demo"
+            (skill / "evals").mkdir(parents=True)
+            (skill / "SKILL.md").write_text("---\nname: demo\ndescription: demo\n---\n[guide](guide.md)")
+            suite = {"skill_name": "demo", "dataset_version": "1.0.0", "evals": [
+                {"id": "example", "prompt": "q", "assertions": ["a"]}]}
+            target = skill / "evals/evals.json"
+            target.write_text(json.dumps(suite))
+            self.assertIn("guide.md", str(check_skills.inspect(skill)))
+            (skill / "guide.md").touch()
+            self.assertEqual(check_skills.inspect(skill), [])
+            suite["evals"][0]["id"] = 1
+            target.write_text(json.dumps(suite))
+            self.assertTrue(check_skills.inspect(skill))
+
+    def test_scanner_failure_is_redacted(self):
+        for code in (0, 10, 1):
+            result = subprocess.CompletedProcess([], code, b"synthetic-text", b"synthetic-text")
+            with patch.object(subprocess, "run", return_value=result):
+                if code:
+                    with self.assertRaises(RuntimeError) as caught:
+                        security.checked(["gitleaks"])
+                    self.assertNotIn("synthetic-text", str(caught.exception))
+                else:
+                    self.assertEqual(security.checked(["gitleaks"]), result.stdout)
+        with patch.object(subprocess, "run", side_effect=FileNotFoundError), \
+                redirect_stderr(io.StringIO()) as log:
+            self.assertEqual(security.main(), 1)
+        self.assertIn("FAILED govulncheck", log.getvalue())
+
+    def test_vulnerability_gate(self):
+        config = b'{"config":{"scan_level":"symbol"}}'
+        match = config + b'\n{"finding":{"osv":"TEST","trace":[{"package":"demo","function":"f"}]}}'
+        with patch.object(security, "checked", return_value=config):
+            security.vulnerabilities()
+        with patch.object(subprocess, "run"), patch.object(security, "checked", side_effect=[match, b"", config]):
+            with self.assertRaisesRegex(RuntimeError, "TEST"):
+                security.vulnerabilities()
+        with self.assertRaises(ValueError):
+            security.findings(b"")

@@ -23,6 +23,7 @@ import (
 )
 
 func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
 	env := isolate(t)
 	var requests atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

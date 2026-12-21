@@ -5,6 +5,11 @@ BINDIR ?= $(PREFIX)/bin
 .PHONY: help install
 help:
 	@printf '%s\n' 'make install  Build and install kubenav (default: ~/.local/bin)'
+	@printf '%s\n' 'make check | test | race | e2e | coverage | benchmark | security | verify'
+
+.PHONY: check test race e2e coverage benchmark security verify
+check test race e2e coverage benchmark security verify:
+	@GO="$(GO)" python3 -B tests/quality.py $@
 
 install:
 	@set -eu; \

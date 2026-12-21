@@ -155,16 +155,14 @@ KUBENAV_HOME="$HOME/.config/kubenav-recovered" kubenav ls
 ## 本地验证
 
 ```sh
-export GO111MODULE=on CGO_ENABLED=0
 go mod download
-GOPROXY=off GOSUMDB=off go test -v -count=1 -timeout 90s ./...
-go build -o ./kubenav ./cmd/kubenav
-zsh -f tests/shell.zsh "$PWD/kubenav"
+make check
+make test
 ```
 
 测试使用临时目录、测试凭据、回环 HTTP/TLS 服务和模拟 SSH。GitHub Actions 在 Ubuntu 和 macOS 上构建并运行同一套离线测试。
 
-CI 的 `e2e` 作业在 Linux amd64 上分别采集 Go 测试、带 v0.3.1 基线的 tmux 场景和独立 zsh 测试的语句覆盖率。工作流摘要按包展示结果；下载 `statement-coverage-linux-amd64` 后打开 `combined.html` 可查看去重后的逐行覆盖情况。
+完整本机验证用 `make verify`。先按[执行指南](tests/README.md)准备历史依赖和扫描器。CI 的 `e2e` 作业在 Linux amd64 上分别采集 Go 测试、带历史基线的 tmux 场景和独立 zsh 测试的语句覆盖率。下载 `statement-coverage-linux-amd64` 后打开 `combined.html` 可查看去重后的逐行覆盖情况。
 
 ## 智能体技能
 

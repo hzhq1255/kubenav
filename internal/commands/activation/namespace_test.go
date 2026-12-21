@@ -142,6 +142,42 @@ func TestNamespaceSwitchRejectsUnmanagedConfig(t *testing.T) {
 	}
 }
 
+func TestConcurrentDefaultSwitch(t *testing.T) {
+	home, store := namespaceFixture(t)
+	data := namespaceConfig("https://cluster.example.invalid", "")
+	entries := []catalog.Entry{}
+	for _, name := range []string{"a", "b"} {
+		entry := catalog.Entry{ID: strings.Repeat(name, 32), Name: name, Context: "sample", Digest: library.Digest(data)}
+		applyManaged(t, store, entry, data)
+		entries = append(entries, entry)
+	}
+	start := make(chan struct{})
+	done := make(chan error, len(entries))
+	for _, entry := range entries {
+		go func() {
+			<-start
+			_, err := activation.New(home, store).SwitchDefault(entry.ID)
+			done <- err
+		}()
+	}
+	close(start)
+	for range entries {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	target, err := os.Readlink(filepath.Join(home, ".kube", "config"))
+	if err != nil || (target != store.Path(entries[0].ID) && target != store.Path(entries[1].ID)) {
+		t.Fatalf("unexpected default %q: %v", target, err)
+	}
+	for _, entry := range entries {
+		got, err := os.ReadFile(store.Path(entry.ID))
+		if err != nil || library.Digest(got) != entry.Digest {
+			t.Fatalf("config changed: %v", err)
+		}
+	}
+}
+
 func TestNamespaceSwitchRejectsInvalidName(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "")

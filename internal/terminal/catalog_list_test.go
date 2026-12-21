@@ -13,6 +13,7 @@ import (
 )
 
 func TestCatalogListAtTerminalWidths(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
 	const id = "0123456789abcdef0123456789abcdef"
 	rows := []directory.Item{
 		{

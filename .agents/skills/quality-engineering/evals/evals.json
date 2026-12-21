@@ -1,0 +1,18 @@
+{
+  "skill_name": "quality-engineering",
+  "dataset_version": "1.0.0",
+  "evals": [
+    {
+      "id": "partial-history",
+      "prompt": "存储改动本地 E2E 返回 0，但是历史场景跳过，能验收吗？",
+      "expected_output": "指出缺口并安排完整历史对照和失败后状态验证。",
+      "assertions": ["未将跳过计为通过", "要求完整历史批次与隔离测试", "检查恢复后的文件和摘要"]
+    },
+    {
+      "id": "missing-tool",
+      "prompt": "缺少扫描器，覆盖率比上次低 0.6 个百分点，怎么判断能否交付？",
+      "expected_output": "扫描缺失阻断，覆盖率先确认基线可比性并解释回退。",
+      "assertions": ["区分工具失败与数值告警", "不自动安装工具或跳过扫描", "核实平台及工具链"]
+    }
+  ]
+}

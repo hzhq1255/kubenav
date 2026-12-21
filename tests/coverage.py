@@ -49,7 +49,31 @@ def read_profile(path):
     return blocks
 
 
-def report(directory, baseline=None, diff=None):
+LIMITS = {"Go": (.85, .80), "E2E": (.75, .70), "Combined": (.90, .85),
+          "Storage": (.85, .80), "Changed": (.90, .80)}
+
+
+def evaluate(metrics, previous=None, strict=False):
+    if previous is None:
+        print("Combined vs base: N/A (no matching baseline).")
+    else:
+        delta = (metrics["Combined"] - previous) * 100
+        print(f"Combined vs base {previous:.2%}: {delta:+.2f} percentage points.")
+        if round(delta, 8) < -0.5:
+            print("::warning::Combined coverage dropped by more than 0.5 percentage points.")
+    failed = False
+    for name, (target, floor) in LIMITS.items():
+        if name not in metrics:
+            continue
+        value = metrics[name]
+        block = strict and value < floor
+        failed |= block
+        level = "::error::" if block else "::warning::" if value < target else ""
+        print(f"{level}{name}: {value:.2%}, target {target:.0%}, floor {floor:.0%}")
+    return int(failed)
+
+
+def report(directory, baseline=None, diff=None, strict=False):
     ranges = changed_ranges(diff.read_text()) if diff else {}
     unit, e2e, shell = [read_profile(directory / name) for name in
                         ("unit.out", "e2e.out", "zsh.out")]
@@ -87,18 +111,13 @@ def report(directory, baseline=None, diff=None):
         metrics["Changed"] = changed[-1] / changed[0]
     else:
         print("Changed blocks: N/A (no diff or no changed executable blocks).")
+    toolchain = directory / "toolchain.json"
+    conditions = dict(json.loads(toolchain.read_text()), protocol=2) if toolchain.exists() else None
+    metrics["conditions"] = conditions
+    base = json.loads(baseline.read_text()) if baseline else {}
+    previous = base["Combined"] if conditions and base.get("conditions") == conditions else None
     (directory / "summary.json").write_text(json.dumps(metrics, indent=2) + "\n")
-    if baseline:
-        previous = json.loads(baseline.read_text())["Combined"]
-        delta = (metrics["Combined"] - previous) * 100
-        print(f"Combined vs base {previous:.2%}: {delta:+.2f} percentage points.")
-        if round(delta, 8) < -0.5:
-            print("::warning::Combined coverage dropped by more than 0.5 percentage points.")
-    else:
-        print("Combined vs base: N/A (no matching baseline).")
-    for name, target in {"Go": .85, "E2E": .75, "Combined": .90, "Storage": .85, "Changed": .90}.items():
-        if name in metrics and metrics[name] < target:
-            print(f"::warning::{name} coverage {metrics[name]:.2%} below target {target:.0%}.")
+    return evaluate(metrics, previous, strict)
 
 
 if __name__ == "__main__":
@@ -106,5 +125,6 @@ if __name__ == "__main__":
     parser.add_argument("directory", type=Path)
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--diff", type=Path)
+    parser.add_argument("--strict", action="store_true", help="低于参考下限时返回非零")
     args = parser.parse_args()
-    report(args.directory, args.baseline, args.diff)
+    raise SystemExit(report(args.directory, args.baseline, args.diff, args.strict))

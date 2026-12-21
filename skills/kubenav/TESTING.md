@@ -8,11 +8,24 @@
 
 ```sh
 git diff --check
-python3 .agents/skills/skill-eval/scripts/check_suite.py skills/kubenav
+python3 -B tests/check_skills.py
 python3 -B -m unittest discover -s .agents/skills/skill-eval/tests -v
 ```
 
 核对 `SKILL.md` 的名称、描述和引用文件。校验器只检查数据集、可选规则或运行清单的结构；单测验证校验器。CLI 行为另用[离线验收](../../tests/README.md)验证，不把这两层当作模型得分。
+
+### 独立安装与一致性检查
+
+在仓库根运行下列命令，把用户 Skill 复制到新的独立目录。`dest` 可替换为宿主认可且尚不存在的安装路径。先确认位置和授权，已存在时先对比，不直接覆盖。不要安装 `evals/`、`workspace/` 或开发技能。
+
+```sh
+dest=$(mktemp -d)/kubenav
+mkdir "$dest" && cp -R skills/kubenav/SKILL.md skills/kubenav/references "$dest/"
+cmp skills/kubenav/SKILL.md "$dest/SKILL.md"
+diff -ru skills/kubenav/references "$dest/references"
+```
+
+更新时对旧安装路径执行同样的 `cmp`、`diff`，先保留旧副本，再按授权切换到验证过的新目录。两项都相同仅证明文件一致；触发和实际使用另按 L4 验收。
 
 ## L3 行为回归
 
