@@ -1,14 +1,14 @@
 # KubeNav 路线图
 
-> 核对基准：2026-12-17 / v0.3.1。本文是版本计划，不是行为契约；已发布行为以[规格契约](reference/README.md)为准。日期为暂定目标窗口，以质量门禁和外部环境验证结果为准。
+> 核对基准：2026-12-21 / v0.4.0，已记录 0.4.1 范围冻结。本文是版本计划，不是行为契约；已发布行为以[规格契约](reference/README.md)为准。日期为暂定目标窗口，以质量门禁和外部环境验证结果为准。
 
 ## 当前位置
 
-- 最新发布：`v0.3.1`。zsh 插件仍包装 `-e` 并集成 kube-ps1；会话选择可独立，`ns` 仍写入共享受管条目。
-- `0.4.0` 工作区：F01–F10 已进入发布验收，见[验证记录](../.agents/specs/2026-12-16-session-scope/task.md)。以下空白以最新已发布版为参照。
+- 最新发布：`v0.4.0`，F01–F10 已交付，见[验证记录](../.agents/specs/2026-12-16-session-scope/task.md)。
+- 下一补丁迭代：`0.4.1`，Skill 使用文档和终端集成说明已在本地验证，尚未发布。
 - 质量基线：Go 普通/竞态测试、zsh、tmux E2E、文档索引和依赖方向检查均可作为发布门禁；PR CI 覆盖 macOS 和 Ubuntu。
 - 主要空白：
-  - 机器输出目前只有 `ls` 覆盖列表；单条详情仍只能人读。
+  - `ls`、`show` 和 `current` 已支持机器输出；`probe` 实时结果的机器输出仍为候选。
   - TUI 仍保留部分旧 CLI 文本适配，后续修改存在双路径漂移风险。
   - 选择器有 3 个非阻断 P3：搜索态字面 `?`、配置无效列标签、60/80 列摘要行数。
   - `docs/guides/` 仍有导入/刷新、备份/恢复、探测排障和 zsh 集成待补。
@@ -29,7 +29,7 @@
 
 ## 0.4.0 — 会话隔离、自动化输出与跨平台构建
 
-**暂定目标：2027-01-18；功能冻结：2027-01-11。** 本版限 10 项独立交付（F01–F10），新增需求排入后续版本。会话细节见[会话工作项](../.agents/specs/2026-12-16-session-scope/issue.md)、[决策记录](../.agents/specs/2026-12-16-session-scope/plan.md)和[验收清单](../.agents/specs/2026-12-16-session-scope/task.md)。
+**已发布。** 本版共 10 项独立交付（F01–F10）。会话细节见[会话工作项](../.agents/specs/2026-12-16-session-scope/issue.md)、[决策记录](../.agents/specs/2026-12-16-session-scope/plan.md)和[验收清单](../.agents/specs/2026-12-16-session-scope/task.md)。
 
 ### 实施顺序与验收
 
@@ -56,6 +56,17 @@
 - `run` 仅执行单目标命令，不做批量调度或 JSON 报告。自动化可用 `ls -o json` 筛选目标，再按 ID 分别调用 `run`。
 - 不做受管 YAML 修复、路径解析修复或备份格式升级。
 - 不迁移 TUI 框架，不改备份 v1；除明确移除的 `-e` 包装协议外，保留既有 zsh 机器协议。
+
+## 0.4.1 — 补丁迭代
+
+**2026-12-21 范围冻结，尚未发布。** 本版限以下四项，新增需求转入后续迭代。
+
+- [x] F01 [KubeNav Skill 使用文档拆分](../.agents/specs/2026-12-18-skill-references/issue.md)：正文保留核心规则和导航，按需加载使用场景、机器输出、安全与恢复、排障说明。
+- [x] D01 [SQLite 校验耗时基准](../.agents/specs/2026-12-18-skill-references/performance.md)：保留严格校验，本轮不改运行时。
+- [x] D02 [Bash 和 zsh 的 Oh My Posh 适配](../skills/kubenav/references/oh-my-posh.md)。
+- [x] D03 [原生 zsh 和 Oh My Zsh 安装与更新](../skills/kubenav/references/installation.md)：独立文件安装。
+
+D04 正式模型行为评测暂缓，未列入本轮交付。
 
 ## 0.5.0 — 恢复、路径与导入体验
 

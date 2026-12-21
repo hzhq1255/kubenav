@@ -1,0 +1,59 @@
+# 使用场景
+
+只执行一次命令时，用 `kubenav run dev -n team-a -- kubectl get pods`；需要交互时运行 `kubenav shell dev -n team-a`，用 `exit` 返回。两者都使用独立副本。仅在明确要更新全局默认时执行 `kubenav use dev`。在目标终端用 `kubenav current -o json` 核对 `scope` 和 `effective`。
+
+## 常用命令
+
+```sh
+kubenav                      # 名称优先的交互式选择器
+kubenav use NAME             # 切换全局默认；有歧义时打开选择器
+kubenav use ID               # 按稳定 ID 精确切换（适合脚本）
+kubenav shell NAME -n NS     # 独立交互会话
+kubenav run ID -- CMD        # 单次隔离执行
+kubenav path [NAME|ID]       # 当前配置入口或受管文件路径
+kubenav current              # 生效 context、引用、来源、全局默认和上次探测
+kubenav ls [--group G] [--tag T] [--namespace NS] [--context CTX] [--status S] [QUERY]
+kubenav ls -o json|yaml [QUERY]   # 机器可读条目数组
+kubenav show NAME|ID
+kubenav edit NAME|ID         # 只改名称/分组/标签/描述
+kubenav ns [NAMESPACE]       # 修改当前生效受管条目的命名空间
+kubenav probe [--timeout 5s] [NAME|ID]
+kubenav probe --all [--timeout 5s]
+kubenav import FILE [--refresh]
+kubenav import --legacy
+kubenav import --ssh HOST [--remote-path PATH]
+kubenav backup FILE          # 拒绝覆盖已有文件
+kubenav restore --to DIR FILE
+kubenav rm NAME|ID           # 拒绝删除全局默认条目
+kubenav tui                  # 全屏管理界面
+```
+
+退出码：`0` 成功、`1` 错误、`2` 显式取消。`run` 和 `shell` 启动进程后透传退出状态。脚本不要匹配提示文字。
+
+## 已知限制
+
+- `kubenav COMMAND --help` 查看子命令。选项可在目标前后；`--` 结束解析。0.4 移除了 `help` 子命令、顶层名称简写和二进制的 `-e` / `--env`；zsh 快捷入口 `kn -e` 仍可用。
+
+## 命名空间切换
+
+`kubenav ns` 打开选择器，先立即渲染本地候选，再在后台从 `GET /api/v1/namespaces` 刷新。集群可达时以服务端列表为准；不可达时回退到本地已知命名空间加 `default`，并显示原因（权限不足、超时、需要外部认证等）。`kubenav ns NAME` 直接切换。
+
+在独立会话内只改副本。普通终端会写入共享受管 YAML，影响所有直接使用该条目的终端。
+
+前提：生效配置必须是受管条目（不能是库外 kubeconfig）。如果 YAML 被 `kubens`、`kubectx` 等工具改过，KubeNav 会以磁盘当前文件为准，结构有效时自动接管并更新摘要；`ns` 随后覆盖当前 context 的 namespace。只有文件无法解析或 context 不匹配时才失败。`kubenav ns NAME` 可离线使用，只校验名称是否符合 DNS-1123，不确认命名空间是否真实存在，拼写错误也会写入。
+
+## zsh 集成
+
+插件 `kubenav.plugin.zsh` 在 `compinit` 后加载，提供补全和 `kn`（默认转交 `kubenav use`）。冲突时先设 `KUBENAV_ALIAS` 改名。插件不覆盖主命令或管理提示符。
+
+仅切换用户当前 zsh 的配置时，在目标终端运行 `kn -e [NAME|ID]` 或 `kn --env dev`；不带目标打开选择器，特殊名称用 `kn -e -- -name`。子进程会继承 `KUBECONFIG`，代理在自己的子进程执行不能修改用户终端。`kn --unset` 清除覆盖而非恢复旧值。仍引用共享文件，`ns` 会改原文件；需要独立副本用 `shell` 或 `run`，其中禁止上述环境操作。
+
+## 选择器
+
+以下按键适用于 `kubenav` 和 `use` 的环境选择器。`ns` 使用独立的命名空间选择器。编号菜单回退时只能输入当前显示的编号；完整 ID 可绕过筛选。
+
+- 输入即过滤；`/` 进入搜索，`Ctrl-U` 清空搜索词，`Esc` 或 `Ctrl-C` 取消。
+- `↑/↓`、`PgUp/PgDn`、`Home/End` 移动或翻页，`Enter` 选中。
+- `Tab` 打开完整详情，`?` 打开帮助；再次按同一键返回列表，`Esc` 取消整个选择。
+- 名称重复时列表显示 `名称 #序号`，只用于人工辨别；脚本定位条目仍走 `__complete` 的 ID/名称对，不要解析 `#序号`。
+- 终端小于 36 列 × 12 行时不接受确认，避免选中看不见的行；放大终端后继续。

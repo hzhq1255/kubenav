@@ -95,19 +95,65 @@ CGO_ENABLED=0 go install github.com/hzhq1255/kubenav/cmd/kubenav@latest
 
 `shell` 和 `run` 可直接使用二进制。插件提供 `kn` 快捷入口及补全，升级后重开终端以卸载旧包装函数。
 
-从源码仓库加载：
+发布归档只含二进制。先从与二进制相同标签的 [KubeNav 源码](https://github.com/hzhq1255/kubenav/releases)取得根目录的 `kubenav.plugin.zsh`，在该目录执行下面的安装命令。两种方式只选一种。先确认安装位置和启动文件修改范围，不自动改用户的 `.zshrc`。
+
+### 原生 zsh
 
 ```zsh
-source /path/to/kubenav/kubenav.plugin.zsh
+dest="${XDG_CONFIG_HOME:-$HOME/.config}/zsh/plugins/kubenav"
 ```
 
-使用 Oh My Zsh 时，把仓库放到自定义插件目录：
+### Oh My Zsh
 
-```sh
-ln -s /path/to/kubenav "${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/kubenav"
+在已加载 Oh My Zsh 的终端中设置目标目录：
+
+```zsh
+dest="${ZSH_CUSTOM:-${ZSH:-$HOME/.oh-my-zsh}/custom}/plugins/kubenav"
 ```
 
-然后在 `~/.zshrc` 的 `plugins=(...)` 中加入 `kubenav`。
+### 复制文件与更新
+
+确认 `dest` 是预期的自有目录。若旧安装的目录或插件文件是软链，先查看 `ls -ld` 和 `readlink`，确认后将链接本身移到插件目录外备份，再重新安装。不要沿软链覆盖源码。下面的命令在子 Shell 中执行，更新时保留旧文件副本。
+
+```zsh
+(
+  set -eu
+  : "${dest:?请先选择安装目录}"
+  target="$dest/kubenav.plugin.zsh"
+  [[ -f ./kubenav.plugin.zsh && ! -L $dest && ! -L $target ]] || {
+    print -u2 '请检查来源文件或目标软链'
+    exit 1
+  }
+  mkdir -p "$dest"
+  if [[ -e $target ]]; then
+    [[ -f $target ]] || exit 1
+    backup=$(mktemp "$target.bak.XXXXXXXX")
+    cp -p "$target" "$backup"
+    print -r -- "备份：$backup"
+  fi
+  install -m 0644 ./kubenav.plugin.zsh "$target"
+)
+```
+
+### 启用与验证
+
+原生 zsh：在 `~/.zshrc` 中完成 `compinit` 后加载。已有补全初始化时只需最后一行。
+
+```zsh
+autoload -Uz compinit
+compinit
+source "${XDG_CONFIG_HOME:-$HOME/.config}/zsh/plugins/kubenav/kubenav.plugin.zsh"
+```
+
+Oh My Zsh：在加载 `oh-my-zsh.sh` **之前**向现有 `plugins=(...)` 加入 `kubenav`，保留其他插件。也可以在该数组定义后追加：
+
+```zsh
+plugins+=(kubenav)
+```
+
+若 `kn` 已占用，在加载插件前设 `KUBENAV_ALIAS=knav`。旧 `kswitch` 用户先核对旧插件的快捷命令和提示符依赖，经确认后停用旧加载行；保留旧配置库。新开终端，执行 `whence -w kubenav kn` 和 `kn --help`（改名后替换 `kn`），检查 `kubenav` 仍是外部命令、快捷入口为函数。用 `kubenav <Tab>` 检查补全。
+
+卸载时移除对应的加载行或插件名，确认路径后只移走独立安装的 `kubenav.plugin.zsh`，重开终端。二进制、配置库和备份独立保留。提示符集成见 [Oh My Posh](oh-my-posh.md)。
 
 ## 5. 验证
 
