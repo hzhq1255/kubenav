@@ -1,11 +1,11 @@
 # KubeNav 路线图
 
-> 核对基准：2026-12-21 / v0.4.1，已记录 0.4.2 需求冻结。本文是版本计划，不是行为契约；已发布行为以[规格契约](reference/README.md)为准。日期为暂定目标窗口，以质量门禁和外部环境验证结果为准。
+> 核对基准：2026-12-22 / 0.4.2 发布候选。本文是版本计划，不是行为契约；已发布行为以[规格契约](reference/README.md)为准。日期为暂定目标窗口，以质量门禁和外部环境验证结果为准。
 
 ## 当前位置
 
-- 最新发布：[v0.4.1](https://github.com/hzhq1255/kubenav/releases/tag/v0.4.1)，已交付 Skill 使用文档和终端集成说明。
-- 下一补丁迭代：`0.4.2` 质量工程专项，已实施，待候选提交的四平台 CI 验收。
+- `0.4.1` 已交付 Skill 使用文档和终端集成说明。
+- `0.4.2` 质量工程专项已合入主线，[PR #14 四平台 CI](https://github.com/hzhq1255/kubenav/actions/runs/50774908144) 通过。正式版本见[发布页](https://github.com/hzhq1255/kubenav/releases)。
 - 质量基线：Go 普通/竞态测试、zsh、tmux E2E、文档索引和依赖方向检查均可作为发布门禁；PR CI 覆盖 macOS 和 Ubuntu。
 - 主要空白：
   - `ls`、`show` 和 `current` 已支持机器输出；`probe` 实时结果的机器输出仍为候选。
