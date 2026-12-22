@@ -45,8 +45,12 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     def hit(target: str) -> bool:
         return any(imp == target or imp.startswith(target + "/") for imp in imports)
 
-    # 只依赖标准库的纯规则包。
-    if local in {"internal/catalog", "internal/localfs"}:
+    # 活动库由 library 独占，其他包不能直接打开数据库。
+    if local != "internal/library":
+        bad += [imp for imp in imports if imp in {"database/sql", "modernc.org/sqlite", "github.com/mattn/go-sqlite3"}]
+    if local == "internal/catalog":
+        bad += [imp for imp in imports if "." in imp.split("/")[0]]
+    if local in {"internal/catalog", "internal/localfs", "internal/kube"}:
         bad += [imp for imp in imports if imp.startswith(INTERNAL)]
 
     # 命令包之间不互相 import，也不反向依赖终端层。

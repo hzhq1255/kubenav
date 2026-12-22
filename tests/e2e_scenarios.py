@@ -1105,6 +1105,37 @@ def backup_restore(s):
 
 
 @scenario
+def previous_v2_protocol(s):
+    """0.4.0/0.4.1 的生产源码相同，构建前由 integration.sh 核对。"""
+    old = s.previous
+    import_file(s, fixture(s.root / "alpha.yaml", "ctx-a"), binary=old)
+    s.cli("use", "alpha", binary=old)
+    archive = s.root / "previous.tgz"
+    s.cli("backup", archive, binary=old)
+    saved = s.config_files()
+    for args, code in [
+        (("__complete",), 0), (("path", "alpha"), 0),
+        (("current", "--prompt"), 0), (("show", "alpha", "-o", "json"), 0),
+        (("show", "absent", "-o", "json"), 1),
+        (("run", "alpha", "-n", "other", "--", "kubenav", "current", "--get-namespace"), 0),
+    ]:
+        # 历史 run 的子命令也用同版二进制。
+        historical = (*args[:-3], old, *args[-2:]) if args[0] == "run" else args
+        before = s.cli(*historical, binary=old, code=code)
+        after = s.cli(*args, code=code)
+        s.check((before.stdout, before.stderr) == (after.stdout, after.stderr),
+                f"{args[0]} 的 0.4 机器输出和诊断流一致")
+        if args[0] == "run":
+            plain(after, b"other\n", s, "临时命名空间仅作用于子进程")
+    restored = s.root / "restored"
+    s.cli("restore", "--to", restored, archive, stdin=b"y\n")
+    s.check(saved and saved == s.config_files(restored) == s.config_files(),
+            "历史归档恢复后 ID、配置内容及原库一致")
+    s.check(entry_id(s, "alpha", {"KUBENAV_HOME": str(restored)}) == entry_id(s, "alpha"),
+            "恢复后名称对应相同的稳定 ID")
+
+
+@scenario
 def historical_cli_protocol(s):
     s.shell()
     for label in ("first", "second"):

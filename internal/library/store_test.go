@@ -229,6 +229,46 @@ func TestStorageRollsBackAfterFileOperation(t *testing.T) {
 	}
 }
 
+// 限制测试连接可分配的页数，触发真实 SQLITE_FULL，不占满宿主磁盘。
+func TestStorageFullAndRetry(t *testing.T) {
+	s := storeFor(t, filepath.Join(t.TempDir(), "library"))
+	a := changeFor(t, "original")
+	mustApply(t, s, a)
+	update := replacement(a, "updated")
+	update.Entry.Description = strings.Repeat("x", 32768)
+	if err := update.Entry.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.With(func(tx *Session) error {
+		if _, err := tx.db.Exec("PRAGMA max_page_count = 1"); err != nil {
+			return err
+		}
+		err := tx.Apply([]Change{update})
+		var code interface{ Code() int }
+		if !errors.As(err, &code) || code.Code() != 13 {
+			t.Fatalf("expected SQLITE_FULL, got %v", err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// 重新打开连接，确认恢复可重复，再重试原操作。
+	check := func(want Change) {
+		t.Helper()
+		if err := s.With(func(tx *Session) error {
+			assertSession(t, tx, want)
+			assertMissing(t, tx.transactionPath())
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(a)
+	check(a)
+	mustApply(t, s, update)
+	check(update)
+}
+
 func TestStorageCommitFailureRollsBack(t *testing.T) {
 	s := storeFor(t, filepath.Join(t.TempDir(), "library"))
 	a := changeFor(t, "old bytes")
@@ -385,7 +425,7 @@ func TestStorageCrashWorker(t *testing.T) {
 	t.Fatalf("worker did not reach simulated crash: %v", err)
 }
 
-func storeFor(t *testing.T, path string) Store {
+func storeFor(t testing.TB, path string) Store {
 	t.Helper()
 	s, err := New(path)
 	if err != nil {
@@ -394,7 +434,7 @@ func storeFor(t *testing.T, path string) Store {
 	return s
 }
 
-func changeFor(t *testing.T, contents string) Change {
+func changeFor(t testing.TB, contents string) Change {
 	t.Helper()
 	id, err := NewID()
 	if err != nil {
@@ -413,7 +453,7 @@ func replacement(c Change, contents string) Change {
 	return c
 }
 
-func mustApply(t *testing.T, s Store, changes ...Change) {
+func mustApply(t testing.TB, s Store, changes ...Change) {
 	t.Helper()
 	if err := s.With(func(tx *Session) error { return tx.Apply(changes) }); err != nil {
 		t.Fatal(err)

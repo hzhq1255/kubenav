@@ -43,6 +43,7 @@
 
 ## 验证与交付
 
+- 按 [quality-engineering](.agents/skills/quality-engineering/SKILL.md) 选择本地检查，入口见[执行指南](tests/README.md)。`make verify` 通过后仍需核实候选提交的远端矩阵。
 - 开发、修复和评审按[测试规范](docs/testing.md)选择验证层级，缺陷修复补回归证据，核对覆盖率回退并报告实际结果。用临时 HOME、测试库和模拟依赖，避免接入真实配置、已安装插件或内部环境。
 - 按[变更完整性](docs/coding-rules.md#变更完整性)核对受影响的入口、共享逻辑、旧数据和失败路径。格式与协议改动按[兼容契约](docs/architecture.md#兼容契约)验证，不能用同版本自测代替。
 - 如果变更涉及包职责或长期兼容规则，同步更新 `docs/`；如果对外用法改变，同步核对 README、命令帮助和受影响的 zsh 入口。

@@ -257,10 +257,12 @@ class Sandbox:
         raise Failure("隔离 tmux server 未关闭")
 
 
-def run_case(case, batch, scratch, binary, baseline, tools):
+def run_case(case, batch, scratch, binary, baseline, tools, previous):
     case_id = case["id"]
     if case.get("requires_baseline") and baseline is None:
         return "skipped", None, "未提供 --baseline", False
+    if case.get("requires_previous") and previous is None:
+        return "skipped", None, "未提供 --previous", False
     evidence = f"{case_id}.log"
     status, reason, interrupted = "passed", None, False
     with (batch / evidence).open("x", encoding="utf-8") as log:
@@ -269,6 +271,7 @@ def run_case(case, batch, scratch, binary, baseline, tools):
             with tempfile.TemporaryDirectory(prefix="c.", dir=scratch) as directory:
                 try:
                     sandbox = Sandbox(Path(directory).resolve(), log, binary, baseline, *tools)
+                    sandbox.previous = previous
                     SCENARIOS[case_id](sandbox)
                 finally:
                     if sandbox is not None:
@@ -290,6 +293,8 @@ def main():
     parser.add_argument("--list", action="store_true", help="列出可执行用例")
     parser.add_argument("--binary", type=Path, help="使用显式指定的当前二进制")
     parser.add_argument("--baseline", type=Path, help="使用显式指定的旧版二进制")
+    parser.add_argument("--previous", type=Path, help="提供 0.4.1 二进制")
+    parser.add_argument("--strict", action="store_true", help="要求完整清单无跳过")
     args = parser.parse_args()
     try:
         cases = load_cases()
@@ -300,6 +305,8 @@ def main():
             print(f"{case['id']}: {case['steps'][0]}")
         return 0
     if args.case:
+        if args.strict:
+            parser.error("--strict 要求完整清单，不能指定 --case")
         unknown = set(args.case) - {case["id"] for case in cases}
         if unknown:
             parser.error("未知用例：" + ", ".join(sorted(unknown)))
@@ -339,10 +346,15 @@ def main():
                 baseline = args.baseline.resolve() if args.baseline else None
                 if baseline is not None:
                     summary["baseline"] = binary_record(baseline, "explicit")
+                previous = args.previous.resolve() if args.previous else None
+                if previous is not None:
+                    summary["previous"] = binary_record(previous, "explicit")
+                if args.strict and (not baseline or not previous or len({binary, baseline, previous}) != 3):
+                    raise Failure("完整批次需要独立构建的 0.3.1、0.4.1 和当前二进制")
                 for case in cases:
                     begin = time.monotonic()
                     status, evidence, reason, interrupted = run_case(
-                        case, batch, scratch, binary, baseline, tools)
+                        case, batch, scratch, binary, baseline, tools, previous)
                     record(stream, case, status, begin, evidence, reason)
                     if interrupted:
                         raise KeyboardInterrupt
@@ -356,6 +368,8 @@ def main():
             for case in cases:
                 if case["id"] not in done:
                     record(stream, case, "not_run", time.monotonic(), reason=summary["error"])
+            if args.strict and (not cases or counts["passed"] != len(cases)):
+                exit_code = exit_code or 1
             status = "failed" if exit_code or counts["failed"] else (
                 "passed" if counts["passed"] else "skipped")
             summary.update(finished_utc=utc().isoformat(), status=status)

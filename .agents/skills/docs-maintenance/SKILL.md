@@ -24,11 +24,11 @@ description: Keep KubeNav's specification docs in sync with the implementation. 
 写之前先拿到证据，顺序如下：
 
 1. 读实现与现有测试，确认真实分支和边界。
-2. 用 `kubenav help`、`kubenav __command_metadata commands|flags CMD` 核对命令注册和选项。
+2. 用 `kubenav --help`、`kubenav COMMAND --help`、`kubenav __command_metadata commands|flags CMD` 核对命令注册和选项。
 3. 需要实际输出时，在临时 `HOME` / `KUBENAV_HOME` 里跑，不读写真实用户配置。
 4. 区分“已实现并验证”“实现但未验证”“计划中”。只有第一种能写进契约页。
 
-帮助文案可能滞后或只列部分行为，不能替代读代码。机器协议（`__complete`、`current --prompt`、`-e`）要单独核对字段与顺序。
+帮助文案可能滞后或只列部分行为，不能替代读代码。机器协议（`__complete`、`current --prompt`、`__kn_env`）要单独核对字段与顺序。`kn -e` 是 zsh 快捷入口，0.4 二进制拒绝 `kubenav -e`。
 
 ## 改动与文档的对应
 
@@ -79,8 +79,8 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 
 页面写得完整不代表写得正确。逐页审计时按下面的顺序核对，不要只读页面本身：
 
-1. **语法与解析**：命令形式和选项顺序是否与实现一致。使用标准库 `flag` 的命令在首个位置参数后停止解析，页面把选项写在位置参数之后就是错的。
-2. **选项集合**：`help`、`__command_metadata flags` 与注册表是否一致；只在机器协议中保留、故意不出现在帮助里的选项有没有说明。
+1. **语法与解析**：核对目标前后选项、`--` 分隔符和 `run` 的子命令参数边界。
+2. **选项集合**：`--help`、`__command_metadata flags` 与注册表是否一致；只在机器协议中保留、故意不出现在帮助里的选项有没有说明。
 3. **退出码**：逐个确认可达路径（成功、业务失败、参数错误、取消）。实现没有取消路径时，不要凭空写一个取消码；反过来，有取消路径就要写清怎么触发。
 4. **输出**：人读字段的顺序、机器输出的字段数量和顺序、空值与默认值。
 5. **副作用与失败残留**：写了哪些文件或记录，失败时是否留下部分状态。
@@ -181,7 +181,7 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 涉及命令的改动，再核对一次：
 
 ```sh
-kubenav help
+kubenav --help
 kubenav __command_metadata commands
 kubenav __command_metadata flags <命令>
 ```

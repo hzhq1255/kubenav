@@ -20,10 +20,9 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Check Skill datasets and validator
-        run: |
-          python3 .agents/skills/skill-eval/scripts/check_suite.py skills/kubenav .agents/skills/release
-          python3 -B -m unittest discover -s .agents/skills/skill-eval/tests -v
+      - run: sudo apt-get update && sudo apt-get install -y zsh
+      - run: go mod download
+      - run: make check
       - name: Cross-build release candidates
         run: |
           for os in linux darwin; do
@@ -31,12 +30,34 @@ jobs:
               GOOS="$os" GOARCH="$arch" TAG=ci sh tests/package.sh
             done
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: candidate-packages
           path: dist/*.tar.gz
           retention-days: 1
           if-no-files-found: error
+
+  security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Prepare pinned scanners
+        run: |
+          export GOBIN="$RUNNER_TEMP/scanners"
+          mkdir -p "$GOBIN"
+          echo "$GOBIN" >> "$GITHUB_PATH"
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          go mod download
+      - run: make security
 
   verify:
     needs: packages
@@ -61,9 +82,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y zsh
       - name: Download Go dependencies
         run: go mod download
-      - name: Check docs
-        run: python3 .agents/skills/docs-maintenance/scripts/check_docs.py
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           name: candidate-packages
           path: dist
@@ -75,13 +94,10 @@ jobs:
         env:
           GOPROXY: "off"
           GOSUMDB: "off"
-        run: |
-          go vet ./...
-          go test -v -count=1 -timeout 90s ./...
-          zsh -n kubenav.plugin.zsh
+        run: make test
       - name: Race detector
         if: matrix.os == 'ubuntu-24.04'
-        run: CGO_ENABLED=1 go test -race ./...
+        run: make race
 
   e2e:
     runs-on: ubuntu-24.04
@@ -93,7 +109,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
@@ -102,17 +118,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y tmux zsh openssl
       - name: Download Go dependencies
         run: go mod download
-      - uses: actions/checkout@v6
-        with:
-          ref: 459ce6a28aa15e07f26ffd42233bcc40d1b40985
-          path: baseline-0.3.1
-          persist-credentials: false
-      - name: Build historical baseline
-        working-directory: baseline-0.3.1
-        run: CGO_ENABLED=1 go build -mod=readonly -o "$RUNNER_TEMP/kubenav-0.3.1" ./cmd/kubenav
+      - run: bash tests/integration.sh prepare
       - name: Identify coverage toolchain
-        run: echo "COV_KEY=statements-v1-$(go env GOOS)-$(go env GOARCH)-$(go env GOVERSION)" >> "$GITHUB_ENV"
-      - uses: actions/cache/restore@v4
+        run: echo "COV_KEY=statements-v2-$(go env GOOS)-$(go env GOARCH)-$(go env GOVERSION)" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v5
         id: coverage-base
         if: env.COVERAGE_BASE != ''
         with:
@@ -123,38 +132,36 @@ jobs:
         env:
           BASE_HIT: ${{ steps.coverage-base.outputs.cache-hit }}
         run: |
-          cov="$RUNNER_TEMP/coverage"
-          mkdir -p "$cov/raw" "$cov/shell"
-          go test -count=1 -covermode=set -coverpkg=./... -coverprofile="$cov/unit.out" ./...
-          go build -cover -covermode=set -coverpkg=./... -o "$cov/kubenav" ./cmd/kubenav
-          GOCOVERDIR="$cov/raw" python3 tests/e2e.py --binary "$cov/kubenav" --baseline "$RUNNER_TEMP/kubenav-0.3.1"
-          GOCOVERDIR="$cov/shell" zsh -f tests/shell.zsh "$cov/kubenav"
-          go tool covdata textfmt -i="$cov/raw" -o="$cov/e2e.out"
-          go tool covdata textfmt -i="$cov/shell" -o="$cov/zsh.out"
-          args=()
+          export COVERAGE_DIR="$RUNNER_TEMP/coverage"
           if [[ "$BASE_HIT" == true ]]; then
-            args+=(--baseline "$RUNNER_TEMP/coverage-baseline.json")
+            export COVERAGE_BASELINE="$RUNNER_TEMP/coverage-baseline.json"
           fi
-          if [[ -n "$COVERAGE_BASE" ]] && git cat-file -e "$COVERAGE_BASE^{commit}" 2>/dev/null; then
-            git diff --no-renames -U0 "$COVERAGE_BASE" HEAD -- cmd internal > "$cov/changes.diff"
-            args+=(--diff "$cov/changes.diff")
+          if ! git cat-file -e "$COVERAGE_BASE^{commit}" 2>/dev/null; then
+            unset COVERAGE_BASE COVERAGE_BASELINE
           fi
-          python3 tests/coverage.py "$cov" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
-          go tool cover -html="$cov/combined.out" -o "$cov/combined.html"
-      - uses: actions/upload-artifact@v4
+          make coverage | tee "$RUNNER_TEMP/check.log"
+          sed -n '/^### Go statement coverage/,$p' "$RUNNER_TEMP/check.log" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
         with:
           name: statement-coverage-linux-amd64
           path: |
             ${{ runner.temp }}/coverage/*.out
             ${{ runner.temp }}/coverage/combined.html
             ${{ runner.temp }}/coverage/summary.json
+            ${{ runner.temp }}/coverage/toolchain.json
           if-no-files-found: error
           retention-days: 7
       - name: Prepare main baseline
         if: github.ref == 'refs/heads/main'
         run: cp "$RUNNER_TEMP/coverage/summary.json" "$RUNNER_TEMP/coverage-baseline.json"
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v5
         if: github.ref == 'refs/heads/main'
         with:
           key: ${{ env.COV_KEY }}-${{ github.sha }}
           path: ${{ runner.temp }}/coverage-baseline.json
+      - run: make benchmark
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-linux-amd64
+          path: results/benchmark.json
+          if-no-files-found: error
