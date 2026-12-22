@@ -272,6 +272,13 @@ func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []cat
 			return err
 		}
 		plan.decisions = planImport(plan.candidates, entries, refresh)
+		// 刷新预览沿用同一快照中命中的管理信息；提交时仍以锁内重读的条目为准。
+		for i, decision := range plan.decisions {
+			if decision.Action == catalog.ImportRefresh {
+				index := slices.IndexFunc(entries, func(e catalog.Entry) bool { return e.ID == decision.ID })
+				plan.candidates[i].entry.SetMetadata(entries[index].Metadata())
+			}
+		}
 		// 同 API 地址仅用于预览提示，不参与写入判定。
 		if slices.ContainsFunc(plan.decisions, func(d catalog.ImportDecision) bool { return d.Action == catalog.ImportAdd }) {
 			plan.existingServers = make(map[string]bool, len(entries))

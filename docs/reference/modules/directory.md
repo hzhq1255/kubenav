@@ -1,6 +1,6 @@
 # `internal/commands/directory`
 
-> 核对基准：2026-12-15 / v0.3.0
+> 核对基准：2026-12-22 / 0.4.3 开发工作区
 
 目录读模型、搜索筛选和按 ID 的管理信息更新。`ls`、`show` 和 `edit` 共用这里的条目描述、候选规则和写入前复核。
 
@@ -16,7 +16,7 @@
 
 ## 边界与不变量
 
-- **只读视图不接管。** `Catalog` 和 `Item` 用 `managed.InspectCurrent` 读取当前文件；摘要不一致不会更新目录，配置问题放在 `Item.ConfigProblem`，读模型仍返回该条目。写入路径才使用 `managed.Reconcile`。
+- **只读视图不接管。** `Catalog` 和 `Item` 用 `managed.InspectCurrent` 读取当前文件；`Item.ViewedDigest` 标识展示时的文件内容，不会覆盖目录摘要。配置问题放在 `Item.ConfigProblem`，读模型仍返回该条目。写入路径才使用 `managed.Reconcile`。
 - **状态优先级固定。** `Item.Status()` 依次返回：配置问题 → `invalid config`；无探测记录 → `not probed`；否则为历史 `Probe.Status`。当前配置问题不写成一次历史探测，二者在 `Item` 中分字段保留。
 - **读模型是数据，不是界面。** `Item` 暴露 `Server`、`Cluster`、`User`、`Namespace`、`Dependencies`、`ConfigProblem` 和 `NamespaceImplicit`；列选择、断点、颜色、字段顺序和中英文措辞属于 `internal/terminal`。CLI `show` 和 TUI 详情使用的 `entryDetails` 也在终端层从 `Item` 生成，本包不返回该视图类型。
 - **列表顺序稳定。** `Catalog` 按显示名称的忽略大小写值稳定排序；`Candidates` 不重排。

@@ -1,6 +1,6 @@
 # `internal/managed`
 
-> 核对基准：2026-12-15 / v0.2.0-dev 工作区
+> 核对基准：2026-12-22 / 0.4.3 开发工作区
 
 按 ID 读取受管条目、核对磁盘上的受管 YAML，并在结构有效时接管摘要。列表、详情、切换、探测、导入、备份和删除共用这一套读取规则。
 
@@ -27,7 +27,7 @@
 | 接口 | 用途 |
 | --- | --- |
 | `Find(tx entryLister, id string) (catalog.Entry, error)` | 列出并查找 ID；条目不存在时返回错误 |
-| `InspectCurrent(tx, entry) (kube.Details, error)` | 只读读取当前文件并校验，不更新摘要 |
+| `InspectCurrent(tx, entry) (kube.Details, string, error)` | 返回同一次读取的详情与文件摘要，不更新目录摘要 |
 | `Reconcile(tx reconciler, entry) (catalog.Entry, kube.Details, bool, error)` | 读取、校验并按需接管摘要；返回更新后的条目、详情和是否接管 |
 | `reconciler`（包内接口） | `ReadCurrent` + `Apply`，由 `library.Transaction` 满足 |
 

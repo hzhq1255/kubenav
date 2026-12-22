@@ -19,6 +19,7 @@ type Environment interface {
 	ReadActive(string) (kube.Active, *catalog.Entry, error)
 	DefaultID() string
 	SwitchDefault(string) (catalog.Entry, error)
+	SwitchViewed(id, digest string) (catalog.Entry, error)
 	PrepareSwitch(string) (bool, error)
 	PlanRemoval(id, env string) (RemovalPlan, error)
 }
@@ -76,17 +77,38 @@ func (w activation) PrepareSwitch(id string) (adopted bool, err error) {
 	return adopted, err
 }
 
-func (w activation) SwitchDefault(id string) (entry catalog.Entry, err error) {
+type switchTarget struct {
+	id           string
+	viewedDigest *string
+}
+
+func (t switchTarget) validate(tx library.Transaction) (catalog.Entry, error) {
+	entry, err := validatedEntry(tx, t.id)
+	if err == nil && t.viewedDigest != nil && entry.Digest != *t.viewedDigest {
+		return catalog.Entry{}, errors.New("switch target changed; select it again")
+	}
+	return entry, err
+}
+
+func (w activation) SwitchDefault(id string) (catalog.Entry, error) {
+	return w.switchDefault(switchTarget{id: id})
+}
+
+func (w activation) SwitchViewed(id, digest string) (catalog.Entry, error) {
+	return w.switchDefault(switchTarget{id: id, viewedDigest: &digest})
+}
+
+func (w activation) switchDefault(target switchTarget) (entry catalog.Entry, err error) {
 	if w.marker != "" {
-		return w.changeCopy(id, "", nil)
+		return w.changeCopy(target, "", nil)
 	}
 	err = w.defaultLock(func() error {
 		commit := func(tx library.Transaction) error {
-			entry, err = validatedEntry(tx, id)
+			entry, err = target.validate(tx)
 			if err != nil {
 				return err
 			}
-			return replaceDefault(w.defaultPath(), w.store.Path(id))
+			return replaceDefault(w.defaultPath(), w.store.Path(target.id))
 		}
 		if w.env != "" && w.copies != nil {
 			return w.copies.WithCopies(func(tx library.Copies) error {

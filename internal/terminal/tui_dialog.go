@@ -487,6 +487,8 @@ func (u *terminalUI) confirm(title string, doc tuiDocument, question, action, ri
 
 func (u *terminalUI) editMetadata(context string, metadata *catalog.Metadata, values suggestions) error {
 	edited, err := interact(u, func(done func(catalog.Metadata, error)) {
+		// 读取已结束；等待用户编辑时保留任务互斥，只清除进度提示。
+		u.setBusy("")
 		u.metadataDialog(context, *metadata, values, done)
 	})
 	if err == nil {

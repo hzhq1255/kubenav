@@ -32,6 +32,7 @@ func New(store entryStore) Directory { return directory{store: store} }
 
 type Item struct {
 	catalog.Entry
+	ViewedDigest                     string // 与展示内容来自同一次读取，可能不同于目录摘要。
 	Server, Cluster, User, Namespace string
 	Dependencies                     []string
 	ConfigProblem                    error
@@ -89,9 +90,10 @@ func (w directory) Item(id string) (item Item, err error) {
 }
 
 func describeEntry(tx library.Transaction, entry catalog.Entry) Item {
-	details, problem := managed.InspectCurrent(tx, entry)
+	details, digest, problem := managed.InspectCurrent(tx, entry)
 	return Item{
-		Entry: entry, Server: details.Server, Cluster: details.Cluster, User: details.User,
+		ViewedDigest: digest,
+		Entry:        entry, Server: details.Server, Cluster: details.Cluster, User: details.User,
 		Namespace: details.Namespace, Dependencies: details.Dependencies, ConfigProblem: problem,
 		NamespaceImplicit: details.NamespaceImplicit,
 	}

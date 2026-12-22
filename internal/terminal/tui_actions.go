@@ -108,20 +108,27 @@ func (u *terminalUI) switchSelected() {
 	u.runTask(task, func() (tuiOutcome, error) {
 		adopted, err := u.backend.environment.PrepareSwitch(item.ID)
 		if err != nil {
-			return tuiOutcome{}, err
+			return tuiOutcome{reload: true, doc: tuiDocument{{notes: []tuiNote{{
+				text: tuiCopy(u.backend.lang, "Check the catalog and select the target again.", "请核对目录并重新选择目标。"), role: uiWarning,
+			}}}}}, err
 		}
 		u.writing()
-		entry, err := u.backend.environment.SwitchDefault(item.ID)
+		entry, err := u.backend.environment.SwitchViewed(item.ID, item.ViewedDigest)
 		result := tuiOutcome{reload: true}
+		var notes []tuiNote
 		if err == nil {
 			result.notice = u.resultNote(label, entry.Name, uiSuccess)
+			if warning := u.backend.switchNotice(entry.ID); warning != "" {
+				notes = append(notes, tuiNote{warning, uiWarning})
+			}
 		}
 		if adopted {
-			var notes []tuiNote
-			if err == nil {
-				notes = append(notes, result.notice)
-			}
 			notes = append(notes, tuiNote{tuiCopy(u.backend.lang, "The managed file changed; its current contents were accepted.", "受管文件已变化，已接管文件的当前内容。"), uiWarning})
+		}
+		if len(notes) > 0 {
+			if err == nil {
+				notes = append([]tuiNote{result.notice}, notes...)
+			}
 			result.doc = tuiDocument{{notes: notes}}
 		}
 		return result, err
