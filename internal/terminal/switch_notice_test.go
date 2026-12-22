@@ -50,6 +50,46 @@ func TestSwitchNotice(t *testing.T) {
 	}
 }
 
+func TestSwitchNoticeAliasReferenceBase(t *testing.T) {
+	for _, tc := range []struct {
+		name, dir, reference string
+		warn                 bool
+	}{
+		{"relative-other-dir", "other", "relative", true},
+		{"relative-same-dir", ".kube", "relative", false},
+		{"absolute-other-dir", "other", "absolute", false},
+		{"no-reference", "other", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env, _, _ := importListFixtures(t)
+			invoke(t, "", "use", "Alpha")
+			beta := strings.TrimSuffix(invoke(t, "", "path", "Beta"), "\n")
+			globalCA := filepath.Join(env.home, ".kube", "ca.crt")
+			put(t, globalCA, "global CA")
+			put(t, filepath.Join(env.home, "other", "ca.crt"), "other CA")
+			if tc.reference != "" {
+				ca := "ca.crt"
+				if tc.reference == "absolute" {
+					ca = globalCA
+				}
+				// 导入后直接改写受管文件，保留未内嵌的外部引用。
+				data := namedConfig("beta-ctx", "https://beta.example.invalid", "")
+				put(t, beta, strings.Replace(data, "{server:", fmt.Sprintf("{certificate-authority: %q, server:", ca), 1))
+			}
+			alias := filepath.Join(env.home, tc.dir, "beta-alias")
+			if err := os.Symlink(beta, alias); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("KUBECONFIG", alias)
+			var out, stderr bytes.Buffer
+			code := Execute([]string{"use", "Beta"}, strings.NewReader(""), &out, &stderr)
+			if code != 0 || !strings.HasPrefix(out.String(), "Switched global default: Beta (") || strings.Contains(stderr.String(), "KUBECONFIG") != tc.warn {
+				t.Fatalf("code=%d stdout=%q stderr=%q want KUBECONFIG warning=%t", code, &out, &stderr, tc.warn)
+			}
+		})
+	}
+}
+
 func TestSwitchNoticeDoesNotAdoptOverride(t *testing.T) {
 	env, _, _ := importListFixtures(t)
 	a := testApp(env, english)
@@ -61,7 +101,7 @@ func TestSwitchNoticeDoesNotAdoptOverride(t *testing.T) {
 	}
 	put(t, path, string(data)+"\n# external edit\n")
 	t.Setenv("KUBECONFIG", path)
-	if got := a.switchNotice(before[1].ID); !strings.Contains(got, "kn --unset") {
+	if got := a.switchNotice(before[1].ID, false); !strings.Contains(got, "kn --unset") {
 		t.Fatal(got)
 	}
 	if entries(t, env.store)[0].Digest != before[0].Digest {

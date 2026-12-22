@@ -41,6 +41,7 @@
 | `DefaultID()` | 全局默认指向的受管 ID；无法识别时为空 |
 | `PrepareSwitch(id)`、`SwitchDefault(id)` | 校验后按当前作用域切换副本或默认软链 |
 | `SwitchViewed(id, digest)` | 沿用同一切换流程，写入前在锁内核对所见配置，拒绝过期目标 |
+| `OverridesDefault(env, target, relative)` | 判断显式入口与全局默认是否不同。若全局切换结果标明含相对引用，还要比较入口所在目录，不额外读取凭据 |
 | `PlanRemoval(id, env)`、`RemovalPlan`、`RemovalPreview` | 预览并提交删除；`Preview` 返回结构化数据，`Commit` 重新复核 |
 
 ### 命名空间

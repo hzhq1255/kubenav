@@ -118,7 +118,7 @@ func (u *terminalUI) switchSelected() {
 		var notes []tuiNote
 		if err == nil {
 			result.notice = u.resultNote(label, entry.Name, uiSuccess)
-			if warning := u.backend.switchNotice(entry.ID); warning != "" {
+			if warning := u.backend.switchNotice(entry.ID, entry.HasRelativeReferences); warning != "" {
 				notes = append(notes, tuiNote{warning, uiWarning})
 			}
 		}

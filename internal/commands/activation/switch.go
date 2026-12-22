@@ -18,8 +18,9 @@ type Environment interface {
 	Effective(string) (Current, error)
 	ReadActive(string) (kube.Active, *catalog.Entry, error)
 	DefaultID() string
-	SwitchDefault(string) (catalog.Entry, error)
-	SwitchViewed(id, digest string) (catalog.Entry, error)
+	SwitchDefault(string) (SwitchResult, error)
+	SwitchViewed(id, digest string) (SwitchResult, error)
+	OverridesDefault(env, target string, relative bool) bool
 	PrepareSwitch(string) (bool, error)
 	PlanRemoval(id, env string) (RemovalPlan, error)
 }
@@ -52,13 +53,13 @@ type activation struct {
 	defaultConfig, guard string
 }
 
-func validatedEntry(tx library.Transaction, id string) (catalog.Entry, error) {
+func validatedEntry(tx library.Transaction, id string) (catalog.Entry, kube.Details, error) {
 	entry, err := managed.Find(tx, id)
 	if err != nil {
-		return catalog.Entry{}, err
+		return catalog.Entry{}, kube.Details{}, err
 	}
-	updated, _, _, err := managed.Reconcile(tx, entry)
-	return updated, err
+	updated, details, _, err := managed.Reconcile(tx, entry)
+	return updated, details, err
 }
 
 // PrepareSwitch 在真正切换前接管条目，返回是否更新过摘要，供调用方提示。
@@ -77,30 +78,36 @@ func (w activation) PrepareSwitch(id string) (adopted bool, err error) {
 	return adopted, err
 }
 
+type SwitchResult struct {
+	catalog.Entry
+	HasRelativeReferences bool
+}
+
 type switchTarget struct {
 	id           string
 	viewedDigest *string
 }
 
-func (t switchTarget) validate(tx library.Transaction) (catalog.Entry, error) {
-	entry, err := validatedEntry(tx, t.id)
+func (t switchTarget) validate(tx library.Transaction) (SwitchResult, error) {
+	entry, details, err := validatedEntry(tx, t.id)
 	if err == nil && t.viewedDigest != nil && entry.Digest != *t.viewedDigest {
-		return catalog.Entry{}, errors.New("switch target changed; select it again")
+		return SwitchResult{}, errors.New("switch target changed; select it again")
 	}
-	return entry, err
+	return SwitchResult{Entry: entry, HasRelativeReferences: details.HasRelativeReferences}, err
 }
 
-func (w activation) SwitchDefault(id string) (catalog.Entry, error) {
+func (w activation) SwitchDefault(id string) (SwitchResult, error) {
 	return w.switchDefault(switchTarget{id: id})
 }
 
-func (w activation) SwitchViewed(id, digest string) (catalog.Entry, error) {
+func (w activation) SwitchViewed(id, digest string) (SwitchResult, error) {
 	return w.switchDefault(switchTarget{id: id, viewedDigest: &digest})
 }
 
-func (w activation) switchDefault(target switchTarget) (entry catalog.Entry, err error) {
+func (w activation) switchDefault(target switchTarget) (entry SwitchResult, err error) {
 	if w.marker != "" {
-		return w.changeCopy(target, "", nil)
+		entry.Entry, err = w.changeCopy(target, "", nil)
+		return entry, err
 	}
 	err = w.defaultLock(func() error {
 		commit := func(tx library.Transaction) error {
@@ -317,7 +324,7 @@ func (w activation) activeEntry(tx library.Transaction, active kube.Active) (*ca
 			return nil, errNotManaged
 		}
 	}
-	item, err := validatedEntry(tx, id)
+	item, _, err := validatedEntry(tx, id)
 	if err != nil {
 		return nil, err
 	}

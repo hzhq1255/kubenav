@@ -2,9 +2,8 @@ package activation
 
 import "path/filepath"
 
-// OverridesDefault 只比较文件身份。混合来源是否改变实际 context 需要合并配置，
-// 切换后的提示不为此读取外部凭据或接管其他受管文件。
-func OverridesDefault(env, target string) bool {
+// OverridesDefault 不读取外部凭据。client-go 按入口所在目录而非软链目标目录解析相对引用。
+func (w activation) OverridesDefault(env, target string, relative bool) bool {
 	if env == "" {
 		return false
 	}
@@ -16,6 +15,12 @@ func OverridesDefault(env, target string) bool {
 		found = true
 		if same, err := references(path, target); err != nil || !same {
 			return true
+		}
+		if relative {
+			base, err := filepath.Abs(filepath.Dir(path))
+			if err != nil || base != filepath.Dir(w.defaultPath()) {
+				return true
+			}
 		}
 	}
 	return !found

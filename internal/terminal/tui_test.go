@@ -678,10 +678,10 @@ type tuiBlockedSwitch struct {
 	release chan struct{}
 }
 
-func (s tuiBlockedSwitch) SwitchViewed(string, string) (catalog.Entry, error) {
+func (s tuiBlockedSwitch) SwitchViewed(string, string) (activation.SwitchResult, error) {
 	close(s.started)
 	<-s.release
-	return catalog.Entry{}, errors.New("fixture write failure")
+	return activation.SwitchResult{}, errors.New("fixture write failure")
 }
 
 func TestTUIWritingDoesNotAdvertiseCancellation(t *testing.T) {

@@ -1,5 +1,32 @@
 # 0.4.3 修复评审
 
+## 发布候选复审
+
+结论：有条件通过。剩余 P0、P1 均为 0；初审三项 P2 和本次补充的一项目录别名提示问题保留。发布仍须核对候选提交的远端 CI。
+
+2026-12-22，基于 `3f066a8` 复核 F05a 修复。`kube.ParseManaged` 使用 client-go 的文件引用清单，`activation` 从提交时的校验结果取得相对引用标记，CLI 和 TUI 共用入口目录判定。没有新增配置读取、认证程序调用或协议字段。
+
+`TestSwitchNoticeAliasReferenceBase` 修前跨目录相对 CA 一例失败，修后四例通过，含同目录、绝对 CA、无引用对照。独立离线复测：同一配置的两个入口执行 `kubectl config view --flatten` 分别退出 0 和 1；修后 `use` 保持退出 0、stdout 不变，并在 stderr 提醒覆盖。
+
+`make check`、`make test`、`make race` 通过；严格覆盖率检查通过，批次 `results/batch-20261222T100042Z-sr20y1k0` 的 E2E 13/13，综合 90.39%，变更 93.10%。zsh 插桩出现一次元数据写入错误，可能漏计；未插桩的 `zsh -f tests/shell.zsh` 另测退出 0。Skill 的作用域、机器协议及操作步骤不变，L1/L2 通过；不分发 Skill，未运行 L3、L4。
+
+P2 补充：`internal/commands/activation/override.go:19` 比较入口目录的绝对路径。目录本身是软链时，两个目录名可能不同而实际内容相同，保守提示可能多出现一次。后续需区分相对引用含 `..` 时的路径解析语义，再考虑收窄提示。
+
+## PR #15 独立复核
+
+2026-12-22，`ac0b8fe...3f066a8`。初审阻断：首项 F05a 为 P1，其余三项为 P2。依据[冻结条件](issue.md)、[切换与状态](../../../docs/architecture.md#切换与状态)和[终端设计规范](../../../docs/design.md)。
+
+- F05a，`internal/commands/activation/override.go:17`：文件身份相同不保证相对引用的解析目录相同。实测受管 YAML 外部编辑为相对 CA 路径后，显式入口经另一目录软链指向同一文件。全局切换成功且无提示，但离线 `kubectl config view --flatten` 在全局入口退出 0，在显式入口退出 1。建议在已校验的配置含相对引用且解析目录不同的情况下提示核对，保留无相对依赖的同文件别名测试，不为提示额外读取外部凭据。
+- F01，`internal/terminal/tui_actions.go:116`：只有准备阶段报错附带重新选择的提示。`internal/commands/activation/switch.go:66` 对副本跳过全局准备逻辑，实测查看后删除只显示条目不存在。全局准备后、提交前删除也会走此分支。建议两阶段统一处理目标消失，并在双进程测试中检查提示。
+- F05a，`internal/terminal/switch.go:132`：`kubenav.plugin.zsh:68` 支持自定义快捷键，设为 `knav` 时仍提示 `kn --unset`，可能指向其他命令。建议文案说明使用实际快捷键，不假定子进程能读到父 shell 的别名设置。
+- F08，`internal/terminal/tui.go:470`：`internal/terminal/tui_dialog.go:491` 清除读取提示后，60×16 编辑表单仍露出目录的详情、搜索和帮助快捷键，实际输入由表单接收。建议隐藏目录提示或改成表单按键，并覆盖保存、取消后的恢复。
+
+独立复核通过了架构边界、文档、定向竞态测试及双进程 `tui-shared`。在真实 `run` 副本中，展示外部修改后的文件再恢复原内容、或由另一进程删除目标，都拒绝了切换，全局软链和副本内容保持不变。未发现刷新预览目标错配。
+
+完整差异重算本地变更覆盖率 91.49%（含新增文件）。[远端 CI](https://github.com/hzhq1255/kubenav/actions/runs/51017995754) 的 Linux amd64、Go 1.26.0 报告显示综合 90.32%、变更 91.92%。两组数据不跨平台比较。
+
+## 提交前自评
+
 2026-12-22，基于 `66006b3` 的工作区，含未跟踪的新源码及测试。结论：通过。P0、P1、P2、P3 架构发现均为 0。本次不含文档候选和 0.5.0 功能。
 
 ## 实现与边界

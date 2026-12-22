@@ -142,7 +142,7 @@ func (w activation) Open(scope, id, namespace string) (lease library.Lease, err 
 		} else if err := w.checkUnmarked(tx); err != nil {
 			return err
 		}
-		entry, err := validatedEntry(tx, id)
+		entry, _, err := validatedEntry(tx, id)
 		if err != nil {
 			return err
 		}
@@ -179,10 +179,11 @@ func (w activation) changeCopy(target switchTarget, namespace string, expected *
 		}
 		base := filepath.Dir(l.Path)
 		if target.id != "" {
-			entry, err = target.validate(tx)
+			selected, err := target.validate(tx)
 			if err != nil {
 				return err
 			}
+			entry = selected.Entry
 			data, err = tx.Read(entry)
 			if err != nil {
 				return err
