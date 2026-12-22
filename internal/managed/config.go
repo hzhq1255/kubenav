@@ -36,12 +36,13 @@ type reconciler interface {
 // 供列表、详情等只读视图展示外部修改后的实际配置。
 func InspectCurrent(tx interface {
 	ReadCurrent(catalog.Entry) ([]byte, error)
-}, entry catalog.Entry) (kube.Details, error) {
+}, entry catalog.Entry) (kube.Details, string, error) {
 	data, err := tx.ReadCurrent(entry)
 	if err != nil {
-		return kube.Details{}, err
+		return kube.Details{}, "", err
 	}
-	return kube.InspectManaged(data, entry.Context)
+	details, err := kube.InspectManaged(data, entry.Context)
+	return details, library.Digest(data), err
 }
 
 // Reconcile 以磁盘上的当前文件为准读取条目。

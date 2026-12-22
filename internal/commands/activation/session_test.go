@@ -60,6 +60,67 @@ func TestRemovalRechecksSessionCountAndIdentity(t *testing.T) {
 	readManaged(t, store, e.ID)
 }
 
+func TestSwitchViewedRechecksTargetInBothScopes(t *testing.T) {
+	home, store := managedNamespaceFixture(t, namespaceConfig("https://original.invalid", "prod"), "a")
+	t.Setenv("TMPDIR", home)
+	initial := strings.Repeat("a", 32)
+	global := activation.NewRuntime(home, store, "", "")
+	lease, err := global.Open("session", initial, "local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := global.Close(lease); err != nil {
+			t.Error(err)
+		}
+	})
+	child := activation.NewRuntime(home, store, lease.ID, lease.Path)
+	readCopy := func() string {
+		data, err := os.ReadFile(lease.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	before := readCopy()
+	data := namespaceConfig("https://other.invalid", "prod")
+	other := catalog.Entry{ID: strings.Repeat("b", 32), Name: "prod", Context: "sample", Digest: library.Digest(data)}
+	applyManaged(t, store, other, data)
+	if _, err := global.PrepareSwitch(other.ID); err != nil {
+		t.Fatal(err)
+	}
+	// 在准备和提交之间刷新同名的第二个条目，入口和副本都应保持原状。
+	old := other.Digest
+	data = namespaceConfig("https://new.invalid", "prod")
+	other.Digest = library.Digest(data)
+	applyManaged(t, store, other, data)
+	reject := func(digest, reason string) {
+		t.Helper()
+		for _, runtime := range []activation.Runtime{global, child} {
+			if _, err := runtime.SwitchViewed(other.ID, digest); err == nil || !strings.Contains(err.Error(), reason) {
+				t.Fatalf("expected %q, got %v", reason, err)
+			}
+			if global.DefaultID() != initial || readCopy() != before {
+				t.Fatal("拒绝切换后全局入口或副本已变化")
+			}
+		}
+	}
+	reject(old, "target changed")
+	if err := store.With(func(tx *library.Session) error {
+		return tx.Apply([]library.Change{{Entry: other, Delete: true}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reject(other.Digest, "no longer exists")
+	applyManaged(t, store, other, data)
+	if _, err := child.SwitchViewed(other.ID, other.Digest); err != nil || !strings.Contains(readCopy(), "new.invalid") || global.DefaultID() != initial {
+		t.Fatalf("会话切换失败或影响全局：%v", err)
+	}
+	if _, err := global.SwitchViewed(other.ID, other.Digest); err != nil || global.DefaultID() != other.ID {
+		t.Fatalf("同名条目按 ID 切换失败：%v", err)
+	}
+}
+
 func TestSessionReferencesAndFailedSwitch(t *testing.T) {
 	data := strings.Replace(string(namespaceExecConfig("https://cluster.invalid")), "test-command-must-not-run", "./tools/auth", 1)
 	data = strings.Replace(data, "cluster: {server:", "cluster: {certificate-authority: certs/ca.pem, server:", 1)

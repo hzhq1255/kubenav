@@ -130,7 +130,7 @@ func (w activation) Open(scope, id, namespace string) (lease library.Lease, err 
 		if parent == "run" {
 			return lease, errors.New("cannot start shell inside run")
 		}
-		_, err = w.changeCopy(id, namespace, nil)
+		_, err = w.changeCopy(switchTarget{id: id}, namespace, nil)
 		return lease, err
 	}
 	err = w.copies.WithCopies(func(tx library.Copies) error {
@@ -142,7 +142,7 @@ func (w activation) Open(scope, id, namespace string) (lease library.Lease, err 
 		} else if err := w.checkUnmarked(tx); err != nil {
 			return err
 		}
-		entry, err := validatedEntry(tx, id)
+		entry, _, err := validatedEntry(tx, id)
 		if err != nil {
 			return err
 		}
@@ -168,7 +168,7 @@ func (w activation) Close(l library.Lease) error {
 	return w.copies.WithCopies(func(tx library.Copies) error { return tx.CloseCopy(l) })
 }
 
-func (w activation) changeCopy(id, namespace string, expected *NamespaceTarget) (entry catalog.Entry, err error) {
+func (w activation) changeCopy(target switchTarget, namespace string, expected *NamespaceTarget) (entry catalog.Entry, err error) {
 	err = w.copies.WithCopies(func(tx library.Copies) error {
 		l, data, err := w.bound(tx)
 		if err != nil {
@@ -178,17 +178,18 @@ func (w activation) changeCopy(id, namespace string, expected *NamespaceTarget) 
 			return errNamespaceChanged
 		}
 		base := filepath.Dir(l.Path)
-		if id != "" {
-			entry, err = validatedEntry(tx, id)
+		if target.id != "" {
+			selected, err := target.validate(tx)
 			if err != nil {
 				return err
 			}
+			entry = selected.Entry
 			data, err = tx.Read(entry)
 			if err != nil {
 				return err
 			}
-			l.EntryID = id
-			base = filepath.Dir(w.store.Path(id))
+			l.EntryID = target.id
+			base = filepath.Dir(w.store.Path(target.id))
 		} else {
 			entries, err := tx.List()
 			if err != nil {

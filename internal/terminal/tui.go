@@ -611,9 +611,33 @@ func (u *terminalUI) selectProbeStatus() {
 }
 
 func (u *terminalUI) inspect() {
-	if item, ok := u.selected(); ok {
-		u.message("Context details", tuiFields(item.Name, u.entryFields(item)...))
+	selected, ok := u.selected()
+	if !ok {
+		return
 	}
+	u.runTask("Context details", func() (tuiOutcome, error) {
+		item, err := u.backend.directory.Item(selected.ID)
+		if err != nil {
+			return tuiOutcome{reload: true}, err
+		}
+		// 详情和返回后的目录必须使用同一份快照，不能再读一次覆盖用户看到的目标。
+		u.screen.QueueUpdateDraw(func() {
+			for i := range u.rows {
+				if u.rows[i].ID == item.ID {
+					u.rows[i] = item
+					break
+				}
+			}
+			u.renderRows([]string{item.ID})
+			if current, ok := u.selected(); !ok || current.ID != item.ID {
+				err = errors.New("switch target changed; select it again")
+			}
+		})
+		if err != nil {
+			return tuiOutcome{}, err
+		}
+		return tuiOutcome{doc: tuiFields(item.Name, u.entryFields(item)...)}, nil
+	})
 }
 
 func (u *terminalUI) help() {

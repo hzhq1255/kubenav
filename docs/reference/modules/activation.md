@@ -1,6 +1,6 @@
 # `internal/commands/activation`
 
-> 核对基准：2026-12-17 / 0.4.0 工作区
+> 核对基准：2026-12-22 / 0.4.3 开发工作区
 
 生效环境、全局/会话切换、安全删除和命名空间切换。`use`、`current`、`rm` 和 `ns` 共用这里的环境读取、引用保护和写入锁。
 
@@ -40,6 +40,8 @@
 | `ReadActive(env)` | 同时返回 `kube.Active` 和可认领条目；供探测复用 |
 | `DefaultID()` | 全局默认指向的受管 ID；无法识别时为空 |
 | `PrepareSwitch(id)`、`SwitchDefault(id)` | 校验后按当前作用域切换副本或默认软链 |
+| `SwitchViewed(id, digest)` | 沿用同一切换流程，写入前在锁内核对所见配置，拒绝过期目标 |
+| `OverridesDefault(env, target, relative)` | 判断显式入口与全局默认是否不同。若全局切换结果标明含相对引用，还要比较入口所在目录，不额外读取凭据 |
 | `PlanRemoval(id, env)`、`RemovalPlan`、`RemovalPreview` | 预览并提交删除；`Preview` 返回结构化数据，`Commit` 重新复核 |
 
 ### 命名空间

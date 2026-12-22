@@ -21,6 +21,7 @@ type Details struct {
 	Context, Cluster, User, Namespace, Server string
 	Dependencies                              []string
 	NamespaceImplicit                         bool
+	HasRelativeReferences                     bool `json:"-" yaml:"-"`
 }
 
 type Active struct {
@@ -198,6 +199,15 @@ func InspectManaged(data []byte, expectedContext string) (Details, error) {
 	return details, err
 }
 
+func hasRelativeReference(refs []*string) bool {
+	for _, ref := range refs {
+		if *ref != "" && !filepath.IsAbs(*ref) {
+			return true
+		}
+	}
+	return false
+}
+
 func ParseManaged(data []byte, expectedContext string) (*api.Config, Details, error) {
 	config, err := Parse(data)
 	if err != nil {
@@ -216,6 +226,10 @@ func ParseManaged(data []byte, expectedContext string) (*api.Config, Details, er
 	}
 	if expectedContext != "" && details.Context != expectedContext {
 		return nil, Details{}, errors.New("managed kubeconfig context does not match its catalog entry")
+	}
+	details.HasRelativeReferences = hasRelativeReference(clientcmd.GetClusterFileReferences(config.Clusters[details.Cluster]))
+	if details.User != "" && !details.HasRelativeReferences {
+		details.HasRelativeReferences = hasRelativeReference(clientcmd.GetAuthInfoFileReferences(config.AuthInfos[details.User]))
 	}
 	return config, details, nil
 }

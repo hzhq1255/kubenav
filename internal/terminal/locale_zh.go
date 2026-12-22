@@ -224,6 +224,10 @@ var zhCN = map[string]string{
 	"namespace %q must be at most 63 characters":                                           "命名空间 %q 不能超过 63 个字符。",
 	"namespace %q must be lowercase alphanumeric or '-', starting and ending alphanumeric": "命名空间 %q 只能含小写字母、数字或连字符，且首尾必须是字母或数字。",
 	"namespace target changed; re-run ns":                                                  "生效配置已变化，请重新执行 ns。",
+	"switch target changed; select it again":                                               "切换目标已变化，请重新选择。",
+	"KUBECONFIG still overrides the global default in this shell.":                         "当前终端的 KUBECONFIG 仍覆盖全局默认。",
+	"If you used kn -e, run kn --unset to use the global default.":                         "若用 kn -e 设置，可运行 kn --unset 恢复全局默认。",
+	"This shell still uses the KUBECONFIG list. Check kubenav current.":                    "当前终端仍使用 KUBECONFIG 路径列表。请用 kubenav current 核对。",
 	"current kubeconfig is not a managed entry; switch to a managed entry first":           "当前 kubeconfig 不属于受管条目；请先切换到受管条目。",
 	"cannot serialize managed kubeconfig":                                                  "无法生成受管 kubeconfig。",
 

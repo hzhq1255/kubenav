@@ -29,6 +29,26 @@ func testApp(env sandbox, lang language) app {
 	return a
 }
 
+func TestTUISwitchReportsOverride(t *testing.T) {
+	env := isolate(t)
+	for _, name := range []string{"Alpha", "Beta"} {
+		path := filepath.Join(env.home, name+".yaml")
+		put(t, path, config("https://"+name+".example.invalid", name))
+		invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
+	}
+	t.Setenv("KUBECONFIG", strings.TrimSpace(invoke(t, "", "path", "Alpha")))
+	d, quit := startTestUI(t, testApp(env, english))
+	d.expect(">   Alpha")
+	d.press(tcell.KeyDown)
+	d.typeText("u")
+	d.expect("Switched global default: Beta", "KUBECONFIG still overrides", "kn --unset")
+	d.press(tcell.KeyEscape)
+	quit()
+	if got := invoke(t, "", "current", "--get-config-name"); got != "Alpha\n" {
+		t.Fatal(got)
+	}
+}
+
 func TestTUISwitchScopeAndMissingMarker(t *testing.T) {
 	env := isolate(t)
 	t.Setenv("TMPDIR", env.home)
@@ -658,10 +678,10 @@ type tuiBlockedSwitch struct {
 	release chan struct{}
 }
 
-func (s tuiBlockedSwitch) SwitchDefault(string) (catalog.Entry, error) {
+func (s tuiBlockedSwitch) SwitchViewed(string, string) (activation.SwitchResult, error) {
 	close(s.started)
 	<-s.release
-	return catalog.Entry{}, errors.New("fixture write failure")
+	return activation.SwitchResult{}, errors.New("fixture write failure")
 }
 
 func TestTUIWritingDoesNotAdvertiseCancellation(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
@@ -98,8 +99,40 @@ func (a app) switchDefault(id string) error {
 			label = "Switched session"
 		}
 		newCLIUI(a.out, a.lang).result(label, entry.Name+" ("+entry.ID+")", uiSuccess)
+		if notice := a.switchNotice(entry.ID, entry.HasRelativeReferences); notice != "" {
+			newCLIUI(a.console.out, a.lang).note(notice, uiWarning)
+		}
 	}
 	return err
+}
+
+func (a app) switchNotice(id string, relative bool) string {
+	env := os.Getenv("KUBECONFIG")
+	if a.local || env == "" {
+		return ""
+	}
+	target := a.directory.ConfigPath(id)
+	if !a.environment.OverridesDefault(env, target, relative) {
+		return ""
+	}
+	if strings.ContainsRune(env, os.PathListSeparator) {
+		return a.lang.text("This shell still uses the KUBECONFIG list. Check kubenav current.")
+	}
+	notice := a.lang.text("KUBECONFIG still overrides the global default in this shell.")
+	// 插件只导出受管路径，没有来源标记。即使完全匹配，也只能给条件式建议。
+	if filepath.Dir(env) != filepath.Dir(target) {
+		return notice
+	}
+	entries, err := a.directory.Entries()
+	if err != nil {
+		return notice
+	}
+	for _, entry := range entries {
+		if env == a.directory.ConfigPath(entry.ID) {
+			return notice + " " + a.lang.text("If you used kn -e, run kn --unset to use the global default.")
+		}
+	}
+	return notice
 }
 
 type currentOutput string

@@ -1,0 +1,177 @@
+package terminal
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestSwitchNotice(t *testing.T) {
+	env, external, other := importListFixtures(t)
+	allowTerminalColor(t)
+	alpha := strings.TrimSuffix(invoke(t, "", "__kn_env", "select", "Alpha"), "\n")
+	beta := strings.TrimSuffix(invoke(t, "", "path", "Beta"), "\n")
+	global := filepath.Join(env.home, ".kube", "config")
+	alias := filepath.Join(env.home, "别名 e\u0301")
+	if err := os.Symlink(global, alias); err != nil {
+		t.Fatal(err)
+	}
+	hard := filepath.Join(env.home, "hard")
+	if err := os.Link(beta, hard); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, value, want string }{
+		{"empty", "", ""}, {"same", beta, ""}, {"global", global, ""}, {"alias", alias, ""},
+		{"same-list", beta + "::" + alias + ":" + hard, ""},
+		{"managed", alpha, "If you used kn -e"}, {"external", external, "still overrides"},
+		{"missing", external + ".missing", "still overrides"},
+		{"external-list", external + ":" + other, "kubenav current"},
+		{"mixed", beta + ":" + external, "kubenav current"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invoke(t, "", "use", "Alpha")
+			t.Setenv("KUBECONFIG", tc.value)
+			var out, stderr bytes.Buffer
+			code := Execute([]string{"use", "Beta"}, strings.NewReader(""), &out, &stderr)
+			if code != 0 || !strings.HasPrefix(out.String(), "Switched global default: Beta (") || strings.Contains(out.String(), "KUBECONFIG") {
+				t.Fatalf("code=%d stdout=%q stderr=%q", code, &out, &stderr)
+			}
+			got := stderr.String()
+			if (got == "") != (tc.want == "") || !strings.Contains(got, tc.want) || strings.Contains(got, "kn --unset") != (tc.name == "managed") || strings.ContainsAny(got, "\x1b/") {
+				t.Fatalf("意外提示：%q", got)
+			}
+			if link, err := os.Readlink(global); err != nil || link != beta || os.Getenv("KUBECONFIG") != tc.value {
+				t.Fatalf("全局入口或环境不符：%q %v", link, err)
+			}
+		})
+	}
+}
+
+func TestSwitchNoticeAliasReferenceBase(t *testing.T) {
+	for _, tc := range []struct {
+		name, dir, reference string
+		warn                 bool
+	}{
+		{"relative-other-dir", "other", "relative", true},
+		{"relative-same-dir", ".kube", "relative", false},
+		{"absolute-other-dir", "other", "absolute", false},
+		{"no-reference", "other", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env, _, _ := importListFixtures(t)
+			invoke(t, "", "use", "Alpha")
+			beta := strings.TrimSuffix(invoke(t, "", "path", "Beta"), "\n")
+			globalCA := filepath.Join(env.home, ".kube", "ca.crt")
+			put(t, globalCA, "global CA")
+			put(t, filepath.Join(env.home, "other", "ca.crt"), "other CA")
+			if tc.reference != "" {
+				ca := "ca.crt"
+				if tc.reference == "absolute" {
+					ca = globalCA
+				}
+				// 导入后直接改写受管文件，保留未内嵌的外部引用。
+				data := namedConfig("beta-ctx", "https://beta.example.invalid", "")
+				put(t, beta, strings.Replace(data, "{server:", fmt.Sprintf("{certificate-authority: %q, server:", ca), 1))
+			}
+			alias := filepath.Join(env.home, tc.dir, "beta-alias")
+			if err := os.Symlink(beta, alias); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("KUBECONFIG", alias)
+			var out, stderr bytes.Buffer
+			code := Execute([]string{"use", "Beta"}, strings.NewReader(""), &out, &stderr)
+			if code != 0 || !strings.HasPrefix(out.String(), "Switched global default: Beta (") || strings.Contains(stderr.String(), "KUBECONFIG") != tc.warn {
+				t.Fatalf("code=%d stdout=%q stderr=%q want KUBECONFIG warning=%t", code, &out, &stderr, tc.warn)
+			}
+		})
+	}
+}
+
+func TestSwitchNoticeDoesNotAdoptOverride(t *testing.T) {
+	env, _, _ := importListFixtures(t)
+	a := testApp(env, english)
+	before := entries(t, env.store)
+	path := env.store.Path(before[0].ID)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, path, string(data)+"\n# external edit\n")
+	t.Setenv("KUBECONFIG", path)
+	if got := a.switchNotice(before[1].ID, false); !strings.Contains(got, "kn --unset") {
+		t.Fatal(got)
+	}
+	if entries(t, env.store)[0].Digest != before[0].Digest {
+		t.Fatal("提示接管了其他条目的修改")
+	}
+}
+
+func TestSwitchNoticeLayout(t *testing.T) {
+	env, _, _ := importListFixtures(t)
+	allowTerminalColor(t)
+	t.Setenv("KUBECONFIG", strings.TrimSuffix(invoke(t, "", "path", "Alpha"), "\n"))
+	for _, lang := range []language{english, simplifiedChinese} {
+		a := testApp(env, lang)
+		id, err := a.exact("Beta")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, width := range []int{60, 80, 120} {
+			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
+				stderr := &layoutTTY{width: width}
+				a.out, a.console.out = &bytes.Buffer{}, stderr
+				draw := func() string {
+					stderr.Reset()
+					if err := a.switchDefault(id); err != nil {
+						t.Fatal(err)
+					}
+					return stderr.String()
+				}
+				styled := draw()
+				plain := stripUIStyle(styled)
+				if !strings.Contains(styled, sgrYellow) || !strings.Contains(plain, "kn --unset") || strings.Contains(plain, "当前终端") != (lang == simplifiedChinese) {
+					t.Fatalf("提示：%q", styled)
+				}
+				for _, line := range strings.Split(plain, "\n") {
+					if cellWidth(line) > width {
+						t.Fatalf("提示超宽：%q", line)
+					}
+				}
+				t.Setenv("NO_COLOR", "")
+				if got := draw(); got != plain {
+					t.Fatalf("NO_COLOR：%q", got)
+				}
+				allowTerminalColor(t)
+				t.Setenv("TERM", "dumb")
+				if got := draw(); got != plain {
+					t.Fatalf("TERM=dumb：%q", got)
+				}
+			})
+		}
+	}
+}
+
+func TestSwitchNoticeSession(t *testing.T) {
+	env, _, _ := importListFixtures(t)
+	t.Setenv("TMPDIR", env.home)
+	invoke(t, "", "use", "Alpha")
+	a := testApp(env, english)
+	id := a.environment.DefaultID()
+	lease, err := a.runtime.Open("session", id, "local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := a.runtime.Close(lease); err != nil {
+			t.Error(err)
+		}
+	}()
+	t.Setenv("KUBENAV_SESSION", lease.ID)
+	t.Setenv("KUBECONFIG", lease.Path)
+	if got := invoke(t, "", "use", "Beta"); !strings.HasPrefix(got, "Switched session: Beta") || strings.Contains(got, "KUBECONFIG") || a.environment.DefaultID() != id {
+		t.Fatal(got)
+	}
+}
