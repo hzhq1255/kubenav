@@ -132,7 +132,7 @@ flowchart TB
 | 配置库 | 活动库 Schema v2；v1 先恢复事务、验证备份再升级。旧程序通过 v1 归档恢复到空目录降级 | 对照旧版库、ID、摘要和双向恢复，验证失败保留原数据 |
 | 中断恢复 | SQLite 提交标识与文件事务清单共同决定恢复方向。升级不能把旧版未完成事务当成无效垃圾，也不能在无法判断时继续写库 | 用旧版中断留下的状态验证回滚与已提交后继续恢复；若无法兼容，要求用旧版先恢复并验证拒绝路径 |
 | 整库备份 | 当前归档为 v1。新实现默认能恢复已有备份；校验失败或目标非空时不得覆盖原库 | 用旧版生成的归档验证条目、摘要及元数据；应用声称支持降级时，再验证新版归档可由旧版恢复 |
-| 运行平台 | macOS、Linux；Go 版本见 `go.mod`，SQLite 使用纯 Go 驱动，Race 单独启用 CGO。SSH 导入使用 OpenSSH | 各平台原生验证，Linux Runner 交叉构建发布包 |
+| 运行平台 | macOS、Linux；Go 版本见 `go.mod`，SQLite 使用纯 Go 驱动，Race 单独启用 CGO。SSH 导入使用 OpenSSH | Linux amd64 运行测试，交叉构建并核对四平台归档；平台特有行为按需实测 |
 
 `__complete` 输出成对的 ID 和名称；`current --prompt` 依次输出显示名称、context 和 namespace。插件通过 `__command_metadata` 查询命令与选项。`current --get-*` 每次返回一行。保留这些数据的字节语义。
 
