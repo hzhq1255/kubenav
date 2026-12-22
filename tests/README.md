@@ -12,7 +12,7 @@
 | `make security` | 依赖校验和三个扫描器，需联网读取 Go 漏洞库、Git 历史和 tar |
 | `make verify` | 依次执行 check、test、race、security、coverage（含 E2E）、benchmark |
 
-`PASSED` 表示该项满足门禁，仍需检查告警。`FAILED` 返回非零，后续项记 `NOT_RUN`。定向 E2E 可有 `skipped`，完整检查遇到缺项立即失败。原生打包矩阵由 CI 单独验证。
+`PASSED` 表示该项满足门禁，仍需检查告警。`FAILED` 返回非零，后续项记 `NOT_RUN`。定向 E2E 可有 `skipped`，完整检查遇到缺项立即失败。CI 在 Ubuntu amd64 核对四份交叉编译归档的目标平台，实际运行 Linux amd64 包。
 
 ### 安全检查
 

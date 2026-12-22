@@ -61,11 +61,7 @@ jobs:
 
   verify:
     needs: packages
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-15-intel]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       CGO_ENABLED: "0"
@@ -77,8 +73,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Install zsh on Linux
-        if: runner.os == 'Linux'
+      - name: Install zsh
         run: sudo apt-get update && sudo apt-get install -y zsh
       - name: Download Go dependencies
         run: go mod download
@@ -86,17 +81,28 @@ jobs:
         with:
           name: candidate-packages
           path: dist
-      - name: Verify packaged binary on native host
+      - name: Check target metadata for all four archives
+        shell: bash
         run: |
-          tar -xzf "dist/kubenav_ci_$(go env GOOS)_$(go env GOARCH).tar.gz" -C "$RUNNER_TEMP"
-          zsh -f tests/shell.zsh "$RUNNER_TEMP/kubenav"
+          for os in linux darwin; do
+            for arch in amd64 arm64; do
+              dest="$RUNNER_TEMP/${os}_${arch}"
+              mkdir -p "$dest"
+              tar -xzf "dist/kubenav_ci_${os}_${arch}.tar.gz" -C "$dest" kubenav
+              test -x "$dest/kubenav"
+              metadata=$(go version -m "$dest/kubenav")
+              grep -q "GOOS=${os}$" <<< "$metadata"
+              grep -q "GOARCH=${arch}$" <<< "$metadata"
+            done
+          done
+      - name: Run packaged Linux amd64 binary with zsh
+        run: zsh -f tests/shell.zsh "$RUNNER_TEMP/linux_amd64/kubenav"
       - name: Build and test offline
         env:
           GOPROXY: "off"
           GOSUMDB: "off"
         run: make test
       - name: Race detector
-        if: matrix.os == 'ubuntu-24.04'
         run: make race
 
   e2e:

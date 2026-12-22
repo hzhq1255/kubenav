@@ -1,6 +1,6 @@
 # 版本与发布
 
-> 核对基准：2026-12-21 / 0.4.2 开发工作区，更新质量门禁。
+> 核对基准：2026-12-22 / 0.4.4 发布候选，更新平台验证范围。
 
 KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`，标签格式为 `vMAJOR.MINOR.PATCH`。本文规定版本判定、更新日志和发布流程。
 
@@ -31,7 +31,7 @@ KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PAT
 
 ## 测试门禁
 
-按[测试规范](testing.md#交付与发布)核对待发布提交的原生矩阵、完整 E2E 批次和历史兼容证据。检查覆盖率摘要及回退原因；覆盖率告警本身不阻断发布。测试失败、必跑场景跳过、关键兼容性未验证或评审仍有 P0/P1 时不得打标签。
+按[测试规范](testing.md#交付与发布)核对待发布提交的四平台交叉构建、Linux amd64 运行测试、完整 E2E 批次和历史兼容证据。检查覆盖率摘要及回退原因；覆盖率告警本身不阻断发布。测试失败、必跑场景跳过、关键兼容性未验证或评审仍有 P0/P1 时不得打标签。
 
 ## 知识库同步门禁
 
@@ -87,7 +87,7 @@ python3 -B -m unittest discover -s .agents/skills/skill-eval/tests -v
 
 ## 发布流程
 
-PR CI 用 `tests/package.sh` 在 Linux 构建四份候选归档，各目标平台解包后执行隔离 zsh 测试。E2E 使用固定的 0.3.1 和 0.4.1 源码，核对 0.4.0 等价范围。按[执行指南](../tests/README.md)复核扫描与性能结果；安全检查失败或缺失时禁止发布。标签工作流复用同一打包脚本；正式发布后仍需核对实际归档和校验和。
+PR 和主线 CI 用 `tests/package.sh` 在 Ubuntu amd64 构建四份候选归档，逐一解包、检查可执行位和 `GOOS`、`GOARCH`，用 Linux amd64 产物执行隔离 zsh 测试。其余三份归档不在 CI 中运行。E2E 使用固定的 0.3.1 和 0.4.1 源码，核对 0.4.0 等价范围。按[执行指南](../tests/README.md)复核扫描与性能结果；安全检查失败或缺失时禁止发布。标签工作流复用同一打包脚本；正式发布后仍需核对实际归档和校验和。
 
 1. 按 [release Skill](../.agents/skills/release/SKILL.md) 确定发布范围和版本，更新 `CHANGELOG.md`，经授权提交并合入 `main`。
 2. 对最终候选提交执行[知识库同步门禁](#知识库同步门禁)和 [Skill 同步门禁](#skill-同步门禁)。
@@ -99,7 +99,7 @@ PR CI 用 `tests/package.sh` 在 Linux 构建四份候选归档，各目标平�
    git push origin v0.2.0
    ```
 
-5. 标签推送触发 `.github/workflows/release.yml`：Linux Runner 以 `CGO_ENABLED=0` 交叉构建 `linux/darwin` × `amd64/arm64`，生成校验和，发布 GitHub Release。各平台原生测试和 Race 在 CI 独立执行。
+5. 标签推送触发 `.github/workflows/release.yml`：Linux Runner 以 `CGO_ENABLED=0` 交叉构建 `linux/darwin` × `amd64/arm64`，生成校验和，发布 GitHub Release。Go 测试和 Race 在 Ubuntu amd64 CI 独立执行。
 6. 检查发布页：四个归档、`checksums.txt` 和发布说明均存在，并与标签对应。
 
 ## 自动化边界
