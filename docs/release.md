@@ -54,7 +54,9 @@ query($number:Int!, $endCursor:String) {
 }' --jq '.data.repository.pullRequest'
 ```
 
-记录每个 PR 的审阅提交、复核结论和未解决数。有 `isResolved: false`（包括已过时的行）、未撤销的变更请求、缺少独立审阅或本地证据、关联范围不明或查询不完整，均不得合并或打标签。`reviewDecision` 为空不代表批准，另查实际审阅记录。CI 通过不能代替讨论确认，讨论清零也不代表已获发版授权。
+记录每个 PR 的审阅提交、复核结论和未解决数。对已解决的人工讨论，逐串核验并记录原审阅者的确认回复或复审链接，缺少确认依据不得放行。`isResolved: true` 只表示讨论已关闭，`reviewDecision` 为空不代表批准。
+
+有 `isResolved: false`（包括已过时的行）、未撤销的变更请求、缺少独立审阅或本地证据、关联范围不明或查询不完整，均不得合并或打标签。CI 通过不能代替讨论确认，讨论清零也不代表已获发版授权。
 
 ## 知识库同步门禁
 
@@ -112,7 +114,7 @@ python3 -B -m unittest discover -s .agents/skills/skill-eval/tests -v
 
 PR 和主线 CI 用 `tests/package.sh` 在 Ubuntu amd64 构建四份候选归档，逐一解包、检查可执行位和 `GOOS`、`GOARCH`，用 Linux amd64 产物执行隔离 zsh 测试。其余三份归档不在 CI 中运行。E2E 使用固定的 0.3.1 和 0.4.1 源码，核对 0.4.0 等价范围。按[执行指南](../tests/README.md)复核扫描与性能结果；安全检查失败或缺失时禁止发布。标签工作流复用同一打包脚本；正式发布后仍需核对实际归档和校验和。
 
-1. 按 [release Skill](../.agents/skills/release/SKILL.md) 确定发布范围和版本，更新 `CHANGELOG.md`，经授权提交并合入 `main`。
+1. 按 [release Skill](../.agents/skills/release/SKILL.md) 确定发布范围和版本，更新 `CHANGELOG.md`。经授权提交，当前 PR 通过[审阅门禁](#pr-审阅门禁)后再合入 `main`。
 2. 对最终候选提交执行[知识库同步门禁](#知识库同步门禁)和 [Skill 同步门禁](#skill-同步门禁)。
 3. 核对[测试门禁](#测试门禁)、[PR 审阅门禁](#pr-审阅门禁)、架构评审和 main CI。工作区须干净，本地 `main`、远端 `main` 和通过 CI 的提交须一致；提交变化后重新核对。
 4. 在 `main` 的最新提交上创建附注标签：
