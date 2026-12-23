@@ -28,6 +28,7 @@ const (
 // ImportCandidate 只包含判断新增、跳过或刷新所需的目录信息，不包含凭据。
 type ImportCandidate struct {
 	Source                  Source
+	ExactSource             Source
 	Context, Digest, Server string
 }
 
@@ -61,6 +62,12 @@ func PlanImport(items []ImportCandidate, entries []Entry, refresh bool) []Import
 }
 
 func planEntry(item ImportCandidate, entries []Entry, refresh bool) ImportDecision {
+	// 软链轮换后原路径可能与旧规范路径指向同一目录，优先刷新已记录原路径的条目。
+	if item.ExactSource.Kind != "" && item.ExactSource != item.Source && slices.ContainsFunc(entries, func(e Entry) bool {
+		return e.Source == item.ExactSource && e.Context == item.Context
+	}) {
+		item.Source = item.ExactSource
+	}
 	decision := ImportDecision{Action: ImportAdd, Reason: ImportNew}
 	for _, entry := range entries {
 		if entry.Source == item.Source && entry.Context == item.Context {

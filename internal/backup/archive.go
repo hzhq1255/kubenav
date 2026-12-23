@@ -96,7 +96,7 @@ func (v1Archive) Create(store SnapshotSource, output string) error {
 	if parent == "" {
 		parent = "."
 	}
-	parent, err := filepath.EvalSymlinks(parent)
+	parent, err := localfs.ResolveDir(parent)
 	if err != nil {
 		return err
 	}

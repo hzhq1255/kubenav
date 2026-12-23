@@ -2,6 +2,23 @@ package catalog
 
 import "testing"
 
+func TestImportPrefersExactSourceBeforeCleanAlias(t *testing.T) {
+	clean := Source{Kind: "file", Locator: "/root/config"}
+	exact := Source{Kind: "file", Locator: "/root/link/../config"}
+	items := []ImportCandidate{{Source: clean, ExactSource: exact, Context: "shared", Digest: "new"}}
+	entries := []Entry{
+		{ID: "a", Source: clean, Context: "shared", Digest: "new"},
+		{ID: "b", Source: exact, Context: "shared", Digest: "old"},
+	}
+	if got := PlanImport(items, entries, true)[0]; got.ID != "b" || got.Action != ImportRefresh {
+		t.Fatalf("exact source lost to earlier alias with identical content: %+v", got)
+	}
+	entries[1].Context = "different"
+	if got := PlanImport(items, entries, true)[0]; got.ID != "a" || got.Action != ImportRefresh {
+		t.Fatalf("old clean source not matched for shared context: %+v", got)
+	}
+}
+
 func TestImportUsesSourceAndContextBeforeIdenticalContents(t *testing.T) {
 	source := Source{Kind: "file", Locator: "/source"}
 	existing := []Entry{
