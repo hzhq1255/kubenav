@@ -29,7 +29,12 @@ func linkedSandbox(t *testing.T) sandbox {
 
 func mockPathSSH(t *testing.T, env sandbox) {
 	t.Helper()
-	put(t, "bin/ssh", "#!/bin/sh\nfor arg do :; done\nPATH=/usr/bin:/bin exec /bin/sh -c \"$arg\"\n")
+	t.Setenv("MOCK_SSH_HOME", ".")
+	put(t, "bin/ssh", `#!/bin/sh
+cd -P "$MOCK_SSH_HOME" || exit 1
+for arg do :; done
+PATH=/usr/bin:/bin exec /bin/sh -c "$arg"
+`)
 	if err := os.Chmod("bin/ssh", 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -234,6 +239,12 @@ func TestImportOpenPinsSymlinkParent(t *testing.T) {
 	t.Run("ssh-parent-current", func(t *testing.T) {
 		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "mock", Path: "../current/config"})
 	})
+	t.Run("ssh-login", func(t *testing.T) {
+		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "mock", Path: "config"})
+	})
+	t.Run("ssh-login-tilde", func(t *testing.T) {
+		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "mock", Path: "~/config"})
+	})
 }
 
 func checkPinnedSource(t *testing.T, request importconfig.ImportSource) {
@@ -254,6 +265,9 @@ func checkPinnedSource(t *testing.T, request importconfig.ImportSource) {
 	put(t, "config", config("https://rotated.invalid", "rotated"))
 	if err := os.Symlink("other", "current"); err != nil {
 		t.Fatal(err)
+	}
+	if request.Path == "config" || request.Path == "~/config" {
+		t.Setenv("MOCK_SSH_HOME", env.home+"/current")
 	}
 	if request.Path == "../current/config" {
 		if err := os.Mkdir("remote", 0700); err != nil {

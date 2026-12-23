@@ -72,9 +72,11 @@ func sshQuote(value string) string {
 
 func (s *source) bindSSH(ctx context.Context) error {
 	dir, file := path.Split(s.origin.Path)
-	// 目录的任一分量都可能是轮换软链；末级文件仍从入口目录读取。
-	if dir != "" && dir != "/" {
-		if !path.IsAbs(dir) {
+	// 每次 SSH 调用都会重新进入登录目录，只有根目录无需固定。
+	if dir != "/" {
+		if dir == "" {
+			dir = "."
+		} else if !path.IsAbs(dir) {
 			dir = "./" + dir // 避免 cd 将路径当作选项或使用 CDPATH。
 		}
 		data, err := sshRun(ctx, s.ssh, s.origin.Locator, "cd -P "+sshQuote(dir)+" && pwd -P")
