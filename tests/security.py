@@ -40,7 +40,8 @@ def tools(install):
 def pinned(go, binary, package, version):
     if not binary.is_file() or not os.access(binary, os.X_OK):
         return False
-    info = subprocess.run([go, 'version', '-m', binary], capture_output=True, text=True)
+    info = subprocess.run([go, 'version', '-m', binary], capture_output=True, text=True,
+                          env=dict(os.environ, GOTOOLCHAIN='local', GOWORK='off', GOPROXY='off'))
     fields = [line.split() for line in info.stdout.splitlines()]
     return (info.returncode == 0 and ['path', package] in fields and
             any(len(row) >= 3 and row[0] == 'mod' and row[2] == version for row in fields))

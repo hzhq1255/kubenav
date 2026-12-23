@@ -4,6 +4,10 @@
 
 补充复核：按维护者决定，`make verify` 不依赖本地扫描器。`make tools` 仅向项目 `.tools/bin` 安装指定版本；`make tools-check` 只读核对构建信息。CI 使用同一版本清单，扫描器缺失、失败或缺证据仍阻断。`python3 -B -m unittest discover -s tests -v` 13 项通过，含模拟安装与 CI 缺项回归。缺工具时 `make tools-check` 退出 2，未创建安装目录。此前本地阻断批次保留，不改写历史结论。
 
+## PR #17 增量复核
+
+独立审阅 `8dcd2e2` 时发现两项 P1。`tests/report.py` 现将未跟踪文件的类型和权限纳入来源摘要；临时 Git 仓库中，同名同内容的普通文件、可执行文件、软链产生三个不同摘要。`tests/security.py` 的版本探测限定本机工具链、关闭工作区和代理；用要求 Go 1.99.0 的临时 `go.work` 禁网复现了原下载尝试，修复后成功读取本机 Go 构建信息。显式安装不受影响。`python3 -B -m unittest discover -s tests` 13 项通过。
+
 ## 边界与兼容性
 
 - 对照[用例和兼容契约](../../../docs/architecture.md)，`managed.Find` 用哨兵保留原错误信息，`activation` 向终端转交；TUI 只处理重新选择提示，不复制切换或事务。`kube.ParseManaged` 按原 client-go 文件引用列表分类，`activation` 仅核对入口目录身份，不额外加载凭据。父目录引用保守提醒，未提前实施 0.5.0 的来源路径解析。

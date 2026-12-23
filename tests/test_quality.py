@@ -35,6 +35,11 @@ class QualityTests(unittest.TestCase):
                     self.assertEqual(kwargs['env']['GOBIN'], str(binary.parent))
                     binary.write_text('v1.0.0')
                     binary.chmod(0o700)
+                else:
+                    self.assertEqual(args[1:3], ['version', '-m'])
+                    self.assertEqual(kwargs['env']['GOTOOLCHAIN'], 'local')
+                    self.assertEqual(kwargs['env']['GOWORK'], 'off')
+                    self.assertEqual(kwargs['env']['GOPROXY'], 'off')
                 return subprocess.CompletedProcess(args, 0, 'path example.org/cmd/demo\nmod example.org ' + binary.read_text())
 
             run.side_effect = fake_go

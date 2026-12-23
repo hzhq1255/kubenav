@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -70,6 +71,20 @@ class ReportTests(unittest.TestCase):
             self.assertIn('coverage', build()['blockers'])
 
     def test_provenance(self):
+        helper = self.root / 'helper'
+        helper.write_text('target')
+        helper.chmod(0o644)
+        with patch('report.subprocess.check_output', side_effect=[b'test', b'', os.fsencode(helper)] * 3):
+            original = report.source()
+            helper.chmod(0o755)
+            executable = report.source()
+            helper.unlink()
+            helper.symlink_to('target')
+            link = report.source()
+        self.assertEqual(len({r['changes'] for r in (original, executable, link)}), 3)
+        (self.root / 'test.json').write_text(json.dumps(dict(self.record, source=original)))
+        with self.assertRaises(ValueError):
+            report.summarize(self.root, ['test'], executable, SPEC, ['one'])
         for change in (dict(batch='old'), dict(source=dict(self.rev, changes='b')), dict(step='race')):
             (self.root / 'test.json').write_text(json.dumps(dict(self.record, **change)))
             with self.assertRaises(ValueError):

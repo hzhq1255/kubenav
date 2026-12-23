@@ -27,7 +27,8 @@ def source():
         if name:
             path = Path(os.fsdecode(name))
             data = os.readlink(name) if path.is_symlink() else path.read_bytes()
-            digest.update(name + b'\0' + hashlib.sha256(data).digest())
+            mode = path.lstat().st_mode.to_bytes(4, 'big')
+            digest.update(name + b'\0' + mode + hashlib.sha256(data).digest())
     return dict(sha=sha, dirty=bool(diff or extra), changes=digest.hexdigest())
 
 
