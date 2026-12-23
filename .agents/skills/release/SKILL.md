@@ -32,6 +32,7 @@ git diff --check "$prev".."$candidate"
 2. 按 [Skill 同步门禁](../../../docs/release.md#skill-同步门禁)逐项核对正文、引用和评测场景，执行[评测流程](../../../skills/kubenav/TESTING.md)中适用的检查。分别记录 Docs 和 Skill 的更新路径或无需修改的原因。
 3. 按 [quality-engineering](../quality-engineering/SKILL.md) 汇总证据，对照[测试规范](../../../docs/testing.md)核对平台矩阵、完整 E2E、兼容性、扫描结果及覆盖率告警。查阅工作项的[架构评审](../architecture-review/SKILL.md)和复审结论，确认 P0/P1 清零。
 4. 核对本地干净的 `main`、远端 `main` 和成功的 main CI 指向同一候选 SHA。确认本地和远端均无目标标签。候选发生变化时重新核对差异与检查证据。
+5. 执行 [PR 审阅门禁](../../../docs/release.md#pr-审阅门禁)。逐个列出发布范围内关联 PR 的本地证据、审阅提交、复核结论和未解决讨论数。过时但未解决的讨论也阻断；无法完整核对时停止。
 
 先报告「可发布 / 阻断」、版本、范围、各项证据和缺口。任一必检项失败或未验证就停止；仅预检时到此结束。
 

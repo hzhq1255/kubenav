@@ -1,6 +1,6 @@
 # 版本与发布
 
-> 核对基准：2026-12-22 / 0.4.4 发布候选，更新平台验证范围。
+> 核对基准：2026-12-23 / v0.4.5 后，增加 PR 讨论串放行条件。
 
 KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`，标签格式为 `vMAJOR.MINOR.PATCH`。本文规定版本判定、更新日志和发布流程。
 
@@ -32,6 +32,29 @@ KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PAT
 ## 测试门禁
 
 按[测试规范](testing.md#交付与发布)核对待发布提交的四平台交叉构建、Linux amd64 运行测试、完整 E2E 批次和历史兼容证据。检查覆盖率摘要及回退原因；覆盖率告警本身不阻断发布。测试失败、必跑场景跳过、关键兼容性未验证或评审仍有 P0/P1 时不得打标签。
+
+## PR 审阅门禁
+
+PR 记录验收 ID、实际本地验证命令、结果及对应提交。独立审阅者对具体问题在 diff 的文件和行上发起讨论，说明影响及复现条件。修复者在原串回复修复提交和复测结果；原审阅者复核确认后才解决。代理审阅注明代理身份，同一账号代发不等于 GitHub 独立批准。人工提出的问题须等原审阅者确认。
+
+合并前核对最新 PR 提交；打标签前，从上一正式标签到候选提交核对所有关联 PR，包括已合并的 PR。逐一分页读取讨论串，例如将 `PR` 设为待查编号：
+
+```sh
+gh api graphql --paginate -F number="$PR" -f query='
+query($number:Int!, $endCursor:String) {
+  repository(owner:"hzhq1255", name:"kubenav") {
+    pullRequest(number:$number) {
+      headRefOid reviewDecision
+      reviewThreads(first:100, after:$endCursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes { id path line isOutdated isResolved }
+      }
+    }
+  }
+}' --jq '.data.repository.pullRequest'
+```
+
+记录每个 PR 的审阅提交、复核结论和未解决数。有 `isResolved: false`（包括已过时的行）、未撤销的变更请求、缺少独立审阅或本地证据、关联范围不明或查询不完整，均不得合并或打标签。`reviewDecision` 为空不代表批准，另查实际审阅记录。CI 通过不能代替讨论确认，讨论清零也不代表已获发版授权。
 
 ## 知识库同步门禁
 
@@ -91,7 +114,7 @@ PR 和主线 CI 用 `tests/package.sh` 在 Ubuntu amd64 构建四份候选归档
 
 1. 按 [release Skill](../.agents/skills/release/SKILL.md) 确定发布范围和版本，更新 `CHANGELOG.md`，经授权提交并合入 `main`。
 2. 对最终候选提交执行[知识库同步门禁](#知识库同步门禁)和 [Skill 同步门禁](#skill-同步门禁)。
-3. 核对[测试门禁](#测试门禁)、架构评审和 main CI。工作区须干净，本地 `main`、远端 `main` 和通过 CI 的提交须一致；提交变化后重新核对。
+3. 核对[测试门禁](#测试门禁)、[PR 审阅门禁](#pr-审阅门禁)、架构评审和 main CI。工作区须干净，本地 `main`、远端 `main` 和通过 CI 的提交须一致；提交变化后重新核对。
 4. 在 `main` 的最新提交上创建附注标签：
 
    ```sh
