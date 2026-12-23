@@ -861,6 +861,7 @@ func TestTUISSHImportCancellationStopsRead(t *testing.T) {
 	ssh := filepath.Join(bin, "ssh")
 	put(t, ssh, `#!/bin/sh
 case "$*" in
+  *'cd -P '*) printf '%s\n' /root/.kube ;;
   *token.txt*) : > "$SSH_STARTED"; exec /bin/sleep 30 ;;
   *) exec /bin/cat "$SSH_SOURCE" ;;
 esac

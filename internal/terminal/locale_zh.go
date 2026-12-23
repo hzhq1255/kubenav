@@ -464,6 +464,7 @@ p 探测     P 探测全部     b 备份           r 恢复
 	"cannot load effective kubeconfig (missing, unreadable or invalid; content omitted)": "无法加载生效的 kubeconfig：文件缺失、无法读取或格式无效（已省略文件内容）。",
 	"no valid changes to import":                                                         "没有可导入的有效变更。",
 	"directory changed after preview; re-run import":                                     "配置目录在预览后发生变化，请重新导入。",
+	"multiple entries match the import source and context":                               "导入来源和 context 匹配多个条目，无法确定目标。",
 	"selected entry no longer exists":                                                    "所选条目已不存在。",
 	"no matching entries":                                                                "没有匹配的条目。",
 	"management info changed after selection; re-run edit":                               "选择后管理信息发生变化，请重新编辑。",

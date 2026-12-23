@@ -144,7 +144,7 @@ func TestImportRotatedLinkPrefersStoredLocator(t *testing.T) {
 	}
 	rotateSourceLink(t)
 	put(t, "config", config("https://rotated.invalid", "rotated"))
-	invoke(t, "y\n", "import", "--no-edit", "--refresh", locator)
+	invoke(t, "y\n", "import", "--no-edit", "--refresh", "./link//../config")
 	after := entries(t, env.store)
 	if len(after) != 2 {
 		t.Fatal("refresh changed entry count")
@@ -169,12 +169,70 @@ func TestImportRotatedLinkPrefersStoredLocator(t *testing.T) {
 	}
 }
 
+func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
+	env := linkedSandbox(t)
+	put(t, "config", config("https://a.invalid", "a"))
+	put(t, "other/config", config("https://b.invalid", "b"))
+	invoke(t, "y\n", "import", "--no-edit", "config")
+	invoke(t, "y\n", "import", "--no-edit", "link/../config")
+	put(t, "other/config", config("https://changed.invalid", "changed"))
+	importer := importconfig.New(env.home, env.store)
+	sources, err := importer.ImportSources(importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: "link/../config"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := sources[0].Open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := importconfig.NewImportDraft()
+	if problems := draft.Add(t.Context(), opened, []string{"shared"}, catalog.Metadata{}); len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	plan, _, err := importer.PlanImport(draft, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 模拟预览后出现另一个使用旧拼写的同来源条目。
+	if err := env.store.With(func(tx *library.Session) error {
+		all, err := tx.List()
+		if err != nil {
+			return err
+		}
+		for _, e := range all {
+			if e.Source.Locator == env.home+"/config" {
+				e.Source.Locator = env.home + "/./link//../config"
+				return tx.Apply([]library.Change{{Entry: e}})
+			}
+		}
+		return os.ErrNotExist
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before := entries(t, env.store)
+	if count, err := plan.Commit(); err == nil || count != 0 {
+		t.Fatal("ambiguous commit selected an entry")
+	}
+	if _, _, err := importer.PlanImport(draft, true); err == nil || !reflect.DeepEqual(before, entries(t, env.store)) {
+		t.Fatal("ambiguous preview selected an entry or changed the library")
+	}
+}
+
 func TestImportOpenPinsSymlinkParent(t *testing.T) {
 	t.Run("local", func(t *testing.T) {
 		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: "link/../config"})
 	})
 	t.Run("ssh", func(t *testing.T) {
 		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "mock", Path: "-set's link/../config"})
+	})
+	t.Run("local-current", func(t *testing.T) {
+		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: "current/config"})
+	})
+	t.Run("ssh-current", func(t *testing.T) {
+		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "mock", Path: "current/config"})
+	})
+	t.Run("ssh-parent-current", func(t *testing.T) {
+		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "mock", Path: "../current/config"})
 	})
 }
 
@@ -194,6 +252,15 @@ func checkPinnedSource(t *testing.T, request importconfig.ImportSource) {
 	put(t, "other/token", "original")
 	put(t, "token", "rotated")
 	put(t, "config", config("https://rotated.invalid", "rotated"))
+	if err := os.Symlink("other", "current"); err != nil {
+		t.Fatal(err)
+	}
+	if request.Path == "../current/config" {
+		if err := os.Mkdir("remote", 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir("remote")
+	}
 	importer := importconfig.New(env.home, env.store)
 	sources, err := importer.ImportSources(request)
 	if err != nil {
@@ -203,7 +270,15 @@ func checkPinnedSource(t *testing.T, request importconfig.ImportSource) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rotateSourceLink(t)
+	if err := os.Symlink(".", env.home+"/rotated"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(env.home+"/rotated", env.home+"/current"); err != nil {
+		t.Fatal(err)
+	}
+	if request.Path != "../current/config" {
+		rotateSourceLink(t)
+	}
 	draft := importconfig.NewImportDraft()
 	if problems := draft.Add(t.Context(), opened, []string{"shared"}, catalog.Metadata{}); len(problems) != 0 {
 		t.Fatal(problems)
@@ -258,6 +333,23 @@ func TestSSHStoredPathLiteralAndCleanAlias(t *testing.T) {
 		}) {
 			t.Fatal("old SSH locator was not refreshed in place")
 		}
+	}
+}
+
+func TestSSHAbsoluteRootParentMatchesOldSource(t *testing.T) {
+	env := linkedSandbox(t)
+	mockPathSSH(t, env)
+	load := func(path string) {
+		t.Helper()
+		invoke(t, "y\n", "import", "--refresh", "--no-edit", "--ssh", "mock", "--remote-path", path)
+	}
+	put(t, "config", config("https://old.invalid", "old"))
+	load(env.home + "/config")
+	old := entries(t, env.store)[0]
+	put(t, "config", config("https://changed.invalid", "changed"))
+	load("/.././/.." + env.home + "/config")
+	if got := entries(t, env.store); len(got) != 1 || got[0].ID != old.ID || got[0].Source != old.Source || got[0].Digest == old.Digest {
+		t.Fatal("absolute root parents did not refresh the old SSH source")
 	}
 }
 

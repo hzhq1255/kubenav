@@ -51,19 +51,8 @@ func sshSource(host, remote string) (source, error) {
 	if err != nil {
 		return source{}, errors.New("OpenSSH client executable not found")
 	}
-	// 仅删除空分量和点分量，不折叠远端软链后的 ..。
-	var parts []string
-	for _, part := range strings.Split(remote, "/") {
-		if part != "" && part != "." {
-			parts = append(parts, part)
-		}
-	}
-	locator := strings.Join(parts, "/")
-	if path.IsAbs(remote) {
-		locator = "/" + locator
-	}
 	source := source{
-		origin:    catalog.Source{Kind: string(SSHHost), Locator: host, Path: locator},
+		origin:    catalog.Source{Kind: string(SSHHost), Locator: host, Path: remote}.ImportKey(),
 		ssh:       ssh,
 		suggested: host,
 		resolve: func(command string) (string, error) {
@@ -83,12 +72,8 @@ func sshQuote(value string) string {
 
 func (s *source) bindSSH(ctx context.Context) error {
 	dir, file := path.Split(s.origin.Path)
-	// 开头的 ../ 不经过目录别名；只有中间的 .. 需要固定物理目录。
-	rest := strings.TrimPrefix(dir, "/")
-	for strings.HasPrefix(rest, "../") {
-		rest = rest[3:]
-	}
-	if strings.Contains(rest, "/../") {
+	// 目录的任一分量都可能是轮换软链；末级文件仍从入口目录读取。
+	if dir != "" && dir != "/" {
 		if !path.IsAbs(dir) {
 			dir = "./" + dir // 避免 cd 将路径当作选项或使用 CDPATH。
 		}

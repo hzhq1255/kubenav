@@ -105,7 +105,7 @@
 | --- | --- | --- |
 | V01-AC01 | A · F02：CLI/TUI 导入和刷新由 OpenSSH 认证一次，主文件与引用共用连接；免密仍可用，非交互不等待 | - |
 | V01-AC02 | 拒绝、断连、取消及超时均清理临时资源，保留原库和用户连接，不保存密码或更改 SSH 信任配置 | - |
-| V02-AC01 | A · 本地、SSH、备份和恢复按真实文件系统解析软链接与父目录，引用基准正确，旧来源仍可刷新 | go:terminal.TestImportSymlinkParent go:terminal.TestBrokenSymlinkParent go:terminal.TestBackupRestoreSymlinkParent go:terminal.TestImportRotatedLinkPrefersStoredLocator go:terminal.TestImportOpenPinsSymlinkParent go:terminal.TestSSHStoredPathLiteralAndCleanAlias go:terminal.TestSSHRejectsUnsafePhysicalDirectory go:terminal.TestImportExecEquivalentParent go:terminal.TestInaccessibleParentRejected go:catalog.TestImportPrefersExactSourceBeforeCleanAlias e2e:fake-ssh |
+| V02-AC01 | A · 本地、SSH、备份和恢复按真实文件系统解析软链接与父目录，引用基准正确，旧来源仍可刷新 | go:terminal.TestImportSymlinkParent go:terminal.TestBrokenSymlinkParent go:terminal.TestBackupRestoreSymlinkParent go:terminal.TestImportRotatedLinkPrefersStoredLocator go:terminal.TestImportOpenPinsSymlinkParent go:terminal.TestSSHStoredPathLiteralAndCleanAlias go:terminal.TestSSHRejectsUnsafePhysicalDirectory go:terminal.TestImportExecEquivalentParent go:terminal.TestInaccessibleParentRejected go:catalog.TestImportPrefersExactSourceBeforeCleanAlias go:catalog.TestImportRejectsAmbiguousSourceSpellings go:terminal.TestImportRejectsSourceAliasAfterPreview go:terminal.TestSSHAbsoluteRootParentMatchesOldSource e2e:fake-ssh |
 | V03-AC01 | B · 损坏 YAML、context 不符或引用失效时先预览，确认后复核、备份原件再修复，保留 ID 和管理信息 | - |
 | V03-AC02 | 取消、候选不符、并发修改或备份失败不覆盖原件，事务中断可恢复 | - |
 | V04-AC01 | B · F04b：刷新展示地址、命名空间和共享影响，覆盖仅本地修改过命名空间的情况；取消或计划过期不写入 | - |

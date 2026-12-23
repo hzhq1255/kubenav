@@ -1,9 +1,37 @@
 package catalog
 
 import (
+	"errors"
 	"slices"
 	"strings"
 )
+
+// ImportKey 只去掉不影响逐段解析的拼写差异。绝对路径在根目录向上仍是根目录。
+func (s Source) ImportKey() Source {
+	switch s.Kind {
+	case "file":
+		s.Locator = sourcePath(s.Locator)
+	case "ssh":
+		s.Path = sourcePath(s.Path)
+	}
+	return s
+}
+
+func sourcePath(name string) string {
+	absolute := strings.HasPrefix(name, "/")
+	var parts []string
+	for _, part := range strings.Split(name, "/") {
+		if part == "" || part == "." || (absolute && len(parts) == 0 && part == "..") {
+			continue
+		}
+		parts = append(parts, part)
+	}
+	result := strings.Join(parts, "/")
+	if absolute {
+		return "/" + result
+	}
+	return result
+}
 
 type ImportAction uint8
 
@@ -39,12 +67,19 @@ type ImportDecision struct {
 }
 
 // PlanImport 按 ID 顺序处理多条旧记录，保持选择规则独立于查询顺序。
-func PlanImport(items []ImportCandidate, entries []Entry, refresh bool) []ImportDecision {
+func PlanImport(items []ImportCandidate, entries []Entry, refresh bool) ([]ImportDecision, error) {
 	entries = slices.Clone(entries)
+	for i := range entries {
+		entries[i].Source = entries[i].Source.ImportKey()
+	}
 	slices.SortFunc(entries, func(a, b Entry) int { return strings.Compare(a.ID, b.ID) })
 	result := make([]ImportDecision, len(items))
 	for i, item := range items {
-		result[i] = planEntry(item, entries, refresh)
+		decision, err := planEntry(item, entries, refresh)
+		if err != nil {
+			return nil, err
+		}
+		result[i] = decision
 		if result[i].Action != ImportAdd {
 			continue
 		}
@@ -58,10 +93,12 @@ func PlanImport(items []ImportCandidate, entries []Entry, refresh bool) []Import
 			}
 		}
 	}
-	return result
+	return result, nil
 }
 
-func planEntry(item ImportCandidate, entries []Entry, refresh bool) ImportDecision {
+func planEntry(item ImportCandidate, entries []Entry, refresh bool) (ImportDecision, error) {
+	item.Source = item.Source.ImportKey()
+	item.ExactSource = item.ExactSource.ImportKey()
 	// 软链轮换后原路径可能与旧规范路径指向同一目录，优先刷新已记录原路径的条目。
 	if item.ExactSource.Kind != "" && item.ExactSource != item.Source && slices.ContainsFunc(entries, func(e Entry) bool {
 		return e.Source == item.ExactSource && e.Context == item.Context
@@ -69,22 +106,30 @@ func planEntry(item ImportCandidate, entries []Entry, refresh bool) ImportDecisi
 		item.Source = item.ExactSource
 	}
 	decision := ImportDecision{Action: ImportAdd, Reason: ImportNew}
-	for _, entry := range entries {
+	var matched *Entry
+	for i := range entries {
+		entry := &entries[i]
 		if entry.Source == item.Source && entry.Context == item.Context {
-			match := ImportDecision{ID: entry.ID, PreviousDigest: entry.Digest}
-			switch {
-			case refresh:
-				match.Action, match.Reason = ImportRefresh, ImportKeepMetadata
-			case entry.Digest == item.Digest:
-				match.Action, match.Reason = ImportSkip, ImportIdentical
-			default:
-				match.Action, match.Reason = ImportUnchanged, ImportRequiresRefresh
+			if matched != nil {
+				return ImportDecision{}, errors.New("multiple entries match the import source and context")
 			}
-			return match
+			matched = entry
 		}
 		if entry.Digest == item.Digest {
 			decision = ImportDecision{Action: ImportSkip, Reason: ImportIdentical, ID: entry.ID, PreviousDigest: entry.Digest}
 		}
 	}
-	return decision
+	if matched == nil {
+		return decision, nil
+	}
+	decision = ImportDecision{ID: matched.ID, PreviousDigest: matched.Digest}
+	switch {
+	case refresh:
+		decision.Action, decision.Reason = ImportRefresh, ImportKeepMetadata
+	case matched.Digest == item.Digest:
+		decision.Action, decision.Reason = ImportSkip, ImportIdentical
+	default:
+		decision.Action, decision.Reason = ImportUnchanged, ImportRequiresRefresh
+	}
+	return decision, nil
 }

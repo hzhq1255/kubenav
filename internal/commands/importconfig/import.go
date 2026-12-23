@@ -135,14 +135,12 @@ func localSource(path string) source {
 func (s *source) bindLocal() error {
 	path := s.origin.Locator
 	dir, base := filepath.Split(path)
-	if strings.Contains(path, "/../") {
-		resolved, err := localfs.ResolveDir(dir)
-		if err != nil {
-			return errors.New("cannot open file")
-		}
-		dir = strings.TrimSuffix(resolved, "/") + "/"
+	resolved, err := localfs.ResolveDir(dir)
+	if err != nil {
+		return errors.New("cannot open file")
 	}
-	s.origin.Locator = localLocator(path, dir)
+	dir = strings.TrimSuffix(resolved, "/") + "/"
+	s.origin.Locator = localLocator(s.origin.ImportKey().Locator, dir)
 	// 等价入口共用同一命令基准，命令自身的 .. 仍交给后续客户端解析。
 	commandDir, _ := filepath.Split(s.origin.Locator)
 	s.resolve = func(command string) (string, error) {
@@ -320,7 +318,10 @@ func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []cat
 		if err != nil {
 			return err
 		}
-		plan.decisions = planImport(plan.candidates, entries, refresh)
+		plan.decisions, err = planImport(plan.candidates, entries, refresh)
+		if err != nil {
+			return err
+		}
 		// 刷新预览沿用同一快照中命中的管理信息；提交时仍以锁内重读的条目为准。
 		for i, decision := range plan.decisions {
 			if decision.Action == catalog.ImportRefresh {
@@ -444,8 +445,14 @@ func (p *importPlan) Commit() (int, error) {
 				fresh[index].Context != p.target.Context || fresh[index].Source != p.target.Source {
 				return errors.New("directory changed after preview; re-run import")
 			}
-		} else if !slices.Equal(p.decisions, planImport(p.candidates, fresh, p.refresh)) {
-			return errors.New("directory changed after preview; re-run import")
+		} else {
+			decisions, err := planImport(p.candidates, fresh, p.refresh)
+			if err != nil {
+				return err
+			}
+			if !slices.Equal(p.decisions, decisions) {
+				return errors.New("directory changed after preview; re-run import")
+			}
 		}
 		var changes []library.Change
 		for i, decision := range p.decisions {
@@ -478,7 +485,7 @@ func (p *importPlan) Commit() (int, error) {
 	return count, err
 }
 
-func planImport(items []candidate, entries []catalog.Entry, refresh bool) []catalog.ImportDecision {
+func planImport(items []candidate, entries []catalog.Entry, refresh bool) ([]catalog.ImportDecision, error) {
 	input := make([]catalog.ImportCandidate, 0, len(items))
 	for _, item := range items {
 		input = append(input, catalog.ImportCandidate{
