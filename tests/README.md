@@ -16,6 +16,10 @@
 
 `PASSED` 表示该项满足门禁，仍需检查告警。`FAILED` 返回非零，后续项记 `NOT_RUN`。定向 E2E 可有 `skipped`，完整检查遇到缺项立即失败。CI 在 Ubuntu amd64 核对四份交叉编译归档的目标平台，实际运行 Linux amd64 包。
 
+### SSH 交互专项验收
+
+在已缓存 `golang.org/x/crypto v0.58.0`、有 OpenSSH 客户端和 tmux 的本机运行 `python3 -B tests/ssh_loopback.py`。`--fixture-only` 仅检查夹具，不验收产品。脚本在临时模块中离线构建回环服务，使用独立主机信任、合成身份及真实终端验证导入、刷新与取消清理。不改项目依赖，不纳入默认 E2E；不替代授权环境的真实 sshd 验收。
+
 ### 需求追踪与质量报告
 
 `make verify` 创建独立 `results/quality-<批次>/` 并汇总 `report.md`、`report.json`。失败后仍汇总，后续项为 `NOT_RUN`。单独执行检查时可显式指定同一个新批次，例如：

@@ -1,7 +1,7 @@
 ---
 name: kubenav
 description: 使用 KubeNav 管理 Kubernetes kubeconfig。切换集群、context 或 namespace，开启隔离会话、单次执行命令、导入迁移配置、探测 API Server、备份恢复、排查切换未生效，或询问 kubenav TUI、zsh 快捷命令、受管库、摘要和机器输出时使用。
-compatibility: 对应 kubenav 0.4；需要二进制在 PATH 中。zsh 插件仅用于补全和快捷入口。
+compatibility: 需要 PATH 中的 kubenav。SSH 交互密码认证从 0.5 起支持，0.4 要求非交互登录。zsh 插件仅用于补全和快捷入口。
 ---
 
 # KubeNav
@@ -42,6 +42,8 @@ kubenav --help
 | 切换无效或探测异常 | `current`、`probe NAME`，见[排障](references/troubleshooting.md) |
 
 普通终端的 `ns` 会改共享受管文件。zsh 的 `kn -e NAME` 仅在调用它的终端设置 `KUBECONFIG`，仍引用共享文件；`kn --unset` 清除覆盖。隔离会话禁用这两个操作。只接受可信导入源，备份含未加密凭据，不输出配置正文或密钥。
+
+SSH 需要密码时，让用户在自己的交互终端直接响应 OpenSSH 提示。不要索取密码、代传密码、安装公钥或降低主机密钥校验。
 
 ## 如何判断作用域和风险
 

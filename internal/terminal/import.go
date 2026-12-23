@@ -35,7 +35,7 @@ func (a app) newImportCommand() *cobra.Command {
 	return flagCommand("import [FILE]", "Select contexts, edit, preview, confirm", func(fs *flag.FlagSet) func([]string) error {
 		var request importRequest
 		legacy := fs.Bool("legacy", false, "Read old ~/.kube/config-* files")
-		host := fs.String("ssh", "", "Read from a host using existing OpenSSH configuration")
+		host := fs.String("ssh", "", "Read via OpenSSH; password prompts require a TTY")
 		fs.StringVar(&request.source.Path, "remote-path", "", "Remote kubeconfig path (requires --ssh)")
 		fs.BoolVar(&request.refresh, "refresh", false, "Refresh matching source and context in place")
 		fs.BoolVar(&request.all, "all-contexts", false, "Import all contexts")
@@ -73,8 +73,10 @@ func (a app) runImport(request importRequest) error {
 		}
 		request.source = source
 	}
-	draft, problems, err := collectImport(context.Background(), a.importer, request.source, request.metadata,
-		importSelection{names: request.contexts, all: request.all, choose: a.chooseContexts})
+	draft, problems, err := a.collectCLIImport(request)
+	if errors.Is(err, context.Canceled) {
+		return errCancelled
+	}
 	if err != nil {
 		return err
 	}
@@ -134,30 +136,52 @@ func collectImport(ctx context.Context, importer importSourceLister, input impor
 			return draft, nil, err
 		}
 		opened, err := source.Open(ctx)
-		if cancelled := ctx.Err(); cancelled != nil {
-			return draft, nil, cancelled
-		}
 		if err != nil {
+			if ctx.Err() != nil {
+				return draft, nil, ctx.Err()
+			}
+			if errors.Is(err, context.Canceled) {
+				return draft, nil, err
+			}
 			problems = append(problems, importconfig.ImportProblem{Source: source.Label(), Err: err})
 			continue
 		}
-		contexts := selection.names
-		if len(contexts) == 0 {
-			options := opened.Contexts()
-			if !selection.all && len(options) > 1 {
-				contexts, err = selection.choose(source.Label(), options)
-				if err != nil {
-					return draft, nil, err
-				}
-			} else {
-				for _, option := range options {
-					contexts = append(contexts, option.Name)
-				}
-			}
+		issues, err := selection.add(ctx, draft, opened, source.Label(), metadata)
+		if err != nil {
+			return draft, nil, err
 		}
-		problems = append(problems, draft.Add(ctx, opened, contexts, metadata)...)
+		problems = append(problems, issues...)
 	}
 	return draft, problems, ctx.Err()
+}
+
+func (selection importSelection) add(ctx context.Context, draft importconfig.ImportDraft, opened importconfig.OpenSource, label string, metadata catalog.Metadata) (problems []importconfig.ImportProblem, err error) {
+	defer func() {
+		if closeErr := opened.Close(); closeErr != nil {
+			err = closeErr
+		}
+	}()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	contexts := selection.names
+	if len(contexts) == 0 {
+		options := opened.Contexts()
+		if !selection.all && len(options) > 1 {
+			contexts, err = selection.choose(label, options)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			for _, option := range options {
+				contexts = append(contexts, option.Name)
+			}
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return draft.Add(ctx, opened, contexts, metadata), nil
 }
 
 func editImport(plan importconfig.ImportPlan, existing []catalog.Metadata, edit func(string, *catalog.Metadata, suggestions) error) error {

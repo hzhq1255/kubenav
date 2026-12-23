@@ -522,6 +522,11 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 		result, err := operation()
 		u.screen.QueueUpdateDraw(func() {
 			u.busy = false
+			if u.terminalErr != nil {
+				// 等读取任务释放连接后再退出，避免后台任务继续等待事件循环。
+				u.screen.Stop()
+				return
+			}
 			if errors.Is(err, errCancelled) || errors.Is(err, context.Canceled) {
 				u.showCancelled()
 				return

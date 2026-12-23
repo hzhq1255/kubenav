@@ -1026,9 +1026,9 @@ def fake_ssh(s):
         f"paths = {paths!r}\n"
         f"remote = Path({str(remote)!r})\n"
         f"log = Path({str(calls)!r})\n"
-        "assert sys.argv[1:7] == ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--']\n"
-        "assert len(sys.argv) == 9\n"
-        "host, command = sys.argv[7:]\n"
+        "assert sys.argv[1:-2] == ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', "
+        "'-oStrictHostKeyChecking=yes', '-oUpdateHostKeys=no', '-oVerifyHostKeyDNS=no', '--']\n"
+        "host, command = sys.argv[-2:]\n"
         "tool, option, path, *rest = shlex.split(command)\n"
         "quoted = \"'\" + path.replace(\"'\", \"'\\\\''\") + \"'\"\n"
         "if tool == 'cd':\n"
@@ -1059,14 +1059,19 @@ def fake_ssh(s):
     s.command('[[ $(command -v ssh) == "$PATH/ssh" ]]')
     args = ("import", "--no-edit", "--ssh", "fixture-host", "--remote-path", f"~/{requested}",
             "--name", "via-ssh")
-    s.command(args, code=2, replies=((IMPORT, "n"),), absent=(SECRET,))
+    # 即使有控制终端，只要 stdin 是管道就必须走 BatchMode。仍等到预览后才输入确认。
+    def piped(argv):
+        return '{ IFS= read -r line && print -r -- "$line"; } | ' + shlex.join(
+            ["kubenav", *argv])
+
+    s.command(piped(args), code=2, replies=((IMPORT, "n"),), absent=(SECRET,))
     s.check(not s.config_files(), "取消 SSH 导入不写受管配置")
-    s.command(args, replies=((IMPORT, "y"),), expected=("Saved 1 entries.",), absent=(SECRET,))
+    s.command(piped(args), replies=((IMPORT, "y"),), expected=("Saved 1 entries.",), absent=(SECRET,))
     files = s.config_files()
     s.check(len(files) == 1 and all(SECRET.encode() in body and b"tokenFile:" not in body
                                    for body in files.values()), "模拟远端相对凭据引用已解析并内嵌")
-    s.command(args, expected=("No changes to write.",))
-    s.command(("import", "--no-edit", "--ssh", "fixture-broken"), code=1,
+    s.command(shlex.join(["kubenav", *args]) + " </dev/null", expected=("No changes to write.",))
+    s.command("kubenav import --no-edit --ssh fixture-broken </dev/null", code=1,
               expected=("SSH read failed",), absent=("synthetic stderr to be suppressed",))
     s.check(s.config_files() == files and s.default.readlink() == Path(anchor.name),
             "重复/失败 SSH 导入保留库与之前的默认入口")

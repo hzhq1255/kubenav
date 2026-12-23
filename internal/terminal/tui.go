@@ -28,13 +28,15 @@ p  Probe        P  Probe all          b  Backup                   r  Restore
 The * marker shows the global default. Use kubenav shell for an isolated session.`
 
 type terminalUI struct {
-	backend    app
-	theme      tuiTheme
-	screen     *tview.Application
-	pages      *tview.Pages
-	sidebar    *tview.Table
-	table      *tview.Table
-	sideAction []tuiAction
+	backend      app
+	theme        tuiTheme
+	screen       *tview.Application
+	activeScreen tcell.Screen
+	terminalErr  error
+	pages        *tview.Pages
+	sidebar      *tview.Table
+	table        *tview.Table
+	sideAction   []tuiAction
 
 	header, filter, details, legend, keys *tview.TextView
 	root, body, catalog                   *tview.Flex
@@ -68,7 +70,7 @@ func (a app) tui() error {
 	if err := ui.screen.Run(); err != nil {
 		return fmt.Errorf("%s: %w", hint, err)
 	}
-	return nil
+	return ui.terminalErr
 }
 
 func newTerminalUI(a app) (*terminalUI, error) {
@@ -123,6 +125,10 @@ func newTerminalUI(a app) (*terminalUI, error) {
 	small.SetText(u.theme.paint(tuiCopy(a.lang, "Enlarge the terminal (at least 36 × 12).", "请放大终端（至少 36 列 × 12 行）。"), uiHeading))
 	u.screen.SetRoot(u.pages, true).SetFocus(u.table).SetInputCapture(u.key)
 	u.screen.SetBeforeDrawFunc(func(s tcell.Screen) bool {
+		if u.terminalErr != nil {
+			return true
+		}
+		u.activeScreen = s
 		width, height := s.Size()
 		u.resize(width, height)
 		if u.tooSmall {
