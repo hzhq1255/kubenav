@@ -1006,33 +1006,47 @@ def probe_cases(s, api, cluster):
 
 @scenario
 def fake_ssh(s):
-    remote = fixture(s.root / "remote.yaml", "remote", auth={"tokenFile": "../auth/token.txt"})
-    token = s.root / "remote-token"
+    remote = s.root / "remote"
+    requested = "fixture dir/set's/config"
+    (remote / requested).parent.mkdir(parents=True)
+    fixture(remote / requested, "remote", auth={"tokenFile": "../auth/token.txt"})
+    token = remote / "fixture dir/auth/token.txt"
+    token.parent.mkdir()
     token.write_text(SECRET + "\n", encoding="utf-8")
     anchor = fixture(s.default.parent / "config-anchor", "anchor")
     s.default.symlink_to(anchor.name)
-    requested = "fixture dir/set's/config"
-    paths = {requested: str(remote), "fixture dir/auth/token.txt": str(token)}
+    directory = "./fixture dir/set's/"
+    physical = (remote / directory).resolve(strict=True)
+    paths = (str(physical / "config"), str(physical / "../auth/token.txt"))
     calls = s.root / "ssh-calls.jsonl"
     script = s.root / "fake-ssh.py"
     script.write_text(
         "import json, shlex, sys\n"
         "from pathlib import Path\n"
-        f"files = {paths!r}\n"
+        f"paths = {paths!r}\n"
+        f"remote = Path({str(remote)!r})\n"
         f"log = Path({str(calls)!r})\n"
         "assert sys.argv[1:7] == ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--']\n"
         "assert len(sys.argv) == 9\n"
         "host, command = sys.argv[7:]\n"
-        "tool, redirect, path = shlex.split(command)\n"
-        "assert (tool, redirect) == ('cat', '<')\n"
-        "assert command == \"cat < '\" + path.replace(\"'\", \"'\\\\''\") + \"'\"\n"
+        "tool, option, path, *rest = shlex.split(command)\n"
+        "quoted = \"'\" + path.replace(\"'\", \"'\\\\''\") + \"'\"\n"
+        "if tool == 'cd':\n"
+        "    assert command == 'cd -P ' + quoted + ' && pwd -P'\n"
+        "else:\n"
+        "    assert command == 'cat < ' + quoted\n"
         "with log.open('a') as out:\n"
         "    print(json.dumps([host, path]), file=out)\n"
         "if host == 'fixture-broken':\n"
         "    print('synthetic stderr to be suppressed', file=sys.stderr)\n"
         "    sys.exit(255)\n"
-        "assert host == 'fixture-host' and path in files\n"
-        "sys.stdout.buffer.write(Path(files[path]).read_bytes())\n",
+        "assert host == 'fixture-host'\n"
+        "if tool == 'cd':\n"
+        f"    assert path == {directory!r}\n"
+        "    print((remote / path).resolve(strict=True))\n"
+        "else:\n"
+        "    assert path in paths\n"
+        "    sys.stdout.buffer.write(Path(path).read_bytes())\n",
         encoding="utf-8",
     )
     ssh = s.bin_dir / "ssh"
@@ -1057,8 +1071,8 @@ def fake_ssh(s):
     s.check(s.config_files() == files and s.default.readlink() == Path(anchor.name),
             "重复/失败 SSH 导入保留库与之前的默认入口")
     seen = Counter(tuple(json.loads(line)) for line in calls.read_text(encoding="utf-8").splitlines())
-    expected = Counter([("fixture-host", path) for path in paths] * 3 +
-                       [("fixture-broken", "/root/.kube/config")])
+    expected = Counter([("fixture-host", path) for path in (directory, *paths)] * 3 +
+                       [("fixture-broken", "/root/.kube/")])
     s.check(seen == expected, "模拟 ssh 核对非交互参数、远端路径转义及读取次数")
 
 

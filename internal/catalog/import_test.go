@@ -2,6 +2,33 @@ package catalog
 
 import "testing"
 
+func TestImportPrefersExactSourceBeforeCleanAlias(t *testing.T) {
+	clean := Source{Kind: "file", Locator: "/root/config"}
+	exact := Source{Kind: "file", Locator: "/root/link/../config"}
+	items := []ImportCandidate{{Source: clean, ExactSource: exact, Context: "shared", Digest: "new"}}
+	entries := []Entry{
+		{ID: "a", Source: clean, Context: "shared", Digest: "new"},
+		{ID: "b", Source: exact, Context: "shared", Digest: "old"},
+	}
+	entries[1].Source.Locator = "/root/./link//../config"
+	if got, err := PlanImport(items, entries, true); err != nil || got[0].ID != "b" || got[0].Action != ImportRefresh {
+		t.Fatalf("exact source lost to earlier alias with identical content: %+v, %v", got, err)
+	}
+	entries[1].Context = "different"
+	if got, err := PlanImport(items, entries, true); err != nil || got[0].ID != "a" || got[0].Action != ImportRefresh {
+		t.Fatalf("old clean source not matched for shared context: %+v, %v", got, err)
+	}
+}
+
+func TestImportRejectsAmbiguousSourceSpellings(t *testing.T) {
+	a := Source{Kind: "ssh", Locator: "mock", Path: "../current/config"}
+	b := Source{Kind: "ssh", Locator: "mock", Path: ".././current//config"}
+	entries := []Entry{{ID: "a", Source: a, Context: "shared"}, {ID: "b", Source: b, Context: "shared"}}
+	if got, err := PlanImport([]ImportCandidate{{Source: a, Context: "shared"}}, entries, true); err == nil || len(got) != 0 {
+		t.Fatal("ambiguous source selected a refresh target")
+	}
+}
+
 func TestImportUsesSourceAndContextBeforeIdenticalContents(t *testing.T) {
 	source := Source{Kind: "file", Locator: "/source"}
 	existing := []Entry{
@@ -16,8 +43,8 @@ func TestImportUsesSourceAndContextBeforeIdenticalContents(t *testing.T) {
 		{false, ImportDecision{ImportUnchanged, ImportRequiresRefresh, "original", "before"}},
 		{true, ImportDecision{ImportRefresh, ImportKeepMetadata, "original", "before"}},
 	} {
-		if got := PlanImport([]ImportCandidate{item}, existing, tc.refresh)[0]; got != tc.want {
-			t.Fatalf("refresh=%t: got %+v, want %+v", tc.refresh, got, tc.want)
+		if got, err := PlanImport([]ImportCandidate{item}, existing, tc.refresh); err != nil || got[0] != tc.want {
+			t.Fatalf("refresh=%t: got %+v, %v, want %+v", tc.refresh, got, err, tc.want)
 		}
 	}
 }

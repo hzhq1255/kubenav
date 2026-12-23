@@ -51,6 +51,7 @@ type Source interface {
 
 type source struct {
 	origin    catalog.Source
+	ssh       string
 	suggested string
 	read      func(context.Context, string) ([]byte, error)
 	resolve   func(string) (string, error)
@@ -95,7 +96,7 @@ func (i importer) ImportSources(request ImportSource) ([]Source, error) {
 		}
 		return sources, nil
 	case SSHHost:
-		source, err := sshSource(request.Locator, request.Path)
+		source, err := newSSHSource(request.Locator, request.Path)
 		if err != nil {
 			return nil, err
 		}
@@ -105,30 +106,63 @@ func (i importer) ImportSources(request ImportSource) ([]Source, error) {
 	}
 }
 
+// 旧来源保存清理后的路径。只有入口目录相同，才能同时保证主文件与相对引用的基准一致。
+func localLocator(path, dir string) string {
+	clean := filepath.Clean(path)
+	if strings.Contains(path, "/../") {
+		actual, err := os.Stat(dir)
+		if err != nil {
+			return path
+		}
+		old, err := os.Stat(filepath.Dir(clean))
+		if err != nil || !os.SameFile(actual, old) {
+			return path
+		}
+	}
+	return clean
+}
+
 func localSource(path string) source {
-	base := filepath.Base(path)
+	_, base := filepath.Split(path)
 	name := strings.TrimSuffix(base, filepath.Ext(base))
 	if name == "" {
 		name = base
 	}
-	return source{
-		origin:    catalog.Source{Kind: string(LocalFile), Locator: path},
-		suggested: name,
-		resolve: func(command string) (string, error) {
-			if strings.ContainsRune(command, filepath.Separator) && !filepath.IsAbs(command) {
-				return filepath.Join(filepath.Dir(path), command), nil
-			}
-			return command, nil
-		},
-		read: func(_ context.Context, reference string) ([]byte, error) {
-			if reference == "" {
-				reference = path
-			} else if !filepath.IsAbs(reference) {
-				reference = filepath.Join(filepath.Dir(path), reference)
-			}
-			return kube.ReadFile(reference)
-		},
+	return source{origin: catalog.Source{Kind: string(LocalFile), Locator: path}, suggested: name}
+}
+
+// 在读取主文件前固定本次打开的入口目录，选择 context 期间软链轮换不会改变引用基准。
+func (s *source) bindLocal() error {
+	path := s.origin.Locator
+	dir, base := filepath.Split(path)
+	resolved, err := localfs.ResolveDir(dir)
+	if err != nil {
+		return errors.New("cannot open file")
 	}
+	dir = strings.TrimSuffix(resolved, "/") + "/"
+	s.origin.Locator = localLocator(s.origin.ImportKey().Locator, dir)
+	// 等价入口共用同一命令基准，命令自身的 .. 仍交给后续客户端解析。
+	commandDir, _ := filepath.Split(s.origin.Locator)
+	s.resolve = func(command string) (string, error) {
+		if strings.ContainsRune(command, filepath.Separator) && !filepath.IsAbs(command) {
+			resolved := commandDir + command
+			if strings.Contains(resolved, "/../") {
+				return resolved, nil
+			}
+			return filepath.Clean(resolved), nil
+		}
+		return command, nil
+	}
+	s.read = func(_ context.Context, reference string) ([]byte, error) {
+		if reference == "" {
+			reference = base
+		}
+		if !filepath.IsAbs(reference) {
+			reference = dir + reference
+		}
+		return kube.ReadFile(reference)
+	}
+	return nil
 }
 
 // OpenSource 将凭据保留在应用层。界面只读取上下文名称和展示所需信息，不读取 kubeconfig 正文。
@@ -140,9 +174,21 @@ type OpenSource interface {
 type openSource struct {
 	source source
 	config *api.Config
+	exact  catalog.Source
 }
 
 func (s source) Open(ctx context.Context) (OpenSource, error) {
+	exact := s.origin
+	switch SourceKind(s.origin.Kind) {
+	case LocalFile:
+		if err := s.bindLocal(); err != nil {
+			return nil, err
+		}
+	case SSHHost:
+		if err := s.bindSSH(ctx); err != nil {
+			return nil, err
+		}
+	}
 	data, err := s.read(ctx, "")
 	if err != nil {
 		return nil, err
@@ -151,7 +197,7 @@ func (s source) Open(ctx context.Context) (OpenSource, error) {
 	if err != nil {
 		return nil, err
 	}
-	return openSource{s, config}, nil
+	return openSource{s, config, exact}, nil
 }
 
 type SourceContext struct {
@@ -192,6 +238,7 @@ type candidate struct {
 	entry   catalog.Entry
 	data    []byte
 	details kube.Details
+	exact   catalog.Source
 }
 
 func (d *importDraft) Add(ctx context.Context, opened OpenSource, contexts []string, metadata catalog.Metadata) []ImportProblem {
@@ -221,7 +268,7 @@ func (opened openSource) prepare(ctx context.Context, contexts []string, metadat
 				entry.Name += "/" + name
 			}
 		}
-		candidates = append(candidates, candidate{entry, data, details})
+		candidates = append(candidates, candidate{entry, data, details, opened.exact})
 	}
 	return candidates, problems
 }
@@ -271,7 +318,10 @@ func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []cat
 		if err != nil {
 			return err
 		}
-		plan.decisions = planImport(plan.candidates, entries, refresh)
+		plan.decisions, err = planImport(plan.candidates, entries, refresh)
+		if err != nil {
+			return err
+		}
 		// 刷新预览沿用同一快照中命中的管理信息；提交时仍以锁内重读的条目为准。
 		for i, decision := range plan.decisions {
 			if decision.Action == catalog.ImportRefresh {
@@ -395,8 +445,14 @@ func (p *importPlan) Commit() (int, error) {
 				fresh[index].Context != p.target.Context || fresh[index].Source != p.target.Source {
 				return errors.New("directory changed after preview; re-run import")
 			}
-		} else if !slices.Equal(p.decisions, planImport(p.candidates, fresh, p.refresh)) {
-			return errors.New("directory changed after preview; re-run import")
+		} else {
+			decisions, err := planImport(p.candidates, fresh, p.refresh)
+			if err != nil {
+				return err
+			}
+			if !slices.Equal(p.decisions, decisions) {
+				return errors.New("directory changed after preview; re-run import")
+			}
 		}
 		var changes []library.Change
 		for i, decision := range p.decisions {
@@ -429,11 +485,11 @@ func (p *importPlan) Commit() (int, error) {
 	return count, err
 }
 
-func planImport(items []candidate, entries []catalog.Entry, refresh bool) []catalog.ImportDecision {
+func planImport(items []candidate, entries []catalog.Entry, refresh bool) ([]catalog.ImportDecision, error) {
 	input := make([]catalog.ImportCandidate, 0, len(items))
 	for _, item := range items {
 		input = append(input, catalog.ImportCandidate{
-			Source: item.entry.Source, Context: item.entry.Context, Digest: item.entry.Digest, Server: item.details.Server,
+			Source: item.entry.Source, ExactSource: item.exact, Context: item.entry.Context, Digest: item.entry.Digest, Server: item.details.Server,
 		})
 	}
 	return catalog.PlanImport(input, entries, refresh)

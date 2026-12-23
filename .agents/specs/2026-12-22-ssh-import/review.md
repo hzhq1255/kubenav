@@ -1,3 +1,15 @@
+# 0.5.0 · V02 来源路径评审
+
+2026-12-23，[PR #20](https://github.com/hzhq1255/kubenav/pull/20)，基线 `25b6aca`。初审 `5d1eacd` 发现 3 项 P0、3 项 P1、1 项 P2。下列修复的逐项复审、最终提交和验证批次记录在原讨论串及 PR 中。
+
+- P0：同一 context 优先匹配已存原始来源，等价拼写存在多个候选时预览及提交均拒绝写入。打开来源时固定入口目录，覆盖 `current/config`、`../current/config` 和 `link/../config` 的目录软链轮换。按 ID 刷新不再次展开远端 `~/`。
+- P1：远端来源去除冗余点分量而不折叠 `..`；导入和备份先核对父目录可达性和目录身份；`fake-ssh` 使用真实临时目录解析引用，保留转义与非交互断言。
+- P2：本地等价入口的相对认证命令使用一致的路径基准，不执行认证程序。
+
+按[架构边界](../../../docs/architecture.md)与[编码规则](../../../docs/coding-rules.md)核对：`localfs` 只负责文件系统操作，`importconfig` 处理来源，`catalog` 只比较传入值。CLI 和 TUI 仍共用导入用例，提交前锁内重新判定，备份末级拒绝覆盖。未改库、归档、机器协议或 SSH 认证方式。固定的是目录路径，不保证实际目录本身被替换时的快照隔离。
+
+定向回归：`go test -count=1 ./internal/terminal ./internal/catalog` 的 V02 相关用例通过。`python3 tests/e2e.py --case fake-ssh` 修复前等待确认超时，修复后批次 `batch-20261223T100705Z-fzlqy1hn` 通过；替身不代表真实 SSH 验收。
+
 # 0.4.3 修复评审
 
 ## 发布候选复审
