@@ -91,7 +91,16 @@ func MigrationBackup(reader library.SnapshotReader, stage library.RestoreStage, 
 }
 
 func (v1Archive) Create(store SnapshotSource, output string) error {
-	parent := filepath.Dir(output)
+	// 仅解析已有父目录，暂存和发布使用同一目录，末级软链仍由 Lstat 拒绝。
+	parent, name := filepath.Split(output)
+	if parent == "" {
+		parent = "."
+	}
+	parent, err := filepath.EvalSymlinks(parent)
+	if err != nil {
+		return err
+	}
+	output = filepath.Join(parent, name)
 	if _, err := os.Lstat(output); err == nil {
 		return errors.New("backup output already exists")
 	} else if !errors.Is(err, os.ErrNotExist) {

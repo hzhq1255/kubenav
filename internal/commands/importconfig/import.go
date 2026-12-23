@@ -105,18 +105,39 @@ func (i importer) ImportSources(request ImportSource) ([]Source, error) {
 	}
 }
 
+// 旧来源保存清理后的路径。只有入口目录相同，才能同时保证主文件与相对引用的基准一致。
+func localLocator(path string) string {
+	clean := filepath.Clean(path)
+	if strings.Contains(path, "/../") {
+		dir, _ := filepath.Split(path)
+		actual, err := os.Stat(dir)
+		if err != nil {
+			return path
+		}
+		old, err := os.Stat(filepath.Dir(clean))
+		if err != nil || !os.SameFile(actual, old) {
+			return path
+		}
+	}
+	return clean
+}
+
 func localSource(path string) source {
-	base := filepath.Base(path)
+	dir, base := filepath.Split(path)
 	name := strings.TrimSuffix(base, filepath.Ext(base))
 	if name == "" {
 		name = base
 	}
 	return source{
-		origin:    catalog.Source{Kind: string(LocalFile), Locator: path},
+		origin:    catalog.Source{Kind: string(LocalFile), Locator: localLocator(path)},
 		suggested: name,
 		resolve: func(command string) (string, error) {
 			if strings.ContainsRune(command, filepath.Separator) && !filepath.IsAbs(command) {
-				return filepath.Join(filepath.Dir(path), command), nil
+				resolved := dir + command
+				if strings.Contains(resolved, "/../") {
+					return resolved, nil
+				}
+				return filepath.Clean(resolved), nil
 			}
 			return command, nil
 		},
@@ -124,7 +145,7 @@ func localSource(path string) source {
 			if reference == "" {
 				reference = path
 			} else if !filepath.IsAbs(reference) {
-				reference = filepath.Join(filepath.Dir(path), reference)
+				reference = dir + reference
 			}
 			return kube.ReadFile(reference)
 		},

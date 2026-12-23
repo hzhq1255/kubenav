@@ -1,14 +1,22 @@
 package localfs
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 )
 
-// Absolute 保留现有本地路径规范化行为；不用于替代打开输入文件时的逐段解析。
+// Absolute 只补足路径前缀，软链后的 .. 留给文件系统解析。
 func Absolute(home, path string) (string, error) {
 	if strings.HasPrefix(path, "~/") {
-		path = filepath.Join(home, path[2:])
+		path = home + path[1:]
 	}
-	return filepath.Abs(path)
+	if filepath.IsAbs(path) {
+		return path, nil
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	return wd + "/" + path, nil
 }

@@ -30,16 +30,21 @@ func sshSource(host, remote string) (source, error) {
 		return source{}, errors.New("invalid SSH path; use an absolute path or a path relative to the remote home")
 	}
 	remote = strings.TrimPrefix(remote, "~/")
-	remote = path.Clean(remote)
-	if remote == "." || remote == "/" {
+	dir, file := path.Split(remote)
+	if file == "" || file == "." || file == ".." {
 		return source{}, errors.New("SSH path must specify a file")
 	}
 	ssh, err := exec.LookPath("ssh")
 	if err != nil {
 		return source{}, errors.New("OpenSSH client executable not found")
 	}
+	// 本机无法确认远端 .. 前的目录是否为软链，只为无歧义路径沿用旧标识。
+	locator := remote
+	if !strings.Contains("/"+remote, "/../") {
+		locator = path.Clean(remote)
+	}
 	source := source{
-		origin:    catalog.Source{Kind: string(SSHHost), Locator: host, Path: remote},
+		origin:    catalog.Source{Kind: string(SSHHost), Locator: host, Path: locator},
 		suggested: host,
 		resolve: func(command string) (string, error) {
 			// 绝对路径和通过 PATH 查找的程序可在本机配置；远端相对路径没有对应的本地源目录。
@@ -53,7 +58,7 @@ func sshSource(host, remote string) (source, error) {
 			case reference == "":
 				reference = remote
 			case !path.IsAbs(reference):
-				reference = path.Join(path.Dir(remote), reference)
+				reference = dir + reference
 			}
 			return sshRead(ctx, ssh, host, reference)
 		},
