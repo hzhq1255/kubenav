@@ -485,7 +485,7 @@ func (u *terminalUI) renderKeys() {
 	if u.busy {
 		note = u.busyNotice
 	}
-	if note.text != "" {
+	if u.busy || note.text != "" {
 		text = note.text
 	}
 	if u.busy && u.cancelBusy != nil {

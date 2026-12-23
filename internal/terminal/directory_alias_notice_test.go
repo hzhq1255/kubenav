@@ -1,0 +1,50 @@
+package terminal
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestDirectoryAliasNotice(t *testing.T) {
+	env, _, _ := importListFixtures(t)
+	invoke(t, "", "use", "Alpha")
+	beta := strings.TrimSpace(invoke(t, "", "path", "Beta"))
+	globalDir := filepath.Join(env.home, ".kube")
+	other := filepath.Join(env.home, "other")
+	put(t, filepath.Join(globalDir, "ca.crt"), "global CA")
+	put(t, filepath.Join(other, "ca.crt"), "other CA")
+	put(t, filepath.Join(env.home, "ca.crt"), "parent CA")
+	alias := filepath.Join(other, "目录 alias")
+	if err := os.Symlink(globalDir, alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(beta, filepath.Join(other, "config")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, dir, ca, user string
+		warn                bool
+	}{
+		{"alias", alias, "ca.crt", "token: t", false},
+		{"different-directory", other, "ca.crt", "token: t", true},
+		{"parent-ca", alias, "../ca.crt", "token: t", true},
+		{"parent-token-after-ca", alias, "ca.crt", "tokenFile: ../token", true},
+		{"same-base-parent", globalDir, "../ca.crt", "token: t", false},
+		{"missing-directory", filepath.Join(other, "missing"), "ca.crt", "token: t", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invoke(t, "", "use", "Alpha")
+			data := namedConfig("beta-ctx", "https://beta.example.invalid", "")
+			put(t, beta, strings.NewReplacer("{server:", "{certificate-authority: "+tc.ca+", server:", "token: t", tc.user).Replace(data))
+			t.Setenv("KUBECONFIG", filepath.Join(tc.dir, "config"))
+			var out, stderr bytes.Buffer
+			code := Execute([]string{"use", "Beta"}, strings.NewReader(""), &out, &stderr)
+			if code != 0 || !strings.HasPrefix(out.String(), "Switched global default: Beta (") || strings.Contains(stderr.String(), "KUBECONFIG") != tc.warn {
+				t.Fatalf("code=%d stdout=%q stderr=%q want warning=%t", code, &out, &stderr, tc.warn)
+			}
+		})
+	}
+}

@@ -1,0 +1,98 @@
+"""冻结清单、跨批次拒绝和不完整证据回归。"""
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import report
+import quality
+
+
+HEADER = '| 验收 ID | 验收条件 | 证据 |\n'
+SPEC = '冻结需求：Q1\n' + HEADER + '| Q1-AC01 | 同时验证 | go:pkg.TestA e2e:one |'
+
+
+class ReportTests(unittest.TestCase):
+    def test_trace(self):
+        for state in ('PASSED', 'FAILED', 'SKIPPED', 'NOT_RUN'):
+            req, rows = report.trace(SPEC, {'go:pkg.TestA': 'PASSED', 'e2e:one': state})
+            self.assertEqual(rows['Q1-AC01']['status'], state)
+            self.assertEqual(req['Q1'] == 'PASSED', state == 'PASSED')
+        req, rows = report.trace('冻结需求：Q1 Q2\n' + HEADER + '| Q1-AC01 | 缺证据 | - |', {})
+        self.assertEqual(req['Q2'], 'UNCOVERED')
+        self.assertEqual(rows['Q1-AC01']['status'], 'UNCOVERED')
+        with self.assertRaises(ValueError):
+            report.trace(SPEC + '\n' + SPEC.splitlines()[-1], {})
+        _, rows = report.trace(SPEC + '\n|Q1-AC02|其他|go:pkg.TestB|', {})
+        self.assertEqual(rows['Q1-AC02']['status'], 'NOT_RUN')
+        with self.assertRaises(ValueError):
+            report.trace(SPEC + '\n|Q1-AC02|缺列|', {})
+        states = {}
+        for test, action in [('TestA/session', 'skip'), ('TestA', 'pass')]:
+            quality.record_go(states, dict(Package='mod/internal/pkg', Test=test, Action=action))
+        self.assertEqual(states, {'go:pkg.TestA': 'SKIPPED'})
+        req, rows = report.trace(report.SPEC.read_text(), {})
+        self.assertTrue(all(any(k.startswith(r + '-') for k in rows) for r in req))
+        self.assertTrue(all(row['evidence'] for row in rows.values()))
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.rev = dict(sha='test', dirty=True, changes='a')
+        self.record = dict(source=self.rev, batch=self.root.name, step='test', status='PASSED',
+                           tests={'go:pkg.TestA': 'PASSED'}, metrics={}, warnings=['告警'])
+        (self.root / 'test.json').write_text(json.dumps(self.record))
+
+    def test_report(self):
+        def build():
+            return report.summarize(self.root, ['test', 'coverage'], self.rev, SPEC, ['one'])
+        with patch('subprocess.run', side_effect=AssertionError), redirect_stdout(io.StringIO()):
+            self.assertEqual(report.write(self.root, build()), 1)
+            self.assertIn('NOT_RUN', (self.root / 'report.md').read_text())
+            rec = dict(self.record, step='coverage', tests={'e2e:one': 'PASSED'}, metrics={'coverage': {'Go': '90%'}})
+            (self.root / 'coverage.json').write_text(json.dumps(rec))
+            self.assertEqual(report.write(self.root, build()), 0)
+            data = json.loads((self.root / 'report.json').read_text())
+            self.assertEqual(data['conclusion'], 'PASSED')
+            self.assertEqual(data['scope'], 'local')
+            self.assertEqual(data['checks']['security'], 'NOT_RUN')
+            self.assertNotIn('security', quality.GROUPS['verify'])
+            (self.root / 'security.json').write_text(json.dumps(dict(self.record, step='security', status='FAILED')))
+            self.assertIn('security', build()['blockers'])
+            self.assertIn('告警', (self.root / 'report.md').read_text())
+            self.assertEqual(data['requirements'], {'Q1': 'PASSED'})
+            rec['metrics'] = {}
+            (self.root / 'coverage.json').write_text(json.dumps(rec))
+            self.assertIn('coverage', build()['blockers'])
+
+    def test_provenance(self):
+        for change in (dict(batch='old'), dict(source=dict(self.rev, changes='b')), dict(step='race')):
+            (self.root / 'test.json').write_text(json.dumps(dict(self.record, **change)))
+            with self.assertRaises(ValueError):
+                report.summarize(self.root, ['test'], self.rev, SPEC, ['one'])
+
+    def test_scans_and_ci_replay(self):
+        root = self.root / 'quality-ci-1-1'
+        root.mkdir()
+
+        def gates():
+            return report.summarize(root, [], self.rev, SPEC, ['one'])['checks']
+
+        self.assertEqual(gates()['security'], 'NOT_RUN')
+        self.assertIn('security', report.summarize(root, [], self.rev, SPEC, ['one'])['blockers'])
+        scans = {key: 'PASSED' for key in report.SCANNERS}
+        rec = dict(self.record, batch=root.name, step='security', metrics={'security': scans})
+        (root / 'security.json').write_text(json.dumps(rec))
+        self.assertEqual(gates(), {'security': 'PASSED', 'jobs': 'NOT_RUN'})
+        jobs = {job: 'success' for job in report.CI_JOBS}
+        jobs['verify'] = 'failure'
+        (root / 'jobs.json').write_text(json.dumps(dict(rec, step='jobs', jobs=jobs)))
+        self.assertEqual(gates()['ci:verify'], 'BLOCKED')
+        for value in ({}, dict(scans, gosec='FAILED')):
+            rec['metrics']['security'] = value
+            (root / 'security.json').write_text(json.dumps(rec))
+            self.assertNotEqual(gates()['security'], 'PASSED')

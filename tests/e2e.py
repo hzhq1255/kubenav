@@ -316,6 +316,8 @@ def main():
     RESULTS.mkdir(exist_ok=True)
     batch = Path(tempfile.mkdtemp(prefix=started.strftime("batch-%Y%m%dT%H%M%SZ-"), dir=RESULTS))
     print(f"批次归档：{batch.relative_to(ROOT)}", flush=True)
+    if os.getenv('QUALITY_E2E'):
+        Path(os.environ['QUALITY_E2E']).write_text(batch.name)
     counts = dict(passed=0, failed=0, skipped=0, not_run=0)
     summary = {"batch_id": batch.name, "started_utc": started.isoformat(),
                "platform": {"system": platform.system(), "release": platform.release(),

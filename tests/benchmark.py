@@ -15,13 +15,16 @@ from e2e_scenarios import fixture
 def compare(now, base):
     if not base or base["conditions"] != now["conditions"]:
         print("性能比较 N/A：无同条件基线")
-        return
+        return {}
+    deltas = {}
     for key, sample in now["cases"].items():
         if key not in base["cases"]:
             print(key, "N/A")
             continue
         delta = sample["median_ms"] / base["cases"][key]["median_ms"] - 1
+        deltas[key] = delta
         print("::warning::" if delta > .20 else "", key, f"{delta:+.1%}")
+    return deltas
 
 
 def measure(root, run, samples):
@@ -99,7 +102,12 @@ def main():
                                        "-bench=^BenchmarkLibrary$", "-benchmem"], env=build, text=True)
         print(log)
         result["microbench"] = log.splitlines()
-    compare(result, base)
+    deltas = compare(result, base)
+    if os.getenv('QUALITY_DETAILS'):
+        metrics = dict(samples=samples, cases=len(result['cases']),
+                       comparison={k: f'{v:+.1%}' for k, v in deltas.items()} or 'N/A')
+        warnings = [f'{k} 中位数增加 {v:.1%}' for k, v in deltas.items() if v > .20]
+        Path(os.environ['QUALITY_DETAILS']).write_text(json.dumps(dict(metrics=metrics, warnings=warnings)))
     output.parent.mkdir(exist_ok=True)
     output.write_text(json.dumps(result, indent=2) + "\n")
 

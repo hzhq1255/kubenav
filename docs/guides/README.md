@@ -1,9 +1,12 @@
 # 场景手册
 
+> 核对基准：2026-12-23 / 0.4.5 开发工作区
+
 面向“要完成什么”的文档。契约细节见[规格契约](../reference/README.md)，架构约束见[架构设计](../architecture.md)。
 
 | 手册 | 解决什么问题 |
 | --- | --- |
+| [首次接管与回退](first-adoption.md) | 备份已有普通 kubeconfig，导入、首次切换并恢复原入口 |
 | [切换作用域对照](switch-scope.md) | 全局默认、当前会话、命名空间三者有什么区别，什么时候用哪个 |
 | [查询、筛选与机器输出](query-and-output.md) | 按标签、命名空间、context 过滤，以及用 `-o json` 或 `-o yaml` 给脚本消费 |
 | [导入与刷新](import-refresh.md) | 从同一来源更新配置并核对稳定 ID |

@@ -59,6 +59,8 @@ kubenav edit dev
 kubenav tui                           # 打开全屏终端管理界面
 ```
 
+`use` 和人读 `show` 找不到完整 ID 或名称时，会模糊搜索分组、标签等字段；多项命中时需要选择。`run`、带目标的 `path` 和 `show -o json|yaml` 只接受完整 ID 或区分大小写的唯一精确名称。脚本可先用 `kubenav ls --tag prod -o json` 核对目标，再传完整 ID。
+
 切换选择器会标明「全局默认」或「当前会话」；`*` 标记全局默认，`>` 标记键盘焦点。宽屏把名称、API 地址和上下文排在同一行，窄屏把地址移到选中项摘要。重名或显示后无法区分的候选加 `#序号`；有问题的配置标为「配置无效」。按 `Tab` 查看可滚动的完整详情，不会提交；再按 `Tab` 返回列表。
 
 直接输入或按 `/` 搜索名称、API 地址、上下文、用户引用、命名空间、分组和标签；`Ctrl-U` 清除搜索，`↑` / `↓` 移动，`Enter` 确认，`Esc` 取消，`?` 查看快捷键。没有可用全屏终端时使用编号菜单：`/关键词` 搜索，`/` 清除，编号只对当前显示的条目有效；完整 ID 不受菜单搜索限制。`q` 或空回车取消。完整 ID 可用 `kubenav show <名称>` 或 `__complete` 获取，不在列表中显示。
@@ -98,7 +100,9 @@ kubenav import --refresh ./config.yaml          # 按原来源和 context 刷新
 
 选中 context 后可编辑名称、分组、标签和描述，再确认预览。`--no-edit` 使用预填值和命令行传入的信息，仍会要求确认。完全相同的配置默认跳过；同一来源的数据变化时，用 `--refresh` 保留 ID、路径和管理信息，并清除旧探测结果。同一 API Server 的不同凭据可以共存。
 
-导入不会改原文件、默认软链或当前环境。迁移纯 zsh 插件时，先用 `--legacy` 导入并核对 `kubenav ls`，再切换。原来的 `config-*` 和原默认入口请保留到验收后。如果旧默认入口是普通文件，手动另存到一个不存在的路径，记下备份位置，再运行 `kubenav use`。如果之前使用的是改名前的 Go 版，则不需要重新导入。
+导入不会改原文件、默认软链或当前环境。如果 `~/.kube/config` 是普通文件，请按[首次接管与回退](docs/guides/first-adoption.md)备份、导入、移走原文件，再切换并验证。
+
+迁移纯 zsh 插件时，先用 `--legacy` 导入并核对 `kubenav ls`，再切换。原来的 `config-*` 和原默认入口请保留到验收后。如果之前使用的是改名前的 Go 版，则不需要重新导入。
 
 本地证书、密钥和 `tokenFile` 按源文件目录解析后内嵌；SSH 来源的引用在远端读取。源凭据轮换后需要刷新。SSH 使用已有别名、密钥、端口和跳板配置，要求非交互登录及主机密钥已受信任。路径默认 `/root/.kube/config`，也接受相对远端家目录的路径。导入只解析配置，不运行 exec 认证程序；后续使用 kubectl 时仍可能运行它，因此只导入可信来源。SSH 来源的相对路径 exec 命令需先改为本机可安装的 PATH 命令或绝对路径。
 
@@ -162,7 +166,7 @@ make test
 
 测试使用临时目录、测试凭据、回环 HTTP/TLS 服务和模拟 SSH。GitHub Actions 在 Ubuntu amd64 上交叉构建并检查 Linux 和 macOS 的 amd64、arm64 四份归档，仅在 Linux amd64 上运行离线测试。
 
-完整本机验证用 `make verify`。先按[执行指南](tests/README.md)准备历史依赖和扫描器。CI 的 `e2e` 作业在 Linux amd64 上分别采集 Go 测试、带历史基线的 tmux 场景和独立 zsh 测试的语句覆盖率。下载 `statement-coverage-linux-amd64` 后打开 `combined.html` 可查看去重后的逐行覆盖情况。
+本机验证用 `make verify`，先按[执行指南](tests/README.md)准备历史依赖。安全扫描由 CI 强制执行；本地按需运行 `make tools`、`make tools-check` 和 `make security`。CI 的 `e2e` 作业在 Linux amd64 上分别采集 Go 测试、带历史基线的 tmux 场景和独立 zsh 测试的语句覆盖率。下载 `statement-coverage-linux-amd64` 后打开 `combined.html` 可查看去重后的逐行覆盖情况。
 
 ## 智能体技能
 

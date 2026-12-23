@@ -12,6 +12,9 @@ import (
 	"github.com/hzhq1255/kubenav/internal/managed"
 )
 
+// ErrEntryMissing 表示切换时所选 ID 已不在配置库中。
+var ErrEntryMissing = managed.ErrEntryMissing
+
 // Environment 是切换、实际生效配置读取及安全删除共用的能力。
 type Environment interface {
 	Current(string) (Current, error)
@@ -20,7 +23,7 @@ type Environment interface {
 	DefaultID() string
 	SwitchDefault(string) (SwitchResult, error)
 	SwitchViewed(id, digest string) (SwitchResult, error)
-	OverridesDefault(env, target string, relative bool) bool
+	OverridesDefault(env, target string, relative kube.RelativeReferences) bool
 	PrepareSwitch(string) (bool, error)
 	PlanRemoval(id, env string) (RemovalPlan, error)
 }
@@ -80,7 +83,7 @@ func (w activation) PrepareSwitch(id string) (adopted bool, err error) {
 
 type SwitchResult struct {
 	catalog.Entry
-	HasRelativeReferences bool
+	RelativeReferences kube.RelativeReferences
 }
 
 type switchTarget struct {
@@ -93,7 +96,7 @@ func (t switchTarget) validate(tx library.Transaction) (SwitchResult, error) {
 	if err == nil && t.viewedDigest != nil && entry.Digest != *t.viewedDigest {
 		return SwitchResult{}, errors.New("switch target changed; select it again")
 	}
-	return SwitchResult{Entry: entry, HasRelativeReferences: details.HasRelativeReferences}, err
+	return SwitchResult{Entry: entry, RelativeReferences: details.RelativeReferences}, err
 }
 
 func (w activation) SwitchDefault(id string) (SwitchResult, error) {

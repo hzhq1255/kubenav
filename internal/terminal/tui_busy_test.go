@@ -30,6 +30,40 @@ func (d tuiGatedEditDirectory) Edit(original catalog.Entry, updated catalog.Meta
 	return d.Directory.Edit(original, updated)
 }
 
+func TestEditFooter(t *testing.T) {
+	for _, lang := range []language{english, simplifiedChinese} {
+		env, _, _ := importListFixtures(t)
+		t.Setenv("NO_COLOR", "")
+		d, quit := startTestUI(t, testApp(env, lang))
+		keys := tuiCopy(lang, "Enter Details  / Search  ? Help", "Enter 详情  / 搜索  ? 帮助")
+		for _, save := range []bool{false, true} {
+			d.expect(keys)
+			d.typeText("e")
+			d.expect(tuiCopy(lang, "Management info", "管理信息"))
+			d.press(tcell.KeyTab)
+			d.typeText("研发")
+			for _, width := range []int{60, 80, 120, 60} {
+				d.resize(width, 16)
+				d.expect("platform研发", tuiCopy(lang, "Tab Next", "Tab 下项"))
+				d.forbid("Enter Details", "/ Search", "? Help", "Enter 详情", "/ 搜索", "? 帮助")
+			}
+			if save {
+				d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
+				d.expect(tuiCopy(lang, "Edit preview", "编辑预览"))
+				d.typeText("y")
+				d.expect(tuiCopy(lang, "Management info saved", "已保存管理信息"))
+			} else {
+				d.press(tcell.KeyEscape)
+				d.expect(tuiCopy(lang, "Cancelled.", "已取消。"))
+			}
+			d.press(tcell.KeyDown)
+			d.expect(keys, ">   Beta")
+			d.press(tcell.KeyUp)
+		}
+		quit()
+	}
+}
+
 func TestTUIEditBusyNotice(t *testing.T) {
 	for _, tc := range []struct {
 		lang                               language

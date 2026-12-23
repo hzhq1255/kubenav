@@ -54,6 +54,9 @@ done
     [[ $_comps[knav] == _kubenav_use_complete ]]
     knav --env alpha
     [[ $KUBECONFIG == $(kubenav path alpha) ]]
+    knav beta 2>"$sandbox/notice"
+    notice=$(<"$sandbox/notice")
+    [[ $notice == *'zsh shortcut'*--unset* && $notice != *'kn --unset'* && $notice != *'kn -e'* ]]
     knav --unset
     (( ! ${+KUBECONFIG} ))
     knav alpha

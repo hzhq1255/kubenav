@@ -14,6 +14,10 @@ var zhCN = map[string]string{
 	"Set KUBECONFIG in this shell (shared file)":   "设置当前终端的 KUBECONFIG（共享文件）",
 	"Clear KUBECONFIG in this shell":               "清除当前终端的 KUBECONFIG",
 
+	". Try full ID, then name, then fuzzy search (including tags). Choose among multiple matches.":                          "。依次匹配完整 ID、名称，再模糊搜索（含标签）。多项命中时手动选择。",
+	". Targets must be a full ID or a unique exact name (case-sensitive).":                                                  "。指定目标时仅接受完整 ID 或唯一精确名称（区分大小写）。",
+	". Fuzzy search is available except for JSON or YAML, which require a full ID or a unique exact name (case-sensitive).": "，支持模糊搜索。输出 JSON 或 YAML 时仅接受完整 ID 或唯一精确名称（区分大小写）。",
+
 	"Switch the active session or global default": "切换当前独立会话或全局默认",
 	"Start an isolated shell":                     "启动独立 Shell 会话",
 	"Run a command with an isolated config":       "使用独立配置执行命令",
@@ -226,7 +230,7 @@ var zhCN = map[string]string{
 	"namespace target changed; re-run ns":                                                  "生效配置已变化，请重新执行 ns。",
 	"switch target changed; select it again":                                               "切换目标已变化，请重新选择。",
 	"KUBECONFIG still overrides the global default in this shell.":                         "当前终端的 KUBECONFIG 仍覆盖全局默认。",
-	"If you used kn -e, run kn --unset to use the global default.":                         "若用 kn -e 设置，可运行 kn --unset 恢复全局默认。",
+	"If you used your zsh shortcut with -e, use the same shortcut with --unset.":           "若用 zsh 快捷命令的 -e 设置，请用同一快捷命令加 --unset 恢复全局默认。",
 	"This shell still uses the KUBECONFIG list. Check kubenav current.":                    "当前终端仍使用 KUBECONFIG 路径列表。请用 kubenav current 核对。",
 	"current kubeconfig is not a managed entry; switch to a managed entry first":           "当前 kubeconfig 不属于受管条目；请先切换到受管条目。",
 	"cannot serialize managed kubeconfig":                                                  "无法生成受管 kubeconfig。",
