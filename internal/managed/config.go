@@ -10,6 +10,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/library"
 )
 
+var ErrEntryMissing = errors.New("selected entry no longer exists")
+
 type entryLister interface {
 	List() ([]catalog.Entry, error)
 }
@@ -24,7 +26,7 @@ func Find(tx entryLister, id string) (catalog.Entry, error) {
 			return entry, nil
 		}
 	}
-	return catalog.Entry{}, errors.New("selected entry no longer exists")
+	return catalog.Entry{}, ErrEntryMissing
 }
 
 type reconciler interface {

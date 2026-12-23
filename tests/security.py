@@ -8,6 +8,43 @@ import tempfile
 
 
 BASE = "0fb12330bd66bafff7a5844ed87ebc0392ce776c"
+TOOLS = {
+    'golang.org/x/vuln/cmd/govulncheck': 'v1.11.0',
+    'github.com/securego/gosec/v2/cmd/gosec': 'v2.30.0',
+    'github.com/zricethezav/gitleaks/v8': 'v8.30.1',
+}
+
+
+def tools(install):
+    go = os.getenv('GO', 'go')
+    dest = Path.cwd() / '.tools/bin'
+    if install:
+        dest.mkdir(parents=True, exist_ok=True)
+    failed = False
+    for package, version in TOOLS.items():
+        name = 'gitleaks' if package.endswith('/v8') else package.rsplit('/', 1)[1]
+        binary = dest / name
+        ok = pinned(go, binary, package, version)
+        if not ok and install:
+            print('Installing', package + '@' + version, flush=True)
+            subprocess.run([go, 'install', package + '@' + version], check=True,
+                           env=dict(os.environ, GOBIN=str(dest), GOWORK='off'))
+            ok = pinned(go, binary, package, version)
+        print('OK' if ok else 'Missing or wrong version:', name, version)
+        failed |= not ok
+    if failed:
+        print('Run make tools to install the pinned scanners.', file=sys.stderr)
+    return int(failed)
+
+
+def pinned(go, binary, package, version):
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        return False
+    info = subprocess.run([go, 'version', '-m', binary], capture_output=True, text=True,
+                          env=dict(os.environ, GOTOOLCHAIN='local', GOWORK='off', GOPROXY='off'))
+    fields = [line.split() for line in info.stdout.splitlines()]
+    return (info.returncode == 0 and ['path', package] in fields and
+            any(len(row) >= 3 and row[0] == 'mod' and row[2] == version for row in fields))
 
 
 def checked(args, cwd="."):
@@ -57,6 +94,7 @@ def vulnerabilities():
         print("::warning::v0.4.1 同样命中的公告（发布前复核）：", *sorted({x[0] for x in old}))
     if current - previous:
         raise RuntimeError("新增可达漏洞：" + ", ".join(sorted({x[0] for x in current - previous})))
+    return sorted({x[0] for x in old})
 
 
 def static_analysis():
@@ -87,18 +125,27 @@ def secrets():
 
 def main():
     failed = False
+    statuses, warnings = {}, []
     for label, check in (("go mod verify", lambda: checked(["go", "mod", "verify"])),
                          ("gitleaks", secrets), ("gosec", static_analysis),
                          ("govulncheck", vulnerabilities)):
         try:
-            check()
+            result = check()
+            if label == 'govulncheck' and result:
+                warnings.append('历史公告需复核：' + ', '.join(result))
+            statuses[label] = 'PASSED'
             print("PASSED", label)
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError, RuntimeError) as e:
             reason = str(e) if isinstance(e, RuntimeError) else type(e).__name__
             print("FAILED", label, reason, file=sys.stderr)
             failed = True
+            statuses[label] = 'FAILED'
+    if os.getenv('QUALITY_DETAILS'):
+        Path(os.environ['QUALITY_DETAILS']).write_text(json.dumps(dict(metrics=statuses, warnings=warnings)))
     return int(failed)
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] in (['tools'], ['tools-check']):
+        sys.exit(tools(sys.argv[1] == 'tools'))
     sys.exit(main())

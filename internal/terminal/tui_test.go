@@ -41,7 +41,8 @@ func TestTUISwitchReportsOverride(t *testing.T) {
 	d.expect(">   Alpha")
 	d.press(tcell.KeyDown)
 	d.typeText("u")
-	d.expect("Switched global default: Beta", "KUBECONFIG still overrides", "kn --unset")
+	d.expect("Switched global default: Beta", "KUBECONFIG still overrides", "zsh shortcut", "--unset")
+	d.forbid("kn --unset", "kn -e")
 	d.press(tcell.KeyEscape)
 	quit()
 	if got := invoke(t, "", "current", "--get-config-name"); got != "Alpha\n" {
@@ -672,6 +673,80 @@ func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 	}
 }
 
+type tuiRemoveAfterPrepare struct{ activation.Environment }
+
+func (s tuiRemoveAfterPrepare) PrepareSwitch(id string) (bool, error) {
+	adopted, err := s.Environment.PrepareSwitch(id)
+	if err != nil {
+		return false, err
+	}
+	plan, err := s.PlanRemoval(id, "")
+	if err != nil {
+		return false, err
+	}
+	return adopted, plan.Commit()
+}
+
+func TestReselectMissingTarget(t *testing.T) {
+	for _, phase := range []string{"prepare", "commit", "session", "run"} {
+		t.Run(phase, func(t *testing.T) {
+			env, _, _ := importListFixtures(t)
+			t.Setenv("TMPDIR", env.home)
+			invoke(t, "", "use", "Alpha")
+			a := testApp(env, english)
+			global := a.environment.DefaultID()
+			missing, hint := "selected entry no longer exists", "select the target again"
+			var copyPath string
+			var before []byte
+			switch phase {
+			case "commit":
+				a.environment = tuiRemoveAfterPrepare{a.environment}
+			case "session", "run":
+				lease, err := a.runtime.Open(phase, global, "local")
+				if err != nil {
+					t.Fatal(err)
+				}
+				owner := a.runtime
+				defer func() {
+					if err := owner.Close(lease); err != nil {
+						t.Error(err)
+					}
+				}()
+				copyPath = lease.Path
+				before, err = os.ReadFile(copyPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("KUBECONFIG", copyPath)
+				t.Setenv("KUBENAV_SESSION", lease.ID)
+				a = testApp(env, simplifiedChinese)
+				missing, hint = "所选条目已不存在", "重新选择目标"
+			}
+			d, quit := startTestUI(t, a)
+			d.resize(60, 16)
+			d.press(tcell.KeyDown)
+			d.expect(">   Beta")
+			if phase != "commit" {
+				invoke(t, "y\n", "rm", "Beta")
+			}
+			d.typeText("u")
+			d.expect(missing, hint)
+			d.press(tcell.KeyEscape)
+			d.expect("> * Alpha")
+			d.forbid("Beta")
+			quit()
+			if a.environment.DefaultID() != global {
+				t.Fatal("global default changed")
+			}
+			if copyPath != "" {
+				if after, err := os.ReadFile(copyPath); err != nil || !bytes.Equal(before, after) {
+					t.Fatalf("copy changed or unreadable: %v", err)
+				}
+			}
+		})
+	}
+}
+
 type tuiBlockedSwitch struct {
 	activation.Environment
 	started chan struct{}
@@ -710,6 +785,7 @@ func TestTUIWritingDoesNotAdvertiseCancellation(t *testing.T) {
 	d.expect("Writing changes")
 	unblock()
 	d.expect("Could not complete global switch", "fixture write failure", "Enter / Esc Close")
+	d.forbid("select the target again")
 	d.press(tcell.KeyEnter)
 	d.expect(">   fixture", "Enter Details")
 	quit()

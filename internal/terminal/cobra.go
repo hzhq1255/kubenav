@@ -86,11 +86,24 @@ func findCommand(root *cobra.Command, name string) *cobra.Command {
 	return nil
 }
 
+func commandDescription(lang language, cmd *cobra.Command) string {
+	description := lang.text(cmd.Short)
+	switch cmd.Name() {
+	case useCommandName:
+		return description + lang.text(". Try full ID, then name, then fuzzy search (including tags). Choose among multiple matches.")
+	case "run", "path":
+		return description + lang.text(". Targets must be a full ID or a unique exact name (case-sensitive).")
+	case "show":
+		return description + lang.text(". Fuzzy search is available except for JSON or YAML, which require a full ID or a unique exact name (case-sensitive).")
+	}
+	return description
+}
+
 func writeCommandHelp(out io.Writer, lang language, cmd *cobra.Command) {
 	u := newCLIUI(out, lang)
 	u.heading("kubenav " + cmd.Use)
 	if cmd.Short != "" {
-		u.write(uiIndent, uiIndent, lang.text(cmd.Short), uiPlain, true)
+		u.write(uiIndent, uiIndent, commandDescription(lang, cmd), uiPlain, true)
 	}
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {
 		if f.Hidden {
@@ -126,7 +139,7 @@ func writeCLIHelp(out io.Writer, lang language, root *cobra.Command) {
 		for _, name := range strings.Fields(group.names) {
 			for _, cmd := range root.Commands() {
 				if cmd.Name() == name && !cmd.Hidden {
-					writeHelpLine(u, uiIndent, root.Name()+" "+cmd.Use, t(cmd.Short))
+					writeHelpLine(u, uiIndent, root.Name()+" "+cmd.Use, commandDescription(lang, cmd))
 					cmd.Flags().VisitAll(func(f *pflag.Flag) {
 						if !f.Hidden {
 							writeHelpLine(u, uiIndent+uiIndent, strings.Join(flagNames(f), ", "), t(f.Usage))

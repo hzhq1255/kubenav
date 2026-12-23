@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
 func TestSwitchNotice(t *testing.T) {
@@ -26,7 +28,7 @@ func TestSwitchNotice(t *testing.T) {
 	for _, tc := range []struct{ name, value, want string }{
 		{"empty", "", ""}, {"same", beta, ""}, {"global", global, ""}, {"alias", alias, ""},
 		{"same-list", beta + "::" + alias + ":" + hard, ""},
-		{"managed", alpha, "If you used kn -e"}, {"external", external, "still overrides"},
+		{"managed", alpha, "zsh shortcut"}, {"external", external, "still overrides"},
 		{"missing", external + ".missing", "still overrides"},
 		{"external-list", external + ":" + other, "kubenav current"},
 		{"mixed", beta + ":" + external, "kubenav current"},
@@ -40,7 +42,7 @@ func TestSwitchNotice(t *testing.T) {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, &out, &stderr)
 			}
 			got := stderr.String()
-			if (got == "") != (tc.want == "") || !strings.Contains(got, tc.want) || strings.Contains(got, "kn --unset") != (tc.name == "managed") || strings.ContainsAny(got, "\x1b/") {
+			if (got == "") != (tc.want == "") || !strings.Contains(got, tc.want) || strings.Contains(got, "--unset") != (tc.name == "managed") || strings.ContainsAny(got, "\x1b/") {
 				t.Fatalf("意外提示：%q", got)
 			}
 			if link, err := os.Readlink(global); err != nil || link != beta || os.Getenv("KUBECONFIG") != tc.value {
@@ -101,11 +103,30 @@ func TestSwitchNoticeDoesNotAdoptOverride(t *testing.T) {
 	}
 	put(t, path, string(data)+"\n# external edit\n")
 	t.Setenv("KUBECONFIG", path)
-	if got := a.switchNotice(before[1].ID, false); !strings.Contains(got, "kn --unset") {
+	if got := a.switchNotice(before[1].ID, kube.NoRelativeReferences); !strings.Contains(got, "--unset") {
 		t.Fatal(got)
 	}
 	if entries(t, env.store)[0].Digest != before[0].Digest {
 		t.Fatal("提示接管了其他条目的修改")
+	}
+}
+
+func TestShortcutNotice(t *testing.T) {
+	env, _, _ := importListFixtures(t)
+	t.Setenv("KUBECONFIG", strings.TrimSpace(invoke(t, "", "path", "Alpha")))
+	for _, alias := range []string{"", "knav"} {
+		t.Setenv("KUBENAV_ALIAS", alias)
+		for _, lang := range []language{english, simplifiedChinese} {
+			a := testApp(env, lang)
+			id, err := a.exact("Beta")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := a.switchNotice(id, kube.NoRelativeReferences)
+			if !strings.Contains(got, "zsh") || !strings.Contains(got, "--unset") || strings.Contains(got, "kn") {
+				t.Fatalf("alias=%q notice=%q", alias, got)
+			}
+		}
 	}
 }
 
@@ -132,7 +153,7 @@ func TestSwitchNoticeLayout(t *testing.T) {
 				}
 				styled := draw()
 				plain := stripUIStyle(styled)
-				if !strings.Contains(styled, sgrYellow) || !strings.Contains(plain, "kn --unset") || strings.Contains(plain, "当前终端") != (lang == simplifiedChinese) {
+				if !strings.Contains(styled, sgrYellow) || !strings.Contains(plain, "--unset") || strings.Contains(plain, "当前终端") != (lang == simplifiedChinese) {
 					t.Fatalf("提示：%q", styled)
 				}
 				for _, line := range strings.Split(plain, "\n") {

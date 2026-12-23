@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
@@ -106,11 +107,10 @@ func (u *terminalUI) switchSelected() {
 		task, label = "Session switch", "Switched session"
 	}
 	u.runTask(task, func() (tuiOutcome, error) {
+		reselect := tuiNote{tuiCopy(u.backend.lang, "Check the catalog and select the target again.", "请核对目录并重新选择目标。"), uiWarning}
 		adopted, err := u.backend.environment.PrepareSwitch(item.ID)
 		if err != nil {
-			return tuiOutcome{reload: true, doc: tuiDocument{{notes: []tuiNote{{
-				text: tuiCopy(u.backend.lang, "Check the catalog and select the target again.", "请核对目录并重新选择目标。"), role: uiWarning,
-			}}}}}, err
+			return tuiOutcome{reload: true, doc: tuiDocument{{notes: []tuiNote{reselect}}}}, err
 		}
 		u.writing()
 		entry, err := u.backend.environment.SwitchViewed(item.ID, item.ViewedDigest)
@@ -118,9 +118,11 @@ func (u *terminalUI) switchSelected() {
 		var notes []tuiNote
 		if err == nil {
 			result.notice = u.resultNote(label, entry.Name, uiSuccess)
-			if warning := u.backend.switchNotice(entry.ID, entry.HasRelativeReferences); warning != "" {
+			if warning := u.backend.switchNotice(entry.ID, entry.RelativeReferences); warning != "" {
 				notes = append(notes, tuiNote{warning, uiWarning})
 			}
+		} else if errors.Is(err, activation.ErrEntryMissing) {
+			notes = append(notes, reselect)
 		}
 		if adopted {
 			notes = append(notes, tuiNote{tuiCopy(u.backend.lang, "The managed file changed; its current contents were accepted.", "受管文件已变化，已接管文件的当前内容。"), uiWarning})

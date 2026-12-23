@@ -21,7 +21,7 @@ type Details struct {
 	Context, Cluster, User, Namespace, Server string
 	Dependencies                              []string
 	NamespaceImplicit                         bool
-	HasRelativeReferences                     bool `json:"-" yaml:"-"`
+	RelativeReferences                        RelativeReferences `json:"-" yaml:"-"`
 }
 
 type Active struct {
@@ -199,13 +199,27 @@ func InspectManaged(data []byte, expectedContext string) (Details, error) {
 	return details, err
 }
 
-func hasRelativeReference(refs []*string) bool {
+type RelativeReferences uint8
+
+const (
+	NoRelativeReferences RelativeReferences = iota
+	DirectoryRelative
+	ParentRelative
+)
+
+func classifyReferences(refs []*string) RelativeReferences {
+	kind := NoRelativeReferences
 	for _, ref := range refs {
 		if *ref != "" && !filepath.IsAbs(*ref) {
-			return true
+			// 只判断 client-go 拼接时是否会越出入口目录，不打开或改写引用。
+			clean := filepath.Clean(*ref)
+			if clean == ".." || strings.HasPrefix(clean, "../") {
+				return ParentRelative
+			}
+			kind = DirectoryRelative
 		}
 	}
-	return false
+	return kind
 }
 
 func ParseManaged(data []byte, expectedContext string) (*api.Config, Details, error) {
@@ -227,10 +241,11 @@ func ParseManaged(data []byte, expectedContext string) (*api.Config, Details, er
 	if expectedContext != "" && details.Context != expectedContext {
 		return nil, Details{}, errors.New("managed kubeconfig context does not match its catalog entry")
 	}
-	details.HasRelativeReferences = hasRelativeReference(clientcmd.GetClusterFileReferences(config.Clusters[details.Cluster]))
-	if details.User != "" && !details.HasRelativeReferences {
-		details.HasRelativeReferences = hasRelativeReference(clientcmd.GetAuthInfoFileReferences(config.AuthInfos[details.User]))
+	refs := clientcmd.GetClusterFileReferences(config.Clusters[details.Cluster])
+	if details.User != "" {
+		refs = append(refs, clientcmd.GetAuthInfoFileReferences(config.AuthInfos[details.User])...)
 	}
+	details.RelativeReferences = classifyReferences(refs)
 	return config, details, nil
 }
 

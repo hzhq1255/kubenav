@@ -584,7 +584,7 @@ def tui_shared(s):
     s.cli("rm", old_id, stdin=b"y\n")
     dismiss_message(s, pane)
     s.keys(pane, "u")
-    s.wait(pane, "selected entry no longer exists", screen=True)
+    s.wait(pane, "selected entry no longer exists", "select the target again", screen=True)
     s.check(not s.default.is_symlink() and not s.default.exists(), "删除后不得切到同名条目")
     dismiss_message(s, pane)
     for confirm in (False, True):

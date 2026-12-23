@@ -12,9 +12,10 @@ description: 在 KubeNav 仓库选择开发验证范围、执行本地质量检�
 | 文档、开发流程、Skill | `make check`，示例另做隔离实测；评测规则见 [skill-eval](../skill-eval/SKILL.md) |
 | Go | `make check`、`make test`；并发或锁加 `make race` |
 | CLI、zsh、会话、协议、存储 | `make e2e` 或 `make coverage`，核对历史样例和失败后的文件、摘要、退出码 |
-| 依赖与扫描配置 | `make security`，核对新增和历史告警；扫描器缺失或异常须报告失败 |
+| 依赖与扫描配置 | CI 强制执行 `make security`。本机按需用 `make tools-check` 核对版本，明确授权后才用 `make tools` 安装；未扫描不等于通过 |
 | 性能敏感路径 | `make benchmark`，只比较同条件结果，记录不可比原因 |
-| 完整本机验收 | `make verify`，复用其中已执行的检查；单独核实远端矩阵 |
+| 完整本机验收 | `make verify` 不含安全扫描，复用已执行的检查；单独核实远端构建和安全门禁 |
+| 查看同批质量报告 | `make report`，指定批次用 `QUALITY_BATCH`；不重跑测试，缺证据时不得放行。见[批次规则](../../../tests/README.md#需求追踪与质量报告) |
 
 在仓库根执行，使用临时 HOME 和合成配置。不要为通过检查自动安装工具、读取真实凭据、删除旧记录或修改全局配置。缺外部规划 Skill 时直接按上述步骤及仓库规范执行。首次失败保留用例、条件和证据；先单项复现再跑关联检查，不能靠重试改写结论。
 

@@ -5,10 +5,17 @@ BINDIR ?= $(PREFIX)/bin
 .PHONY: help install
 help:
 	@printf '%s\n' 'make install  Build and install kubenav (default: ~/.local/bin)'
-	@printf '%s\n' 'make check | test | race | e2e | coverage | benchmark | security | verify'
+	@printf '%s\n' 'make tools | tools-check  Install or check pinned security scanners in .tools/bin'
+	@printf '%s\n' 'make check | test | race | e2e | coverage | benchmark | security | verify | report'
 
-.PHONY: check test race e2e coverage benchmark security verify
-check test race e2e coverage benchmark security verify:
+.PHONY: tools tools-check
+tools tools-check:
+	@GO="$(GO)" python3 -B tests/security.py $@
+
+security: export PATH := $(CURDIR)/.tools/bin:$(PATH)
+
+.PHONY: check test race e2e coverage benchmark security verify report
+check test race e2e coverage benchmark security verify report:
 	@GO="$(GO)" python3 -B tests/quality.py $@
 
 install:

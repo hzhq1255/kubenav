@@ -9,14 +9,34 @@
 | `make e2e` | 固定历史版本、当前版、tmux、openssl、真实 zsh，需 Bash 和 tar |
 | `make coverage` | Go 测试及带插桩的完整 E2E、zsh；输出 `results/coverage/` |
 | `make benchmark` | 独立进程与 Go 微基准；输出 `results/benchmark.json` |
-| `make security` | 依赖校验和三个扫描器，需联网读取 Go 漏洞库、Git 历史和 tar |
-| `make verify` | 依次执行 check、test、race、security、coverage（含 E2E）、benchmark |
+| `make tools` / `make tools-check` | 按需安装项目扫描器 / 只读检查版本 |
+| `make security` | 本地按需、CI 必跑；依赖校验和三个扫描器，需联网读取 Go 漏洞库、Git 历史和 tar |
+| `make verify` | 本地依次执行 check、test、race、coverage（含 E2E）、benchmark，不安装工具、不执行安全扫描 |
+| `make report` | 只汇总上次 `make verify` 批次，不执行检查；缺证据、失败或跳过必需验收时非零退出 |
 
 `PASSED` 表示该项满足门禁，仍需检查告警。`FAILED` 返回非零，后续项记 `NOT_RUN`。定向 E2E 可有 `skipped`，完整检查遇到缺项立即失败。CI 在 Ubuntu amd64 核对四份交叉编译归档的目标平台，实际运行 Linux amd64 包。
 
+### 需求追踪与质量报告
+
+`make verify` 创建独立 `results/quality-<批次>/` 并汇总 `report.md`、`report.json`。失败后仍汇总，后续项为 `NOT_RUN`。单独执行检查时可显式指定同一个新批次，例如：
+
+```sh
+export QUALITY_BATCH="local-$(date -u +%Y%m%dT%H%M%SZ)"
+make check test race coverage benchmark
+make security  # 可选，已准备扫描器时运行
+make report
+unset QUALITY_BATCH
+```
+
+显式批次不改变 `last-verify`。每个检查只能写入一次；改动源码、切换提交或复验时换新批次。不合并不同批次、工作区内容或 CI 尝试。`ci-` 前缀保留给 GitHub Actions。独立 Ubuntu 作业汇总同次运行证据，生成 Job Summary 和报告 Artifact。复算时把 Artifact 解压到 `results/quality-ci-运行号-尝试号/`，保留 `jobs.json`，在对应提交运行 `QUALITY_BATCH=ci-运行号-尝试号 make report`。若只重跑失败作业导致缺项，须重跑完整工作流。报告通过不等于已通过人工评审或获准发布。
+
+从 [0.4.5 冻结清单](../.agents/specs/2026-12-23-quality-closeout/issue.md)开始，`tests/report.py` 的 `SPEC` 指向当前版本。验收 ID 格式为 `需求ID-AC序号`，证据用空格分隔：`go:内部包路径.Test名称`、`py:模块.类.方法`、`e2e:清单ID`。只采集实际执行结果，不按测试文件存在与否判通过。未关联为 `UNCOVERED`，有引用但无结果为 `NOT_RUN`。报告分别展示验收关联数、通过数和语句覆盖率，缺同条件比较基线时显示 `N/A`。外部验证与人工评审单独记录在工作项，不能用自动化报告替代。
+
 ### 安全检查
 
-扫描器版本与安装命令见 [CI 的 Prepare pinned scanners](../.github/workflows/ci.yml)：`govulncheck` v1.11.0、`gosec` v2.30.0、`gitleaks` v8.30.1。本地按需将三条 `go install` 的 `GOBIN` 指向专用目录，再把该目录加入本次命令的 `PATH`。检查入口不安装工具。
+本地 `make verify` 未扫描时报告标记 `security: NOT_RUN`，不阻断本机验证，也不代表安全通过。显式执行 `make security` 仍会在失败时返回非零，同批报告保留失败。CI 必须完成全部安全检查，缺少任何一项都阻断。
+
+需要本地复现时，先运行 `make tools`，再运行 `make tools-check` 和 `make security`。版本统一定义在 [security.py](security.py)。安装仅对缺失或版本不符的工具执行 `go install 包@版本`，写入被 Git 忽略的 `.tools/bin`；版本检查读取 Go 构建信息，不安装、不联网。扫描时优先使用该目录，仍可使用已有 PATH 中的工具。无需修改 shell 或 Go 全局配置。
 
 `go mod verify` 校验模块缓存。Gitleaks 扫描当前 Git 文件和未忽略的新文件，退出 10 表示命中。gosec 检查高严重度且高置信度的问题。govulncheck 对照同一工具链、同一漏洞库下的 v0.4.1，按公告、包、接收者和函数识别新增可达符号。新增命中、依赖校验失败或工具异常均阻断；已有公告需复核调用场景和修复版本。仅在隔离目录查看原始诊断，避免将源码片段或凭据写入日志。
 

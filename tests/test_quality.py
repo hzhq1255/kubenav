@@ -20,6 +20,37 @@ import check_boundaries as boundaries
 
 
 class QualityTests(unittest.TestCase):
+    def test_scanner_tools(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(Path, 'cwd', return_value=Path(tmp)), \
+                patch.dict(security.TOOLS, {'example.org/cmd/demo': 'v1.0.0'}, clear=True), \
+                patch('security.subprocess.run') as run, redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(security.tools(False), 1)
+            run.assert_not_called()
+            binary = Path(tmp) / '.tools/bin/demo'
+            self.assertFalse(binary.parent.exists())
+
+            def fake_go(args, **kwargs):
+                if args[1] == 'install':
+                    self.assertEqual(args[2], 'example.org/cmd/demo@v1.0.0')
+                    self.assertEqual(kwargs['env']['GOBIN'], str(binary.parent))
+                    binary.write_text('v1.0.0')
+                    binary.chmod(0o700)
+                else:
+                    self.assertEqual(args[1:3], ['version', '-m'])
+                    self.assertEqual(kwargs['env']['GOTOOLCHAIN'], 'local')
+                    self.assertEqual(kwargs['env']['GOWORK'], 'off')
+                    self.assertEqual(kwargs['env']['GOPROXY'], 'off')
+                return subprocess.CompletedProcess(args, 0, 'path example.org/cmd/demo\nmod example.org ' + binary.read_text())
+
+            run.side_effect = fake_go
+            self.assertEqual(security.tools(True), 0)
+            run.reset_mock()
+            self.assertEqual(security.tools(True), 0)
+            self.assertEqual(run.call_count, 1)
+            binary.write_text('v0.9.0')
+            self.assertEqual(security.tools(False), 1)
+            self.assertEqual(security.tools(True), 0)
+
     def test_missing_history(self):
         script = Path(__file__).resolve().with_name("integration.sh")
         with tempfile.TemporaryDirectory() as tmp:

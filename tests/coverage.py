@@ -3,6 +3,7 @@
 import argparse
 from collections import defaultdict
 import json
+import os
 from pathlib import Path
 import re
 
@@ -116,6 +117,14 @@ def report(directory, baseline=None, diff=None, strict=False):
     metrics["conditions"] = conditions
     base = json.loads(baseline.read_text()) if baseline else {}
     previous = base["Combined"] if conditions and base.get("conditions") == conditions else None
+    if os.getenv('QUALITY_DETAILS'):
+        stats = {k: f'{metrics[k]:.2%}' if k in metrics else 'N/A' for k in LIMITS}
+        alerts = [f'{k} 低于目标 {target:.0%}' for k, (target, _) in LIMITS.items() if metrics.get(k, 1) < target]
+        delta = (metrics['Combined'] - previous) * 100 if previous is not None else None
+        stats['delta_pp'] = 'N/A' if delta is None else round(delta, 3)
+        if delta is not None and round(delta, 8) < -0.5:
+            alerts.append('综合覆盖率下降超过 0.5 个百分点')
+        Path(os.environ['QUALITY_DETAILS']).write_text(json.dumps(dict(metrics=stats, warnings=alerts)))
     (directory / "summary.json").write_text(json.dumps(metrics, indent=2) + "\n")
     return evaluate(metrics, previous, strict)
 

@@ -1,6 +1,8 @@
-# E2E 批次归档
+# E2E 与质量批次归档
 
 运行方式和用例覆盖范围见 [tests/README.md](../tests/README.md)。
+
+`quality-<批次>/` 存放分项 JSON 证据、`report.json` 与 `report.md`。`last-verify` 仅记录最近自动分配的本机验证批次名。批次通过提交和工作区摘要核对，E2E 证据按报告中的批次名定位。不要提交生成文件。
 
 每次执行在 `results/batch-<UTC>-<随机后缀>/` 保留独立归档：
 

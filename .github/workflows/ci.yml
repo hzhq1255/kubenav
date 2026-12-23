@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  QUALITY_BATCH: ci-${{ github.run_id }}-${{ github.run_attempt }}
+
 jobs:
   packages:
     runs-on: ubuntu-24.04
@@ -23,6 +26,11 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y zsh
       - run: go mod download
       - run: make check
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evidence-${{ env.QUALITY_BATCH }}-check
+          path: results/quality-${{ env.QUALITY_BATCH }}/*.json
       - name: Cross-build release candidates
         run: |
           for os in linux darwin; do
@@ -50,14 +58,15 @@ jobs:
           go-version-file: go.mod
       - name: Prepare pinned scanners
         run: |
-          export GOBIN="$RUNNER_TEMP/scanners"
-          mkdir -p "$GOBIN"
-          echo "$GOBIN" >> "$GITHUB_PATH"
-          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
-          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
-          go install github.com/zricethezav/gitleaks/v8@v8.30.1
+          make tools
+          make tools-check
           go mod download
       - run: make security
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evidence-${{ env.QUALITY_BATCH }}-security
+          path: results/quality-${{ env.QUALITY_BATCH }}/*.json
 
   verify:
     needs: packages
@@ -80,7 +89,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: candidate-packages
-          path: dist
+          path: ${{ runner.temp }}/dist
       - name: Check target metadata for all four archives
         shell: bash
         run: |
@@ -88,7 +97,7 @@ jobs:
             for arch in amd64 arm64; do
               dest="$RUNNER_TEMP/${os}_${arch}"
               mkdir -p "$dest"
-              tar -xzf "dist/kubenav_ci_${os}_${arch}.tar.gz" -C "$dest" kubenav
+              tar -xzf "$RUNNER_TEMP/dist/kubenav_ci_${os}_${arch}.tar.gz" -C "$dest" kubenav
               test -x "$dest/kubenav"
               metadata=$(go version -m "$dest/kubenav")
               grep -q "GOOS=${os}$" <<< "$metadata"
@@ -104,6 +113,11 @@ jobs:
         run: make test
       - name: Race detector
         run: make race
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evidence-${{ env.QUALITY_BATCH }}-verify
+          path: results/quality-${{ env.QUALITY_BATCH }}/*.json
 
   e2e:
     runs-on: ubuntu-24.04
@@ -171,3 +185,38 @@ jobs:
           name: benchmark-linux-amd64
           path: results/benchmark.json
           if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: evidence-${{ env.QUALITY_BATCH }}-e2e
+          path: results/quality-${{ env.QUALITY_BATCH }}/*.json
+
+  report:
+    if: always()
+    needs: [packages, security, verify, e2e]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: evidence-${{ env.QUALITY_BATCH }}-*
+          path: results/quality-${{ env.QUALITY_BATCH }}
+          merge-multiple: true
+      - name: Summarize current attempt
+        env:
+          QUALITY_JOBS: ${{ toJSON(needs) }}
+        run: |
+          mkdir -p "results/quality-$QUALITY_BATCH"
+          make report >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: quality-${{ env.QUALITY_BATCH }}
+          path: |
+            results/quality-${{ env.QUALITY_BATCH }}/*.json
+            results/quality-${{ env.QUALITY_BATCH }}/report.md
+          if-no-files-found: error
+          retention-days: 7

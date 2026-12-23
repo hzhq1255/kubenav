@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/spf13/cobra"
 )
 
@@ -99,14 +100,14 @@ func (a app) switchDefault(id string) error {
 			label = "Switched session"
 		}
 		newCLIUI(a.out, a.lang).result(label, entry.Name+" ("+entry.ID+")", uiSuccess)
-		if notice := a.switchNotice(entry.ID, entry.HasRelativeReferences); notice != "" {
+		if notice := a.switchNotice(entry.ID, entry.RelativeReferences); notice != "" {
 			newCLIUI(a.console.out, a.lang).note(notice, uiWarning)
 		}
 	}
 	return err
 }
 
-func (a app) switchNotice(id string, relative bool) string {
+func (a app) switchNotice(id string, relative kube.RelativeReferences) string {
 	env := os.Getenv("KUBECONFIG")
 	if a.local || env == "" {
 		return ""
@@ -129,7 +130,7 @@ func (a app) switchNotice(id string, relative bool) string {
 	}
 	for _, entry := range entries {
 		if env == a.directory.ConfigPath(entry.ID) {
-			return notice + " " + a.lang.text("If you used kn -e, run kn --unset to use the global default.")
+			return notice + " " + a.lang.text("If you used your zsh shortcut with -e, use the same shortcut with --unset.")
 		}
 	}
 	return notice
