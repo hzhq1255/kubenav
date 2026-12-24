@@ -46,17 +46,29 @@ func sshProcGroupEmpty(root string, group int, getpgid func(int) (int, error), d
 			}
 			stat, err := os.ReadFile(root + "/" + name + "/stat")
 			if os.IsNotExist(err) {
-				continue
+				// 刚确认过本组归属，下一轮重新确认组是否消失。
+				return false, nil
 			}
 			if err != nil {
 				return false, err
 			}
-			// comm 可能含空格和右括号。只取最后一个右括号后的状态字段。
+			// comm 可能含空格和右括号。最后一个右括号后从第 3 项 state 开始。
 			i := bytes.LastIndexByte(stat, ')')
-			if i < 0 || len(stat) <= i+3 || stat[i+1] != ' ' || stat[i+3] != ' ' {
+			if i < 0 || i+1 >= len(stat) || stat[i+1] != ' ' {
 				return false, syscall.EINVAL
 			}
-			if stat[i+2] != 'Z' && stat[i+2] != 'X' {
+			const numThreads = 20 - 3
+			fields := bytes.SplitN(bytes.TrimSuffix(stat[i+2:], []byte("\n")), []byte(" "), numThreads+2)
+			if len(fields) <= numThreads || len(fields[0]) != 1 {
+				return false, syscall.EINVAL
+			}
+			threads, err := strconv.ParseUint(string(fields[numThreads]), 10, 32)
+			if err != nil || threads == 0 {
+				return false, syscall.EINVAL
+			}
+			// 主线程退出后其他线程仍可能持有终端。
+			state := fields[0][0]
+			if threads != 1 || (state != 'Z' && state != 'X') {
 				return false, nil
 			}
 			found = true

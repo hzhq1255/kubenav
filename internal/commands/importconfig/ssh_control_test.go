@@ -326,27 +326,53 @@ func TestSSHProcGroupEmpty(t *testing.T) {
 		switch pid {
 		case 41:
 			return 41, nil
-		case 42:
+		case 42, 43:
 			return 0, syscall.ESRCH
-		case 43, 44:
-			return 40, nil // 43 在读取 stat 前退出。
+		case 44:
+			return 40, nil
 		default:
 			t.Fatal("查询了非数字目录")
 		}
 		return 0, nil
 	}
-	for _, tc := range []struct {
-		state       string
-		empty, fail bool
-	}{
-		{"Z", true, false}, {"X", true, false}, {"S", false, false}, {"D", false, false}, {"", false, true},
-	} {
-		if err := os.WriteFile(root+"/44/stat", []byte("44 (a) b) "+tc.state+" 1 40"), 0600); err != nil {
+	writeStat := func(state, threads string) {
+		t.Helper()
+		// 第 3 项 state，第 4–19 项 ppid 至 nice，第 20 项 num_threads，随后为 itrealvalue、starttime。
+		stat := "44 (a) b) " + state + " 1 40 40 0 -1 4194304 10 0 0 0 4 2 0 0 20 0"
+		if threads != "" {
+			stat += " " + threads + " 0 12345"
+		}
+		if err := os.WriteFile(root+"/44/stat", []byte(stat+"\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	for _, tc := range []struct {
+		state, threads string
+		empty, fail    bool
+	}{
+		{"Z", "1", true, false}, {"X", "1", true, false},
+		{"Z", "2", false, false}, {"X", "12", false, false},
+		{"S", "1", false, false}, {"D", "1", false, false},
+		{"", "1", false, true}, {"Z", "", false, true},
+		{"Z", "0", false, true}, {"X", "-1", false, true}, {"Z", "1x", false, true},
+	} {
+		writeStat(tc.state, tc.threads)
 		empty, err := sshProcGroupEmpty(root, 40, getpgid, time.Now().Add(time.Second))
 		if empty != tc.empty || (err != nil) != tc.fail {
-			t.Fatalf("状态 %q: empty=%v err=%v", tc.state, empty, err)
+			t.Errorf("状态 %q，线程数 %q: empty=%v err=%v", tc.state, tc.threads, empty, err)
+		}
+	}
+	writeStat("Z", "1")
+	for _, queryErr := range []error{nil, syscall.EPERM} {
+		lookup := func(pid int) (int, error) {
+			if pid == 43 {
+				return 40, queryErr
+			}
+			return getpgid(pid)
+		}
+		empty, err := sshProcGroupEmpty(root, 40, lookup, time.Now().Add(time.Second))
+		if empty || !errors.Is(err, queryErr) {
+			t.Errorf("成员 stat 缺失或组查询失败时误判: empty=%v err=%v", empty, err)
 		}
 	}
 	if _, err := sshProcGroupEmpty(root, 40, getpgid, time.Now()); !errors.Is(err, os.ErrDeadlineExceeded) {
