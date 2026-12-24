@@ -61,12 +61,14 @@ func TestV011MachineOutputBytes(t *testing.T) {
 		}
 	}
 	check(0, "", "", "__complete")
-	check(0, "backup\ncurrent\nedit\nimport\nls\nns\npath\nprobe\nrestore\nrm\nrun\nshell\nshow\ntui\nuse\n", "", "__command_metadata", "commands")
+	// 命令元数据新增 repair，其余既有行及选项保持原样。
+	check(0, "backup\ncurrent\nedit\nimport\nls\nns\npath\nprobe\nrepair\nrestore\nrm\nrun\nshell\nshow\ntui\nuse\n", "", "__command_metadata", "commands")
 	for name, want := range map[string]string{
 		"current": "--get-cluster\n--get-config-name\n--get-context\n--get-namespace\n--get-user\n-o\n--output\n",
 		"import":  "--all-contexts\n--context\n--description\n--group\n--legacy\n--name\n--no-edit\n--refresh\n--remote-path\n--ssh\n--tags\n",
 		"ls":      "--context\n--group\n--namespace\n-o\n--output\n--status\n--tag\n",
 		"probe":   "--all\n--timeout\n",
+		"repair":  "--from\n",
 		"restore": "--to\n",
 		"use":     "",
 		"run":     "-n\n--namespace\n",

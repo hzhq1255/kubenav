@@ -63,6 +63,7 @@ flowchart TB
 | `use`、`shell`、`run`、`current`、`rm` | `commands/activation` | 管理作用域和副本生命周期；删除提交在锁内复核引用。进程标准流与退出状态由终端适配 |
 | `path` | `library`、`catalog` | 只读目录，精确定位；无目标直接输出进程配置入口 |
 | `ls`、`show`、`edit` | `commands/directory` | 共享目录读模型、候选筛选和按 ID 的管理信息更新 |
+| `repair`、TUI 损坏条目修复 | `commands/importconfig` | 复用本地来源和 context 校验；`library` 复核原件、保存救援副本并提交事务 |
 | `import`、TUI 来源刷新 | `commands/importconfig` | 共享来源读取、转换和提交；刷新按稳定 ID 绑定目标 |
 | `probe` | `commands/probe` | 负责读取配置、执行探测、取消和历史结果保存 |
 | `backup`、`restore` | `commands/transfer` | 共享整库快照、归档和恢复确认边界 |

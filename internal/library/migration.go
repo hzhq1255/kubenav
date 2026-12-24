@@ -46,16 +46,23 @@ func (s migrationSnapshot) SnapshotInventory() ([]SnapshotEntry, error) {
 func (s migrationSnapshot) Snapshot(path string) error           { return snapshotEntries(path, s.entries) }
 func (s migrationSnapshot) Read(e catalog.Entry) ([]byte, error) { return s.tx.Read(e) }
 
-func (tx *Session) migrateV1() error {
-	if tx.store.MigrationBackup == nil {
-		return errors.New("v1 library requires a verified migration backup")
-	}
+func (tx *Session) checkV1Integrity() error {
 	if _, err := databaseToken(tx.db); err != nil {
 		return err
 	}
 	var integrity string
 	if err := tx.db.QueryRow("PRAGMA integrity_check(1)").Scan(&integrity); err != nil || integrity != "ok" {
 		return errors.New("invalid library database integrity")
+	}
+	return nil
+}
+
+func (tx *Session) migrateV1() error {
+	if tx.store.MigrationBackup == nil {
+		return errors.New("v1 library requires a verified migration backup")
+	}
+	if err := tx.checkV1Integrity(); err != nil {
+		return err
 	}
 	dir := filepath.Join(tx.store.Root, "backups")
 	if err := makePrivateDir(dir); err != nil {

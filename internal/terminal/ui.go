@@ -66,6 +66,24 @@ type cliUI struct {
 	dumb        bool
 }
 
+// 预览由多个独立字段组成。保留首次输出错误，避免未显示完整预览仍进入确认。
+type previewWriter struct {
+	out io.Writer
+	err error
+}
+
+func (w *previewWriter) Write(p []byte) (int, error) {
+	if w.err != nil {
+		return 0, w.err
+	}
+	n, err := w.out.Write(p)
+	if n < len(p) && err == nil {
+		err = io.ErrShortWrite
+	}
+	w.err = err
+	return n, err
+}
+
 func newCLIUI(out io.Writer, lang language) cliUI {
 	width := tableOutputWidth(out)
 	return cliUI{out, lang, widthOrDefault(width), width > 0, colorEnabled(out), os.Getenv("TERM") == "dumb"}

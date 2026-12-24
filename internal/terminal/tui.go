@@ -9,6 +9,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/rivo/tview"
 	"golang.org/x/term"
 )
@@ -123,6 +124,7 @@ func newTerminalUI(a app) (*terminalUI, error) {
 	u.table.SetSelectionChangedFunc(func(_, _ int) {
 		u.renderFocus()
 		u.renderDetails()
+		u.renderKeys()
 	})
 	u.table.SetSelectedFunc(func(_, _ int) { u.inspect() })
 
@@ -325,7 +327,7 @@ func (u *terminalUI) renderRows(prefer []string) {
 			name = clipCells(name, widths[catalogListName]-cellWidth(tag), false, "…") + tag
 		}
 		status := item.Status()
-		values := catalogListValues{name, selectorNamespace(item, u.backend.lang), tr(status), item.Server, item.Group, strings.Join(item.Tags, ", ")}
+		values := catalogListValues{name, selectorNamespace(item, u.backend.lang), tr(status), kube.ServerOrigin(item.Server), item.Group, strings.Join(item.Tags, ", ")}
 		mark := currentMark(item.ID, u.globalID)
 		marked = marked || mark != ""
 		if mark == "" {
@@ -400,7 +402,7 @@ func (u *terminalUI) catalogColumns(width int) (widths [catalogListColumnCount]i
 		add(catalogListNamespace, 10, 20, func(item directory.Item) string { return selectorNamespace(item, lang) })
 	}
 	if u.width >= uiWide {
-		add(catalogListAPI, 23, 42, func(item directory.Item) string { return item.Server })
+		add(catalogListAPI, 23, 42, func(item directory.Item) string { return kube.ServerOrigin(item.Server) })
 		add(catalogListGroup, 8, 14, func(item directory.Item) string { return item.Group })
 		add(catalogListTags, 10, 18, func(item directory.Item) string { return strings.Join(item.Tags, ", ") })
 	}
@@ -452,6 +454,7 @@ func (u *terminalUI) renderFilters(width int) {
 }
 
 func (u *terminalUI) entryFields(item directory.Item) [][]detailField {
+	item.Server = kube.ServerOrigin(item.Server)
 	return entryDetails(u.backend.lang, item, u.globalID, u.backend.directory.ConfigPath(item.ID))
 }
 
@@ -495,8 +498,11 @@ func (u *terminalUI) renderDetails() {
 func (u *terminalUI) renderKeys() {
 	lang := u.backend.lang
 	text := tuiCopy(lang, "/ Search  a Import  ? Help", "/ 搜索  a 导入  ? 帮助")
-	if _, ok := u.selected(); ok && !u.sidebar.HasFocus() {
+	if item, ok := u.selected(); ok && !u.sidebar.HasFocus() {
 		text = tuiCopy(lang, "Enter Details  / Search  ? Help", "Enter 详情  / 搜索  ? 帮助")
+		if item.ConfigProblem != nil {
+			text = tuiCopy(lang, "Enter Details  F Repair  / Search  ? Help", "Enter 详情  F 修复  / 搜索  ? 帮助")
+		}
 	} else if u.sidebar.HasFocus() {
 		text = tuiCopy(lang, "Enter Open  Tab Catalog  ? Help", "Enter 打开  Tab 目录  ? 帮助")
 	}
@@ -583,6 +589,8 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 			u.importSources()
 		case 'R':
 			u.refreshSource()
+		case 'F':
+			u.repairSelected()
 		case 'c':
 			u.currentContext()
 		case 'b':
@@ -682,6 +690,7 @@ func (u *terminalUI) help() {
 			field("e / u / d", tuiCopy(l, "Edit / switch session or default / delete", "编辑 / 切换会话或全局默认 / 删除")),
 			field("p / P", tuiCopy(l, "Probe selected / probe all", "探测所选条目 / 探测全部")),
 			field("R", l.text("Refresh source")),
+			field("F", l.text("Repair damaged entry")),
 		}, notes: []tuiNote{{l.text("* = global default"), uiPlain}}},
 		{title: tuiCopy(l, "Library", "配置库"), fields: []detailField{
 			field("a / b / r", tuiCopy(l, "Import / backup / restore", "导入 / 备份 / 恢复")),

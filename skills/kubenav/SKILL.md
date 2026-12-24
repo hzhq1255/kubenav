@@ -38,7 +38,7 @@ kubenav --help
 | 提示符显示环境和命名空间 | [Bash、zsh 接入 Oh My Posh](references/oh-my-posh.md) |
 | 查看、切换、选择器和命名空间 | `ls`、`show NAME`、`use NAME`、`ns`、`tui`，见[使用场景](references/usage.md) |
 | 自动化和有效配置判断 | `current -o json`、`ls -o json`、`path`，见[机器输出](references/machine-output.md) |
-| 导入、刷新、备份、恢复或删除 | 操作前读[安全边界与恢复](references/safety.md) |
+| 导入、刷新、修复损坏条目、备份、恢复或删除 | 操作前读[安全边界与恢复](references/safety.md) |
 | 切换无效或探测异常 | `current`、`probe NAME`，见[排障](references/troubleshooting.md) |
 
 普通终端的 `ns` 会改共享受管文件。zsh 的 `kn -e NAME` 仅在调用它的终端设置 `KUBECONFIG`，仍引用共享文件；`kn --unset` 清除覆盖。隔离会话禁用这两个操作。只接受可信导入源，备份含未加密凭据，不输出配置正文或密钥。

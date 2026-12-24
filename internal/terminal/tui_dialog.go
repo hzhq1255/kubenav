@@ -125,6 +125,12 @@ func (u *terminalUI) textField(label, initial string) *tview.InputField {
 }
 
 func (u *terminalUI) input(title, prompt, initial string, done func(string, error)) {
+	u.inputRaw(title, prompt, initial, func(value string, err error) {
+		done(strings.TrimSpace(value), err)
+	})
+}
+
+func (u *terminalUI) inputRaw(title, prompt, initial string, done func(string, error)) {
 	f := u.textField("> ", initial)
 	copyView := tuiText()
 	hint := u.footer(strings.TrimSpace(u.backend.lang.text(" Enter Continue    Esc Cancel")))
@@ -142,7 +148,7 @@ func (u *terminalUI) input(title, prompt, initial string, done func(string, erro
 			return nil
 		case tcell.KeyEnter:
 			u.closeDialog()
-			done(strings.TrimSpace(f.GetText()), nil)
+			done(f.GetText(), nil)
 			return nil
 		}
 		return event
@@ -496,6 +502,10 @@ func interactContext[T any](ctx context.Context, u *terminalUI, show func(func(T
 
 func (u *terminalUI) ask(title, prompt string) (string, error) {
 	return interact(u, func(done func(string, error)) { u.input(title, prompt, "", done) })
+}
+
+func (u *terminalUI) askRaw(title, prompt string) (string, error) {
+	return interact(u, func(done func(string, error)) { u.inputRaw(title, prompt, "", done) })
 }
 
 func (u *terminalUI) confirm(title string, doc tuiDocument, question, action, risk string) error {
