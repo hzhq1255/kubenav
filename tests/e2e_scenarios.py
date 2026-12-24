@@ -759,7 +759,8 @@ class ProbeAPI(BaseHTTPRequestHandler):
 
     def do_GET(self):
         label = self.record("/version")
-        self.respond(200, {"gitVersion": "v1.27.10" if label in ("legacy", "unsupported") else "v1.35.7"})
+        version = "v1.27.10" if label in ("legacy", "unsupported") else "v1.35.7"
+        self.respond(200, {"gitVersion": "v1.34.8" if label == "rotating" else version})
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
@@ -780,6 +781,10 @@ class ProbeAPI(BaseHTTPRequestHandler):
         status = {"denied": 401, "forbidden": 403, "server-error": 503}.get(label, 201)
         self.respond(status, {"kind": "SelfSubjectReview",
                               "status": {"userInfo": {"username": "fixture-user"}}})
+        if label == "rotating":
+            # 身份响应以 EOF 结束。先送出旧身份，再等刷新提交后才关闭连接。
+            self.server.review_sent.set()
+            self.server.refreshed.wait(timeout=10)
 
 
 @scenario
@@ -948,6 +953,50 @@ def probe_loopback(s):
             worker.join(timeout=2)
 
 
+def probe_mixed_batch(s, api, cluster, server):
+    library = s.root / "batch-library"
+    env = {"KUBENAV_HOME": str(library)}
+    for label in ("allowed", "denied", "broken", "rotating"):
+        source = fixture(s.root / f"batch-{label}.yaml", label, server=server, cluster=cluster,
+                         auth={"token": f"{SECRET}-{label}"})
+        s.cli("import", "--no-edit", "--name", label, source, env=env, stdin=b"y\n",
+              expected=("Saved",), absent=(SECRET,))
+    ids = {name: entry for entry, name in script_entries(s, env)}
+    (library / "configs" / f"{ids['broken']}.yaml").write_text(f"invalid: [{SECRET}", encoding="utf-8")
+    rotated = fixture(s.root / "batch-rotating.yaml", "rotating", server=server, cluster=cluster,
+                      namespace="refreshed", auth={"token": f"{SECRET}-new"})
+    api.review_sent, api.refreshed = threading.Event(), threading.Event()
+    with subprocess.Popen([s.binary, "probe", "--all", "-o", "json"], cwd=s.root, env={**s.env, **env},
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as probe:
+        try:
+            s.check(api.review_sent.wait(timeout=10), "旧凭据的身份响应已发出")
+            s.cli("import", "--refresh", "--no-edit", rotated, env=env, stdin=b"y\n",
+                  expected=("Saved",), absent=(SECRET,))
+        finally:
+            api.refreshed.set()
+        stdout, stderr = probe.communicate(timeout=15)
+    s.check(probe.returncode == 1, "四目标混合探测退出 1")
+    s.match((stdout + stderr).decode(), absent=(SECRET, "fixture-user", "userInfo", str(library)))
+    rows = json.loads(stdout)
+    by_id = {row["id"]: row for row in rows}
+    s.check(len(rows) == 3 and set(by_id) == {ids[name] for name in ("allowed", "denied", "rotating")},
+            "仅三个已完成目标各返回一行，不可读目标没有结果行")
+    for name, version, identity, success in (("allowed", "v1.35.7", "verified", True),
+                                             ("denied", "v1.35.7", "failed", False),
+                                             ("rotating", "v1.34.8", "verified", True)):
+        row = by_id[ids[name]]
+        s.check(row["name"] == name and row["success"] is success and
+                row["service"] == {"status": "available", "version": version} and
+                row["authentication"]["status"] == identity, f"{name} 的实时结果按 ID 归属正确")
+    lines = stderr.decode().splitlines()
+    for name in ("denied", "broken", "rotating"):
+        s.check(any(ids[name] in line and sum(entry in line for entry in ids.values()) == 1
+                    for line in lines), f"{name} 的诊断行单独包含目标 ID")
+    current = json.loads(s.cli("show", ids["rotating"], "-o", "json", env=env, absent=(SECRET,)).stdout)
+    s.check(current["namespace"] == "refreshed" and current["probe"] == {"status": "", "version": "", "time": ""},
+            "刷新保留原 ID 和新命名空间，旧凭据的实时结果未写入历史")
+
+
 def probe_cases(s, api, cluster):
     s.shell()
     server = f"https://127.0.0.1:{api.server_port}"
@@ -1000,6 +1049,15 @@ def probe_cases(s, api, cluster):
         probe_entry(output, label, f"Service: {service}", f"Identity check: {identity}")
     verify_requests(begin, "allowed", "denied", "forbidden", "slow")
     begin = request_count()
+    denied = entry_id(s, "denied")
+    result = s.cli("probe", denied, "-o", "json", code=1, absent=(SECRET,))
+    s.check(json.loads(result.stdout) == [{
+        "id": denied, "name": "denied", "success": False,
+        "service": {"status": "available", "version": version},
+        "authentication": {"status": "failed", "attempts": [{"apiVersion": "v1", "httpStatus": 401}]},
+    }], "服务成功但认证失败仍返回单元素数组，整体结论为失败")
+    verify_requests(begin, "denied")
+    begin = request_count()
     s.command(("ls", "--status", "available"), expected=("denied", "forbidden", "slow", "v1.35.7"),
               absent=("tls",))
     s.command(("show", allowed), expected=("available", "v1.35.7"))
@@ -1017,6 +1075,15 @@ def probe_cases(s, api, cluster):
               expected=("Saved 1 entries.",))
     s.cli("show", allowed, expected=("not probed", "refreshed"), absent=("v1.35.7",))
     verify_requests(begin)
+    copy_result = s.cli("run", allowed, "--", "kubenav", "probe", "-o", "json", absent=(SECRET,))
+    copy_row, = json.loads(copy_result.stdout)
+    s.check(copy_row["id"] is None and copy_row["name"] == "allowed" and copy_row["success"] is True,
+            "独立副本探测使用实际 context，不认领来源 ID")
+    s.cli("show", allowed, expected=("not probed", "refreshed"), absent=(version,))
+    verify_requests(begin, "allowed")
+    begin = request_count()
+    probe_mixed_batch(s, api, cluster, server)
+    verify_requests(begin, "allowed", "denied", "rotating")
     for label, identity, reviews, detail, known in (
         ("legacy", "identity verified", [REVIEW_PATH, REVIEW_BETA_PATH], "v1:404 → v1beta1:201",
          "v1.27.10"),
@@ -1197,6 +1264,8 @@ def previous_v2_protocol(s):
     archive = s.root / "previous.tgz"
     s.cli("backup", archive, binary=old)
     saved = s.config_files()
+    # 第一次普通打开后旧程序不再能读取原库，先用旧程序捕获全部基线。
+    comparisons = []
     for args, code in [
         (("__complete",), 0), (("path", "alpha"), 0),
         (("current", "--prompt"), 0), (("show", "alpha", "-o", "json"), 0),
@@ -1206,11 +1275,27 @@ def previous_v2_protocol(s):
         # 历史 run 的子命令也用同版二进制。
         historical = (*args[:-3], old, *args[-2:]) if args[0] == "run" else args
         before = s.cli(*historical, binary=old, code=code)
+        comparisons.append((args, code, before))
+    for args, code, before in comparisons:
         after = s.cli(*args, code=code)
         s.check((before.stdout, before.stderr) == (after.stdout, after.stderr),
                 f"{args[0]} 的 0.4 机器输出和诊断流一致")
         if args[0] == "run":
             plain(after, b"other\n", s, "临时命名空间仅作用于子进程")
+    migration, = (s.library / "backups").glob("pre-migration-v2-*.tgz")
+    rollback = s.root / "rollback"
+    s.cli("restore", "--to", rollback, migration, binary=old, stdin=b"y\n")
+    s.check(saved == s.config_files(rollback), "旧版在空目录恢复迁前 v1 归档，保留 ID 和 YAML")
+    current = s.root / "current.tgz"
+    s.cli("backup", current)
+    db = s.library / "kswitch.db"
+    before_db = db.read_bytes()
+    rejected = s.root / "rejected"
+    s.cli("ls", binary=old, code=1, expected=("unsupported library database format or version",))
+    s.cli("restore", "--to", rejected, current, binary=old, stdin=b"y\n", code=1,
+          expected=("unsupported backup format version",))
+    s.check(db.read_bytes() == before_db and saved == s.config_files() and not any(rejected.glob("*")),
+            "旧版拒绝新库和新版归档，不改活动数据和恢复目标")
     restored = s.root / "restored"
     s.cli("restore", "--to", restored, archive, stdin=b"y\n")
     s.check(saved and saved == s.config_files(restored) == s.config_files(),
@@ -1303,4 +1388,4 @@ def historical_cli_protocol(s):
     s.cli("rm","first",env=target_env,stdin=b"y\n")
     s.cli("restore",archive,"--to",target,stdin=b"y\n")
     s.check(retained.read_bytes()==saved and (target/"configs"/path.name).read_bytes()==path.read_bytes(),
-            "空 v1 和已有备份的空 v2 均可恢复，历史备份原样保留")
+            "空 v1 和已有备份的空 v3 均可恢复，历史备份原样保留")

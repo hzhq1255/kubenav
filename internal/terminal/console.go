@@ -106,7 +106,14 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 		u.write("kubenav: ", uiIndent, display(err.Error()), uiPlain, u.sized)
 		return 2
 	}
-	u.write(u.paint("kubenav:", uiFailure)+" ", uiIndent, display(err.Error()), uiPlain, u.sized)
+	lines := []string{err.Error()}
+	var diagnostics probeDiagnostics
+	if errors.As(err, &diagnostics) {
+		lines = diagnostics
+	}
+	for _, line := range lines {
+		u.write(u.paint("kubenav:", uiFailure)+" ", uiIndent, display(line), uiPlain, u.sized)
+	}
 	return 1
 }
 

@@ -1,7 +1,8 @@
 # 机器可读输出
 
-先检查退出码。脚本使用 `ls`、`show`、`current` 的 `-o json` 或 `-o yaml`，不要解析默认人读表格或 `probe` 的文本。
+先检查退出码。脚本使用 `ls`、`show`、`current` 和 0.5 起的 `probe` 的 `-o json` 或 `-o yaml`，不要解析默认人读表格或 `probe` 的文本。
 
+- `kubenav probe [NAME|ID] -o json` 或 `kubenav probe --all -o yaml`：指定目标只用完整 ID 或唯一精确名称。按 ID 读取结果数组；库外和独立副本的 `id` 为 `null`。非零退出仍可能有已完成行，先检查 stdout 是否为空，另查 stderr。`success` 不是授权证明；分开核对 `service`、`authentication`。
 - `kubenav __complete`：交替输出 `ID` 和名称，每个条目一对，按 ID 升序排列。与 `ls` 的名称排序不同。
 - `kubenav current --prompt`：显示名称、context、namespace 各一行。
 - `kubenav current --get-config-name|--get-context|--get-user|--get-cluster|--get-namespace`：输出单个值（namespace 为空时回退到 `default`）。适合提示符和脚本。

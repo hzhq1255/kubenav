@@ -120,14 +120,17 @@ SQLite 和 YAML 默认存放在 `~/.config/kswitch`，支持 `XDG_CONFIG_HOME` �
 kubenav probe                          # 当前实际生效配置
 kubenav probe --timeout 8s dev
 kubenav probe --all
+kubenav probe dev -o json              # 完整 ID 或唯一精确名称
 kubenav rm dev
 ```
 
-`probe` 为每个目标输出一条结果，分开显示服务状态、Kubernetes 版本、身份检查和尝试过的检查接口。例如 `v1:404 → v1beta1:201` 表示新版端点不存在、旧版端点成功返回；`—` 表示没有对应结果。
+自动化使用 [`probe -o json` 或 `-o yaml`](docs/reference/cli/probe.md#机器协议)。单目标也返回数组。退出 `1` 时先检查 stdout 是否为空：已完成的结果仍可读取，未能探测或保存历史的目标看 stderr。`success` 不代表拥有业务权限。
 
-探测以 **API Server 是否可用** 为准：读取 `/version`，能返回合法版本即为服务可用，`ls` 持久化的也是这个服务状态。每个目标一份结果：名称、服务状态、Kubernetes 版本、身份检查和检查接口尝试链。交互终端用语义颜色区分状态（可用绿色、失败红/黄）；管道或 `NO_COLOR` 下保持纯文本。
+人读模式为每个目标输出一条结果，分开显示服务状态、Kubernetes 版本、身份检查和尝试过的检查接口。例如 `v1:404 → v1beta1:201` 表示新版端点不存在、旧版端点成功返回；`—` 表示没有对应结果。
 
-身份检查是附注信息：通过 `SelfSubjectReview` 查询 API Server 识别到的身份，参考 [`kubectl auth whoami`](https://github.com/kubernetes/kubectl/blob/v0.31.0/pkg/cmd/auth/whoami.go)，按 `v1`、`v1beta1`、`v1alpha1` 的顺序尝试；KubeNav 仅在端点返回 `404`、`405` 或 `410` 时，才会在同一超时内尝试下一版。旧集群没有该接口时显示「身份检查接口不可用」，但服务可用仍算成功。身份检查返回 `401` 表示凭据不可用，整体判定失败；权限不足、响应异常等其他身份结果只作提示。探测不运行 kubeconfig 外部认证程序，`ls` 只显示最近一次服务状态，不发请求。
+探测以 **API Server 是否可用** 为准：读取 `/version`，能返回合法版本即为服务可用。受管历史分别保存服务状态和整体结论，不保存身份检查过程。每个目标一份结果：名称、服务状态、Kubernetes 版本、身份检查和检查接口尝试链。交互终端用语义颜色区分状态（可用绿色、失败红/黄）；管道或 `NO_COLOR` 下保持纯文本。
+
+身份检查是附注信息：通过 `SelfSubjectReview` 查询 API Server 识别到的身份，参考 [`kubectl auth whoami`](https://github.com/kubernetes/kubectl/blob/v0.31.0/pkg/cmd/auth/whoami.go)，按 `v1`、`v1beta1`、`v1alpha1` 的顺序尝试；KubeNav 仅在端点返回 `404`、`405` 或 `410` 时，才会在同一超时内尝试下一版。旧集群没有该接口时显示「身份检查接口不可用」，但服务可用仍算成功。身份检查返回 `401` 或匿名身份表示凭据不可用，整体判定失败；权限不足、响应异常等其他身份结果只作提示。探测不运行 kubeconfig 外部认证程序，`ls` 只显示最近一次服务状态，不发请求。
 
 删除前会显示全局默认和本会话 `KUBECONFIG` 中可查到的引用，并要求确认。全局默认必须先切走；其他终端的引用无法枚举。
 
@@ -148,7 +151,7 @@ kubenav ns team-a         # 直接切换
 
 受管 YAML 损坏时，用 `kubenav repair ID --from ./trusted.yaml` 或在 TUI 选中损坏条目按 `F`。使用完整 ID 和含原 context 的可信文件。确认后先保存原件，再替换配置。救援副本含未加密凭据，不是整库归档。见[修复与恢复](docs/guides/backup-restore.md)。
 
-首次打开 v1 活动库时，KubeNav 先在库内 `backups/pre-migration-v1-YYYYMMDD-HHMMSS.tgz` 生成并验证含凭据的私有备份，再升级到 v2。失败时保留旧库。不要让 0.3 直接打开 v2；需要降级时，用旧二进制将 v1 归档恢复到空目录。备份不包含会话、临时副本和历史备份。
+升级前请退出旧版 `shell` 和 `run`。首次打开 v1 或 v2 活动库时，先在 `backups/` 生成并验证迁前 v1 归档，再升级到 v3。旧探测保留服务历史，整体结论为未知。0.5 的普通备份为 v2 归档，旧程序无法读取。如需[回退](docs/guides/backup-restore.md)，请用旧程序将迁前归档恢复到另一个空目录；升级后的变更不在其中。备份不包含会话、临时副本和历史备份。
 
 ```sh
 kubenav backup ./kubenav-backup.tar.gz

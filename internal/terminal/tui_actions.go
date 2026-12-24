@@ -155,13 +155,13 @@ func (u *terminalUI) probeTargets(title, id string) {
 			// 与原单项入口一样按 ID 重新读取，而不是使用屏幕快照。
 			item, err := u.backend.directory.Item(id)
 			if err != nil {
-				return tuiOutcome{}, err
+				return tuiOutcome{}, errProbeTargets
 			}
 			targets = []catalog.Entry{item.Entry}
 		} else {
 			targets, err = u.backend.directory.Entries()
 			if err != nil {
-				return tuiOutcome{}, err
+				return tuiOutcome{}, errProbeTargets
 			}
 		}
 		if len(targets) == 0 {
@@ -169,17 +169,8 @@ func (u *terminalUI) probeTargets(title, id string) {
 		}
 		var rows []probeRow
 		err = u.cancellable(tuiCopy(u.backend.lang, "Probing API servers…", "正在探测 API 服务…"), func(ctx context.Context) error {
-			for _, target := range targets {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				result, err := u.backend.observation.ProbeEntry(ctx, target.ID, defaultProbeTimeout)
-				if errors.Is(err, context.Canceled) && ctx.Err() != nil {
-					return err
-				}
-				rows = append(rows, probeRow{name: target.Name, id: target.ID, result: result, err: err})
-			}
-			return nil
+			rows, err = u.backend.collectProbes(ctx, targets, defaultProbeTimeout)
+			return err
 		})
 		if err != nil && len(rows) == 0 {
 			return tuiOutcome{}, err

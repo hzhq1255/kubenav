@@ -45,8 +45,8 @@ func TestMigrationRechecksFilesAndRetries(t *testing.T) {
 		if len(items) != 1 || items[0].Digest != b.Entry.Digest {
 			t.Fatal("stale inventory")
 		}
-		requireOK(t, src.Snapshot(stage.SnapshotPath()))
-		entries, err := stage.ReadEntries()
+		requireOK(t, src.Snapshot(stage.SnapshotPath(), SnapshotLegacy))
+		entries, err := stage.ReadEntries(SnapshotLegacy)
 		requireOK(t, err)
 		if len(entries) != 1 || entries[0].Digest != b.Entry.Digest {
 			t.Fatal("stale archive")
@@ -70,7 +70,7 @@ func TestMigrationRechecksFilesAndRetries(t *testing.T) {
 	}
 	requireOK(t, createPrivateFile(path, b.Data))
 	requireFailure(t, s.With(blocked), "digest mismatch")
-	old, err := ReadSnapshot(db)
+	old, err := ReadSnapshot(db, SnapshotLegacy)
 	requireOK(t, err)
 	if len(old) != 1 || old[0].Digest != a.Entry.Digest {
 		t.Fatal("failed migration changed v1")
@@ -129,9 +129,9 @@ func TestSnapshotAndSessionBoundaries(t *testing.T) {
 		_, err := tx.CopyReferences(a.Entry.ID)
 		requireOK(t, err)
 		requireOK(t, tx.Apply([]Change{a}))
-		requireFailure(t, tx.Snapshot(""), "empty")
-		requireOK(t, tx.Snapshot(path))
-		if err := tx.Snapshot(path); !errors.Is(err, os.ErrExist) {
+		requireFailure(t, tx.Snapshot("", SnapshotLegacy), "empty")
+		requireOK(t, tx.Snapshot(path, SnapshotLegacy))
+		if err := tx.Snapshot(path, SnapshotLegacy); !errors.Is(err, os.ErrExist) {
 			t.Fatal(err)
 		}
 		return nil
@@ -143,10 +143,10 @@ func TestSnapshotAndSessionBoundaries(t *testing.T) {
 	requireFailure(t, closed.Apply([]Change{a}), "closed")
 	_, err := closed.SnapshotInventory()
 	requireFailure(t, err, "closed")
-	requireFailure(t, closed.Snapshot(path), "closed")
-	_, err = ReadSnapshot(root)
+	requireFailure(t, closed.Snapshot(path, SnapshotLegacy), "closed")
+	_, err = ReadSnapshot(root, SnapshotLegacy)
 	requireFailure(t, err, "regular")
-	entries, err := ReadSnapshot(path)
+	entries, err := ReadSnapshot(path, SnapshotLegacy)
 	requireOK(t, err)
 	if len(entries) != 1 || entries[0].ID != a.Entry.ID {
 		t.Fatal("snapshot changed")
@@ -441,6 +441,8 @@ func TestRestoreRejectsUnsealedAndInconsistentStage(t *testing.T) {
 	requireFailure(t, stage.Seal(entries), "")
 	requireOK(t, createPrivateFile(stage.SnapshotPath(), nil))
 	requireOK(t, writeV1Snapshot(stage.SnapshotPath(), entries))
+	_, err = stage.ReadEntries(SnapshotLegacy)
+	requireOK(t, err)
 	requireFailure(t, stage.Seal(entries), "do not match")
 	other := stage.ConfigPath(strings.Repeat("2", 32))
 	requireOK(t, createPrivateFile(other, a.Data))

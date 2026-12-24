@@ -1,6 +1,7 @@
 package activation
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -147,7 +148,7 @@ func (w activation) Open(scope, id, namespace string) (lease library.Lease, err 
 		} else if err := w.checkUnmarked(tx); err != nil {
 			return err
 		}
-		entry, _, err := validatedEntry(tx, id)
+		entry, _, err := validatedEntry(context.Background(), tx, id)
 		if err != nil {
 			return err
 		}

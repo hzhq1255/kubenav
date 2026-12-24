@@ -94,7 +94,7 @@ func commandDescription(lang language, cmd *cobra.Command) string {
 		return description + lang.text(". Try full ID, then name, then fuzzy search (including tags). Choose among multiple matches.")
 	case "run", "path":
 		return description + lang.text(". Targets must be a full ID or a unique exact name (case-sensitive).")
-	case "show":
+	case "show", "probe":
 		return description + lang.text(". Fuzzy search is available except for JSON or YAML, which require a full ID or a unique exact name (case-sensitive).")
 	}
 	return description

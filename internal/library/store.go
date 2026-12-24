@@ -49,10 +49,10 @@ type Store struct {
 
 // Session 仅在 With 回调期间有效，且必须串行使用。
 type Session struct {
-	store    Store
-	db       *sql.DB
-	err      error
-	repairV1 bool
+	store   Store
+	db      *sql.DB
+	err     error
+	version int
 }
 
 // SettingsFilename 是默认配置库目录中为用户偏好保留的文件名。
@@ -63,8 +63,7 @@ const (
 	configDir      = "configs"
 	configSuffix   = ".yaml"
 	maxConfigBytes = 16 << 20
-	schemaVersion  = 2
-	archiveSchema  = 1
+	schemaVersion  = 3
 	sessionsDDL    = `CREATE TABLE sessions (
 		id TEXT PRIMARY KEY NOT NULL,
 		scope TEXT NOT NULL CHECK(scope IN ('session', 'run')),
@@ -84,7 +83,7 @@ const (
 	applicationID   = 0x4b535743
 	probeTimeFormat = time.RFC3339Nano
 	entryColumns    = "id, digest, context, name, group_name, description, tags, source_kind, source_locator, source_path, probe_time, probe_status, probe_version"
-	entriesDDL      = `CREATE TABLE entries (
+	entriesPrefix   = `CREATE TABLE entries (
 		id TEXT PRIMARY KEY NOT NULL,
 		digest TEXT NOT NULL,
 		context TEXT NOT NULL,
@@ -97,7 +96,11 @@ const (
 		source_path TEXT NOT NULL,
 		probe_time TEXT NOT NULL,
 		probe_status TEXT NOT NULL,
-		probe_version TEXT NOT NULL
+		probe_version TEXT NOT NULL`
+	legacyEntriesDDL = entriesPrefix + `
+	) STRICT`
+	entriesDDL = entriesPrefix + `,
+		probe_success INTEGER CHECK(probe_success IN (0, 1))
 	) STRICT`
 	stateDDL = `CREATE TABLE storage_state (
 		singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
@@ -187,7 +190,7 @@ const (
 
 // lockedSession 要求调用方已持有库锁；预检不恢复事务或升级。
 func (s Store) lockedSession(mode openMode, fn func(*Session) error) error {
-	tx := &Session{store: s}
+	tx := &Session{store: s, version: schemaVersion}
 	defer func() {
 		tx.err = errors.New("library session is closed")
 		if tx.db != nil {
@@ -278,6 +281,7 @@ func (tx *Session) open(openAs openMode) error {
 	if err := validateSchema(db, version); err != nil {
 		return err
 	}
+	tx.version = version
 	if openAs == openPreview {
 		return nil
 	}
@@ -285,15 +289,14 @@ func (tx *Session) open(openAs openMode) error {
 		return err
 	}
 	// 损坏的原件无法通过迁移备份校验。仅修复在原版本内完成，下次普通打开仍须迁移。
-	if version == archiveSchema {
+	if version < schemaVersion {
 		if openAs == openRepair {
-			if err := tx.checkV1Integrity(); err != nil {
-				return err
-			}
-			tx.repairV1 = true
-			return nil
+			return tx.checkLegacyIntegrity()
 		}
-		return tx.migrateV1()
+		if err := tx.migrate(); err != nil {
+			return err
+		}
+		tx.version = schemaVersion
 	}
 	return nil
 }
@@ -324,7 +327,7 @@ func (tx *Session) initialize() error {
 	if err != nil {
 		return err
 	}
-	initErr := initSchema(db, schemaVersion)
+	initErr := initSchema(db, activeLayout(schemaVersion))
 	if err := errors.Join(initErr, db.Close()); err != nil {
 		return err
 	}
@@ -365,24 +368,59 @@ func openDB(path, mode string) (*sql.DB, error) {
 	return db, nil
 }
 
-func initSchema(db *sql.DB, version int) error {
+// 快照和活动库可能使用相同的 user_version，必须独立指定会话表和探测列。
+type dbLayout struct {
+	version         int
+	sessions, probe bool
+}
+
+func activeLayout(version int) dbLayout {
+	return dbLayout{version: version, sessions: version >= 2, probe: version >= 3}
+}
+
+func (format SnapshotFormat) layout() (dbLayout, error) {
+	switch format {
+	case SnapshotLegacy:
+		return dbLayout{version: 1}, nil
+	case SnapshotProbe:
+		return dbLayout{version: 2, probe: true}, nil
+	default:
+		return dbLayout{}, errors.New("unsupported snapshot format")
+	}
+}
+
+func (layout dbLayout) entriesDDL() string {
+	if layout.probe {
+		return entriesDDL
+	}
+	return legacyEntriesDDL
+}
+
+func (layout dbLayout) columns() string {
+	if layout.probe {
+		return entryColumns + ", probe_success"
+	}
+	return entryColumns + ", NULL"
+}
+
+func initSchema(db *sql.DB, layout dbLayout) error {
 	sqlTx, err := db.Begin()
 	if err != nil {
 		return err
 	}
 	defer sqlTx.Rollback()
 	for _, stmt := range []string{
-		entriesDDL,
+		layout.entriesDDL(),
 		stateDDL,
 		"INSERT INTO storage_state VALUES (1, '')",
 		fmt.Sprintf("PRAGMA application_id = %d", applicationID),
-		fmt.Sprintf("PRAGMA user_version = %d", version),
+		fmt.Sprintf("PRAGMA user_version = %d", layout.version),
 	} {
 		if _, err := sqlTx.Exec(stmt); err != nil {
 			return err
 		}
 	}
-	if version == schemaVersion {
+	if layout.sessions {
 		if _, err := sqlTx.Exec(sessionsDDL); err != nil {
 			return err
 		}
@@ -390,11 +428,20 @@ func initSchema(db *sql.DB, version int) error {
 	return sqlTx.Commit()
 }
 
-func checkSchema(db *sql.DB) error {
+func checkSchema(db schemaReader) error {
 	return validateSchema(db, schemaVersion)
 }
 
-func validateSchema(db *sql.DB, want int) error {
+func validateSchema(db schemaReader, want int) error {
+	return validateLayout(db, activeLayout(want))
+}
+
+type schemaReader interface {
+	rowQueryer
+	QueryRow(string, ...any) *sql.Row
+}
+
+func validateLayout(db schemaReader, want dbLayout) error {
 	var app, version int
 	if err := db.QueryRow("PRAGMA application_id").Scan(&app); err != nil {
 		return err
@@ -402,7 +449,7 @@ func validateSchema(db *sql.DB, want int) error {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
 		return err
 	}
-	if app != applicationID || version != want || (want != schemaVersion && want != archiveSchema) {
+	if app != applicationID || version != want.version || version < 1 || version > schemaVersion {
 		return errors.New("unsupported library database format or version")
 	}
 	type object struct {
@@ -410,11 +457,11 @@ func validateSchema(db *sql.DB, want int) error {
 		ddl         sql.NullString
 	}
 	expected := map[string]object{
-		"entries":                    {"table", "entries", sql.NullString{String: entriesDDL, Valid: true}},
+		"entries":                    {"table", "entries", sql.NullString{String: want.entriesDDL(), Valid: true}},
 		"storage_state":              {"table", "storage_state", sql.NullString{String: stateDDL, Valid: true}},
 		"sqlite_autoindex_entries_1": {"index", "entries", sql.NullString{}},
 	}
-	if version == schemaVersion {
+	if want.sessions {
 		expected["sessions"] = object{"table", "sessions", sql.NullString{String: sessionsDDL, Valid: true}}
 		expected["sqlite_autoindex_sessions_1"] = object{"index", "sessions", sql.NullString{}}
 	}
@@ -450,11 +497,11 @@ func (tx *Session) List() ([]catalog.Entry, error) {
 	if tx.db == nil {
 		return nil, nil
 	}
-	return listEntries(tx.db)
+	return listEntries(tx.db, activeLayout(tx.version))
 }
 
-func listEntries(db *sql.DB) ([]catalog.Entry, error) {
-	rows, err := db.Query("SELECT " + entryColumns + " FROM entries ORDER BY id")
+func listEntries(db *sql.DB, layout dbLayout) ([]catalog.Entry, error) {
+	rows, err := db.Query("SELECT " + layout.columns() + " FROM entries ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -477,8 +524,19 @@ type rowScanner interface {
 func scanEntry(row rowScanner) (catalog.Entry, error) {
 	var e catalog.Entry
 	var tags, probeTime string
-	if err := row.Scan(&e.ID, &e.Digest, &e.Context, &e.Name, &e.Group, &e.Description, &tags, &e.Source.Kind, &e.Source.Locator, &e.Source.Path, &probeTime, &e.Probe.Status, &e.Probe.Version); err != nil {
+	var outcome any
+	if err := row.Scan(&e.ID, &e.Digest, &e.Context, &e.Name, &e.Group, &e.Description, &tags, &e.Source.Kind, &e.Source.Locator, &e.Source.Path, &probeTime, &e.Probe.Status, &e.Probe.Version, &outcome); err != nil {
 		return catalog.Entry{}, err
+	}
+	switch outcome {
+	case nil:
+		e.Probe.Outcome = catalog.ProbeUnknown
+	case int64(0):
+		e.Probe.Outcome = catalog.ProbeFailed
+	case int64(1):
+		e.Probe.Outcome = catalog.ProbePassed
+	default:
+		return catalog.Entry{}, errors.New("invalid library probe outcome")
 	}
 	var values []*string
 	if err := json.Unmarshal([]byte(tags), &values); err != nil || values == nil || !utf8.ValidString(tags) {
@@ -559,19 +617,23 @@ func readPrivateConfig(path string) ([]byte, error) {
 	return data, nil
 }
 
-func (tx *Session) Snapshot(path string) error {
+func (tx *Session) Snapshot(path string, format SnapshotFormat) error {
 	entries, err := tx.List()
 	if err != nil {
 		return err
 	}
-	return snapshotEntries(path, entries)
+	return snapshotEntries(path, entries, format)
 }
 
-func snapshotEntries(path string, entries []catalog.Entry) error {
+func snapshotEntries(path string, entries []catalog.Entry, format SnapshotFormat) error {
+	layout, err := format.layout()
+	if err != nil {
+		return err
+	}
 	if path == "" {
 		return errors.New("snapshot path is empty")
 	}
-	path, err := filepath.Abs(path)
+	path, err = filepath.Abs(path)
 	if err != nil {
 		return err
 	}
@@ -584,7 +646,7 @@ func snapshotEntries(path string, entries []catalog.Entry) error {
 			_ = os.Remove(path)
 		}
 	}()
-	if err := writeV1Snapshot(path, entries); err != nil {
+	if err := writeSnapshot(path, entries, layout); err != nil {
 		return err
 	}
 	if err := syncPath(path); err != nil {
@@ -597,8 +659,12 @@ func snapshotEntries(path string, entries []catalog.Entry) error {
 	return nil
 }
 
-func ReadSnapshot(path string) ([]catalog.Entry, error) {
-	path, err := filepath.Abs(path)
+func ReadSnapshot(path string, format SnapshotFormat) ([]catalog.Entry, error) {
+	layout, err := format.layout()
+	if err != nil {
+		return nil, err
+	}
+	path, err = filepath.Abs(path)
 	if err != nil {
 		return nil, err
 	}
@@ -614,7 +680,7 @@ func ReadSnapshot(path string) ([]catalog.Entry, error) {
 		return nil, err
 	}
 	defer db.Close()
-	if err := validateSchema(db, archiveSchema); err != nil {
+	if err := validateLayout(db, layout); err != nil {
 		return nil, err
 	}
 	var integrity string
@@ -624,7 +690,7 @@ func ReadSnapshot(path string) ([]catalog.Entry, error) {
 	if _, err := databaseToken(db); err != nil {
 		return nil, err
 	}
-	return listEntries(db)
+	return listEntries(db, layout)
 }
 
 func NewID() (string, error) {

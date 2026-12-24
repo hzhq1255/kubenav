@@ -565,16 +565,15 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 				return
 			}
 			lang := u.backend.lang
-			appendError := func(err error) {
-				if err != nil {
-					msg := lang.localize(err).Error()
-					result.doc = append(tuiDocument{{title: tuiCopy(lang, "Could not complete "+strings.ToLower(title), "操作未完成："+lang.text(title)),
-						titleRole: uiFailure, notes: []tuiNote{{msg, uiFailure}}}}, result.doc...)
-				}
+			if err != nil {
+				msg := lang.localize(err).Error()
+				result.doc = append(tuiDocument{{title: tuiCopy(lang, "Could not complete "+strings.ToLower(title), "操作未完成："+lang.text(title)),
+					titleRole: uiFailure, notes: []tuiNote{{msg, uiFailure}}}}, result.doc...)
 			}
-			appendError(err)
-			if result.reload {
-				appendError(u.reload(result.focus))
+			if result.reload && u.reload(result.focus) != nil {
+				// 目录刷新是独立的读取步骤，失败不能误报为操作失败或暴露下游路径。
+				msg := tuiCopy(lang, "Could not reload the library. The list may be out of date.", "无法重新读取配置库，列表可能已过时。")
+				result.doc = append(tuiDocument{{notes: []tuiNote{{msg, uiFailure}}}}, result.doc...)
 			}
 			u.notice = result.notice
 			u.renderKeys()

@@ -41,7 +41,7 @@ func (s Store) PrepareRepair(id string) (RepairTarget, []byte, error) {
 		return target, nil, errors.New("invalid entry ID")
 	}
 	err := s.withRepair(func(tx *Session) error {
-		e, err := scanEntry(tx.db.QueryRow("SELECT "+entryColumns+" FROM entries WHERE id = ?", id))
+		e, err := scanEntry(tx.db.QueryRow("SELECT "+activeLayout(tx.version).columns()+" FROM entries WHERE id = ?", id))
 		if err != nil {
 			return err
 		}
@@ -83,7 +83,7 @@ func (s Store) Repair(target RepairTarget, candidate []byte) error {
 
 func (tx *Session) stageRepair(sqlTx *sql.Tx, m *manifest, target RepairTarget, change Change) error {
 	want := target.Entry
-	e, err := scanEntry(sqlTx.QueryRow("SELECT "+entryColumns+" FROM entries WHERE id = ?", want.ID))
+	e, err := scanEntry(sqlTx.QueryRow("SELECT "+activeLayout(tx.version).columns()+" FROM entries WHERE id = ?", want.ID))
 	if err != nil {
 		return err
 	}
@@ -101,7 +101,7 @@ func (tx *Session) stageRepair(sqlTx *sql.Tx, m *manifest, target RepairTarget, 
 	if err := tx.stageFile(m, change, target.DiskDigest); err != nil {
 		return err
 	}
-	return writeEntry(sqlTx, change)
+	return writeEntry(sqlTx, change, activeLayout(tx.version))
 }
 
 func (s Store) saveRescue(target RepairTarget, data []byte) error {

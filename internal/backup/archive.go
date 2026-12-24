@@ -24,13 +24,14 @@ import (
 )
 
 const (
-	// 成员名属于 v1 归档格式，不随活动库布局变更。
-	database     = "kswitch.db"
-	configs      = "configs"
-	manifestName = "manifest.json"
-	version      = 1
-	maxManifest  = 4 << 20
-	maxContents  = 512 << 20
+	// v1 和 v2 共用成员名，不随活动库布局变更。
+	database      = "kswitch.db"
+	configs       = "configs"
+	manifestName  = "manifest.json"
+	legacyVersion = 1
+	version       = 2
+	maxManifest   = 4 << 20
+	maxContents   = 512 << 20
 )
 
 type record struct {
@@ -61,7 +62,7 @@ type SnapshotSource interface {
 type RestoreDestination interface {
 	SnapshotPath() string
 	ConfigPath(id string) string
-	ReadEntries() ([]catalog.Entry, error)
+	ReadEntries(library.SnapshotFormat) ([]catalog.Entry, error)
 	Seal([]catalog.Entry) error
 }
 
@@ -70,9 +71,21 @@ type Archive interface {
 	PrepareRestore(string, RestoreDestination) (Preview, error)
 }
 
-type v1Archive struct{}
+// 普通恢复兼容旧归档；迁前备份写入和回读都限定为旧程序可用的格式。
+type archive struct{ legacyOnly bool }
 
-func New() Archive { return v1Archive{} }
+func New() Archive { return archive{} }
+
+func (a archive) snapshotFormat(v int) (library.SnapshotFormat, error) {
+	switch {
+	case v == legacyVersion:
+		return library.SnapshotLegacy, nil
+	case v == version && !a.legacyOnly:
+		return library.SnapshotProbe, nil
+	default:
+		return 0, errors.New("unsupported backup format version")
+	}
+}
 
 // 升级期间已经持有库锁，直接使用同一份快照，避免二次加锁。
 type lockedSource struct{ library.SnapshotReader }
@@ -82,15 +95,15 @@ func (s lockedSource) WithSnapshot(fn func(library.SnapshotReader) error) error 
 }
 
 func MigrationBackup(reader library.SnapshotReader, stage library.RestoreStage, path string) error {
-	archive := New()
-	if err := archive.Create(lockedSource{reader}, path); err != nil {
+	a := archive{legacyOnly: true}
+	if err := a.Create(lockedSource{reader}, path); err != nil {
 		return err
 	}
-	_, err := archive.PrepareRestore(path, stage)
+	_, err := a.PrepareRestore(path, stage)
 	return err
 }
 
-func (v1Archive) Create(store SnapshotSource, output string) error {
+func (a archive) Create(store SnapshotSource, output string) error {
 	// 仅解析已有父目录，暂存和发布使用同一目录，末级软链仍由 Lstat 拒绝。
 	parent, name := filepath.Split(output)
 	if parent == "" {
@@ -119,7 +132,7 @@ func (v1Archive) Create(store SnapshotSource, output string) error {
 	g := gzip.NewWriter(file)
 	t := tar.NewWriter(g)
 	err = store.WithSnapshot(func(tx library.SnapshotReader) error {
-		return writeSnapshot(tx, stage, t)
+		return a.writeSnapshot(tx, stage, t)
 	})
 	if err := errors.Join(err, t.Close(), g.Close(), file.Sync(), file.Close()); err != nil {
 		return err
@@ -131,13 +144,21 @@ func (v1Archive) Create(store SnapshotSource, output string) error {
 	return localfs.SyncDirectory(parent)
 }
 
-func writeSnapshot(tx library.SnapshotReader, stage string, w *tar.Writer) error {
+func (a archive) writeSnapshot(tx library.SnapshotReader, stage string, w *tar.Writer) error {
 	entries, err := tx.SnapshotInventory()
 	if err != nil {
 		return err
 	}
+	description := manifest{Version: version}
+	if a.legacyOnly {
+		description.Version = legacyVersion
+	}
+	format, err := a.snapshotFormat(description.Version)
+	if err != nil {
+		return err
+	}
 	dbPath := filepath.Join(stage, "snapshot")
-	if err := tx.Snapshot(dbPath); err != nil {
+	if err := tx.Snapshot(dbPath, format); err != nil {
 		return err
 	}
 	db, err := os.Open(dbPath)
@@ -150,7 +171,7 @@ func writeSnapshot(tx library.SnapshotReader, stage string, w *tar.Writer) error
 	if err != nil {
 		return err
 	}
-	description := manifest{Version: version, Files: []record{{database, size, hex.EncodeToString(digest.Sum(nil))}}}
+	description.Files = []record{{database, size, hex.EncodeToString(digest.Sum(nil))}}
 	if _, err := db.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
@@ -207,9 +228,6 @@ func tarFile(archive *tar.Writer, name string, size int64, source io.Reader) err
 }
 
 func fileRecords(description manifest) (map[string]record, error) {
-	if description.Version != version {
-		return nil, errors.New("unsupported backup format version")
-	}
 	expected := make(map[string]record, len(description.Files))
 	var total int64
 	for _, file := range description.Files {
@@ -231,7 +249,12 @@ func fileRecords(description manifest) (map[string]record, error) {
 	return expected, nil
 }
 
-func unpack(input string, stage RestoreDestination) (map[string]record, error) {
+type inventory struct {
+	format library.SnapshotFormat
+	files  map[string]record
+}
+
+func (a archive) unpack(input string, stage RestoreDestination) (*inventory, error) {
 	file, err := os.OpenFile(input, syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
@@ -264,6 +287,10 @@ func unpack(input string, stage RestoreDestination) (map[string]record, error) {
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&description); err != nil || decoder.Decode(new(any)) != io.EOF {
 		return nil, errors.New("invalid backup manifest")
+	}
+	format, err := a.snapshotFormat(description.Version)
+	if err != nil {
+		return nil, err
 	}
 	expected, err := fileRecords(description)
 	if err != nil {
@@ -302,7 +329,7 @@ func unpack(input string, stage RestoreDestination) (map[string]record, error) {
 	if _, err := raw.Peek(1); err != io.EOF {
 		return nil, errors.New("trailing data after gzip backup")
 	}
-	return expected, nil
+	return &inventory{format: format, files: expected}, nil
 }
 
 func plainFile(header *tar.Header) bool {
@@ -326,22 +353,22 @@ func unpackMember(reader io.Reader, output, checksum string) error {
 }
 
 // PrepareRestore 解包并验证归档，返回可供确认的摘要，但不检查或修改目标库。
-func (v1Archive) PrepareRestore(input string, stage RestoreDestination) (Preview, error) {
-	expected, err := unpack(input, stage)
+func (a archive) PrepareRestore(input string, stage RestoreDestination) (Preview, error) {
+	snapshot, err := a.unpack(input, stage)
 	if err != nil {
 		return Preview{}, err
 	}
-	entries, err := stage.ReadEntries()
+	entries, err := stage.ReadEntries(snapshot.format)
 	if err != nil {
 		return Preview{}, fmt.Errorf("invalid SQLite snapshot: %w", err)
 	}
 	preview := Preview{Count: len(entries), Dependencies: make(map[string]int)}
-	if len(entries)+1 != len(expected) {
+	if len(entries)+1 != len(snapshot.files) {
 		return Preview{}, errors.New("snapshot entries and credential files do not match")
 	}
 	for _, item := range entries {
 		name := nameFor(item.ID)
-		if rec, exists := expected[name]; !exists || rec.Hash != item.Digest {
+		if rec, exists := snapshot.files[name]; !exists || rec.Hash != item.Digest {
 			return Preview{}, errors.New("snapshot entry and credential checksum do not match")
 		}
 		data, err := kube.ReadFile(stage.ConfigPath(item.ID))

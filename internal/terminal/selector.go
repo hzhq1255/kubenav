@@ -321,6 +321,10 @@ type selectorColumn struct {
 	value        func(directory.Item) string
 }
 
+func selectorServer(item directory.Item) string {
+	return kube.ServerOrigin(item.Server)
+}
+
 func selectorStatus(item directory.Item, lang language) string {
 	if item.ConfigProblem != nil {
 		return lang.text(kube.Invalid)
@@ -371,7 +375,7 @@ func (v *selectorView) layout(width int) {
 		context.width = budget - columns[0].width - selectorColumnGap
 		columns = append(columns, context)
 	default:
-		columns = append(columns, selectorColumn{"API Server", 32, 5, func(item directory.Item) string { return item.Server }}, context)
+		columns = append(columns, selectorColumn{"API Server", 32, 5, selectorServer}, context)
 		remaining := budget + selectorColumnGap
 		for _, col := range columns {
 			remaining -= max(col.width, cellWidth(tr(col.label))) + selectorColumnGap
@@ -513,7 +517,7 @@ func selectorValue(value string) string {
 func (v *selectorView) selectedFields() []detailField {
 	item := v.rows[v.visible[v.current]]
 	return []detailField{
-		field("Name", item.Name), field("API Server", item.Server), field("Context", item.Context),
+		field("Name", item.Name), field("API Server", selectorServer(item)), field("Context", item.Context),
 		field("Namespace", selectorNamespace(item, v.lang)), field("User", item.User),
 		{"Status", selectorStatus(item, v.lang), uiFailure},
 		field("Group", item.Group), field("Tags", strings.Join(item.Tags, ", ")),

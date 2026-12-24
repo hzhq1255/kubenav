@@ -25,13 +25,13 @@ func TestTargetMatchingHelp(t *testing.T) {
 		{"en", "fuzzy search (including tags)", "full ID or a unique exact name (case-sensitive)"},
 	} {
 		put(t, env.settingsPath, `{"language":"`+tc.lang+`"}`)
-		for _, cmd := range []string{"", "use", "run", "show"} {
+		for _, cmd := range []string{"", "use", "run", "show", "probe"} {
 			args := strings.Fields(cmd + " --help")
 			out := withoutWhitespace(invoke(t, "", args...))
 			if (cmd == "" || cmd == "use") && !strings.Contains(out, withoutWhitespace(tc.fuzzy)) ||
-				cmd == "" && strings.Count(out, withoutWhitespace(tc.exact)) != 3 ||
+				cmd == "" && strings.Count(out, withoutWhitespace(tc.exact)) != 4 ||
 				cmd != "use" && !strings.Contains(out, withoutWhitespace(tc.exact)) ||
-				cmd == "show" && (!strings.Contains(out, "JSON") || !strings.Contains(out, "YAML")) {
+				(cmd == "show" || cmd == "probe") && (!strings.Contains(out, "JSON") || !strings.Contains(out, "YAML")) {
 				t.Errorf("%s %v: %s", tc.lang, args, out)
 			}
 		}

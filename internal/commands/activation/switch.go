@@ -1,6 +1,7 @@
 package activation
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -20,7 +21,7 @@ var ErrEntryMissing = managed.ErrEntryMissing
 type Environment interface {
 	Current(string) (Current, error)
 	Effective(string) (Current, error)
-	ReadActive(string) (kube.Active, *catalog.Entry, error)
+	ReadActive(context.Context, string) (kube.Active, *catalog.Entry, error)
 	DefaultID() string
 	SwitchDefault(string) (SwitchResult, error)
 	SwitchViewed(id, digest string) (SwitchResult, error)
@@ -57,12 +58,12 @@ type activation struct {
 	defaultConfig, guard string
 }
 
-func validatedEntry(tx library.Transaction, id string) (catalog.Entry, kube.Details, error) {
+func validatedEntry(ctx context.Context, tx library.Transaction, id string) (catalog.Entry, kube.Details, error) {
 	entry, err := managed.Find(tx, id)
 	if err != nil {
 		return catalog.Entry{}, kube.Details{}, err
 	}
-	updated, details, _, err := managed.Reconcile(tx, entry)
+	updated, details, _, err := managed.ReconcileContext(ctx, tx, entry)
 	return updated, details, err
 }
 
@@ -93,7 +94,7 @@ type switchTarget struct {
 }
 
 func (t switchTarget) validate(tx library.Transaction) (SwitchResult, error) {
-	entry, details, err := validatedEntry(tx, t.id)
+	entry, details, err := validatedEntry(context.Background(), tx, t.id)
 	if err == nil && t.viewedDigest != nil && entry.Digest != *t.viewedDigest {
 		return SwitchResult{}, errors.New("switch target changed; select it again")
 	}
@@ -278,11 +279,13 @@ func (w activation) DefaultReferences(id string) (bool, error) {
 
 // 在同一个快照中读取实际生效的配置并识别所属条目。
 // 全局锁防止软链接切换，库锁保证 client-go 读取受管路径前完成事务恢复。
-func (w activation) ReadActive(env string) (active kube.Active, managed *catalog.Entry, err error) {
-	state, err := w.effective(env, false)
+func (w activation) ReadActive(ctx context.Context, env string) (active kube.Active, managed *catalog.Entry, err error) {
+	state, err := w.effective(ctx, env, false)
 	// 副本可能早于来源的最近一次刷新，不能将副本探测结果写回新凭据。
 	if state.Scope == "session" || state.Scope == "run" {
 		state.Managed = nil
+	} else if err == nil && !errors.Is(state.entryErr, errNotManaged) {
+		err = state.entryErr
 	}
 	return state.active, state.Managed, err
 }
@@ -294,24 +297,28 @@ type effectiveState struct {
 	Managed, Global *catalog.Entry
 }
 
-func (w activation) effective(env string, includeGlobal bool) (state effectiveState, err error) {
+func (w activation) effective(ctx context.Context, env string, includeGlobal bool) (state effectiveState, err error) {
 	state.Scope = "global"
 	if env != "" {
 		state.Scope = "environment"
 	}
 	err = w.defaultLock(func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		var globalID string
 		if includeGlobal {
 			globalID = w.DefaultID()
 		}
+		origins := w.managedOrigins(env)
 		read := func(tx library.Transaction, copyID string) error {
-			state.active, err = w.loader.Current(w.defaultPath(), env)
+			state.active, err = w.loader.CurrentBound(w.defaultPath(), env, origins)
 			if err != nil {
 				return err
 			}
 			if copyID == "" {
 				// 实际配置可读但不能认领时，current 仍展示该配置。
-				state.Managed, state.entryErr = w.activeEntry(tx, state.active)
+				state.Managed, state.entryErr = w.activeEntry(ctx, tx, state.active, origins)
 			}
 			if globalID == "" && copyID == "" {
 				return nil
@@ -332,6 +339,9 @@ func (w activation) effective(env string, includeGlobal bool) (state effectiveSt
 		}
 		if w.marker != "" && env == w.env {
 			return w.copies.WithCopies(func(tx library.Copies) error {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
 				l, _, e := w.bound(tx)
 				if e != nil {
 					return read(tx, "")
@@ -340,44 +350,55 @@ func (w activation) effective(env string, includeGlobal bool) (state effectiveSt
 				return read(tx, l.EntryID)
 			})
 		}
-		if globalID == "" && !w.usesLibrary(env) {
+		if globalID == "" && len(origins) == 0 {
 			state.active, err = w.loader.Current(w.defaultPath(), env)
 			state.entryErr = errNotManaged
 			return err
 		}
-		return w.store.InTransaction(func(tx library.Transaction) error { return read(tx, "") })
+		return w.store.InTransaction(func(tx library.Transaction) error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return read(tx, "")
+		})
 	})
 	return state, err
 }
 
-func (w activation) usesLibrary(env string) bool {
+// 加载前记录各入口对应的条目，不能在加载后仅凭可变软链接认领。
+func (w activation) managedOrigins(env string) map[string]string {
+	paths := filepath.SplitList(env)
 	if env == "" {
-		return w.DefaultID() != ""
+		paths = []string{w.defaultPath()}
 	}
-	for _, source := range filepath.SplitList(env) {
-		if source != "" && w.managedOrigin(source) != "" {
-			return true
+	targets := make(map[string]string)
+	for _, source := range paths {
+		if target := resolvedPath(source); w.store.IDForPath(target) != "" {
+			targets[source] = target
 		}
 	}
-	return false
+	return targets
 }
 
 var errNotManaged = errors.New("current kubeconfig is not a managed entry; switch to a managed entry first")
 
-func (w activation) activeEntry(tx library.Transaction, active kube.Active) (*catalog.Entry, error) {
+func (w activation) activeEntry(ctx context.Context, tx library.Transaction, active kube.Active, origins map[string]string) (*catalog.Entry, error) {
 	if len(active.Origins) == 0 {
 		return nil, errNotManaged
 	}
-	id := w.managedOrigin(active.Origins[0])
-	if id == "" {
-		return nil, errNotManaged
+	// 即使 context 来自库外，也要先复核实际使用的集群和用户入口。
+	for _, origin := range active.Origins {
+		if origins[origin] != "" && resolvedPath(origin) != origins[origin] {
+			return nil, errors.New("effective kubeconfig source changed while loading; retry")
+		}
 	}
-	for _, origin := range active.Origins[1:] {
-		if w.managedOrigin(origin) != id {
+	target := origins[active.Origins[0]]
+	for _, origin := range active.Origins {
+		if target == "" || origins[origin] != target {
 			return nil, errNotManaged
 		}
 	}
-	item, _, err := validatedEntry(tx, id)
+	item, _, err := validatedEntry(ctx, tx, w.store.IDForPath(target))
 	if err != nil {
 		return nil, err
 	}
@@ -413,7 +434,7 @@ func (w activation) Effective(env string) (Current, error) {
 }
 
 func (w activation) current(env string, includeGlobal bool) (Current, error) {
-	state, err := w.effective(env, includeGlobal)
+	state, err := w.effective(context.Background(), env, includeGlobal)
 	if err != nil {
 		return Current{}, err
 	}

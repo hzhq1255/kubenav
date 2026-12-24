@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -54,6 +55,7 @@ type Result struct {
 }
 
 type Prober interface {
+	// 父上下文中断请求或响应读取时返回空结果；非空 Status 表示已有完整结论。
 	Probe(context.Context, *api.Config, time.Duration) Result
 }
 
@@ -64,7 +66,10 @@ func NewProber() Prober { return prober{} }
 // Probe 以版本端点判定服务可用性，并并行检查当前身份。SelfSubjectReview
 // 不持久化资源；身份结果只作为附属信息，不影响 Status。超时只限制网络请求，
 // 探测不会执行外部认证插件。
-func (prober) Probe(ctx context.Context, config *api.Config, limit time.Duration) Result {
+func (prober) Probe(parent context.Context, config *api.Config, limit time.Duration) Result {
+	if parent.Err() != nil {
+		return Result{}
+	}
 	details, err := Describe(config, config.CurrentContext)
 	if err != nil {
 		return Result{Status: Invalid}
@@ -92,7 +97,14 @@ func (prober) Probe(ctx context.Context, config *api.Config, limit time.Duration
 		return Result{Status: Invalid}
 	}
 	base.RawQuery, base.Fragment, base.RawFragment, base.ForceQuery = "", "", "", false
-	ctx, cancel := context.WithTimeout(ctx, limit)
+	return probeEndpoints(parent, client, base, limit)
+}
+
+// 标记探测自身的超时，避免与父上下文的截止时间混淆。
+var errProbeTimeout = fmt.Errorf("probe timeout: %w", context.DeadlineExceeded)
+
+func probeEndpoints(parent context.Context, client *http.Client, base *url.URL, limit time.Duration) Result {
+	ctx, cancel := context.WithTimeoutCause(parent, limit, errProbeTimeout)
 	defer cancel()
 	version := make(chan versionResult, 1)
 	go func() { version <- probeVersion(ctx, client, base.JoinPath("version").String()) }()
@@ -106,8 +118,20 @@ func (prober) Probe(ctx context.Context, config *api.Config, limit time.Duration
 		}
 	}
 	v := <-version
+	// 仅实际中断的端点返回空分类。两个响应已解析时，迟到的取消不丢弃结果。
+	if v.status == "" || result.Identity == "" {
+		return Result{}
+	}
 	result.Status, result.Version = v.status, v.version
 	return result
+}
+
+func interruptedByParent(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() == nil {
+		return false
+	}
+	cause := context.Cause(ctx)
+	return cause != errProbeTimeout && (errors.Is(err, ctx.Err()) || errors.Is(err, cause))
 }
 
 var gitVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+-]{0,100}$`)
@@ -126,7 +150,7 @@ func probeVersion(ctx context.Context, client *http.Client, endpoint string) ver
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return versionResult{status: transportStatus(err)}
+		return versionResult{status: transportStatus(ctx, err)}
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
@@ -137,6 +161,9 @@ func probeVersion(ctx context.Context, client *http.Client, endpoint string) ver
 	case http.StatusOK:
 		var body struct{ GitVersion string }
 		err := json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&body)
+		if interruptedByParent(ctx, err) {
+			return versionResult{}
+		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			return versionResult{status: Timeout}
 		}
@@ -160,14 +187,16 @@ func probeIdentity(ctx context.Context, client *http.Client, base *url.URL, vers
 	req.Header.Set("Content-Type", "application/json")
 	res, err := client.Do(req)
 	if err != nil {
-		return transportStatus(err), 0
+		return transportStatus(ctx, err), 0
 	}
 	defer res.Body.Close()
-	return identityStatus(res), res.StatusCode
+	return identityStatus(ctx, res), res.StatusCode
 }
 
-func transportStatus(err error) string {
+func transportStatus(ctx context.Context, err error) string {
 	switch {
+	case interruptedByParent(ctx, err):
+		return ""
 	case errors.Is(err, context.DeadlineExceeded):
 		return Timeout
 	case isTLS(err):
@@ -177,7 +206,7 @@ func transportStatus(err error) string {
 	}
 }
 
-func identityStatus(res *http.Response) string {
+func identityStatus(ctx context.Context, res *http.Response) string {
 	switch res.StatusCode {
 	case http.StatusUnauthorized:
 		return Authentication
@@ -200,6 +229,9 @@ func identityStatus(res *http.Response) string {
 	}
 	const maxReviewSize = 256 << 10
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxReviewSize+1))
+	if interruptedByParent(ctx, err) {
+		return ""
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return Timeout
 	}

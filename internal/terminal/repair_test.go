@@ -193,7 +193,7 @@ func TestRepairCLIDamagedV1DoesNotMigrate(t *testing.T) {
 	put(t, managed, repairTestBroken)
 	database := filepath.Join(root, "kswitch.db")
 	// 用真实归档使用的 v1 快照生成器准备迁移边界，再放入损坏的受管文件。
-	if err := env.store.With(func(tx *library.Session) error { return tx.Snapshot(database) }); err != nil {
+	if err := env.store.With(func(tx *library.Session) error { return tx.Snapshot(database, library.SnapshotLegacy) }); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("KUBENAV_HOME", root)
@@ -206,7 +206,7 @@ func TestRepairCLIDamagedV1DoesNotMigrate(t *testing.T) {
 		if code != tc.code || !strings.Contains(diag.String(), "Repair preview") {
 			t.Fatalf("exit=%d, want %d: %s", code, tc.code, &diag)
 		}
-		if _, err := library.ReadSnapshot(database); err != nil {
+		if _, err := library.ReadSnapshot(database, library.SnapshotLegacy); err != nil {
 			t.Fatalf("repair must leave the active database at v1: %v", err)
 		}
 		if tc.code == 2 {

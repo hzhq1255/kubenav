@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -180,6 +181,103 @@ func TestProbeAvailabilityComesFromVersionEndpoint(t *testing.T) {
 					got, reviewRequests.Load(), tc.want, Verified, wantAttempts)
 			}
 		})
+	}
+}
+
+type probeTransport func(*http.Request) (*http.Response, error)
+
+func (f probeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Body != nil {
+		defer req.Body.Close()
+	}
+	return f(req)
+}
+
+type probeResponseBody struct {
+	io.Reader
+	onClose func()
+}
+
+func (b probeResponseBody) Close() error {
+	b.onClose()
+	return nil
+}
+
+func TestProbeKeepsParsedResponsesOnLateCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var closed atomic.Int32
+	client := &http.Client{Transport: probeTransport(func(req *http.Request) (*http.Response, error) {
+		data := probeTestIdentity
+		if req.Method == http.MethodGet {
+			data = `{"gitVersion":"v1.33.7"}`
+		}
+		body := probeResponseBody{strings.NewReader(data), func() {
+			// 两个端点都已解析响应，最后一个返回前取消父上下文。
+			if closed.Add(1) == 2 {
+				cancel()
+			}
+		}}
+		return &http.Response{StatusCode: http.StatusOK, Body: body}, nil
+	})}
+	got := probeEndpoints(ctx, client, &url.URL{Scheme: "https", Host: "example.invalid"}, time.Second)
+	if ctx.Err() != context.Canceled || got.Status != Available || got.Version != "v1.33.7" ||
+		got.Identity != Verified || !slices.Equal(got.ReviewAttempts, []ReviewAttempt{{Version: "v1", HTTPStatus: 200}}) {
+		t.Fatalf("late cancellation: result=%+v err=%v", got, ctx.Err())
+	}
+}
+
+type interruptedBody struct{ cancel context.CancelFunc }
+
+func (b interruptedBody) Read([]byte) (int, error) {
+	b.cancel()
+	return 0, context.Canceled
+}
+
+func TestProbeParentCancellationAtEachIOBoundary(t *testing.T) {
+	base := &url.URL{Scheme: "https", Host: "example.invalid"}
+	for _, endpoint := range []string{"version", "identity"} {
+		for _, stage := range []string{"request", "body"} {
+			t.Run(endpoint+"/"+stage, func(t *testing.T) {
+				parent, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				ctx, stop := context.WithTimeoutCause(parent, time.Second, errProbeTimeout)
+				defer stop()
+				client := &http.Client{Transport: probeTransport(func(*http.Request) (*http.Response, error) {
+					if stage == "request" {
+						cancel()
+						return nil, context.Canceled
+					}
+					return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(interruptedBody{cancel})}, nil
+				})}
+				var status string
+				if endpoint == "version" {
+					status = probeVersion(ctx, client, base.JoinPath("version").String()).status
+				} else {
+					status, _ = probeIdentity(ctx, client, base, "v1")
+				}
+				if parent.Err() != context.Canceled || status != "" {
+					t.Fatalf("interrupted endpoint: status=%q err=%v", status, parent.Err())
+				}
+			})
+		}
+	}
+}
+
+func TestProbeParentCanceledDuringRequestHasNoResult(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		cancel()
+	}))
+	defer server.Close()
+	config, err := Parse([]byte(testProbeConfig(server.URL)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := NewProber().Probe(ctx, config, 5*time.Second)
+	if ctx.Err() != context.Canceled || got.Status != "" || got.Version != "" || got.Identity != "" || got.ReviewAttempts != nil {
+		t.Fatalf("canceled request returned %+v, err=%v", got, ctx.Err())
 	}
 }
 

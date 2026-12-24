@@ -159,7 +159,7 @@ func (tx *Session) stage(sqlTx *sql.Tx, changes []Change, repair *RepairTarget) 
 				return m, err
 			}
 		}
-		if err := writeEntry(sqlTx, change); err != nil {
+		if err := writeEntry(sqlTx, change, activeLayout(tx.version)); err != nil {
 			return m, err
 		}
 	}
@@ -229,7 +229,7 @@ func (tx *Session) stageFile(m *manifest, change Change, previousDigest string) 
 	return nil
 }
 
-func writeEntry(tx *sql.Tx, change Change) error {
+func writeEntry(tx *sql.Tx, change Change, layout dbLayout) error {
 	e := change.Entry
 	if change.Delete {
 		_, err := tx.Exec("DELETE FROM entries WHERE id = ?", e.ID)
@@ -248,12 +248,31 @@ func writeEntry(tx *sql.Tx, change Change) error {
 	if !e.Probe.Time.IsZero() {
 		probeTime = e.Probe.Time.UTC().Format(probeTimeFormat)
 	}
-	_, err := tx.Exec(`INSERT INTO entries (`+entryColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	columns, placeholders := entryColumns, "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+	args := []any{e.ID, e.Digest, e.Context, e.Name, e.Group, e.Description, string(tags), e.Source.Kind, e.Source.Locator, e.Source.Path, probeTime, e.Probe.Status, e.Probe.Version}
+	update := ""
+	if layout.probe {
+		var value any
+		switch e.Probe.Outcome {
+		case catalog.ProbeUnknown:
+		case catalog.ProbeFailed:
+			value = 0
+		case catalog.ProbePassed:
+			value = 1
+		default:
+			return errors.New("invalid library probe outcome")
+		}
+		columns, placeholders = layout.columns(), placeholders+", ?"
+		args = append(args, value)
+		update = ", probe_success = excluded.probe_success"
+	} else if e.Probe.Outcome != catalog.ProbeUnknown {
+		return errors.New("legacy snapshot cannot preserve probe outcome")
+	}
+	_, err := tx.Exec(`INSERT INTO entries (`+columns+`) VALUES (`+placeholders+`)
 		ON CONFLICT(id) DO UPDATE SET digest = excluded.digest, context = excluded.context,
 		name = excluded.name, group_name = excluded.group_name, description = excluded.description, tags = excluded.tags,
 		source_kind = excluded.source_kind, source_locator = excluded.source_locator, source_path = excluded.source_path,
-		probe_time = excluded.probe_time, probe_status = excluded.probe_status, probe_version = excluded.probe_version`,
-		e.ID, e.Digest, e.Context, e.Name, e.Group, e.Description, string(tags), e.Source.Kind, e.Source.Locator, e.Source.Path, probeTime, e.Probe.Status, e.Probe.Version)
+		probe_time = excluded.probe_time, probe_status = excluded.probe_status, probe_version = excluded.probe_version`+update, args...)
 	return err
 }
 
@@ -291,10 +310,7 @@ func (tx *Session) reopenAfterCommit() error {
 	if err != nil {
 		return errors.Join(closeErr, err)
 	}
-	if tx.repairV1 {
-		return errors.Join(closeErr, validateSchema(db, archiveSchema))
-	}
-	return errors.Join(closeErr, checkSchema(db))
+	return errors.Join(closeErr, validateSchema(db, tx.version))
 }
 
 func (tx *Session) abort(sqlTx *sql.Tx, cause error) error {

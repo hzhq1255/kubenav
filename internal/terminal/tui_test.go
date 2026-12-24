@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
@@ -18,7 +19,9 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/rivo/tview"
 )
@@ -841,6 +844,27 @@ func TestTUINonTTYOffersAlternativesWithoutControlSequences(t *testing.T) {
 			t.Fatalf("unexpected diagnostic: %q", text)
 		}
 	}
+}
+
+type cancelBeforeSaveProbe struct{ probe.Observation }
+
+func (cancelBeforeSaveProbe) ProbeEntry(ctx context.Context, _ string, _ time.Duration) (kube.Result, error) {
+	<-ctx.Done()
+	return kube.Result{Status: kube.Available, Version: "v1.32.7"}, ctx.Err()
+}
+
+func TestTUIProbeCancellationBeforeSave(t *testing.T) {
+	env, _, _ := importListFixtures(t)
+	a := testApp(env, english)
+	a.observation = cancelBeforeSaveProbe{}
+	d, quit := startTestUI(t, a)
+	d.expect("not probed")
+	d.typeText("P")
+	d.expect("Esc Cancel operation")
+	d.press(tcell.KeyCtrlC)
+	d.expect("v1.32.7", "could not save probe history", "Probe cancelled")
+	d.press(tcell.KeyEscape)
+	quit()
 }
 
 func TestTUIProbeCancellationReachesRequest(t *testing.T) {

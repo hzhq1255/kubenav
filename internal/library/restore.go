@@ -63,6 +63,7 @@ type restoreStage struct {
 	target  Store
 	staging Store
 	entries []catalog.Entry
+	format  SnapshotFormat
 	sealed  bool
 }
 
@@ -100,8 +101,13 @@ func (stage *restoreStage) ConfigPath(id string) string {
 	return stage.staging.Path(id)
 }
 
-func (stage *restoreStage) ReadEntries() ([]catalog.Entry, error) {
-	return ReadSnapshot(stage.SnapshotPath())
+func (stage *restoreStage) ReadEntries(format SnapshotFormat) ([]catalog.Entry, error) {
+	stage.format = 0
+	entries, err := ReadSnapshot(stage.SnapshotPath(), format)
+	if err == nil {
+		stage.format = format
+	}
+	return entries, err
 }
 
 // Seal 核对暂存布局并持久化目录。调用方须先验证归档和 kubeconfig 内容。
@@ -119,11 +125,15 @@ func (stage *restoreStage) Seal(entries []catalog.Entry) error {
 	if _, err := stage.staging.configInventory(entries); err != nil {
 		return err
 	}
+	layout, err := stage.format.layout()
+	if err != nil {
+		return err
+	}
 	db, err := openDB(stage.SnapshotPath(), "rw")
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(upgradeV1(db), db.Close()); err != nil {
+	if err := errors.Join(upgrade(db, layout), db.Close()); err != nil {
 		return err
 	}
 	if err := syncDir(configs); err != nil {

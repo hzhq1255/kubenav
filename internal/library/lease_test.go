@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/hzhq1255/kubenav/internal/catalog"
 )
 
 func TestCopyCleanupOwnershipAndRetry(t *testing.T) {
@@ -119,11 +121,11 @@ func TestCopyRecoveryAndSnapshotBoundary(t *testing.T) {
 		if _, _, err := tx.ReadCopy(l.ID, store.Path(a.Entry.ID)); err == nil {
 			t.Fatal("accepted substituted path")
 		}
-		return tx.Snapshot(snapshot)
+		return tx.Snapshot(snapshot, SnapshotLegacy)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if entries, err := ReadSnapshot(snapshot); err != nil || len(entries) != 2 {
+	if entries, err := ReadSnapshot(snapshot, SnapshotLegacy); err != nil || len(entries) != 2 {
 		t.Fatalf("v1 snapshot: %v", err)
 	}
 	if err := store.WithCopies(func(tx Copies) error { return tx.CloseCopy(l) }); err != nil {
@@ -157,9 +159,22 @@ func TestFailedMigrationLeavesV1Readable(t *testing.T) {
 	if err := store.With(func(*Session) error { t.Fatal("opened before migration"); return nil }); !errors.Is(err, failed) {
 		t.Fatal(err)
 	}
-	if _, err := ReadSnapshot(path); err != nil {
+	if _, err := ReadSnapshot(path, SnapshotLegacy); err != nil {
 		t.Fatal(err)
 	}
+	blockUpgradeCommit(t, path, 1)
+	if _, err := ReadSnapshot(path, SnapshotLegacy); err != nil {
+		t.Fatalf("v1 schema not preserved: %v", err)
+	}
+	reader, err := openDB(path, "rw")
+	requireOK(t, err)
+	defer reader.Close()
+	requireOK(t, upgrade(reader, activeLayout(1)))
+	requireOK(t, checkSchema(reader))
+}
+
+func blockUpgradeCommit(t *testing.T, path string, version int, changed ...catalog.Entry) {
+	t.Helper()
 	// 独立连接持有共享读锁，允许迁移事务执行 DDL，但阻止提交。
 	writer, err := openDB(path, "rw")
 	if err != nil {
@@ -183,22 +198,13 @@ func TestFailedMigrationLeavesV1Readable(t *testing.T) {
 	if err := hold.QueryRow("SELECT count(*) FROM entries").Scan(&count); err != nil {
 		t.Fatal(err)
 	}
-	if err := upgradeV1(writer); err == nil {
+	if err := upgrade(writer, activeLayout(version), changed...); err == nil {
 		t.Fatal("migration committed through a read lock")
 	}
 	if err := hold.Rollback(); err != nil {
 		t.Fatal(err)
 	}
 	if err := writer.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ReadSnapshot(path); err != nil {
-		t.Fatalf("v1 schema not preserved: %v", err)
-	}
-	if err := upgradeV1(reader); err != nil {
-		t.Fatal(err)
-	}
-	if err := checkSchema(reader); err != nil {
 		t.Fatal(err)
 	}
 }
