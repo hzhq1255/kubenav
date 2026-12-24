@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -48,6 +49,23 @@ func (item Item) Status() string {
 		return "not probed"
 	}
 	return item.Probe.Status
+}
+
+// Availability 仅供人读列表展示，筛选仍使用 Status 的服务状态。
+func (item Item) Availability(now time.Time) catalog.ProbeOutcome {
+	if item.ConfigProblem != nil {
+		return catalog.ProbeFailed
+	}
+	// 列表不接管外改，旧探测结论只适用于原配置。
+	if item.ViewedDigest != item.Digest {
+		return catalog.ProbeUnknown
+	}
+	probe := item.Probe
+	age := now.Sub(probe.Time)
+	if probe.Time.IsZero() || age < 0 || age >= 24*time.Hour {
+		return catalog.ProbeUnknown
+	}
+	return probe.Outcome
 }
 
 func (w directory) ConfigPath(id string) string { return w.store.Path(id) }

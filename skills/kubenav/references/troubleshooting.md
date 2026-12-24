@@ -7,9 +7,9 @@
 `probe` 回答的是**“API Server 是否可用”**，不是“我是什么身份”。
 
 - 状态列由 `GET /version` 决定：`available`（中文界面显示「可用」）、`authentication failed`、`permission denied`、`TLS error`、`network unavailable`、`timeout`、`invalid config`、`invalid service response`、`unexpected service HTTP status`、`external authentication required`。
-- 身份列只是附注：`SelfSubjectReview` 按 `v1 → v1beta1 → v1alpha1` 尝试，且只在 `404/405/410` 时回退。旧集群显示 `identity review API unavailable` **不是**失败。
-- 只有服务不可用或身份检查返回 `401` 时，该行才算失败。
-- `ls` 和受管条目的 `current` 显示探测历史，不访问 API Server。确认当前可用性需重新运行 `kubenav probe`。
+- `SelfSubjectReview` 按 `v1 → v1beta1 → v1alpha1` 尝试，只在 `404/405/410` 时回退。接口缺失不代表身份已验证，也不单独导致探测失败。
+- 服务不可用、身份检查返回 `401` 或识别为 `system:anonymous` 时，整体探测失败。
+- `ls` 和 `current` 不访问 API Server。0.5 起，人读 `ls` 对损坏配置显示「不可用」，其他条目参考最近 24 小时的整体结论。配置摘要变化、结论缺失、过期或时间在未来显示「未知」。`--status available` 仍可能匹配认证失败或过期的条目。用 `kubenav probe ID` 重新检查，不要解析人读列表。
 
 ## 排障
 

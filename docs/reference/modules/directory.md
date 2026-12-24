@@ -1,6 +1,6 @@
 # `internal/commands/directory`
 
-> 核对基准：2026-12-22 / 0.4.3 开发工作区
+> 核对基准：2026-12-24 / 0.5.0 V06
 
 目录读模型、搜索筛选和按 ID 的管理信息更新。`ls`、`show` 和 `edit` 共用这里的条目描述、候选规则和写入前复核。
 
@@ -18,6 +18,7 @@
 
 - **只读视图不接管。** `Catalog` 和 `Item` 用 `managed.InspectCurrent` 读取当前文件；`Item.ViewedDigest` 标识展示时的文件内容，不会覆盖目录摘要。配置问题放在 `Item.ConfigProblem`，读模型仍返回该条目。写入路径才使用 `managed.Reconcile`。
 - **状态优先级固定。** `Item.Status()` 依次返回：配置问题 → `invalid config`；无探测记录 → `not probed`；否则为历史 `Probe.Status`。当前配置问题不写成一次历史探测，二者在 `Item` 中分字段保留。
+- **可用性只用于人读列表。** `Item.Availability(now)` 优先把配置问题判为不可用。`ViewedDigest` 与目录摘要不同、时间缺失、在未来或已满 24 小时均返回未知，其余返回最近一次整体结论。调用方为同一份列表传入同一时刻；不修改历史，不参与 `--status` 筛选。
 - **读模型是数据，不是界面。** `Item` 暴露 `Server`、`Cluster`、`User`、`Namespace`、`Dependencies`、`ConfigProblem` 和 `NamespaceImplicit`；列选择、断点、颜色、字段顺序和中英文措辞属于 `internal/terminal`。CLI `show` 和 TUI 详情使用的 `entryDetails` 也在终端层从 `Item` 生成，本包不返回该视图类型。
 - **列表顺序稳定。** `Catalog` 按显示名称的忽略大小写值稳定排序；`Candidates` 不重排。
 - **候选规则分层。** 查询为空返回全部；ID 完全匹配优先；名称忽略大小写完全匹配返回全部同名项；否则退回 `Filter{Query: query}.Apply`。`Filter` 是值对象，`Apply` 先按分组、状态、命名空间和 context 做忽略大小写的精确匹配，再要求每个标签都能忽略大小写命中条目标签（空标签跳过），最后要求每个搜索词按顺序模糊命中 `catalog.Entry.Matches`。所有条件按 AND 组合，返回新切片且不改变原顺序。

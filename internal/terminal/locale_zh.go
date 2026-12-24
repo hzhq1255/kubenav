@@ -71,6 +71,13 @@ var zhCN = map[string]string{
 	"default (implicit)":                                           "default（隐式）",
 	"Managed entries  %d":                                          "受管条目  %d 项",
 	"Probe results are historical.":                                "探测结果为历史记录。",
+
+	"Availability": "可用性",
+	"Availability is based on probes from the past 24 hours.": "可用性参考过去 24 小时内的探测结果。",
+	"Run kubenav probe NAME|ID for details.":                  "运行 kubenav probe 名称或ID 查看详情。",
+	"unknown":                                                 "未知",
+	"unavailable":                                             "不可用",
+
 	"The library is empty. Add an entry with kubenav import.": "配置库为空。使用 kubenav import 添加条目。",
 	"No matching contexts. Change the query or filters.":      "没有匹配的环境。请修改查询或筛选条件。",
 	"Global default":                 "全局默认",
@@ -343,7 +350,6 @@ var zhCN = map[string]string{
 	"Search names, groups and tags":                         "搜索名称、分组和标签",
 	"Filter by exact group":                                 "按分组筛选",
 	"Filter by exact probe status":                          "按探测状态筛选",
-	"Filter by exact status":                                "按状态精确筛选",
 	"Filter by exact namespace":                             "按命名空间精确筛选",
 	"Filter by exact context":                               "按上下文精确筛选",
 	"Filter by tag (repeatable, comma-separated values are ANDed)":            "按标签筛选（可重复，逗号分隔的值需同时匹配）",

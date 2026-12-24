@@ -283,7 +283,7 @@ func (a app) newListCommand() *cobra.Command {
 	var tags tagList
 	cmd := flagCommand("ls [QUERY]", "List, search and filter managed contexts", func(fs *flag.FlagSet) func([]string) error {
 		group := fs.String("group", "", "Filter by exact group")
-		probeStatus := fs.String("status", "", "Filter by exact status")
+		probeStatus := fs.String("status", "", "Filter by exact probe status")
 		namespace := fs.String("namespace", "", "Filter by exact namespace")
 		context := fs.String("context", "", "Filter by exact context")
 		fs.Var(&tags, "tag", "Filter by tag (repeatable, comma-separated values are ANDed)")

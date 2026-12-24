@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
+	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
@@ -41,7 +43,7 @@ type catalogListValues [catalogListColumnCount]string
 type catalogListRow struct {
 	values catalogListValues
 	mark   string
-	status string
+	role   uiRole
 }
 
 type catalogListLayout struct {
@@ -51,56 +53,51 @@ type catalogListLayout struct {
 }
 
 func writeCatalogList(out io.Writer, lang language, defaultID string, items []directory.Item) {
+	writeCatalogListAt(out, lang, defaultID, items, time.Now())
+}
+
+func writeCatalogListAt(out io.Writer, lang language, defaultID string, items []directory.Item, now time.Time) {
 	u := newCLIUI(out, lang)
 	if len(items) == 0 {
 		u.note(lang.text("No matching contexts. Change the query or filters."), uiPlain)
 		return
 	}
-	layout := catalogListLayout{cliUI: u}
-	columns := []int{catalogListName, catalogListNamespace, catalogListProbe}
-	if u.width < uiNarrow {
-		columns = []int{catalogListName, catalogListProbe}
-	}
+	layout := catalogListLayout{cliUI: u, columns: []int{catalogListName, catalogListProbe}}
 	var heading catalogListRow
-	for i, column := range catalogListColumns {
-		heading.values[i] = strings.ToUpper(lang.text(column.label))
+	for _, col := range []int{catalogListName, catalogListGroup, catalogListTags} {
+		heading.values[col] = strings.ToUpper(lang.text(catalogListColumns[col].label))
 	}
+	heading.values[catalogListProbe] = strings.ToUpper(lang.text("Availability"))
 	rows := make([]catalogListRow, 0, len(items))
-	var marked, hasAPI, hasGroup, hasTags bool
+	var marked, hasGroup, hasTags bool
 	for _, item := range items {
-		status := item.Status()
-		probe := lang.text(status)
-		if item.ConfigProblem == nil && item.Probe.Version != "" {
-			probe += " · " + item.Probe.Version
-		}
+		label, role := catalogListAvailability(item.Availability(now))
 		row := catalogListRow{
 			values: catalogListValues{
-				item.Name, selectorNamespace(item, lang), probe, item.Server, item.Group, strings.Join(item.Tags, ", "),
+				catalogListName:  item.Name,
+				catalogListProbe: lang.text(label),
+				catalogListGroup: item.Group,
+				catalogListTags:  strings.Join(item.Tags, ", "),
 			},
-			mark: currentMark(item.ID, defaultID), status: status,
+			mark: currentMark(item.ID, defaultID), role: role,
 		}
 		for i, value := range row.values {
 			row.values[i] = display(strings.TrimSpace(value))
 		}
 		marked = marked || row.mark != ""
-		hasAPI = hasAPI || row.values[catalogListAPI] != ""
 		hasGroup = hasGroup || row.values[catalogListGroup] != ""
 		hasTags = hasTags || row.values[catalogListTags] != ""
 		rows = append(rows, row)
 	}
 	wide := u.width >= uiWide
 	if wide {
-		if hasAPI {
-			columns = append(columns, catalogListAPI)
-		}
 		if hasGroup {
-			columns = append(columns, catalogListGroup)
+			layout.columns = append(layout.columns, catalogListGroup)
 		}
 		if hasTags {
-			columns = append(columns, catalogListTags)
+			layout.columns = append(layout.columns, catalogListTags)
 		}
 	}
-	layout.columns = columns
 	u.heading(fmt.Sprintf(lang.text("Managed entries  %d"), len(rows)))
 	ruleWidth := layout.measure(heading, rows)
 	layout.writeRow(heading, true)
@@ -119,7 +116,19 @@ func writeCatalogList(out io.Writer, lang language, defaultID string, items []di
 	if marked {
 		u.note(lang.text("* = global default"), uiPlain)
 	}
-	u.note(lang.text("Probe results are historical."), uiPlain)
+	u.note(lang.text("Availability is based on probes from the past 24 hours."), uiPlain)
+	u.note(lang.text("Run kubenav probe NAME|ID for details."), uiPlain)
+}
+
+func catalogListAvailability(outcome catalog.ProbeOutcome) (string, uiRole) {
+	switch outcome {
+	case catalog.ProbePassed:
+		return "available", uiSuccess
+	case catalog.ProbeFailed:
+		return "unavailable", uiFailure
+	default:
+		return "unknown", uiPlain
+	}
 }
 
 func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRow) int {
@@ -130,7 +139,7 @@ func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRo
 	for _, col := range l.columns {
 		width := cellWidth(heading.values[col])
 		for _, row := range rows {
-			width = max(width, cellWidth(row.values[col]))
+			width = max(width, cellWidth(l.value(row.values[col])))
 		}
 		spec := catalogListColumns[col]
 		ideal[col] = min(width, spec.max)
@@ -147,8 +156,8 @@ func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRo
 			remaining -= l.widths[col]
 		}
 	}
-	// 空间有限时先补足状态和名称，再扩展地址、命名空间与元数据。
-	for _, col := range []int{catalogListProbe, catalogListName, catalogListAPI, catalogListNamespace, catalogListGroup, catalogListTags} {
+	// 空间有限时先补足可用性和名称，再扩展分组与标签。
+	for _, col := range []int{catalogListProbe, catalogListName, catalogListGroup, catalogListTags} {
 		extra := min(ideal[col]-l.widths[col], remaining)
 		l.widths[col] += extra
 		remaining -= extra
@@ -165,7 +174,7 @@ func (l catalogListLayout) writeRow(row catalogListRow, header bool) {
 	}
 	for i, col := range l.columns {
 		width := l.widths[col]
-		value := l.clip(l.value(row.values[col]), width, col == catalogListAPI)
+		value := l.clip(l.value(row.values[col]), width, false)
 		var role uiRole
 		switch {
 		case header:
@@ -173,7 +182,7 @@ func (l catalogListLayout) writeRow(row catalogListRow, header bool) {
 		case col == catalogListName:
 			role = uiHeading
 		case col == catalogListProbe:
-			role = catalogListStatusRole(row.status)
+			role = row.role
 		}
 		line.WriteString(l.paint(value, role))
 		if i < len(l.columns)-1 {
@@ -187,52 +196,26 @@ func (l catalogListLayout) writeRow(row catalogListRow, header bool) {
 func (l catalogListLayout) writeDetails(row catalogListRow) {
 	indent := catalogListIndent + uiIndent
 	budget := l.width - len(indent)
-	if l.width < uiNarrow {
-		l.fields(indent, field("Namespace", row.values[catalogListNamespace]))
-	}
-	api := l.value(row.values[catalogListAPI])
-	label := func(col int) string { return l.label(catalogListColumns[col].label) + l.labelGap() }
-	format := func(col int, value string, width int) string {
-		prefix := label(col)
-		return l.clip(prefix, width, false) +
-			l.clip(value, width-cellWidth(prefix), col == catalogListAPI)
-	}
-	apiWidth := cellWidth(label(catalogListAPI) + api)
-	var metaCols []int
-	var metaWidth int
+	var fields []string
 	for _, col := range []int{catalogListGroup, catalogListTags} {
 		if value := row.values[col]; value != "" {
-			metaCols = append(metaCols, col)
-			metaWidth += len(catalogListGap) + cellWidth(label(col)+value)
+			label := l.label(catalogListColumns[col].label) + l.labelGap()
+			fields = append(fields, label+value)
 		}
 	}
-	if len(metaCols) == 0 {
-		fmt.Fprintln(l.out, indent+format(catalogListAPI, api, budget))
-		return
+	switch len(fields) {
+	case 1:
+		fmt.Fprintln(l.out, indent+l.clip(fields[0], budget, false))
+	case 2:
+		budget -= len(catalogListGap)
+		leftWidth, rightWidth := cellWidth(fields[0]), cellWidth(fields[1])
+		if leftWidth+rightWidth > budget {
+			// 任一字段较短时，把余量留给另一项；长分组不挤掉标签。
+			leftWidth = min(leftWidth, max(budget/2, budget-rightWidth))
+			rightWidth = budget - leftWidth
+		}
+		fmt.Fprintln(l.out, indent+l.clip(fields[0], leftWidth, false)+catalogListGap+l.clip(fields[1], rightWidth, false))
 	}
-
-	prefix := indent
-	if apiWidth+metaWidth <= budget {
-		prefix += format(catalogListAPI, api, apiWidth) + catalogListGap
-		budget -= apiWidth + len(catalogListGap)
-	} else {
-		fmt.Fprintln(l.out, indent+format(catalogListAPI, api, budget))
-	}
-	left := metaCols[0]
-	if len(metaCols) == 1 {
-		fmt.Fprintln(l.out, prefix+format(left, row.values[left], budget))
-		return
-	}
-	right := metaCols[1]
-	budget -= len(catalogListGap)
-	leftWidth := cellWidth(label(left) + row.values[left])
-	rightWidth := cellWidth(label(right) + row.values[right])
-	if leftWidth+rightWidth > budget {
-		// 任一字段较短时，把余量留给另一项；长分组不挤掉标签。
-		leftWidth = min(leftWidth, max(budget/2, budget-rightWidth))
-		rightWidth = budget - leftWidth
-	}
-	fmt.Fprintln(l.out, prefix+format(left, row.values[left], leftWidth)+catalogListGap+format(right, row.values[right], rightWidth))
 }
 
 func catalogListStatusRole(status string) uiRole {
