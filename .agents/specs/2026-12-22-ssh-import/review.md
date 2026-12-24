@@ -30,6 +30,8 @@ P2：在 [主线 verify](https://github.com/hzhq1255/kubenav/actions/runs/515081
 
 依赖边界检查通过。tmux 覆盖中英文路径、空格、多级目录、Esc 和 Ctrl+C 取消，返回 zsh 编辑器前核对 `stty -g`。集成后的全量及 CI 在 PR 记录。
 
+集成复核：`tui_dialog.go:133–185` 保留批量标签冲突时的错误样式和草稿，仅本地导入传入补全器。`tests/report.py:11` 只切换清单，不改阻断规则。原审阅代理复核通过。`make check`、定向 race 和 tmux 批次 `batch-20261224T044431Z-1rnq3pru` 的 `cli-lifecycle`、`tui-shared`、`zsh-sessions-protocol` 通过。
+
 # 0.5.0 · V07 离线 Schema 评审
 
 基线 `9892148`，V07-AC01。结论：通过。原独立审阅代理复核后 P0、P1 均为 0。对照[兼容契约](../../../docs/architecture.md#兼容契约)、[变更完整性](../../../docs/coding-rules.md#变更完整性)和[测试分层](../../../docs/testing.md)。四个入口共用实际 DTO，`current` 按旧映射的键顺序输出。只有终端层依赖反射库，未增加领域依赖、库读取或写入路径。

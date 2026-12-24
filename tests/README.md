@@ -40,7 +40,7 @@ unset QUALITY_BATCH
 
 显式批次不改变 `last-verify`。每个检查只能写入一次；改动源码、切换提交或复验时换新批次。不合并不同批次、工作区内容或 CI 尝试。`ci-` 前缀保留给 GitHub Actions。独立 Ubuntu 作业汇总同次运行证据，生成 Job Summary 和报告 Artifact。复算时把 Artifact 解压到 `results/quality-ci-运行号-尝试号/`，保留 `jobs.json`，在对应提交运行 `QUALITY_BATCH=ci-运行号-尝试号 make report`。若只重跑失败作业导致缺项，须重跑完整工作流。报告通过不等于已通过人工评审或获准发布。
 
-从 [0.4.5 冻结清单](../.agents/specs/2026-12-23-quality-closeout/issue.md)开始，`tests/report.py` 的 `SPEC` 指向当前版本。验收 ID 格式为 `需求ID-AC序号`，证据用空格分隔：`go:内部包路径.Test名称`、`py:模块.类.方法`、`e2e:清单ID`。只采集实际执行结果，不按测试文件存在与否判通过。未关联为 `UNCOVERED`，有引用但无结果为 `NOT_RUN`。报告分别展示验收关联数、通过数和语句覆盖率，缺同条件比较基线时显示 `N/A`。外部验证与人工评审单独记录在工作项，不能用自动化报告替代。
+`tests/report.py` 的 `SPEC` 指向 [0.5.0 冻结清单](../.agents/specs/2026-12-22-ssh-import/plan.md#验收追踪)，共 10 项需求、13 条验收条件。[0.4.5 清单](../.agents/specs/2026-12-23-quality-closeout/issue.md)保留供历史回归核对。验收 ID 格式为 `需求ID-AC序号`，证据用空格分隔：`go:内部包路径.Test名称`、`py:模块.类.方法`、`e2e:清单ID`。只采集实际执行结果，不按测试文件存在与否判通过。未关联为 `UNCOVERED`，有引用但无结果为 `NOT_RUN`。报告分别展示验收关联数、通过数和语句覆盖率，缺同条件比较基线时显示 `N/A`。外部验证与人工评审单独记录在工作项，不能用自动化报告替代。
 
 ### 安全检查
 
