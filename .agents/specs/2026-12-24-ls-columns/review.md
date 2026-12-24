@@ -1,5 +1,7 @@
 # V06 人读列表列序复核
 
+[#35](https://github.com/hzhq1255/kubenav/pull/35) 已合并为 `21593ee`。首轮三处旧断言由 `bc644c4` 修正；`32176c8` 修复 25 列状态截断并明确版本和地址来源。原审阅代理确认两条讨论均可解决。[本地全量](https://github.com/hzhq1255/kubenav/pull/35#issuecomment-8027429657)与[主线 CI](https://github.com/hzhq1255/kubenav/actions/runs/51551217687) 均通过。
+
 基线 `5e46e4b`。**通过，P0/P1 为 0。** 范围限于 `ls` 人读布局及其测试、文档。独立复审和全量检查另记在关联 PR。
 
 - `internal/terminal/catalog_list.go:79–120` 读取目录用例已有的命名空间、历史版本和服务地址。沿用 `Item.Availability` 和全局默认标记，不发起探测，不改变筛选或写入。地址通过 `kube.ServerOrigin` 去掉凭据、路径和查询参数。符合[编码规则](../../../docs/coding-rules.md)的外部输入边界。
