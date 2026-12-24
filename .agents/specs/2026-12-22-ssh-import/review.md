@@ -1,3 +1,15 @@
+# 0.5.0 · V07 离线 Schema 评审
+
+基线 `9892148`，V07-AC01。结论：通过。原独立审阅代理复核后 P0、P1 均为 0。对照[兼容契约](../../../docs/architecture.md#兼容契约)、[变更完整性](../../../docs/coding-rules.md#变更完整性)和[测试分层](../../../docs/testing.md)。四个入口共用实际 DTO，`current` 按旧映射的键顺序输出。只有终端层依赖反射库，未增加领域依赖、库读取或写入路径。
+
+- P1 `internal/terminal/schema.go:31–52`：处理字面值时，前置错误可能先触发 HOME 读取。`probe --all=bad --schema` 在空 HOME 下修前返回 HOME 错误。改由原命令选项集解析到最后一个候选词，两种顺序均拒绝；`--group --schema` 作为值时，后续错误仍走原中文诊断。`TestSchemaArguments`、`TestSchemaLiteralFlagDiagnostic` 修前失败，修后通过。
+- P2 `internal/terminal/schema.go:54`：反射库默认拒绝兼容新增字段。现允许扩展，保留所有必填约束。`TestSchemaOutputContract` 修前失败，修后通过。`probe_test.go:172` 把真实服务和身份输出集合与 Schema 枚举逐项比较，防止漂移。
+- P2 `internal/terminal/catalog_output.go:43,51`：补充配置不可读时命名空间为空、代理属于外部依赖的英文说明，未改数据。可空字段的说明从非空分支移到属性上，`null` 同样有说明。
+
+`invopop/jsonschema v0.14.0` 新增四个间接依赖，含 `ordered-map/v2` 引入的 `go.yaml.in/yaml/v4 v4.0.0-rc.2`。原 YAML 编码仍用 `sigs.k8s.io/yaml`。五项公开模块版本的 OSV 查询未命中；临时构建的 `govulncheck` 对照接入前后的模块清单，新增五项，无新增公告。标准库、`x/net` 和 `x/text` 仍有既有命中，不能代替 CI 的安全检查。
+
+`make check`、定向 Go/race、两版 gofmt、`go mod verify` 通过。独立 Python `jsonschema` 4.26 和 PyYAML 6.0.4 在临时 HOME、合成库、回环 API 上检查四份 Draft 2020-12 Schema 及实际 JSON/YAML，包含缺键反例、独立空引用、未探测时间、批量部分失败和 401。先采集 `v0.4.5` 再运行候选，14 组字节一致。外部校验不计入同批自动化引用。最终候选全量和 CI 在 PR 记录。
+
 # 0.5.0 · V06 离线列表评审
 
 基线 `a3af619`（与 `91ad76b` 同树），V06-AC01。结论：通过。原独立审阅代理已逐项复核，P0、P1 均为 0。对照[包职责和兼容契约](../../../docs/architecture.md)、[变更完整性](../../../docs/coding-rules.md)、[终端设计](../../../docs/design.md)与[测试分层](../../../docs/testing.md)。

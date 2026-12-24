@@ -1,6 +1,6 @@
 # `kubenav probe`
 
-> 核对基准：2026-12-24 / 0.5.0 V06
+> 核对基准：2026-12-24 / 0.5.0 V07
 
 在 `shell` 或 `run` 中不指定目标时，探测实际副本，不把结果写到可能已刷新的来源条目。指定受管目标时仍按其当前凭据探测和保存历史。
 
@@ -11,12 +11,14 @@
 ```sh
 kubenav probe [NAME|ID] [--timeout DURATION] [-o json|yaml]
 kubenav probe --all [--timeout DURATION] [-o json|yaml]
+kubenav probe --schema
 ```
 
 ## 选项
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
+| [`--schema`](help.md#离线-schema) | `false` | 单独使用，离线描述三种范围共用的结果数组。不发请求、不写历史，不接受目标、`--all`、超时或输出选项 |
 | `-o`、`--output` | 人读 | `json` 或 `yaml`，不接受显式 `table` |
 | `--all` | `false` | 探测全部受管条目，不能同时给名称 |
 | `--timeout` | `5s` | 单次探测超时，必须大于 `0` 且不超过 `1m` |

@@ -1,6 +1,6 @@
 # `kubenav ls`
 
-> 核对基准：2026-12-24 / 0.5.0 V06
+> 核对基准：2026-12-24 / 0.5.0 V07
 
 读取受管目录并输出名称优先的列表，支持模糊搜索、按元数据或 kubeconfig 引用筛选，以及 JSON/YAML 机器输出。命令不访问集群，也不在列表中显示完整 ID、context 或用户引用。
 
@@ -14,6 +14,7 @@ kubenav ls --namespace NAMESPACE [QUERY]
 kubenav ls --context CONTEXT [QUERY]
 kubenav ls --status STATUS [QUERY]
 kubenav ls -o json|yaml [QUERY]
+kubenav ls --schema
 ```
 
 以上条件可以组合使用，例如：
@@ -24,6 +25,8 @@ kubenav ls -o json --status available
 ```
 
 ## 选项
+
+[`ls --schema`](help.md#离线-schema) 离线描述条目数组，元素与 `show` 共用定义。单独使用，不接受查询、筛选或输出选项。空列表是 `[]`，未探测的 `probe.time` 是空字符串。
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
@@ -116,7 +119,7 @@ kubenav ls -o json --status available
 | `server` | string | API Server 地址 |
 | `cluster` | string | 集群引用 |
 | `user` | string | 用户引用，未配置为空串 |
-| `namespace` | string | 生效命名空间；未显式设置时为 `default` |
+| `namespace` | string | 生效命名空间；未显式设置时为 `default`，配置不可读时可为空串 |
 | `namespaceImplicit` | boolean | `true` 表示命名空间来自未设置时的默认值 |
 | `globalDefault` | boolean | `true` 表示全局软链指向该条目；不代表当前 shell 的 `KUBECONFIG` |
 | `status` | string | 生效状态（英文规范值）；配置无效时为 `invalid config` |
@@ -128,7 +131,7 @@ kubenav ls -o json --status available
 | `probe.status` | string | 上次持久化的探测状态，从未探测为空串 |
 | `probe.version` | string | 上次探测到的 Kubernetes 版本，未知为空串 |
 | `probe.time` | string | 上次探测时间，UTC RFC3339Nano；从未探测为空串 |
-| `dependencies` | string[] | 外部认证或证书依赖，正常为 `[]` |
+| `dependencies` | string[] | 外部认证程序、证书文件或代理等依赖，未发现时为 `[]` |
 
 - `status`、`probe.status` 和依赖值保持存储层的英文规范值，不随界面语言翻译。
 - `configProblem` 是错误原文；需要稳定判断时优先使用 `status`。

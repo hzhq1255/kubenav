@@ -38,6 +38,7 @@ kubenav --help
 | 提示符显示环境和命名空间 | [Bash、zsh 接入 Oh My Posh](references/oh-my-posh.md) |
 | 查看、切换、选择器和命名空间 | `ls`、`show NAME`、`use NAME`、`ns`、`tui`，见[使用场景](references/usage.md) |
 | 自动化和有效配置判断 | `current -o json`、`ls -o json`、`probe -o json`（0.5 起）、`path`，见[机器输出](references/machine-output.md) |
+| 离线确认输出字段（0.5 起） | `ls`、`show`、`current`、`probe` 单独加 `--schema`，不传目标或 `-o` |
 | 导入、刷新、修复损坏条目、备份、恢复或删除 | 操作前读[安全边界与恢复](references/safety.md) |
 | 切换无效或探测异常 | `current`、`probe NAME`，见[排障](references/troubleshooting.md) |
 

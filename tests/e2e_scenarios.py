@@ -542,7 +542,8 @@ def zsh_sessions_protocol(s):
               "_kubenav_complete && (( ${offered[(Ie)restore]} && ${offered[(Ie)shell]} "
               "&& ! ${offered[(Ie)alpha]} )); offered=(); words=(kubenav current --); CURRENT=3; "
               "_kubenav_complete && (( ${offered[(Ie)--get-config-name]} && ${offered[(Ie)--get-context]}"
-              " && ${offered[(Ie)--get-user]} && ${offered[(Ie)--get-cluster]} )))", pane=alpha)
+              " && ${offered[(Ie)--get-user]} && ${offered[(Ie)--get-cluster]} "
+              " && ${offered[(Ie)--schema]} )))", pane=alpha)
     complete = "".join(f"{entry}\n{name}\n" for name, entry in
                        sorted(ids.items(), key=lambda item: item[1])).encode()
     for language in ("en", "zh-CN"):
@@ -1273,6 +1274,8 @@ def previous_v2_protocol(s):
         (("__complete",), 0), (("path", "alpha"), 0),
         (("ls", "-o", "json"), 0), (("ls", "-o", "yaml"), 0),
         (("current", "--prompt"), 0), (("show", "alpha", "-o", "json"), 0),
+        (("show", "alpha", "-o", "yaml"), 0),
+        (("current", "-o", "json"), 0), (("current", "-o", "yaml"), 0),
         (("show", "absent", "-o", "json"), 1),
         (("run", "alpha", "-n", "other", "--", "kubenav", "current", "--get-namespace"), 0),
     ]:

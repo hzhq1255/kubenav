@@ -51,9 +51,15 @@ var zhCN = map[string]string{
 	"Interactive shell executable":                "交互式 Shell 可执行文件",
 	"Namespace for this copy":                     "指定副本的命名空间",
 	"Output format: json or yaml":                 "输出格式：json 或 yaml",
-	"Switched session":                            "已切换当前会话",
-	"Only this session was updated.":              "仅更新当前会话。",
-	"Session cleanup failed":                      "会话清理失败",
+
+	"Print the JSON Schema offline; use alone. Array of entries; status is not live.":                   "离线输出 JSON Schema，须单独使用。条目数组中的 status 不是实时探测结果。",
+	"Print the JSON Schema offline; use alone. One ls entry, no target needed.":                         "离线输出 JSON Schema，须单独使用。描述 ls 的单个条目，无需指定目标。",
+	"Print the JSON Schema offline; use alone. entry and globalDefault may each be null.":               "离线输出 JSON Schema，须单独使用。entry 和 globalDefault 可分别为 null。",
+	"Print the JSON Schema offline; use alone. Results form an array; success does not prove identity.": "离线输出 JSON Schema，须单独使用。结果为数组，success 不代表身份已验证。",
+
+	"Switched session":               "已切换当前会话",
+	"Only this session was updated.": "仅更新当前会话。",
+	"Session cleanup failed":         "会话清理失败",
 	"session marker and KUBECONFIG do not match; no changes made; exit the session and retry": "会话标记与 KUBECONFIG 不匹配，未执行切换或写入。请退出会话后重试。",
 	"cannot start shell inside run":                                "不能在 run 内启动独立会话。",
 	"exit the session before specifying --shell":                   "请先退出当前会话再指定 --shell。",

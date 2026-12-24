@@ -211,29 +211,13 @@ func (a app) newCurrentCommand() *cobra.Command {
 	return cmd
 }
 
-type entryRef struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
 func (a app) currentMachine(format catalogOutputFormat) error {
 	env := os.Getenv("KUBECONFIG")
 	cur, err := a.environment.Current(env)
 	if err != nil {
 		return err
 	}
-	var entry, global *entryRef
-	if cur.Managed != nil {
-		entry = &entryRef{cur.Managed.ID, cur.Managed.Name}
-	}
-	if cur.Global != nil {
-		global = &entryRef{cur.Global.ID, cur.Global.Name}
-	}
-	d := cur.Details
-	return writeMachine(a.out, map[string]any{
-		"scope": cur.Scope, "entry": entry, "globalDefault": global, "configPaths": cur.Sources,
-		"effective": map[string]any{"context": d.Context, "namespace": d.Namespace, "namespaceImplicit": d.NamespaceImplicit, "cluster": d.Cluster, "user": d.User, "server": d.Server},
-	}, format)
+	return writeMachine(a.out, currentObject(cur), format)
 }
 
 func (a app) current(mode currentOutput) error {

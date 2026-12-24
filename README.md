@@ -43,6 +43,7 @@ kubenav run dev -- kubectl get pods   # 仅为这次执行创建副本
 kubenav path                          # 当前配置入口；加名称或 ID 查受管路径
 kubenav show dev -o json              # 与 ls -o json 中的单条对象一致
 kubenav current -o yaml               # 作用域、来源、全局默认、实际值和路径
+kubenav current --schema              # 离线查看 JSON Schema，无需配置库
 kubenav current                       # 查看实际生效的 context 和来源
 kubenav current --get-config-name     # 只输出配置名称
 kubenav current --get-context         # 只输出 context 名称
@@ -127,6 +128,8 @@ kubenav rm dev
 ```
 
 自动化使用 [`probe -o json` 或 `-o yaml`](docs/reference/cli/probe.md#机器协议)。单目标也返回数组。退出 `1` 时先检查 stdout 是否为空：已完成的结果仍可读取，未能探测或保存历史的目标看 stderr。`success` 不代表拥有业务权限。
+
+`ls`、`show`、`current`、`probe` 可单独使用 [`--schema`](docs/reference/cli/help.md#离线-schema) 导出 JSON Schema Draft 2020-12。例如 `kubenav probe --schema` 不访问集群。不要同时指定目标、筛选或 `-o`。
 
 人读模式为每个目标输出一条结果，分开显示服务状态、Kubernetes 版本、身份检查和尝试过的检查接口。例如 `v1:404 → v1beta1:201` 表示新版端点不存在、旧版端点成功返回；`—` 表示没有对应结果。
 

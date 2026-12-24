@@ -1,6 +1,6 @@
 # 查询、筛选与机器输出
 
-> 核对基准：2026-12-24 / 0.5.0 V06
+> 核对基准：2026-12-24 / 0.5.0 V07
 
 场景：库里有多个集群，你想按标签、命名空间或 context 缩小范围，再把结果交给 `jq`/`yq` 或脚本消费。`kubenav ls` 负责这两件事：人读列表和稳定机器输出。
 
@@ -48,6 +48,15 @@ kubenav ls --group platform --tag prod west   # 先筛选，再在结果里搜�
 选项要放在搜索词之前：`kubenav ls --group platform west`。写成 `kubenav ls west --group platform` 时，`--group` 会被当作搜索词的一部分。
 
 ## 给脚本用 JSON / YAML
+
+先用同一版本的 `kubenav` 导出契约，再获取数据。例如：
+
+```sh
+kubenav ls --schema > entries.schema.json
+kubenav ls --group dev -o json > entries.json
+```
+
+用支持 Draft 2020-12 的校验器检查 `entries.json`；若选择 YAML，先解码再校验。`show --schema` 描述单个对象，`current --schema` 中两个条目引用允许为 `null`，`probe --schema` 描述数组。导出时不要带目标、筛选或 `-o`。详见[离线 Schema](../reference/cli/help.md#离线-schema)。
 
 ```sh
 kubenav ls -o json
