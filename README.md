@@ -67,7 +67,9 @@ kubenav tui                           # 打开全屏终端管理界面
 
 `current --get-*` 每次只接受一个选项，成功时输出一行，不带字段标签。`--get-config-name` 对受管配置返回条目名称，对库外配置返回 context 名称。当前 context 未配置用户时，`--get-user` 输出空行；它不会向集群查询实际身份。`--get-namespace` 在未设置命名空间时输出 `default`，适合直接用于提示符。
 
-`ls` 支持 `--group`、`--tag`、`--namespace`、`--context` 和 `--status` 精确筛选，条件之间以及与搜索词之间都是 AND。`ls -o json` 或 `ls -o yaml` 输出稳定的条目数组，字段包含 ID、context、命名空间、来源、探测历史和全局默认标记；空结果输出 `[]`，不会混入提示文字。
+`ls` 离线显示名称、分组、标签、可用性和全局默认标记。配置损坏时显示「不可用」；否则参考最近 24 小时内的探测整体结论。文件被外部修改、没有结论或已满 24 小时显示「未知」。查看配置详情用 `kubenav show ID`，重新检查用 `kubenav probe ID`。
+
+`ls` 支持 `--group`、`--tag`、`--namespace`、`--context` 和 `--status` 精确筛选，条件之间以及与搜索词之间都是 AND。`--status` 仍筛选服务状态，所以服务正常但认证失败的条目也能匹配 `--status available`。`ls -o json` 或 `ls -o yaml` 输出稳定的条目数组，字段包含 ID、context、命名空间、来源、探测历史和全局默认标记；空结果输出 `[]`，不会混入提示文字。
 
 首次运行时，KubeNav 会在 `~/.config/kswitch/config.json`（有 `XDG_CONFIG_HOME` 时在其 `kswitch` 子目录）生成默认设置。为了兼容已安装的 Go 版，此目录名不随命令改名：
 
@@ -130,7 +132,7 @@ kubenav rm dev
 
 探测以 **API Server 是否可用** 为准：读取 `/version`，能返回合法版本即为服务可用。受管历史分别保存服务状态和整体结论，不保存身份检查过程。每个目标一份结果：名称、服务状态、Kubernetes 版本、身份检查和检查接口尝试链。交互终端用语义颜色区分状态（可用绿色、失败红/黄）；管道或 `NO_COLOR` 下保持纯文本。
 
-身份检查是附注信息：通过 `SelfSubjectReview` 查询 API Server 识别到的身份，参考 [`kubectl auth whoami`](https://github.com/kubernetes/kubectl/blob/v0.31.0/pkg/cmd/auth/whoami.go)，按 `v1`、`v1beta1`、`v1alpha1` 的顺序尝试；KubeNav 仅在端点返回 `404`、`405` 或 `410` 时，才会在同一超时内尝试下一版。旧集群没有该接口时显示「身份检查接口不可用」，但服务可用仍算成功。身份检查返回 `401` 或匿名身份表示凭据不可用，整体判定失败；权限不足、响应异常等其他身份结果只作提示。探测不运行 kubeconfig 外部认证程序，`ls` 只显示最近一次服务状态，不发请求。
+通过 `SelfSubjectReview` 查询 API Server 识别到的身份，参考 [`kubectl auth whoami`](https://github.com/kubernetes/kubectl/blob/v0.31.0/pkg/cmd/auth/whoami.go)，按 `v1`、`v1beta1`、`v1alpha1` 的顺序尝试；KubeNav 仅在端点返回 `404`、`405` 或 `410` 时，才会在同一超时内尝试下一版。旧集群没有该接口时显示「身份检查接口不可用」，但服务可用仍算成功。身份检查返回 `401` 或匿名身份表示凭据不可用，整体判定失败；权限不足、响应异常等其他身份结果只作提示。探测不运行 kubeconfig 外部认证程序。
 
 删除前会显示全局默认和本会话 `KUBECONFIG` 中可查到的引用，并要求确认。全局默认必须先切走；其他终端的引用无法枚举。
 

@@ -994,7 +994,7 @@ func TestChineseTUILocalizesWorkflowAndPreservesData(t *testing.T) {
 	quit()
 
 	if got := invoke(t, "", "ls", "--status", "not probed"); !strings.Contains(got, "Backup") ||
-		!strings.Contains(got, "研发") || !strings.Contains(got, "未探测") {
+		!strings.Contains(got, "研发") || !strings.Contains(got, "未知") || strings.Contains(got, "未探测") {
 		t.Fatalf("localized UI altered stored data or CLI formatting:\n%s", got)
 	}
 }

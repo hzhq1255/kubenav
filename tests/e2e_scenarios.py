@@ -1058,8 +1058,11 @@ def probe_cases(s, api, cluster):
     }], "服务成功但认证失败仍返回单元素数组，整体结论为失败")
     verify_requests(begin, "denied")
     begin = request_count()
-    s.command(("ls", "--status", "available"), expected=("denied", "forbidden", "slow", "v1.35.7"),
-              absent=("tls",))
+    listing = s.command(("ls", "--status", "available"), expected=("denied", "forbidden", "slow", "24", "probe"),
+                        absent=("tls", "v1.35.7", "127.0.0.1"))
+    s.check(re.search(r"(?m)^\s*denied\s+unavailable\b", listing) and
+            re.search(r"(?m)^\s*\*\s+allowed\s+available\b", listing),
+            "服务状态筛选保留认证失败项，按最近整体结论标识可用性与全局默认")
     s.command(("show", allowed), expected=("available", "v1.35.7"))
     verify_requests(begin)
     library_before = s.config_files()
@@ -1268,6 +1271,7 @@ def previous_v2_protocol(s):
     comparisons = []
     for args, code in [
         (("__complete",), 0), (("path", "alpha"), 0),
+        (("ls", "-o", "json"), 0), (("ls", "-o", "yaml"), 0),
         (("current", "--prompt"), 0), (("show", "alpha", "-o", "json"), 0),
         (("show", "absent", "-o", "json"), 1),
         (("run", "alpha", "-n", "other", "--", "kubenav", "current", "--get-namespace"), 0),

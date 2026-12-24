@@ -199,7 +199,7 @@ func TestSearchAmbiguityAndEffectiveCurrent(t *testing.T) {
 	}
 	all := entries(t, env.store)
 	out := invoke(t, "", "ls", "--group", "BLUE", "bl wst")
-	if !strings.Contains(out, "https://one.example.invalid") || !strings.Contains(out, "https://two.example.invalid") {
+	if strings.Count(out, "Shared") != 2 || !strings.Contains(out, "blue") || !strings.Contains(out, "west") || strings.Contains(out, "example.invalid") {
 		t.Fatalf("search by group and tag did not match:\n%s", out)
 	}
 	if out := invoke(t, "", "ls", "--group", "other", "bl wst"); strings.Contains(out, "Shared") {

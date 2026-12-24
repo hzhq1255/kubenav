@@ -1,3 +1,13 @@
+# 0.5.0 · V06 离线列表评审
+
+基线 `a3af619`（与 `91ad76b` 同树），V06-AC01。结论：通过。原独立审阅代理已逐项复核，P0、P1 均为 0。对照[包职责和兼容契约](../../../docs/architecture.md)、[变更完整性](../../../docs/coding-rules.md)、[终端设计](../../../docs/design.md)与[测试分层](../../../docs/testing.md)。
+
+- `internal/commands/directory/catalog.go:55–68`：初版会把旧凭据的结论显示在合法外改后的配置上。`TestCatalogAvailabilityAfterExternalEdit` 修前在换 API 和换 token 两例失败，修后损坏优先，摘要变化返回未知。真实临时库验证目录摘要、历史、文件字节不变。`Status()` 仍用于筛选和机器协议。
+- `internal/terminal/catalog_list.go:119–120`：无目标的 `probe` 检查当前环境，不一定是列表条目。中英文提示已指定名称或 ID。整表只取一次时间，TUI 和选择器不使用此列。
+- `docs/guides/query-and-output.md:94`、`docs/reference/cli/tui.md:22`、`skills/kubenav/references/troubleshooting.md:11`：修正旧列说明、全屏服务状态和匿名身份失败的解释。
+
+`make check` 通过。目录包与终端定向 Go/race 覆盖 24 小时边界、401、60/80/120 列、中英文与非 TTY。隔离环境用 `v0.4.5` 建库，比较全量和带筛选的 JSON/YAML，字节一致 4/4；`probe-loopback` 和 `previous-v2-protocol` 通过。最终全量与 CI 按候选提交在 PR 记录。
+
 # 0.5.0 · V05 探测协议与历史评审
 
 基线 `a971587`，V05-AC01、V05-AC02。对照[架构的切换与状态、兼容契约](../../../docs/architecture.md)、[写入和变更完整性](../../../docs/coding-rules.md)及[验证分层](../../../docs/testing.md)。结论：通过。存储、探测两位原审阅者分别复核，剩余 P0、P1 均为 0。`make check` 退出 0；候选全量验证和 CI 另在 PR 按提交记录。

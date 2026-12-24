@@ -159,7 +159,7 @@ func TestCLIEmptyListAndFlowRouting(t *testing.T) {
 	}
 	invoke(t, "y", "import", "--no-edit", path)
 	if got := invoke(t, "", "ls", "missing"); !strings.Contains(got, "No matching contexts") ||
-		strings.Contains(got, "library is empty") || strings.Contains(got, "STATUS") {
+		strings.Contains(got, "library is empty") || strings.Contains(got, "AVAILABILITY") {
 		t.Fatalf("零匹配不是空库，也不应留表头：%q", got)
 	}
 	t.Setenv("TERM", "dumb")

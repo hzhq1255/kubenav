@@ -58,8 +58,8 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 	assertOutput(output, "导入来源", "本地 kubeconfig 路径", "选择上下文")
 	output = invoke(t, "\n生产环境\n研发\n标签\n说明\n是\n", "import", source)
 	assertOutput(output, "名称", "分组", "导入预览", "直接回车取消", "已保存 1 个条目")
-	assertOutput(invoke(t, "", "ls", "--status", "未探测"), "名称", "状态", "命名空间", "生产环境", "研发", "未探测")
-	assertOutput(invoke(t, "", "ls", "--status", "not probed"), "状态", "生产环境")
+	assertOutput(invoke(t, "", "ls", "--status", "未探测"), "名称", "可用性", "生产环境", "研发", "未知", "24", "probe")
+	assertOutput(invoke(t, "", "ls", "--status", "not probed"), "可用性", "生产环境")
 	item := entries(t, env.store)[0]
 	assertOutput(invoke(t, "", "show", item.ID), "集群引用：cluster", "描述：说明")
 	assertOutput(invoke(t, "", "use", item.ID), "已切换全局默认：生产环境")
@@ -80,5 +80,5 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 		t.Fatalf("expected localized default guard, got %v", err)
 	}
 	put(t, env.settingsPath, `{"language":"en","futureSetting":true}`)
-	assertOutput(invoke(t, "", "ls"), "STATUS", "not probed", "生产环境")
+	assertOutput(invoke(t, "", "ls"), "AVAILABILITY", "unknown", "生产环境")
 }

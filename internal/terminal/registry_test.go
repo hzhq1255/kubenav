@@ -29,7 +29,7 @@ func TestRootCommandRouting(t *testing.T) {
 		}
 	}
 	if got := invoke(t, "", "ls"); !strings.Contains(got, "\n  ls ") ||
-		!strings.Contains(got, "https://registry.example.invalid") || strings.Contains(got, "Global default:") {
+		!strings.Contains(got, "unknown") || strings.Contains(got, "https://registry.example.invalid") || strings.Contains(got, "Global default:") {
 		t.Errorf("registered command must take precedence over an entry named ls: %q", got)
 	}
 	for _, args := range [][]string{{"-e", "ls"}, {"--env", "ls"}, {"use", "--env", "ls"}} {

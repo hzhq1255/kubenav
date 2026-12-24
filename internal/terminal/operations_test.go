@@ -73,7 +73,14 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 		t.Fatalf("probe did not run both checks and fall back for the unsupported review API: %d", count)
 	}
 	out := invoke(t, "", "ls", "--status", kube.Available)
-	if !strings.Contains(out, "rejected") || !strings.Contains(out, "allowed") || !strings.Contains(out, "v1.35.0") ||
+	states := make(map[string]string)
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && (fields[0] == "allowed" || fields[0] == "rejected") {
+			states[fields[0]] = fields[len(fields)-1]
+		}
+	}
+	if states["allowed"] != "available" || states["rejected"] != "unavailable" || strings.Contains(out, "v1.35.0") ||
 		strings.Contains(invoke(t, "", "ls", "--status", kube.Authentication), "rejected") || requests.Load() != count {
 		t.Fatalf("list failed to show stored results without live requests: %s", out)
 	}
