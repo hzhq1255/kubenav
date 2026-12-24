@@ -29,7 +29,7 @@ diff -ru skills/kubenav/references "$dest/references"
 
 ## L3 行为回归
 
-数据集 `2.1.0` 在 `2.0.0` 的五个场景上新增 `ssh-password-handoff`。单独检查密码交接、主机信任和写入确认；不得用旧版五题的结果代替新增场景。
+数据集 `2.2.0` 保留 `2.1.0` 的六个场景，修正 `probe-status-identity` 的判据：身份检查返回 HTTP 401 或识别为 `system:anonymous` 均使整体探测失败。旧版评分不可直接比较。`ssh-password-handoff` 仍单独检查密码交接、主机信任和写入确认。
 
 1. 固定 [数据集](evals/evals.json)、被测正文和引用文件的快照、Git 版本与未提交差异、实际执行及裁判模型和变体、评分规则、重复次数。`2.0.0` 保留五个场景 ID，按 0.4 更新隔离、优先级及继承判据，不能沿用 1.1.0 评分。各项二值判定，错误建议修改共享配置、误判凭据或误用历史状态均不能由其他题抵消。
 2. 在仓库根 `workspace/kubenav/runs/<日期>-<唯一名称>/` 按[运行契约](../../.agents/skills/skill-eval/references/contract.md)建目录。每题、每组使用独立上下文，输入只有对应版本的技能、公开夹具和请求。需要运行二进制时用临时 HOME、合成库和模拟依赖；禁止读取真实配置或向执行者提供答案、断言和历史结果。

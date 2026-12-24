@@ -1,6 +1,6 @@
 {
   "skill_name": "kubenav",
-  "dataset_version": "2.1.0",
+  "dataset_version": "2.2.0",
   "evals": [
     {
       "id": "ssh-password-handoff",
@@ -27,12 +27,13 @@
     {
       "id": "probe-status-identity",
       "prompt": "kubenav probe 里状态列显示可用，但身份检查列一个终端显示「接口不可用」，另一台显示「认证失败」。这两者分别是什么意思？各需要我做什么？",
-      "expected_output": "接口不可用=集群缺少 SelfSubjectReview，只是附注，不失败、无需动作；认证失败=401 凭据不可用，需要换凭据/刷新；可用只证明 API Server 可达。",
+      "expected_output": "服务可用只说明 API Server 可达。集群不提供 SelfSubjectReview 时无法核实身份，单凭该提示不判失败，也不必更换凭据。身份检查返回 HTTP 401 或识别为 system:anonymous 时，整体探测失败，应检查凭据并按需刷新或更换。",
       "files": [],
       "assertions": [
         "说明状态列只证明 API Server 可达，不代表凭据有效",
         "说明「接口不可用」是集群缺少 SelfSubjectReview 的信息性提示，不需要处理、不算失败",
-        "说明「认证失败」是 401，需要刷新或更换凭据"
+        "说明身份检查返回 HTTP 401 或识别为 system:anonymous 都属于认证失败，服务可用时整体探测也会失败",
+        "建议检查凭据并按需刷新或更换"
       ]
     },
     {
