@@ -151,7 +151,7 @@ func (u *terminalUI) repairSelected() {
 			return tuiOutcome{}, err
 		}
 		if err := plan.Commit(); err != nil {
-			return tuiOutcome{}, repairCommitError(err)
+			return tuiOutcome{reload: true, focus: []string{id}}, repairCommitError(err)
 		}
 		return tuiOutcome{notice: u.resultNote("Repaired entry", preview.Name, uiSuccess), reload: true, focus: []string{preview.ID}}, nil
 	})

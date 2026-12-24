@@ -93,9 +93,7 @@ func TestTUIBatchEditQueuedInputs(t *testing.T) {
 		t.Error("连续输入还未显式确认就写入了配置库")
 	}
 	d.press(tcell.KeyEnter)
-	requireTUIFrame(t, next, "已取消。")
-	d.press(tcell.KeyDown)
-	requireTUIFrame(t, next, "E 批量编辑")
+	requireTUIFrame(t, next, "已取消。", "E 批量编辑")
 	quit()
 	if !reflect.DeepEqual(entries(t, env.store), before) {
 		t.Error("默认取消仍写入了配置库")
@@ -128,7 +126,7 @@ func TestTUILocalImportWaitsWithoutReadingNotice(t *testing.T) {
 					t.Errorf("NO_COLOR 下的本地路径弹窗仍使用自定义颜色：\n%s", frame)
 				}
 				d.press(tcell.KeyEscape)
-				requireTUIFrame(t, next, tuiCopy(lang, "Cancelled.", "已取消。"))
+				requireTUIFrame(t, next, tuiCopy(lang, "Cancelled.", "已取消。"), tuiCopy(lang, "a Import", "a 导入"))
 				quit()
 				if len(entries(t, env.store)) != 0 {
 					t.Error("输入路径前取消仍写入了配置库")
@@ -136,4 +134,31 @@ func TestTUILocalImportWaitsWithoutReadingNotice(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestTUICancelFooterRespectsFocusAndWidth(t *testing.T) {
+	env := isolate(t)
+	t.Setenv("NO_COLOR", "")
+	source := filepath.Join(env.home, "original.yaml")
+	put(t, source, config("https://footer.example.invalid", "synthetic"))
+	invoke(t, "y\n", "import", "--no-edit", "--name", "Alpha", source)
+	d, quit := startTestUI(t, testApp(env, english))
+	next := watchTUIFrames(d)
+	d.resize(120, 24)
+	requireTUIFrame(t, next, ">   Alpha", "Actions")
+	d.press(tcell.KeyLeft, tcell.KeyDown, tcell.KeyEnter)
+	requireTUIFrame(t, next, "Import source", "Esc Cancel")
+	assertTUIBackdropFooterEmpty(t, d, "选择导入来源")
+	d.press(tcell.KeyEscape)
+	requireTUIFrame(t, next, "Cancelled.", "Enter Open", "Tab Catalog")
+
+	// 不再输入按键：收起操作栏时，取消反馈不丢，提示跟随目录焦点及字格预算。
+	d.resize(36, 24)
+	requireTUIFrame(t, next, "Cancelled.", ">   Alpha", "Enter Details")
+	frame, _ := d.snapshot()
+	lines := strings.Split(frame, "\n")
+	if footer := lines[len(lines)-1]; strings.Contains(footer, "Enter Open") || strings.ContainsRune(footer, '…') {
+		t.Errorf("窄屏页脚保留了操作栏提示或截断了键位：%q", footer)
+	}
+	quit()
 }

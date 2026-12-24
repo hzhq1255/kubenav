@@ -61,6 +61,7 @@ type terminalUI struct {
 	sideVisible, tooSmall                 bool
 
 	notice, busyNotice tuiNote
+	cancelled          bool
 	busy               bool
 	cancelBusy         func()
 	dialogKey          func(*tcell.EventKey) *tcell.EventKey
@@ -543,7 +544,6 @@ func (u *terminalUI) renderDetails() {
 
 func (u *terminalUI) renderKeys() {
 	lang := u.backend.lang
-	tr := lang.text
 	width := max(u.width-2, 1)
 	note := u.notice
 	var text string
@@ -562,11 +562,27 @@ func (u *terminalUI) renderKeys() {
 		}
 	case note.text != "":
 		text = note.text
-	case u.sidebar.HasFocus():
-		text = tuiCopy(lang, "Enter Open  Tab Catalog  ? Help", "Enter 打开  Tab 目录  ? 帮助")
+	case u.cancelled:
+		text = tuiCopy(lang, "Cancelled.", "已取消。")
+		const gap = "  ·  "
+		if keys := u.navigationKeys(width - cellWidth(text+gap)); keys != "" {
+			text += gap + keys
+		}
 	default:
+		text = u.navigationKeys(width)
+	}
+	u.keys.SetText(u.theme.paint(clipCells(display(text), width, false, "…"), note.role))
+}
+
+func (u *terminalUI) navigationKeys(width int) string {
+	lang := u.backend.lang
+	tr := lang.text
+	var keys []string
+	if u.sideVisible && u.sidebar.HasFocus() {
+		keys = []string{tuiCopy(lang, "Enter Open", "Enter 打开"), tuiCopy(lang, "Tab Catalog", "Tab 目录"), tr("? Help")}
+	} else {
 		item, visible := u.selected()
-		var keys, optional []string
+		var optional []string
 		switch {
 		case len(u.checked) > 0:
 			if visible {
@@ -598,14 +614,19 @@ func (u *terminalUI) renderKeys() {
 		if len(u.checked) > 0 {
 			optional = append(optional, tr("/ Search"))
 		}
-		text = strings.Join(keys, "  ")
-		for _, key := range optional {
-			if next := text + "  " + key; cellWidth(next) <= width {
-				text = next
-			}
+		keys = append(keys, optional...)
+	}
+	var text string
+	for _, key := range keys {
+		next := key
+		if text != "" {
+			next = text + "  " + key
+		}
+		if cellWidth(next) <= width {
+			text = next
 		}
 	}
-	u.keys.SetText(u.theme.paint(clipCells(display(text), width, false, "…"), note.role))
+	return text
 }
 
 func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
@@ -634,7 +655,7 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 	if !u.sideVisible && u.sidebar.HasFocus() {
 		u.focus(u.table)
 	}
-	u.notice = tuiNote{}
+	u.clearNotice()
 	u.renderKeys()
 	switch event.Key() {
 	case tcell.KeyTab, tcell.KeyBacktab:

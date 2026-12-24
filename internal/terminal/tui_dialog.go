@@ -693,13 +693,19 @@ func (u *terminalUI) setBusy(text string) {
 }
 
 func (u *terminalUI) showCancelled() {
-	u.notice = tuiNote{tuiCopy(u.backend.lang, "Cancelled.", "已取消。"), uiPlain}
+	u.notice = tuiNote{}
+	u.cancelled = true
 	u.renderKeys()
+}
+
+func (u *terminalUI) clearNotice() {
+	u.notice = tuiNote{}
+	u.cancelled = false
 }
 
 func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error)) {
 	u.busy = true
-	u.notice = tuiNote{}
+	u.clearNotice()
 	u.setBusy(tuiCopy(u.backend.lang, "Reading…", "正在读取…"))
 	go func() {
 		result, err := operation()

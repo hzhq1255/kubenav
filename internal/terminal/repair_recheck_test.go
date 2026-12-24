@@ -145,3 +145,83 @@ func TestTUIRepairRecheckUpdatesStaleCatalog(t *testing.T) {
 		})
 	}
 }
+
+func TestTUIRepairStaleCommitRefreshesCatalogWithoutReplacingSameName(t *testing.T) {
+	unsetShellMarker(t)
+	env := isolate(t)
+	a := testApp(env, english)
+	importEntry := func(name, source, data string) string {
+		t.Helper()
+		put(t, source, data)
+		invoke(t, "y\n", "import", "--no-edit", "--name", name, source)
+		id, err := a.exact(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	readFile := func(path string) string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	alpha := importEntry("alpha", filepath.Join(env.home, "alpha.yaml"), config("https://alpha.example.invalid", "synthetic-alpha"))
+	invoke(t, "", "use", alpha)
+	controlPath := env.store.Path(alpha)
+	controlBefore := readFile(controlPath)
+
+	source := filepath.Join(env.home, "gamma.yaml")
+	original := strings.ReplaceAll(config("https://gamma.example.invalid", "synthetic-gamma"), "shared", "gamma")
+	oldID := importEntry("gamma", source, original)
+	oldPath := env.store.Path(oldID)
+	oldBefore := readFile(oldPath)
+	put(t, oldPath, repairTestBroken)
+
+	d, quit := startTestUI(t, a)
+	d.expect("2/2 contexts", "invalid config")
+	d.press(tcell.KeyDown)
+	d.expect(">   gamma", "F Repair")
+	d.typeText("F")
+	d.expect("Repair · local kubeconfig")
+	d.typeText(source)
+	d.press(tcell.KeyEnter)
+	d.expect("Repair preview", "ID: "+oldID, "> Cancel", "[y/N]")
+
+	// 锁内删除要求文件有效。预览出现后，在另一入口恢复、删除并用同名同 context 重建。
+	put(t, oldPath, oldBefore)
+	invoke(t, "y\n", "rm", oldID)
+	replacement := strings.ReplaceAll(config("https://replacement.example.invalid", "synthetic-replacement"), "shared", "gamma")
+	replacement = strings.Replace(replacement, "namespace: team", "namespace: replacement", 1)
+	newID := importEntry("gamma", filepath.Join(env.home, "replacement.yaml"), replacement)
+	if newID == oldID {
+		t.Fatal("同名重建必须产生新 ID")
+	}
+	newPath := env.store.Path(newID)
+	newBefore := readFile(newPath)
+
+	d.typeText("y")
+	d.expect("Could not complete repair entry", "cannot commit repair", "Enter / Esc Close")
+	d.forbid("Repaired entry", "synthetic-gamma", "synthetic-replacement")
+	d.press(tcell.KeyEscape)
+	d.expect("Enter Details")
+	frame, _ := d.snapshot()
+	if !strings.Contains(frame, "replacement") {
+		t.Error("关闭修复失败提示后，目录未显示同名新条目")
+	}
+	for _, stale := range []string{"invalid config", "F Repair"} {
+		if strings.Contains(frame, stale) {
+			t.Errorf("关闭修复失败提示后，目录仍显示旧条目的 %q", stale)
+		}
+	}
+	quit()
+
+	assertRepairTestFile(t, controlPath, controlBefore)
+	assertRepairTestFile(t, newPath, newBefore)
+	if _, err := os.Stat(oldPath); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("旧预览不应恢复已删除条目的文件：%v", err)
+	}
+	assertRepairTestNoRescue(t, env.store.RootPath())
+}
