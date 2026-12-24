@@ -12,6 +12,7 @@ from unittest.mock import patch
 import benchmark
 import check_skills
 import coverage
+import e2e
 import quality
 import security
 
@@ -20,6 +21,13 @@ import check_boundaries as boundaries
 
 
 class QualityTests(unittest.TestCase):
+    def test_manual_cases_are_separate(self):
+        cases = e2e.read_cases(e2e.ROOT / "tests/e2e-manual.jsonl")
+        ids = [case["id"] for case in cases]
+        self.assertTrue(ids)
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(set(ids).isdisjoint(e2e.SCENARIOS))
+
     def test_scanner_tools(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(Path, 'cwd', return_value=Path(tmp)), \
                 patch.dict(security.TOOLS, {'example.org/cmd/demo': 'v1.0.0'}, clear=True), \
