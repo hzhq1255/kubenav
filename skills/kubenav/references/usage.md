@@ -22,6 +22,7 @@ kubenav probe --all [--timeout 5s]
 kubenav import FILE [--refresh]
 kubenav import --legacy
 kubenav import --ssh HOST [--remote-path PATH]
+kubenav repair ID --from FILE  # 0.5 起，仅修复损坏条目，须确认救援位置
 kubenav backup FILE          # 拒绝覆盖已有文件
 kubenav restore --to DIR FILE
 kubenav rm NAME|ID           # 拒绝删除全局默认条目

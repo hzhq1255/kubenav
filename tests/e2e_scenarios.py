@@ -320,6 +320,45 @@ def local_multi_legacy_refresh(s):
             "来源引用失效的刷新失败，库与原入口均不变")
     s.cli("path", one)
 
+    def details():
+        return json.loads(s.cli("show", one, "-o", "json", absent=(SECRET,)).stdout)
+
+    before = details()
+    path = managed(s, one)
+    damaged = f"token: {SECRET}-damaged\r\ncontexts: [".encode()
+    path.write_bytes(damaged)
+    s.check(bool(details()["configProblem"]), "修复前可按原 ID 查到损坏条目")
+    candidate = fixture(s.root / "trusted.yaml", "blue", namespace="recovered",
+                        auth={"token": SECRET + "-replacement"})
+    wrong = fixture(s.root / "wrong.yaml", "green")
+    backups = s.library / "backups"
+    preview = ("Repair preview", "Invalid kubeconfig", "trusted.example.invalid",
+               "recovered", "Original rescue path", "Replace the damaged config?")
+    for source, answer, code, expected in (
+            (candidate, b"n\n", 2, preview), (wrong, b"y\n", 1, ("cannot preview repair",))):
+        s.cli("repair", one, "--from", source, stdin=answer, code=code, expected=expected,
+              absent=(SECRET, "Repaired entry"))
+        s.check(path.read_bytes() == damaged and not any(backups.glob("repair-*.yaml"))
+                and s.default.readlink() == Path(legacy.name),
+                "取消或候选 context 不符时原件字节和默认软链不变，不创建救援副本")
+
+    s.cli("repair", one, "--from", candidate, stdin=b"y\n",
+          expected=(*preview, "Repaired entry"), absent=(SECRET,))
+    copies = list(backups.glob("repair-*.yaml"))
+    s.check(len(copies) == 1 and stat.S_ISREG(copies[0].lstat().st_mode)
+            and stat.S_IMODE(copies[0].stat().st_mode) == 0o600 and copies[0].read_bytes() == damaged,
+            "唯一救援副本为 0600 普通文件，逐字节保留损坏原件")
+    after = details()
+    preserved = ("id", "name", "group", "tags", "description", "context", "source", "configPath")
+    s.check(all(after[key] == before[key] for key in preserved) and after["id"] == one
+            and after["configProblem"] == "" and after["namespace"] == "recovered"
+            and (SECRET + "-replacement").encode() in path.read_bytes()
+            and managed(s, two).read_bytes() == stable[f"{two}.yaml"]
+            and s.default.readlink() == Path(legacy.name),
+            "原位修复保留 ID、管理信息与来源，使用候选凭据，不影响另一条目或默认软链")
+    plain(s.cli("run", one, "--", "kubenav", "current", "--get-namespace", absent=(SECRET,)),
+          b"recovered\n", s, "子进程可读取修复后的命名空间")
+
 
 def prepare_child_prompt(s):
     # 子 Shell 也要隔离宿主启动文件，避免 Ubuntu 全局 compinit 在提示符之前请求确认。
@@ -1236,6 +1275,15 @@ def historical_cli_protocol(s):
     check_external()
     s.cli("ls",env=old_env,code=1)
     s.check(not list((old/"backups").glob("*.tgz")),"无效配置阻止迁移")
+    repair = ("repair", path.stem, "--from", s.root / "first.yaml")
+    s.cli(*repair, env=old_env, stdin=b"n\n", code=2, absent=(SECRET,))
+    s.check(path.read_bytes() == b"bad: [" and (old / "kswitch.db").read_bytes() == db_before
+            and not any((old / "backups").glob("repair-*")), "修复取消保留旧库和损坏原件")
+    s.cli(*repair, env=old_env, stdin=b"y\n", absent=(SECRET,))
+    rescue, = (old / "backups").glob("repair-*.yaml")
+    s.check(rescue.read_bytes() == b"bad: [" and path.read_bytes() == original
+            and not any((old / "backups").glob("*.tgz")), "修复原位保存损坏原件，不提前迁移")
+    legacy(old, "ls", absent=(SECRET,))
     path.write_bytes(original+b"\n# external edit\n")
     s.cli("ls",env=old_env)
     archive,=(old/"backups").glob("*.tgz")

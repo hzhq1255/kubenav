@@ -37,6 +37,9 @@ func refreshPreview(l language, item importconfig.ImportItem) ([]detailField, []
 		fields = append(fields, field("Dependencies", l.dependencies(item.Dependencies)))
 	}
 	var notes []string
+	if diff.PathChanged {
+		notes = append(notes, l.text("The API Server path will change."))
+	}
 	if diff.AffectsShared {
 		notes = append(notes, l.text("Terminals that directly reference this file will use the updated configuration."))
 	}

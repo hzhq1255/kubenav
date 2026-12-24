@@ -2,6 +2,7 @@ package importconfig
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -19,23 +20,29 @@ type RefreshConfig struct {
 type RefreshDiff struct {
 	Source                                      catalog.Source
 	Before, After                               RefreshConfig
+	PathChanged                                 bool
 	GlobalDefault, AffectsShared, ClearsHistory bool
 }
 
-func refreshConfig(d kube.Details) RefreshConfig {
-	return RefreshConfig{Server: d.Server, Namespace: d.Namespace, NamespaceImplicit: d.NamespaceImplicit}
+func refreshConfig(d kube.Details) (RefreshConfig, string) {
+	origin := kube.ServerOrigin(d.Server)
+	// kube.Describe 已移除查询串和片段。保留转义后的路径用于内部比较，不放进预览。
+	path := strings.TrimPrefix(d.Server, origin)
+	return RefreshConfig{Server: origin, Namespace: d.Namespace, NamespaceImplicit: d.NamespaceImplicit}, path
 }
 
 type refreshTarget struct {
 	entry      catalog.Entry
 	diskDigest string
 	before     RefreshConfig
+	beforePath string
 	global     bool
 }
 
 func (t refreshTarget) diff(after kube.Details) RefreshDiff {
+	config, path := refreshConfig(after)
 	return RefreshDiff{
-		Source: t.entry.Source, Before: t.before, After: refreshConfig(after),
+		Source: t.entry.Source, Before: t.before, After: config, PathChanged: t.beforePath != path,
 		GlobalDefault: t.global, AffectsShared: true, ClearsHistory: true,
 	}
 }
@@ -59,8 +66,9 @@ func (p *importPlan) inspectTarget(entry catalog.Entry, config inspectedConfig) 
 	if p.targets == nil {
 		p.targets = make(map[string]refreshTarget)
 	}
+	before, path := refreshConfig(config.details)
 	p.targets[entry.ID] = refreshTarget{
-		entry: entry, diskDigest: config.digest, before: refreshConfig(config.details), global: global,
+		entry: entry, diskDigest: config.digest, before: before, beforePath: path, global: global,
 	}
 	return nil
 }

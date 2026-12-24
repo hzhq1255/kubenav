@@ -10,6 +10,13 @@ function _kubenav_complete() {
     if [[ $sub == run && ${words[1,CURRENT-1][(Ie)--]} != 0 ]]; then
         return 0
     fi
+    if [[ $sub == repair ]]; then
+        # 不读普通目录补全 ID，以免损坏的 v1 库先尝试迁移。
+        if [[ ${words[CURRENT-1]} == --from ]] || compset -P '--from='; then
+            _files
+            return
+        fi
+    fi
     candidates=("${(@f)$(command kubenav __command_metadata flags "$sub" 2>/dev/null)}")
     compadd -- "${(@)candidates:#}" -h --help
     case $sub in

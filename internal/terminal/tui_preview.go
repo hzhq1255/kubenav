@@ -13,6 +13,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
 type tuiImportSources func(importconfig.ImportSource) ([]importconfig.Source, error)
@@ -259,7 +260,7 @@ func (u *terminalUI) committedImportIDs(kind importconfig.SourceKind, labels []s
 		}
 		match := ""
 		for _, entry := range fresh {
-			if known[entry.ID] || entry.Context != item.Context || entry.Server != item.Server || entry.Source.Kind != string(kind) {
+			if known[entry.ID] || entry.Context != item.Context || kube.ServerOrigin(entry.Server) != item.Server || entry.Source.Kind != string(kind) {
 				continue
 			}
 			label := entry.Source.Locator

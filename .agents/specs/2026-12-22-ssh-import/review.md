@@ -2,14 +2,30 @@
 
 2026-12-24，基线 `e392145`，V04-AC01。对照[架构契约](../../../docs/architecture.md)、[变更完整性](../../../docs/coding-rules.md)和[测试规范](../../../docs/testing.md)。CLI 批次和 TUI 按 ID 刷新共用 `RefreshDiff`；来源读取与确认在锁外，预览和提交依次取全局默认锁与库锁。`library.NewRefreshChange` 把目录摘要与真实回滚原件分开，和新增项一起由一次 `Apply` 发布。未修改机器协议、数据库或归档版本，无新增依赖。
 
-原独立审阅者已复核三项 P1 修订，剩余 P0、P1 均为 0，另记录一项 P2：
+首轮三项 P1 已经原独立审阅者复核，另记录一项 P2：
 
 - `activation.DefaultReferences` 按实际父目录与末级目录项判定影响，区分大小写别名与独立硬链接。悬空软链不引用已验证存在的目标；解析循环等错误则阻断。确认时重查，切换默认后拒绝过期计划。
 - `importSnapshot` 在每次事务内只读检查实际配置。合法外改后按磁盘内容去重，不提前接管摘要或清除历史。
 - 混合新增和刷新按整批结束后仍保留的摘要去重。`TestRefreshBatchRetainedDigests` 修前六个分支失败，修后覆盖候选顺序互换、另有独立副本和新来源与待写候选相同。
 - P2：显式 `--refresh` 即使本批只有新增也会取全局锁，要求可创建默认锁文件。按参数确定锁顺序，避免在库锁中反向取锁。
 
-`make check`、13 包依赖检查、43 页文档校验通过。`go test -count=1 ./internal/commands/importconfig -run 'Test(Refresh|Import)'` 及对应 race 通过；`local-multi-legacy-refresh` 核对预览、取消与确认。SQLite 提交失败和中断回滚由 `internal/library/refresh_test.go` 验证。与 V03 集成后须重新验证两条写入路径，最终结果见 PR。
+`make check`、13 包依赖检查、43 页文档校验通过。`go test -count=1 ./internal/commands/importconfig -run 'Test(Refresh|Import)'` 及对应 race 通过；`local-multi-legacy-refresh` 核对预览、取消与确认。SQLite 提交失败和中断回滚由 `internal/library/refresh_test.go` 验证。集成 `ccdde20` 后，`go test -count=1 -race ./internal/library -run 'Test(Repair|ManagedRefresh)'` 通过，确认两条写入路径仍独立。
+
+集成复核：`1ed2bc6` 的隔离测试复现 API 路径外露和预览写出失败后仍提交。修订复用 `kube.ServerOrigin`、`previewWriter`，仅通过 `PathChanged` 提示路径变更。`TestRefreshPreviewHidesServerPaths` 核对混合批次与实际 URL；`TestRefreshRequiresCompletePreview` 验证失败时不消费确认、不改目录与原件。定向 Go、用例层 race 和 44 页文档校验通过。多 context 选择器同样只展示安全地址，TUI 以相同口径匹配唯一的新增条目。选择取消与焦点定向测试通过。独立复核及全量结果见 PR #23。
+
+# 0.5.0 · V03 受管 YAML 修复评审
+
+2026-12-24，基线 `e392145`，V03-AC01、V03-AC02。按[用例与兼容契约](../../../docs/architecture.md)、[写入规则](../../../docs/coding-rules.md)和[失败路径验证](../../../docs/testing.md)核对。CLI `repair ID --from FILE` 与 TUI `F` 共用 `importconfig.PlanRepair`。候选按原 context 固定，合法外改仍留给正常接管。`library` 复核目录和实际摘要，保全原件后走原事务；普通写入没有放宽。没有新增依赖、库版本或归档格式。
+
+独立审阅发现的五项问题已修订，原审阅者复核通过，剩余 P0、P1 均为 0。行级记录和全量结果以 PR 为准：
+
+- 救援副本先同步、回读，再用同目录硬链接独占发布。`TestRepairInterruptedRescueWrite` 模拟中断现场，不等同于真实断电。
+- TUI 只用去空白的结果判空，原始路径交给用例。尾空格回归修前选错凭据，修后按实际写入内容核对。
+- v1 在事务恢复后复用数据库完整性检查。损坏库回归修前错误放行，修后预览和提交均拒绝；单条修复不要求无关 YAML 完整。普通打开仍须验证迁移备份。
+- `kube.ServerOrigin` 限制结构化修复预览和全屏目录、摘要、详情展示。60/80/120 列首屏修前均泄露合成路径，修后不再显示；受管 URL 与 `show -o json` 原值保留。
+- `TestRepairRequiresCompletePreview` 分别在救援位置和确认提示写出时注入错误，验证不读取预填的确认、不创建副本、不改原件。
+
+`make check`、13 包依赖检查、44 页文档校验通过。真实 v0.3.1、v0.4.5 合成库演练覆盖取消、确认、原件字节及权限；`historical-cli-protocol` 另固定 v0.3.1 修复、旧版读取及后续迁移恢复。对照 v0.4.5 原 15 条命令与选项元数据不变，仅增加 `repair` 和 `--from`。未连接外部集群。
 
 # 0.5.0 · V01 SSH 认证交接评审
 

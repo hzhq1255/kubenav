@@ -26,6 +26,7 @@ type app struct {
 	namespaces  activation.Namespace
 	directory   directory.Directory
 	importer    importconfig.Importer
+	repairer    importconfig.Repairer
 	observation probe.Observation
 	transfer    transfer.Transfer
 	terminal    bool
@@ -51,10 +52,14 @@ func (c console) ask(prompt string) (string, error) {
 	prefix := ""
 	for u.sized && cellWidth(prompt) >= u.width {
 		head, tail := splitCells(prompt, max(2, u.width-cellWidth(prefix)-1))
-		fmt.Fprintln(c.out, prefix+head)
+		if _, err := fmt.Fprintln(c.out, prefix+head); err != nil {
+			return "", err
+		}
 		prefix, prompt = uiIndent, tail
 	}
-	fmt.Fprint(c.out, prefix+prompt)
+	if _, err := fmt.Fprint(c.out, prefix+prompt); err != nil {
+		return "", err
+	}
 	line, err := c.in.ReadString('\n')
 	if err != nil && (err != io.EOF || line == "") {
 		if err == io.EOF {

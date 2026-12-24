@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-24 / 0.5.0 V04
+> 核对基准：2026-12-24 / 0.5.0 V03、V04
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -11,6 +11,7 @@
 | `backup` | `commands/transfer` | ✅ [backup](cli/backup.md) |
 | `current` | `commands/activation` | ✅ [current：实际配置与探测历史](cli/current.md) |
 | `edit` | `commands/directory` | ✅ [edit](cli/edit.md) |
+| `repair` | `commands/importconfig` | ✅ [修复损坏条目](cli/repair.md) |
 | `import` | `commands/importconfig` | ✅ [导入与刷新差异](cli/import.md) |
 | `ls` | `commands/directory` | ✅ [ls](cli/ls.md) |
 | `ns` | `commands/activation` | ✅ [ns：候选与提交复核](cli/ns.md) |

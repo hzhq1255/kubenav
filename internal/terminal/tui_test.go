@@ -565,9 +565,15 @@ func TestTUIEmptyLibraryAndUndersizedConfirm(t *testing.T) {
 func TestTUIRejectsEmptySelectionAndSupportsCancellation(t *testing.T) {
 	env := isolate(t)
 	path := filepath.Join(env.home, "multiple.yaml")
-	put(t, path, config("https://example.invalid", "synthetic")+`- name: secondary
+	put(t, path, config("https://example.invalid/p9x", "synthetic")+`- name: secondary
   context: {cluster: cluster, user: operator, namespace: other}
 `)
+	var out, diag bytes.Buffer
+	code := Execute([]string{"import", "--refresh", "--no-edit", path}, strings.NewReader("1\nn\n"), &out, &diag)
+	if code != 2 || !strings.Contains(diag.String(), "Select contexts") || !strings.Contains(diag.String(), "Import preview") ||
+		strings.Contains(diag.String(), "/p9x") || out.Len() != 0 {
+		t.Fatal("CLI 选择 context 后取消时未完整展示安全预览")
+	}
 	d, quit := startTestUI(t, testApp(env, english))
 	d.expect("KubeNav")
 	for _, step := range []struct{ key, title string }{{"a", "Import source"}, {"b", "Backup output path"}, {"r", "Backup input path"}} {
@@ -585,7 +591,8 @@ func TestTUIRejectsEmptySelectionAndSupportsCancellation(t *testing.T) {
 		d.expect("Local kubeconfig path")
 		d.typeText(path)
 		d.press(tcell.KeyEnter)
-		d.expect("Select contexts", "[x] * shared", "[ ]   secondary")
+		d.expect("Select contexts", "[x] * shared", "[ ]   secondary", "https://example.invalid")
+		d.forbid("/p9x")
 	}
 	open()
 	d.typeText(" ")
@@ -603,6 +610,7 @@ func TestTUIRejectsEmptySelectionAndSupportsCancellation(t *testing.T) {
 	d.typeText("Selected")
 	d.press(tcell.KeyTab, tcell.KeyBacktab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyBacktab, tcell.KeyEnter)
 	d.expect("Import preview", "add: Selected")
+	d.forbid("/p9x")
 	d.press(tcell.KeyPgDn, tcell.KeyHome)
 	d.typeText("n")
 	d.expect("Cancelled.")

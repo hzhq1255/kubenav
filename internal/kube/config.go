@@ -17,6 +17,15 @@ import (
 
 const MaxConfigBytes = 16 << 20
 
+// ServerOrigin 仅返回协议、主机和端口，避免展示可能携带凭据的 API 路径。
+func ServerOrigin(server string) string {
+	u, err := url.Parse(server)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return ""
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
+}
+
 type Details struct {
 	Context, Cluster, User, Namespace, Server string
 	Dependencies                              []string

@@ -127,7 +127,7 @@ func TestManagedRefreshCrashRollback(t *testing.T) {
 				return err
 			}
 			defer sqlTx.Rollback()
-			m, err := tx.stage(sqlTx, []Change{refresh})
+			m, err := tx.stage(sqlTx, []Change{refresh}, nil)
 			if err != nil {
 				return err
 			}

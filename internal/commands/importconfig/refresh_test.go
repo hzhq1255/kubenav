@@ -208,6 +208,71 @@ func TestRefreshSelectedUsesPreviewedCandidate(t *testing.T) {
 	}
 }
 
+func TestRefreshPreviewHidesServerPaths(t *testing.T) {
+	const origin = "https://api.invalid:8443"
+	const oldPath = "/proxy/private-old%2Ftenant"
+	const newPath = "/proxy/private-new%2Ftenant"
+	const addedPath = "/proxy/private-added"
+	f := newRefreshFixture(t)
+	addedSource := filepath.Join(filepath.Dir(f.store.Root), "added.yaml")
+	write := func(path, server string) {
+		t.Helper()
+		data := strings.Replace(refreshYAML, "https://old.invalid", server, 1)
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(f.store.Path(f.target.ID), origin+oldPath)
+	write(f.target.Source.Locator, origin+newPath)
+	write(addedSource, origin+addedPath)
+	_, selected := f.plans(t)
+	draft := f.draft(t)
+	f.addSource(t, draft, addedSource)
+	batch, _, err := f.importer.PlanImport(draft, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := batch.Items()
+	if len(items) != 2 || items[0].Action != catalog.ImportRefresh || items[1].Action != catalog.ImportAdd || items[1].ExistingServer || items[1].Reason != catalog.ImportNew {
+		t.Fatal("同主机不同路径的候选被错误合并或判定为同一地址")
+	}
+	for _, item := range append(items, selected.Items()...) {
+		if item.Server != origin || strings.Contains(fmt.Sprint(item), "private-") || strings.Contains(fmt.Sprint(item), "synthetic-secret") {
+			t.Fatal("预览泄漏了路径或查询参数")
+		}
+		if item.Action == catalog.ImportRefresh && (item.Refresh.Before.Server != origin || item.Refresh.After.Server != origin || !item.Refresh.PathChanged) {
+			t.Fatal("同主机换路径应仅显示协议、主机、端口和路径变更标记")
+		}
+	}
+	if n, err := batch.Commit(); err != nil || n != 2 {
+		t.Fatalf("混合批次提交失败: %d, %v", n, err)
+	}
+	want := map[string]string{f.target.Source.Locator: origin + newPath, addedSource: origin + addedPath}
+	for _, entry := range f.state(t).entries {
+		server, ok := want[entry.Source.Locator]
+		if !ok {
+			continue
+		}
+		data, err := os.ReadFile(f.store.Path(entry.ID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := kube.Parse(data)
+		if err != nil || cfg.Clusters["cluster"] == nil || cfg.Clusters["cluster"].Server != server+"?token=synthetic-secret" {
+			t.Fatal("写入时丢失了候选的完整 API 地址")
+		}
+		delete(want, entry.Source.Locator)
+	}
+	if len(want) != 0 {
+		t.Fatal("未找到全部写入的来源")
+	}
+	write(f.target.Source.Locator, "https://other.invalid"+newPath)
+	_, hostOnly := f.plans(t)
+	if hostOnly.Items()[0].Refresh.PathChanged {
+		t.Fatal("只换主机时不应报告路径变化")
+	}
+}
+
 func TestRefreshDiffCandidateAndCancellation(t *testing.T) {
 	f := newRefreshFixture(t)
 	candidate := strings.Replace(refreshYAML, "old.invalid", "new.invalid", 1)

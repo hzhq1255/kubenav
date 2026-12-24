@@ -248,6 +248,7 @@ func (s openSource) Contexts() []SourceContext {
 	var contexts []SourceContext
 	for _, name := range kube.Contexts(s.config) {
 		details, err := kube.Describe(s.config, name)
+		details.Server = kube.ServerOrigin(details.Server)
 		contexts = append(contexts, SourceContext{name, name == s.config.CurrentContext, details, err})
 	}
 	return contexts
@@ -465,7 +466,7 @@ func (p *importPlan) Items() []ImportItem {
 	for i, item := range p.candidates {
 		decision := p.decisions[i]
 		preview := ImportItem{
-			Context: item.entry.Context, Server: item.details.Server, ExistingID: decision.ID,
+			Context: item.entry.Context, Server: kube.ServerOrigin(item.details.Server), ExistingID: decision.ID,
 			Metadata: item.entry.Metadata(), Action: decision.Action, Reason: decision.Reason,
 			ExistingServer: p.existingServers[item.details.Server],
 			Dependencies:   slices.Clone(item.details.Dependencies),

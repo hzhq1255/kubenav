@@ -33,6 +33,10 @@ type manifest struct {
 }
 
 func (tx *Session) Apply(changes []Change) error {
+	return tx.apply(changes, nil)
+}
+
+func (tx *Session) apply(changes []Change, repair *RepairTarget) error {
 	if tx.err != nil {
 		return tx.err
 	}
@@ -86,7 +90,7 @@ func (tx *Session) Apply(changes []Change) error {
 		return err
 	}
 	defer sqlTx.Rollback()
-	m, err := tx.stage(sqlTx, changes)
+	m, err := tx.stage(sqlTx, changes, repair)
 	if err != nil {
 		// 暂存成功后才会写入正式配置，但同步失败时，清单可能已经发布。
 		return tx.abort(sqlTx, err)
@@ -97,7 +101,7 @@ func (tx *Session) Apply(changes []Change) error {
 	return tx.commit(sqlTx, m)
 }
 
-func (tx *Session) stage(sqlTx *sql.Tx, changes []Change) (manifest, error) {
+func (tx *Session) stage(sqlTx *sql.Tx, changes []Change, repair *RepairTarget) (manifest, error) {
 	var m manifest
 	previous, err := databaseToken(sqlTx)
 	if err != nil {
@@ -106,6 +110,15 @@ func (tx *Session) stage(sqlTx *sql.Tx, changes []Change) (manifest, error) {
 	m.PreviousToken = &previous
 	for _, change := range changes {
 		e := change.Entry
+		if repair != nil {
+			if len(changes) != 1 || e.ID != repair.Entry.ID || change.Delete || change.Adopt || change.Data == nil {
+				return m, errors.New("invalid repair change")
+			}
+			if err := tx.stageRepair(sqlTx, &m, *repair, change); err != nil {
+				return m, err
+			}
+			continue
+		}
 		var previousDigest string
 		err := sqlTx.QueryRow("SELECT digest FROM entries WHERE id = ?", e.ID).Scan(&previousDigest)
 		switch {
@@ -277,6 +290,9 @@ func (tx *Session) reopenAfterCommit() error {
 	tx.db = db
 	if err != nil {
 		return errors.Join(closeErr, err)
+	}
+	if tx.repairV1 {
+		return errors.Join(closeErr, validateSchema(db, archiveSchema))
 	}
 	return errors.Join(closeErr, checkSchema(db))
 }

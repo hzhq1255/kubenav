@@ -142,7 +142,7 @@ func (s Store) CheckRestoreTarget() error {
 }
 
 func (s Store) checkRestoreLocked() error {
-	return s.lockedSession(true, func(tx *Session) error {
+	return s.lockedSession(openPreview, func(tx *Session) error {
 		_, err := tx.restoreTargetInPlace()
 		return err
 	})
@@ -157,7 +157,7 @@ func (stage *restoreStage) Install() error {
 		if err := s.checkRestoreLocked(); err != nil {
 			return err
 		}
-		return s.lockedSession(false, stage.installLocked)
+		return s.lockedSession(openNormal, stage.installLocked)
 	})
 }
 

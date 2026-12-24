@@ -49,9 +49,10 @@ type Store struct {
 
 // Session 仅在 With 回调期间有效，且必须串行使用。
 type Session struct {
-	store Store
-	db    *sql.DB
-	err   error
+	store    Store
+	db       *sql.DB
+	err      error
+	repairV1 bool
 }
 
 // SettingsFilename 是默认配置库目录中为用户偏好保留的文件名。
@@ -173,11 +174,19 @@ func (s Store) withLock(fn func(Store) error) error {
 }
 
 func (s Store) With(fn func(*Session) error) error {
-	return s.withLock(func(s Store) error { return s.lockedSession(false, fn) })
+	return s.withLock(func(s Store) error { return s.lockedSession(openNormal, fn) })
 }
 
+type openMode int
+
+const (
+	openNormal openMode = iota
+	openPreview
+	openRepair
+)
+
 // lockedSession 要求调用方已持有库锁；预检不恢复事务或升级。
-func (s Store) lockedSession(preview bool, fn func(*Session) error) error {
+func (s Store) lockedSession(mode openMode, fn func(*Session) error) error {
 	tx := &Session{store: s}
 	defer func() {
 		tx.err = errors.New("library session is closed")
@@ -185,7 +194,7 @@ func (s Store) lockedSession(preview bool, fn func(*Session) error) error {
 			_ = tx.db.Close()
 		}
 	}()
-	if err := tx.open(preview); err != nil {
+	if err := tx.open(mode); err != nil {
 		return err
 	}
 	return fn(tx)
@@ -214,7 +223,7 @@ func Lock(path string, fn func() error) error {
 	return fn()
 }
 
-func (tx *Session) open(preview bool) error {
+func (tx *Session) open(openAs openMode) error {
 	if err := privateDir(tx.store.Root); errors.Is(err, os.ErrNotExist) {
 		return nil
 	} else if err != nil {
@@ -251,7 +260,7 @@ func (tx *Session) open(preview bool) error {
 		return err
 	}
 	mode := "rw"
-	if preview {
+	if openAs == openPreview {
 		if _, err := os.Lstat(path + "-journal"); !errors.Is(err, os.ErrNotExist) {
 			return errors.New("library needs recovery")
 		}
@@ -269,13 +278,21 @@ func (tx *Session) open(preview bool) error {
 	if err := validateSchema(db, version); err != nil {
 		return err
 	}
-	if preview {
+	if openAs == openPreview {
 		return nil
 	}
 	if _, err = tx.recover(""); err != nil {
 		return err
 	}
+	// 损坏的原件无法通过迁移备份校验。仅修复在原版本内完成，下次普通打开仍须迁移。
 	if version == archiveSchema {
+		if openAs == openRepair {
+			if err := tx.checkV1Integrity(); err != nil {
+				return err
+			}
+			tx.repairV1 = true
+			return nil
+		}
 		return tx.migrateV1()
 	}
 	return nil
@@ -483,7 +500,7 @@ func scanEntry(row rowScanner) (catalog.Entry, error) {
 	return e, e.Validate()
 }
 
-// ReadCurrent 读取条目的当前文件，不校验目录摘要。只供接管流程在解析和校验后使用。
+// ReadCurrent 读取条目的当前文件，不校验目录摘要。接管和修复须单独校验内容。
 func (tx *Session) ReadCurrent(e catalog.Entry) ([]byte, error) {
 	if tx.err != nil {
 		return nil, tx.err

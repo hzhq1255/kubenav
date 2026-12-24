@@ -91,7 +91,12 @@ func (a app) runImport(request importRequest) error {
 		}
 	}
 	items := plan.Items()
+	output := &previewWriter{out: u.out}
+	u.out = output
 	writeCLIImportPreview(u, request.source, items, problems)
+	if output.err != nil {
+		return errors.New("cannot display import preview")
+	}
 	if !plan.HasChanges() {
 		if len(problems) > 0 {
 			return errors.New("no valid changes to import")

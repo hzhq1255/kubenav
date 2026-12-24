@@ -168,6 +168,47 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 	}
 }
 
+func TestImportFocusWithHiddenAPIPath(t *testing.T) {
+	env := isolate(t)
+	path := filepath.Join(env.home, "focus.yaml")
+	const origin = "https://same.invalid"
+	put(t, path, config(origin+"/private", "test"))
+	invoke(t, "y\n", "import", "--no-edit", path)
+	entry := entries(t, env.store)[0]
+	u := terminalUI{backend: testApp(env, english)}
+	item := importconfig.ImportItem{Action: catalog.ImportAdd, Context: entry.Context, Metadata: entry.Metadata(), Server: origin}
+	ids := u.committedImportIDs(importconfig.LocalFile, []string{path}, []importconfig.ImportItem{item}, nil, nil)
+	if len(ids) != 1 || ids[0] != entry.ID {
+		t.Fatal("隐藏 API 路径后未能定位新增条目")
+	}
+}
+
+func TestRefreshRequiresCompletePreview(t *testing.T) {
+	env := isolate(t)
+	path := filepath.Join(env.home, "refresh.yaml")
+	const origin = "https://same.invalid"
+	put(t, path, config(origin+"/sensitive-before", "test"))
+	invoke(t, "y\n", "import", "--no-edit", path)
+	before := entries(t, env.store)[0]
+	put(t, path, config(origin+"/sensitive-after", "test"))
+	args := []string{"import", "--refresh", "--no-edit", path}
+	var out, diag bytes.Buffer
+	if code := Execute(args, strings.NewReader("n\n"), &out, &diag); code != 2 ||
+		strings.Contains(diag.String(), "sensitive-") || !strings.Contains(diag.String(), "The API Server path will change.") {
+		t.Fatal("仅 API 路径变化时应提示变化而不显示原文")
+	}
+	for _, label := range []string{"API Server after", "Write the previewed changes?"} {
+		w := &failPreviewAt{label: label}
+		input := strings.NewReader("y\n")
+		code := Execute(args, input, &out, w)
+		data, err := os.ReadFile(env.store.Path(before.ID))
+		if !w.failed || code != 1 || input.Len() != 2 || err != nil || library.Digest(data) != before.Digest ||
+			entries(t, env.store)[0].Digest != before.Digest {
+			t.Fatalf("%s: failed=%v exit=%d unread=%d err=%v", label, w.failed, code, input.Len(), err)
+		}
+	}
+}
+
 func TestTUIRefreshPreviewResponsive(t *testing.T) {
 	path := "/配置/" + strings.Repeat("测试e\u0301", 20) + "/config.yaml"
 	source := importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: "/unused-request-path"}
@@ -177,7 +218,7 @@ func TestTUIRefreshPreviewResponsive(t *testing.T) {
 		Refresh: importconfig.RefreshDiff{
 			Source:        catalog.Source{Kind: string(importconfig.LocalFile), Locator: path},
 			After:         importconfig.RefreshConfig{Server: "https://新配置.invalid", Namespace: "default", NamespaceImplicit: true},
-			AffectsShared: true, ClearsHistory: true,
+			AffectsShared: true, ClearsHistory: true, PathChanged: true,
 		},
 	}
 	for _, tc := range []struct {
@@ -186,9 +227,9 @@ func TestTUIRefreshPreviewResponsive(t *testing.T) {
 	}{
 		{english, []string{"refresh:", "API Server before: —", "Namespace before: —", "Namespace after: default (implicit)",
 			"Global default: Does not reference this file", "Terminals that directly reference this file", "Existing shell and run copies stay unchanged.",
-			"Refreshing clears the previous probe result."}},
+			"Refreshing clears the previous probe result.", "The API Server path will change."}},
 		{simplifiedChinese, []string{"刷新：", "原 API 地址：—", "原命名空间：—", "新命名空间：default（隐式）",
-			"全局默认：不引用此文件", "直接引用此文件的终端将使用更新后的配置。", "已有的 shell 和 run 配置副本不变。", "刷新会清除上次探测结果。"}},
+			"全局默认：不引用此文件", "直接引用此文件的终端将使用更新后的配置。", "已有的 shell 和 run 配置副本不变。", "刷新会清除上次探测结果。", "API 地址的路径将改变。"}},
 	} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", tc.lang, width), func(t *testing.T) {
