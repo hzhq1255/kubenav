@@ -10,6 +10,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/rivo/tview"
+	"golang.org/x/term"
 )
 
 const tuiMinWidth, tuiMinHeight = 36, 12
@@ -28,13 +29,17 @@ p  Probe        P  Probe all          b  Backup                   r  Restore
 The * marker shows the global default. Use kubenav shell for an isolated session.`
 
 type terminalUI struct {
-	backend    app
-	theme      tuiTheme
-	screen     *tview.Application
-	pages      *tview.Pages
-	sidebar    *tview.Table
-	table      *tview.Table
-	sideAction []tuiAction
+	backend         app
+	theme           tuiTheme
+	screen          *tview.Application
+	activeScreen    tcell.Screen
+	ttyFD           int
+	restoreTerminal func() error
+	terminalErr     error
+	pages           *tview.Pages
+	sidebar         *tview.Table
+	table           *tview.Table
+	sideAction      []tuiAction
 
 	header, filter, details, legend, keys *tview.TextView
 	root, body, catalog                   *tview.Flex
@@ -65,7 +70,23 @@ func (a app) tui() error {
 	if err != nil {
 		return err
 	}
-	if err := ui.screen.Run(); err != nil {
+	// 必须在 Run 切换到全屏原始模式之前保存控制终端，不能依赖暂停后的状态。
+	// 没有可用快照时只禁止认证交接，不影响其他操作。
+	if tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0); err == nil {
+		defer tty.Close()
+		fd := int(tty.Fd())
+		if state, err := term.GetState(fd); err == nil {
+			ui.ttyFD = fd
+			ui.restoreTerminal = func() error { return restoreSSHState(fd, state) }
+		}
+	}
+	err = ui.screen.Run()
+	if ui.terminalErr != nil && ui.restoreTerminal != nil {
+		// 恢复失败后已停止全屏事件循环，退出前再尝试恢复一次。
+		_ = ui.restoreTerminal()
+		return ui.terminalErr
+	}
+	if err != nil {
 		return fmt.Errorf("%s: %w", hint, err)
 	}
 	return nil
@@ -123,6 +144,10 @@ func newTerminalUI(a app) (*terminalUI, error) {
 	small.SetText(u.theme.paint(tuiCopy(a.lang, "Enlarge the terminal (at least 36 × 12).", "请放大终端（至少 36 列 × 12 行）。"), uiHeading))
 	u.screen.SetRoot(u.pages, true).SetFocus(u.table).SetInputCapture(u.key)
 	u.screen.SetBeforeDrawFunc(func(s tcell.Screen) bool {
+		if u.terminalErr != nil {
+			return true
+		}
+		u.activeScreen = s
 		width, height := s.Size()
 		u.resize(width, height)
 		if u.tooSmall {

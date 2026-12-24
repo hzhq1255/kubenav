@@ -70,7 +70,11 @@ func sshQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
-func (s *source) bindSSH(ctx context.Context) error {
+func (s *source) bindSSH(ctx context.Context, control *sshControl) error {
+	ssh, host := s.ssh, s.origin.Locator
+	run := func(ctx context.Context, remoteCommand string) ([]byte, error) {
+		return sshRun(ctx, ssh, host, control, remoteCommand)
+	}
 	dir, file := path.Split(s.origin.Path)
 	// 每次 SSH 调用都会重新进入登录目录，只有根目录无需固定。
 	if dir != "/" {
@@ -79,7 +83,7 @@ func (s *source) bindSSH(ctx context.Context) error {
 		} else if !path.IsAbs(dir) {
 			dir = "./" + dir // 避免 cd 将路径当作选项或使用 CDPATH。
 		}
-		data, err := sshRun(ctx, s.ssh, s.origin.Locator, "cd -P "+sshQuote(dir)+" && pwd -P")
+		data, err := run(ctx, "cd -P "+sshQuote(dir)+" && pwd -P")
 		if err != nil {
 			return err
 		}
@@ -96,16 +100,23 @@ func (s *source) bindSSH(ctx context.Context) error {
 		if !path.IsAbs(reference) {
 			reference = dir + reference
 		}
-		return sshRun(ctx, s.ssh, s.origin.Locator, "cat < "+sshQuote(reference))
+		return run(ctx, "cat < "+sshQuote(reference))
 	}
 	return nil
 }
 
-func sshRun(ctx context.Context, ssh, host, remoteCommand string) ([]byte, error) {
+func sshRun(ctx context.Context, ssh, host string, control *sshControl, remoteCommand string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, ssh, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "--", host, remoteCommand)
-	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// 允许复用已有控制连接，但不能由批量读取创建驻留的主进程。
+	args := []string{"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-oControlMaster=no", "-oControlPersist=no"}
+	if control != nil {
+		args = append(control.readOptions(), "-T")
+	}
+	command := exec.CommandContext(ctx, ssh, append(args, "--", host, remoteCommand)...)
+	command.Env = sshEnvironment()
+	// 非交互读取及其代理都不能再打开调用者的控制终端。新会话也有独立进程组。
+	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
 	command.WaitDelay = time.Second
 	var data sshOutput

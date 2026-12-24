@@ -52,22 +52,18 @@ func (u *terminalUI) importSources() {
 		var draft importconfig.ImportDraft
 		var problems []importconfig.ImportProblem
 		var labels []string
-		sources := tuiImportSources(func(source importconfig.ImportSource) ([]importconfig.Source, error) {
-			values, err := importer.ImportSources(source)
-			for _, value := range values {
-				labels = append(labels, value.Label())
-			}
-			return values, err
-		})
-		read := func(ctx context.Context) error {
+		read := func(ctx context.Context, reader importconfig.Importer) error {
+			sources := tuiImportSources(func(source importconfig.ImportSource) ([]importconfig.Source, error) {
+				values, err := reader.ImportSources(source)
+				for _, value := range values {
+					labels = append(labels, value.Label())
+				}
+				return values, err
+			})
 			var err error
 			draft, problems, err = collectImport(ctx, sources, source, catalog.Metadata{}, importSelection{
 				choose: func(source string, contexts []importconfig.SourceContext) ([]string, error) {
-					return interact(u, func(done func([]string, error)) {
-						if err := ctx.Err(); err != nil {
-							done(nil, err)
-							return
-						}
+					return interactContext(ctx, u, func(done func([]string, error)) {
 						u.contextDialog(source, contexts, done)
 					})
 				},
@@ -75,9 +71,11 @@ func (u *terminalUI) importSources() {
 			return err
 		}
 		if source.Kind == importconfig.SSHHost {
-			err = u.cancellable(tuiCopy(lang, "Reading SSH source…", "正在读取 SSH 来源…"), read)
+			err = u.cancellable(tuiCopy(lang, "Reading SSH source…", "正在读取 SSH 来源…"), func(ctx context.Context) error {
+				return u.readSource(ctx, source.Kind, read)
+			})
 		} else {
-			err = read(context.Background())
+			err = read(context.Background(), importer)
 		}
 		if err != nil {
 			return tuiOutcome{}, err
@@ -103,9 +101,11 @@ func (u *terminalUI) refreshSource() {
 		var plan importconfig.ImportPlan
 		var problems []importconfig.ImportProblem
 		err := u.cancellable(tuiCopy(u.backend.lang, "Reading source…", "正在读取来源…"), func(ctx context.Context) error {
-			var err error
-			plan, problems, err = u.backend.importer.PlanRefresh(ctx, item.ID)
-			return err
+			return u.readSource(ctx, importconfig.SourceKind(item.Source.Kind), func(ctx context.Context, reader importconfig.Importer) error {
+				var err error
+				plan, problems, err = reader.PlanRefresh(ctx, item.ID)
+				return err
+			})
 		})
 		if err != nil {
 			return tuiOutcome{}, err

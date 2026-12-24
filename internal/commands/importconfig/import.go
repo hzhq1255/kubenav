@@ -17,6 +17,7 @@ import (
 )
 
 type Importer interface {
+	WithSSHHandoff(SSHHandoff) Importer
 	ImportSources(ImportSource) ([]Source, error)
 	PlanImport(ImportDraft, bool) (ImportPlan, []catalog.Metadata, error)
 	PlanRefresh(context.Context, string) (ImportPlan, []ImportProblem, error)
@@ -52,6 +53,7 @@ type Source interface {
 type source struct {
 	origin    catalog.Source
 	ssh       string
+	handoff   SSHHandoff
 	suggested string
 	read      func(context.Context, string) ([]byte, error)
 	resolve   func(string) (string, error)
@@ -59,8 +61,15 @@ type source struct {
 
 // importer 管理来源、导入计划和按稳定 ID 刷新。
 type importer struct {
-	home  string
-	store transactionStore
+	home    string
+	store   transactionStore
+	handoff SSHHandoff
+}
+
+// 交接只属于当前操作，不能让其他来源或非交互调用继承。
+func (i importer) WithSSHHandoff(handoff SSHHandoff) Importer {
+	i.handoff = handoff
+	return i
 }
 
 func (s source) Label() string {
@@ -100,6 +109,7 @@ func (i importer) ImportSources(request ImportSource) ([]Source, error) {
 		if err != nil {
 			return nil, err
 		}
+		source.handoff = i.handoff
 		return []Source{source}, nil
 	default:
 		return nil, errors.New("unknown source")
@@ -167,25 +177,45 @@ func (s *source) bindLocal() error {
 
 // OpenSource 将凭据保留在应用层。界面只读取上下文名称和展示所需信息，不读取 kubeconfig 正文。
 type OpenSource interface {
+	Close() error
 	Contexts() []SourceContext
 	prepare(context.Context, []string, catalog.Metadata) ([]candidate, []ImportProblem)
 }
 
 type openSource struct {
-	source source
-	config *api.Config
-	exact  catalog.Source
+	source  source
+	config  *api.Config
+	exact   catalog.Source
+	control *sshControl
 }
 
-func (s source) Open(ctx context.Context) (OpenSource, error) {
-	exact := s.origin
+func (s openSource) Close() error {
+	if s.control != nil {
+		return s.control.Close()
+	}
+	return nil
+}
+
+func (s source) Open(ctx context.Context) (opened OpenSource, err error) {
+	result := openSource{exact: s.origin}
 	switch SourceKind(s.origin.Kind) {
 	case LocalFile:
 		if err := s.bindLocal(); err != nil {
 			return nil, err
 		}
 	case SSHHost:
-		if err := s.bindSSH(ctx); err != nil {
+		if s.handoff != nil {
+			result.control, err = openSSHControl(ctx, s.ssh, s.origin.Locator, s.handoff)
+			if err != nil {
+				return nil, err
+			}
+			defer func() {
+				if err != nil {
+					err = errors.Join(err, result.Close())
+				}
+			}()
+		}
+		if err := s.bindSSH(ctx, result.control); err != nil {
 			return nil, err
 		}
 	}
@@ -193,11 +223,12 @@ func (s source) Open(ctx context.Context) (OpenSource, error) {
 	if err != nil {
 		return nil, err
 	}
-	config, err := kube.Parse(data)
+	result.config, err = kube.Parse(data)
 	if err != nil {
 		return nil, err
 	}
-	return openSource{s, config, exact}, nil
+	result.source = s
+	return result, nil
 }
 
 type SourceContext struct {
@@ -353,7 +384,7 @@ func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []cat
 	return plan, metadata, nil
 }
 
-func (i importer) PlanRefresh(ctx context.Context, id string) (ImportPlan, []ImportProblem, error) {
+func (i importer) PlanRefresh(ctx context.Context, id string) (result ImportPlan, problems []ImportProblem, err error) {
 	var target catalog.Entry
 	if err := i.store.InTransaction(func(tx library.Transaction) error {
 		var err error
@@ -370,27 +401,37 @@ func (i importer) PlanRefresh(ctx context.Context, id string) (ImportPlan, []Imp
 	case LocalFile:
 		source = localSource(target.Source.Locator)
 	case SSHHost:
-		var err error
 		source, err = sshSource(target.Source.Locator, target.Source.Path)
 		if err != nil {
 			return nil, nil, err
 		}
+		source.handoff = i.handoff
 	default:
 		return nil, nil, errors.New("This entry has no supported import source.")
 	}
 	plan := &importPlan{store: i.store, target: &target}
 	opened, err := source.Open(ctx)
-	if ctx.Err() != nil {
-		return nil, nil, ctx.Err()
-	}
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, nil, ctx.Err()
+		}
+		if errors.Is(err, context.Canceled) {
+			return nil, nil, err
+		}
 		return plan, []ImportProblem{{Source: source.Label(), Err: err}}, nil
 	}
-	var draft importDraft
-	problems := draft.Add(ctx, opened, []string{target.Context}, target.Metadata())
+	defer func() {
+		if closeErr := opened.Close(); closeErr != nil {
+			result, problems, err = nil, nil, closeErr
+		} else if ctx.Err() != nil {
+			result, problems, err = nil, nil, ctx.Err()
+		}
+	}()
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
 	}
+	var draft importDraft
+	problems = draft.Add(ctx, opened, []string{target.Context}, target.Metadata())
 	plan.candidates = draft.candidates
 	if len(plan.candidates) != 0 {
 		plan.decisions = []catalog.ImportDecision{{

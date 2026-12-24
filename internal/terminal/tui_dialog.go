@@ -459,16 +459,39 @@ func addSuggestions(f *tview.InputField, values []string, tags bool) {
 
 // 只有事件循环绘制弹窗；后台任务等待结果时不持有库锁。
 func interact[T any](u *terminalUI, show func(func(T, error))) (T, error) {
+	return interactContext(context.Background(), u, show)
+}
+
+func interactContext[T any](ctx context.Context, u *terminalUI, show func(func(T, error))) (T, error) {
 	type reply struct {
 		value T
 		err   error
 	}
 	answer := make(chan reply, 1)
+	// 仅事件循环读写 pending。取消与按键同时到达时，已提交的答复不会重复关窗。
+	pending := false
 	u.screen.QueueUpdateDraw(func() {
-		show(func(value T, err error) { answer <- reply{value, err} })
+		if ctx.Err() != nil {
+			return
+		}
+		pending = true
+		show(func(value T, err error) {
+			pending = false
+			answer <- reply{value, err}
+		})
 	})
-	result := <-answer
-	return result.value, result.err
+	select {
+	case result := <-answer:
+		return result.value, result.err
+	case <-ctx.Done():
+		u.screen.QueueUpdateDraw(func() {
+			if pending {
+				u.closeDialog()
+			}
+		})
+		var zero T
+		return zero, ctx.Err()
+	}
 }
 
 func (u *terminalUI) ask(title, prompt string) (string, error) {
@@ -522,6 +545,11 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 		result, err := operation()
 		u.screen.QueueUpdateDraw(func() {
 			u.busy = false
+			if u.terminalErr != nil {
+				// 等读取任务释放连接后再退出，避免后台任务继续等待事件循环。
+				u.screen.Stop()
+				return
+			}
 			if errors.Is(err, errCancelled) || errors.Is(err, context.Canceled) {
 				u.showCancelled()
 				return

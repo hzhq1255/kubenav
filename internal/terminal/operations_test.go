@@ -298,12 +298,15 @@ func TestSSHImportResolvesRemoteFilesAndPreservesOldEntryOnFailure(t *testing.T)
 	exe := filepath.Join(bindir, "ssh")
 	put(t, exe, `#!/bin/sh
 set -eu
-[ "$#" -eq 8 ] && [ "$1" = -T ] && [ "$6" = -- ] && [ "$7" = deploy@master-alias ]
-printf '%s\n' "$8" >> "$KS_TEST_SSH_TRACE"
+[ "$#" -eq 10 ] && [ "$1" = -T ] && [ "$3" = BatchMode=yes ] && [ "$8" = -- ] && [ "$9" = deploy@master-alias ] || exit 1
+[ "$6" = -oControlMaster=no ] && [ "$7" = -oControlPersist=no ] || exit 1
+[ "$SSH_ASKPASS_REQUIRE" = never ] && [ -z "$SSH_ASKPASS" ] || exit 1
+if ( : </dev/tty ) 2>/dev/null; then exit 1; fi
+printf '%s\n' "${10}" >> "$KS_TEST_SSH_TRACE"
 cd "$KS_TEST_REMOTE"
 export PATH=/usr/bin:/bin
 printf '%s\n' test-diagnostic-secret >&2
-exec /bin/sh -c "$8"
+exec /bin/sh -c "${10}"
 `)
 	if err := os.Chmod(exe, 0700); err != nil {
 		t.Fatal(err)
