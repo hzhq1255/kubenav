@@ -18,6 +18,16 @@ P2：在 [主线 verify](https://github.com/hzhq1255/kubenav/actions/runs/515081
 
 `make check`、定向 Go/race、两版 gofmt、`go mod verify` 通过。独立 Python `jsonschema` 4.26 和 PyYAML 6.0.4 在临时 HOME、合成库、回环 API 上检查四份 Draft 2020-12 Schema 及实际 JSON/YAML，包含缺键反例、独立空引用、未探测时间、批量部分失败和 401。先采集 `v0.4.5` 再运行候选，14 组字节一致。外部校验不计入同批自动化引用。最终候选全量和 CI 在 PR 记录。
 
+# 0.5.0 · V09 批量分组与标签评审
+
+基线 `a0fe570`，V09-AC01。结论：通过，原独立审阅代理复核后 P0、P1 为 0。对照[变更完整性](../../../docs/coding-rules.md#变更完整性)、[界面规范](../../../docs/design.md)和[测试分层](../../../docs/testing.md#测试分层)。`terminal` 按 ID 保留勾选快照，预览包含筛选隐藏项。`directory` 复用单项校验和事务，锁内按 ID 比较全部原管理信息，保留最新摘要、历史和 YAML。删除或改名均整批拒绝；未增加命令或改变机器协议。
+
+- P2 `internal/terminal/tui.go:377–399`：36×12 英文界面叠加三种筛选与图例，原测试只剩表头。为焦点行预留空间后，中英文均验证 11 项勾选、10 项隐藏，焦点可见且能取消勾选。
+- P2 `internal/terminal/tui_batch_edit.go:121–142`：标签同时增删时返回移除字段并保留草稿。修正后才进入预览，取消不写。
+- P3 `internal/commands/directory/edit.go:100–120`：未变化项仍参与冲突复核，但不进入批量写集。`TestEditBatchTransaction/partial` 修前写两条，修后仅一条；整批无变化不写，单项编辑语义不变。
+
+集成 V06 后，首次 `make check` 发现测试夹具缺少新增的探测参数，补入空历史后通过。定向两包 race、双版 gofmt、真实 tmux `tui-shared` 通过。早期长流程模拟输入曾超时，后续含该用例的定向 race 通过。全量及 CI 另在 PR 核对。
+
 # 0.5.0 · V06 离线列表评审
 
 基线 `a3af619`（与 `91ad76b` 同树），V06-AC01。结论：通过。原独立审阅代理已逐项复核，P0、P1 均为 0。对照[包职责和兼容契约](../../../docs/architecture.md)、[变更完整性](../../../docs/coding-rules.md)、[终端设计](../../../docs/design.md)与[测试分层](../../../docs/testing.md)。

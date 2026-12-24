@@ -131,14 +131,18 @@ func (u *terminalUI) input(title, prompt, initial string, done func(string, erro
 }
 
 func (u *terminalUI) inputRaw(title, prompt, initial string, done func(string, error)) {
+	u.inputPrompt(title, tuiNote{prompt, uiPlain}, initial, done)
+}
+
+func (u *terminalUI) inputPrompt(title string, prompt tuiNote, initial string, done func(string, error)) {
 	f := u.textField("> ", initial)
 	copyView := tuiText()
 	hint := u.footer(strings.TrimSpace(u.backend.lang.text(" Enter Continue    Esc Cancel")))
 	layout := tuiDialogLayout().AddItem(copyView, 1, 0, false).
 		AddItem(f, 1, 0, true).AddItem(nil, 0, 1, false).AddItem(hint, 1, 0, false)
 	u.dialog(title, layout, 8, func(w int) {
-		lines := tuiWrap(display(prompt), w)
-		copyView.SetText(u.theme.paint(strings.Join(lines, "\n"), uiPlain))
+		lines := tuiWrap(display(prompt.text), w)
+		copyView.SetText(u.theme.paint(strings.Join(lines, "\n"), prompt.role))
 		layout.ResizeItem(copyView, len(lines), 0)
 	}, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
@@ -531,10 +535,11 @@ func (u *terminalUI) editMetadata(context string, metadata *catalog.Metadata, va
 }
 
 type tuiOutcome struct {
-	notice tuiNote
-	doc    tuiDocument
-	focus  []string
-	reload bool
+	notice      tuiNote
+	doc         tuiDocument
+	focus       []string
+	reload      bool
+	clearChecks bool
 }
 
 func (u *terminalUI) setBusy(text string) {
@@ -570,7 +575,13 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 				result.doc = append(tuiDocument{{title: tuiCopy(lang, "Could not complete "+strings.ToLower(title), "操作未完成："+lang.text(title)),
 					titleRole: uiFailure, notes: []tuiNote{{msg, uiFailure}}}}, result.doc...)
 			}
+			if result.clearChecks {
+				clear(u.checked)
+			}
 			if result.reload && u.reload(result.focus) != nil {
+				if result.clearChecks {
+					u.renderRows(nil)
+				}
 				// 目录刷新是独立的读取步骤，失败不能误报为操作失败或暴露下游路径。
 				msg := tuiCopy(lang, "Could not reload the library. The list may be out of date.", "无法重新读取配置库，列表可能已过时。")
 				result.doc = append(tuiDocument{{notes: []tuiNote{{msg, uiFailure}}}}, result.doc...)
