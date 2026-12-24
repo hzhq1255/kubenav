@@ -22,7 +22,9 @@ print -r -- "${_comps[kubenav]} ${_comps[kn]}"
 kn --help
 ```
 
-默认应看到 `kubenav: command`、`kn: function`，补全函数依次为 `_kubenav_complete` 和 `_kubenav_use_complete`。在命令行输入 `kubenav ` 后按 Tab 检查子命令；输入 `kn ` 后按 Tab 检查 `-e`、`--env`、`--unset` 和受管目标。无需回车执行切换。
+默认应看到 `kubenav: command`、`kn: function`，补全函数依次为 `_kubenav_complete` 和 `_kubenav_use_complete`。安装检查只需输入 `kubenav ` 后按 Tab 查看子命令，这一步不打开配置库。
+
+**补全受管目标也会打开配置库。** 输入 `kn ` 或 `kubenav use ` 后按 Tab，即使不按回车，也可能触发旧库迁移。升级前先退出旧版会话、停止旧版写入，核对[迁移与回退说明](backup-restore.md)。确认可以迁移后，再用 `kn ` 加 Tab 检查 `-e`、`--env`、`--unset` 和受管目标。
 
 ## 只想让当前终端使用 `dev`
 

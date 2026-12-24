@@ -28,7 +28,7 @@ kubenav probe dev --timeout 8s   # 指定受管条目，无需切换
 2. **`authentication.status`**：`failed` 表示身份检查返回 `401` 或匿名身份。即使版本接口正常，也要核对用户引用和凭据来源，必要时[刷新条目](import-refresh.md)再探测。`permissionDenied` 或 `unsupported` 时查看 `authentication.attempts`，区分检查被拒和接口不可用。
 3. **`success`**：服务可用且身份未明确失败时为 `true`。因此身份检查返回 `403` 仍可能成功；若是版本接口返回 `403`，服务检查就失败。即使身份为 `verified`，也需另行确认具体业务操作的权限。
 
-若 `service.status` 为 `available`、身份为 `failed`，命令退出 `1`。此时 `kubenav ls --status available` 仍能筛到该条目，列表按最近一次整体结论显示「不可用」，记录满 24 小时后显示「未知」。详见[查询与筛选](query-and-output.md)。
+若 `service.status` 为 `available`、身份为 `failed`，命令退出 `1`。对于已成功保存本次结果的受管条目，`kubenav ls --status available` 仍能筛到该条目，列表按最近一次整体结论显示「不可用」，记录满 24 小时后显示「未知」。详见[查询与筛选](query-and-output.md)。
 
 ## 批量检查退出 1，哪些结果还能用？
 

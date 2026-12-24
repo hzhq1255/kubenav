@@ -52,7 +52,7 @@ flowchart TB
 | `internal/terminal` | 组装与注册、命令专属 CLI 参数、TUI 交互、本地化和 zsh 数据输出 | 根只做通用分派和兼容路由；两种界面都调用用例接口 |
 | `internal/commands` | 命令用例与结构化结果 | 按下表分组；不解析 shell 参数，不反向依赖终端 |
 | `internal/catalog` | 条目、管理信息、来源、搜索规则和导入冲突判定 | 只依赖标准库；规则由传入的数据决定，无文件、数据库、网络和界面依赖 |
-| `internal/managed` | 按 ID 读条目、核对受管 YAML、接管结构有效的摘要 | 复用库事务读能力和 kubeconfig 校验；只更新目录摘要，不重写 YAML，没有自己的命令 |
+| `internal/managed` | 按 ID 读条目、核对受管 YAML、接管合法外改 | 复用库事务和 kubeconfig 校验；接管时更新目录摘要、重置探测整体结论，不重写 YAML，没有自己的命令 |
 | `internal/library` | SQLite、私有 YAML、库锁、摘要校验、快照清单及事务恢复 | 活动库布局和发布由这里独占；恢复提交在锁内复核目标并保留共存的偏好文件 |
 | `internal/kube` | kubeconfig 解析、拆分、合并、引用校验和 Kubernetes API 探测 | 集中处理 Kubernetes 格式和探测协议；不感知配置库 |
 | `internal/backup` | 版本化归档格式、归档成员及校验 | 定义 v1、v2 归档成员名和限额，消费库快照、准备恢复内容；不决定活动库布局和安装方式 |
