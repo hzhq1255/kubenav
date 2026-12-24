@@ -67,7 +67,10 @@ def child(s, argv, **kwargs):
 def install_client(s, port):
     ssh = find_tool("ssh")
     config = s.root / "client"
-    config.write_text(f"""Host *
+    # 客户端参数若覆盖配置中的 IgnoreUnknown，解析下一行时就会失败。
+    config.write_text(f"""IgnoreUnknown FixtureOnlyOption
+FixtureOnlyOption yes
+Host *
     HostName 127.0.0.1
     Port {port}
     User fixture

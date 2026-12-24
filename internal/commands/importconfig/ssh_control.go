@@ -22,6 +22,7 @@ type sshControl struct {
 	dir       string
 	process   *os.Process
 	done      chan struct{}
+	killOnce  sync.Once
 	groupErr  error
 	closeOnce sync.Once
 	closeErr  error
@@ -85,14 +86,42 @@ func sshEnvironment() []string {
 	return append(os.Environ(), "SSH_ASKPASS_REQUIRE=never", "SSH_ASKPASS=")
 }
 
+const sshNoFork = "-oForkAfterAuthentication=no"
+
+// -V 在解析命令行选项后直接退出，不指定主机，也不读取用户配置。
+// 不能用 IgnoreUnknown 兼容旧版，否则会覆盖用户自己的忽略名单。
+func supportsSSHNoFork(ctx context.Context, ssh string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	probe := exec.CommandContext(ctx, ssh, sshNoFork, "-V")
+	probe.Env = sshEnvironment()
+	probe.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	err := probe.Run()
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	if err == nil {
+		return true, nil
+	}
+	if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 255 {
+		return false, nil
+	}
+	return false, errors.New("cannot start SSH control connection")
+}
+
 func (c *sshControl) connect(ctx context.Context, ssh, host string, ttyFD int) error {
+	supported, err := supportsSSHNoFork(ctx, ssh)
+	if err != nil {
+		return err
+	}
 	// 主机信任、跳板和认证由 OpenSSH 按用户配置处理。
-	cmd := exec.Command(ssh, "-M", "-N", "-T", "-S", c.dir+"/m",
-		"-oControlPersist=no",
-		// 旧版不识别该选项；支持它的客户端仍须覆盖配置中的后台派生设置。
-		"-oIgnoreUnknown=ForkAfterAuthentication", "-oForkAfterAuthentication=no",
+	args := []string{"-M", "-N", "-T", "-S", c.dir + "/m", "-oControlPersist=no",
 		"-oClearAllForwardings=yes", "-oPermitLocalCommand=no", "-oAddKeysToAgent=no",
-		"-oConnectTimeout=10", "--", host)
+		"-oConnectTimeout=10"}
+	if supported {
+		args = append(args, sshNoFork)
+	}
+	cmd := exec.Command(ssh, append(args, "--", host)...)
 	cmd.Env = sshEnvironment()
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if ttyFD >= 0 {
@@ -104,12 +133,11 @@ func (c *sshControl) connect(ctx context.Context, ssh, host string, ttyFD int) e
 	}
 	c.process = cmd.Process
 	go func() {
+		// 先观察退出，保留子进程 PID 到组清理完成。监听失败也要立即停止整组。
+		waitSSHExit(cmd.Process.Pid)
+		c.killGroup()
 		// 主进程正常关闭也可能返回 255；就绪由控制协议判定。
 		_ = cmd.Wait()
-		// 主进程退出时立即清理同组代理，不能等到用户完成选择后再按旧 PID 发信号。
-		if e := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); e != nil && e != syscall.ESRCH {
-			c.groupErr = errors.New("cannot stop SSH proxy processes")
-		}
 		close(c.done)
 	}()
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
@@ -154,15 +182,30 @@ func (c *sshControl) readOptions() []string {
 	return []string{"-F", os.DevNull, "-S", c.dir + "/m", "-oBatchMode=yes", "-oProxyCommand=/usr/bin/false"}
 }
 
+// Setpgid 为主进程建立同号独立组。退出监听和超时升级共用这一次信号，
+// 唯一的 Wait 必须在它完成后才能回收组长，后续 Close 不会再使用旧 PID。
+func (c *sshControl) killGroup() {
+	c.killOnce.Do(func() {
+		pid := c.process.Pid
+		if pid <= 1 || pid == unix.Getpgrp() {
+			c.groupErr = errors.New("cannot stop SSH proxy processes")
+			return
+		}
+		if err := killSSHGroup(pid); err != nil && err != syscall.ESRCH {
+			c.groupErr = errors.New("cannot stop SSH proxy processes")
+		}
+	})
+}
+
 func (c *sshControl) Close() error {
 	c.closeOnce.Do(func() {
 		if c.process != nil {
-			// 先让 OpenSSH 有机会正常退出并通知代理，等待协程负责清理同组残留。
+			// 先让 OpenSSH 恢复终端；逾期直接终止整组，不依赖 Wait 返回。
 			_ = c.process.Signal(syscall.SIGTERM)
 			select {
 			case <-c.done:
 			case <-time.After(time.Second):
-				_ = c.process.Kill()
+				c.killGroup()
 				select {
 				case <-c.done:
 				case <-time.After(time.Second):
