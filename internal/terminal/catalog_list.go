@@ -183,8 +183,12 @@ func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRo
 			l.widths[col] = min(l.widths[col], budget/len(l.columns))
 			remaining -= l.widths[col]
 		}
+		// 均分可能压缩可用性列，先用余量恢复它。
+		extra := min(ideal[catalogListProbe]-l.widths[catalogListProbe], remaining)
+		l.widths[catalogListProbe] += extra
+		remaining -= extra
 	}
-	// 可用性已保留完整宽度，余量按列顺序分配。
+	// 其余余量按列顺序分配。
 	for _, col := range l.columns {
 		extra := min(ideal[col]-l.widths[col], remaining)
 		l.widths[col] += extra

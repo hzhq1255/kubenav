@@ -178,6 +178,27 @@ func TestCatalogListAtTerminalWidths(t *testing.T) {
 	}
 }
 
+func TestCatalogListPrioritizesAvailabilityAt25Columns(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	const width = 25
+	var out bytes.Buffer
+	writeCatalogList(tableOutput{Writer: &out, width: width}, english, "", []directory.Item{
+		{
+			Entry:         catalog.Entry{Name: "production-with-a-long-name"},
+			ConfigProblem: errors.New("invalid test configuration"),
+		},
+	})
+	lines := strings.Split(out.String(), "\n")
+	if len(lines) < 4 || strings.Join(strings.Fields(lines[3]), " ") != "productio… unavailable" {
+		t.Fatalf("空间不足时应先保留完整的可用性：\n%s", &out)
+	}
+	for _, line := range lines {
+		if cellWidth(line) > width {
+			t.Errorf("输出超过 %d 个终端字格：%q", width, line)
+		}
+	}
+}
+
 func TestCatalogListClipsLongValues(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	row := directory.Item{
