@@ -28,8 +28,12 @@ func TestRootCommandRouting(t *testing.T) {
 			t.Errorf("%s: unexpected help: %q", name, got)
 		}
 	}
-	if got := invoke(t, "", "ls"); !strings.Contains(got, "\n  ls ") ||
-		!strings.Contains(got, "unknown") || strings.Contains(got, "https://registry.example.invalid") || strings.Contains(got, "Global default:") {
+	got := invoke(t, "", "ls")
+	lines := strings.Split(got, "\n")
+	if len(lines) < 5 || lines[0] != "Managed entries  1" ||
+		strings.Join(strings.Fields(lines[1]), " ") != "NAME NAMESPACE AVAILABILITY" ||
+		strings.Join(strings.Fields(lines[3]), " ") != "ls team unknown" ||
+		!strings.HasSuffix(lines[4], "API Server: https://registry.example.invalid") || strings.Contains(got, "Global default:") {
 		t.Errorf("registered command must take precedence over an entry named ls: %q", got)
 	}
 	for _, args := range [][]string{{"-e", "ls"}, {"--env", "ls"}, {"use", "--env", "ls"}} {

@@ -217,25 +217,43 @@ func TestCatalogListClipsLongValues(t *testing.T) {
 }
 
 func TestCatalogListHidesUnusedMetadataColumns(t *testing.T) {
-	for _, tt := range []struct {
-		name, group string
-		tags        []string
+	for _, terminal := range []struct {
+		term, blank string
 	}{
-		{name: "empty"},
-		{name: "group", group: "platform"},
-		{name: "tags", tags: []string{"west"}},
+		{term: "dumb", blank: "-"},
+		{term: "xterm-256color", blank: "—"},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			row := directory.Item{Entry: catalog.Entry{Name: "prod", Group: tt.group, Tags: tt.tags}}
-			var out bytes.Buffer
-			writeCatalogList(tableOutput{Writer: &out, width: 120}, english, "", []directory.Item{row})
-			header := strings.Split(out.String(), "\n")[1]
-			if strings.Contains(header, "GROUP") != (tt.group != "") || strings.Contains(header, "TAGS") != (len(tt.tags) > 0) {
-				t.Fatalf("应仅隐藏完全没有值的可选列：\n%s", &out)
-			}
-			if !strings.HasSuffix(header, "API SERVER") || strings.Index(header, "KUBERNETES VERSION") < strings.Index(header, "AVAILABILITY") ||
-				strings.Count(strings.Split(out.String(), "\n")[3], "—") != 3 {
-				t.Fatalf("无记录的版本与地址仍在末尾显示并占位：\n%s", &out)
+		t.Run(terminal.term, func(t *testing.T) {
+			t.Setenv("TERM", terminal.term)
+			for _, tt := range []struct {
+				name, group string
+				tags        []string
+			}{
+				{name: "empty"},
+				{name: "group", group: "platform"},
+				{name: "tags", tags: []string{"west"}},
+			} {
+				t.Run(tt.name, func(t *testing.T) {
+					row := directory.Item{Entry: catalog.Entry{Name: "prod", Group: tt.group, Tags: tt.tags}}
+					var out bytes.Buffer
+					writeCatalogList(tableOutput{Writer: &out, width: 120}, english, "", []directory.Item{row})
+					lines := strings.Split(out.String(), "\n")
+					wantHeader, wantRow := "NAME NAMESPACE AVAILABILITY", "prod "+terminal.blank+" unknown"
+					if tt.group != "" {
+						wantHeader += " GROUP"
+						wantRow += " " + tt.group
+					}
+					if len(tt.tags) != 0 {
+						wantHeader += " TAGS"
+						wantRow += " " + strings.Join(tt.tags, ", ")
+					}
+					wantHeader += " KUBERNETES VERSION API SERVER"
+					wantRow += " " + terminal.blank + " " + terminal.blank
+					if len(lines) < 4 || strings.Join(strings.Fields(lines[1]), " ") != wantHeader ||
+						strings.Join(strings.Fields(lines[3]), " ") != wantRow {
+						t.Fatalf("应仅隐藏完全没有值的可选列，并在末尾保留版本和地址的占位：\n%s", &out)
+					}
+				})
 			}
 		})
 	}
