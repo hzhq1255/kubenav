@@ -68,7 +68,7 @@ export PATH="$HOME/.local/bin:$PATH"
 
 ## 3. 从源码安装
 
-要求 Go 1.26 或更高版本，常规构建不需要 C 编译器。
+要求 Go 1.26.12 或更高版本，常规构建不需要 C 编译器。
 
 ```sh
 git clone https://github.com/hzhq1255/kubenav.git

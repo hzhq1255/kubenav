@@ -1,6 +1,6 @@
 # 开发验证
 
-在仓库根使用 Make、Git、Python 3.9+、Go 1.26+ 和 zsh。先执行 `go mod download`。历史检查还需要完整 Git 历史和 C 编译器；首次运行前执行 `bash tests/integration.sh prepare`，在临时目录缓存固定版本的 Go 依赖。检查阶段禁用 Go 模块下载，缺失依赖时先单独准备。
+在仓库根使用 Make、Git、Python 3.9+、Go 1.26.12+ 和 zsh。先执行 `go mod download`。历史检查还需要完整 Git 历史和 C 编译器；首次运行前执行 `bash tests/integration.sh prepare`，在临时目录缓存固定版本的 Go 依赖。检查阶段禁用 Go 模块下载，缺失依赖时先单独准备。
 
 | 命令 | 范围及额外依赖 |
 |---|---|
@@ -62,7 +62,7 @@ unset QUALITY_BATCH
 python3 tests/e2e.py
 ```
 
-需要 Python 3.9+、tmux 和 zsh；`probe-loopback` 另用 `openssl` 在临时目录生成一次性 TLS 证书。默认使用已有模块缓存和 Go 1.26 以上版本离线构建当前工作区，不使用已安装的 `kubenav`。模块缓存尚未准备好时，先按仓库 README 准备依赖。
+需要 Python 3.9+、tmux 和 zsh；`probe-loopback` 另用 `openssl` 在临时目录生成一次性 TLS 证书。默认使用已有模块缓存和 Go 1.26.12 或更新版本离线构建当前工作区，不使用已安装的 `kubenav`。模块缓存尚未准备好时，先按仓库 README 准备依赖。
 
 ```sh
 python3 tests/e2e.py --list

@@ -4,7 +4,7 @@ KubeNav 按 Kubernetes context 管理 kubeconfig。每个条目有独立 ID、�
 
 ## 安装
 
-支持 macOS 和 Linux。源码构建需要 Go 1.26 或更新版本。SQLite 随二进制提供，常规构建无需 C 编译器。SSH 导入需要 OpenSSH 客户端。
+支持 macOS 和 Linux。源码构建需要 Go 1.26.12 或更新版本。SQLite 随二进制提供，常规构建无需 C 编译器。SSH 导入需要 OpenSSH 客户端。
 
 ```sh
 git clone https://github.com/hzhq1255/kubenav.git
