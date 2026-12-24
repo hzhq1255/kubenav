@@ -2,6 +2,8 @@
 
 在仓库根使用 Make、Git、Python 3.9+、Go 1.26.12+ 和 zsh。先执行 `go mod download`。历史检查还需要完整 Git 历史和 C 编译器；首次运行前执行 `bash tests/integration.sh prepare`，在临时目录缓存固定版本的 Go 依赖。检查阶段禁用 Go 模块下载，缺失依赖时先单独准备。
 
+验证安全修复时，先用 `GOTOOLCHAIN=local go version` 核对 `PATH` 中的工具链。1.26 分支至少用 1.26.12，1.27 分支至少用 1.27.5。质量脚本设置 `GOTOOLCHAIN=local`，只在外层指定 `GOTOOLCHAIN` 不会切换检查所用的 Go。
+
 | 命令 | 范围及额外依赖 |
 |---|---|
 | `make check` | gofmt 只读检查、vet、zsh 语法、架构、文档、Skill 和 Python 单测 |
