@@ -55,6 +55,7 @@ func (a app) cobraRoot() *cobra.Command {
 		a.processCommand(false), a.processCommand(true), a.pathCommand(),
 		use, a.newCurrentCommand(), a.newNamespaceCommand(),
 		a.newListCommand(), a.newShowCommand(), a.newEditCommand(), a.newImportCommand(),
+		a.newRepairCommand(),
 		a.newProbeCommand(), a.newRemoveCommand(), a.newBackupCommand(), a.newRestoreCommand(), a.newTUICommand(),
 	)
 	return root
@@ -132,7 +133,7 @@ func writeCLIHelp(out io.Writer, lang language, root *cobra.Command) {
 		names string
 	}{
 		{"Switch and inspect", "use shell run path current ns ls show"},
-		{"Manage and verify entries", "import edit rm probe"},
+		{"Manage and verify entries", "import repair edit rm probe"},
 		{"Library and terminal", "backup restore tui"},
 	} {
 		u.heading(t(group.title))

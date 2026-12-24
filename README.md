@@ -144,6 +144,8 @@ kubenav ns team-a         # 直接切换
 
 ## 备份、恢复和回退
 
+受管 YAML 损坏时，用 `kubenav repair ID --from ./trusted.yaml` 或在 TUI 选中损坏条目按 `F`。使用完整 ID 和含原 context 的可信文件。确认后先保存原件，再替换配置。救援副本含未加密凭据，不是整库归档。见[修复与恢复](docs/guides/backup-restore.md)。
+
 首次打开 v1 活动库时，KubeNav 先在库内 `backups/pre-migration-v1-YYYYMMDD-HHMMSS.tgz` 生成并验证含凭据的私有备份，再升级到 v2。失败时保留旧库。不要让 0.3 直接打开 v2；需要降级时，用旧二进制将 v1 归档恢复到空目录。备份不包含会话、临时副本和历史备份。
 
 ```sh

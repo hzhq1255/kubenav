@@ -211,7 +211,7 @@ func TestStorageRollsBackAfterFileOperation(t *testing.T) {
 		}
 		defer sqlTx.Rollback()
 		// 第一项是删除。移除 B 的暂存替换文件，使第二项在写入正式路径时失败。
-		m, err := tx.stage(sqlTx, []Change{{Entry: catalog.Entry{ID: a.Entry.ID}, Delete: true}, newB})
+		m, err := tx.stage(sqlTx, []Change{{Entry: catalog.Entry{ID: a.Entry.ID}, Delete: true}, newB}, nil)
 		if err != nil {
 			return err
 		}
@@ -376,7 +376,7 @@ func TestStorageCrashWorker(t *testing.T) {
 			return err
 		}
 		defer old.Close()
-		m, err := tx.stage(sqlTx, []Change{replacement(a, "new A"), replacement(b, "new B")})
+		m, err := tx.stage(sqlTx, []Change{replacement(a, "new A"), replacement(b, "new B")}, nil)
 		if err != nil {
 			return err
 		}
