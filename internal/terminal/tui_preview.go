@@ -27,7 +27,6 @@ func (u *terminalUI) importSources() {
 		lang := u.backend.lang
 		tr := lang.text
 		index, err := interact(u, func(done func(int, error)) {
-			u.setBusy("")
 			u.pickDialog("Import source", []string{tr("Local kubeconfig file"), tr("Legacy ~/.kube/config-* files"), tr("SSH host")}, 0, done)
 		})
 		if err != nil {
@@ -71,14 +70,7 @@ func (u *terminalUI) importSources() {
 			draft, problems, err = collectImport(ctx, sources, source, catalog.Metadata{}, importSelection{
 				choose: func(source string, contexts []importconfig.SourceContext) ([]string, error) {
 					return interactContext(ctx, u, func(done func([]string, error)) {
-						reading := u.busyNotice.text
-						u.setBusy("")
-						u.contextDialog(source, contexts, func(selected []string, err error) {
-							if err == nil {
-								u.setBusy(reading)
-							}
-							done(selected, err)
-						})
+						u.contextDialog(source, contexts, done)
 					})
 				},
 			})
@@ -89,7 +81,6 @@ func (u *terminalUI) importSources() {
 				return u.readSource(ctx, source.Kind, read)
 			})
 		} else {
-			u.screen.QueueUpdateDraw(func() { u.setBusy(tuiCopy(lang, "Reading…", "正在读取…")) })
 			err = read(context.Background(), importer)
 		}
 		if err != nil {

@@ -273,7 +273,8 @@ func (a app) current(mode currentOutput) error {
 			}
 		}
 		// 标题仍显示实际 context；长路径之后保留当前条目、作用域和命名空间。
-		groups = [][]detailField{sources, scope, refs}
+		ui.detailWithLeadingVerbatimValues(title, len(paths), sources, scope, refs)
+		return nil
 	}
 	ui.detail(title, groups...)
 	return nil

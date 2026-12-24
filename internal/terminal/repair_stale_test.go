@@ -40,10 +40,12 @@ func TestTUIRepairRechecksSelectedIDAfterExternalDamage(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "--name", "aardvark", inserted)
 
 	d.typeText("F")
-	d.expect("修复 · 本地 kubeconfig")
+	d.expect("修复 · 本地 kubeconfig", "Esc 取消")
+	assertTUIBackdropFooterEmpty(t, d, "等待修复路径")
 	d.typeText(filepath.Join(env.home, target.Context+".yaml"))
 	d.press(tcell.KeyEnter)
-	d.expect("修复预览", target.ID, "上下文："+target.Context, "> 取消")
+	d.expect("修复预览", target.ID, "上下文："+target.Context, "> 取消", "[y/N]")
+	assertTUIBackdropFooterEmpty(t, d, "等待确认修复预览")
 	d.forbid(twin.ID)
 	if _, colored := d.snapshot(); colored {
 		t.Error("NO_COLOR 下的修复预览不应显示自定义颜色")

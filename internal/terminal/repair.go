@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/managed"
 	"github.com/spf13/cobra"
 )
 
@@ -114,10 +115,18 @@ func (u *terminalUI) repairSelected() {
 		// 目录画面可能过时；仅用所选 ID 重查，不用条目名称或旧行号。
 		item, err := u.backend.directory.Item(id)
 		if err != nil {
-			return tuiOutcome{}, err
+			if errors.Is(err, managed.ErrEntryMissing) {
+				return tuiOutcome{reload: true}, managed.ErrEntryMissing
+			}
+			return tuiOutcome{}, localizedError{err, "cannot check the selected entry for repair"}
 		}
 		if item.ConfigProblem == nil {
-			return tuiOutcome{notice: tuiNote{l.text("Repair is only for damaged entries."), uiPlain}}, nil
+			result := tuiOutcome{notice: tuiNote{l.text("Repair is only for damaged entries."), uiPlain}}
+			if selected.ConfigProblem != nil {
+				result.reload = true
+				result.focus = []string{id}
+			}
+			return result, nil
 		}
 		path, err := u.askRaw("Repair · local kubeconfig", l.text("Use a trusted local file with the original context. Leave blank to cancel."))
 		// 只检查是否留空，不改动文件名中有意义的空白。

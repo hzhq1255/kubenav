@@ -167,6 +167,10 @@ func namespaceLabel(lang language, namespace string, implicit bool) string {
 }
 
 func (u cliUI) fields(indent string, fields ...detailField) {
+	u.fieldsWithVerbatimValues(indent, 0, fields...)
+}
+
+func (u cliUI) fieldsWithVerbatimValues(indent string, verbatim int, fields ...detailField) {
 	if len(fields) == 0 {
 		return
 	}
@@ -179,24 +183,30 @@ func (u cliUI) fields(indent string, fields ...detailField) {
 			labelWidth = max(labelWidth, width)
 		}
 	}
-	for _, f := range fields {
+	for i, f := range fields {
 		label := u.label(f.label)
 		width := cellWidth(label)
 		value := u.value(f.value)
+		keepSpaces := i < verbatim
 		switch {
 		case width > limit:
 			u.write(indent, indent+uiIndent, label, uiPlain, true)
-			u.write(indent+uiIndent, indent+uiIndent, value, f.role, u.sized)
+			u.writeValue(indent+uiIndent, indent+uiIndent, value, f.role, u.sized, keepSpaces)
 		case u.width < uiWide:
-			u.write(indent+label+u.labelGap(), indent+uiIndent, value, f.role, u.sized)
+			u.writeValue(indent+label+u.labelGap(), indent+uiIndent, value, f.role, u.sized, keepSpaces)
 		default:
 			prefix := indent + label + strings.Repeat(" ", labelWidth-width+2)
-			u.write(prefix, strings.Repeat(" ", cellWidth(prefix)), value, f.role, u.sized)
+			u.writeValue(prefix, strings.Repeat(" ", cellWidth(prefix)), value, f.role, u.sized, keepSpaces)
 		}
 	}
 }
 
 func (u cliUI) detail(title string, groups ...[]detailField) {
+	u.detailWithLeadingVerbatimValues(title, 0, groups...)
+}
+
+// 首组的前 verbatim 个值按字格折行，不把值中的空格当成排版分隔符。
+func (u cliUI) detailWithLeadingVerbatimValues(title string, verbatim int, groups ...[]detailField) {
 	u.heading(title)
 	for i, group := range groups {
 		if len(group) == 0 {
@@ -205,20 +215,32 @@ func (u cliUI) detail(title string, groups ...[]detailField) {
 		if i > 0 {
 			fmt.Fprintln(u.out)
 		}
-		u.fields(uiIndent, group...)
+		if i == 0 {
+			u.fieldsWithVerbatimValues(uiIndent, verbatim, group...)
+		} else {
+			u.fields(uiIndent, group...)
+		}
 	}
 }
 
 // label 可能已有样式；值始终先净化再排版。管道中的外部值保留完整行。
 func (u cliUI) write(prefix, continuation, text string, role uiRole, wrap bool) error {
+	return u.writeValue(prefix, continuation, text, role, wrap, false)
+}
+
+func (u cliUI) writeValue(prefix, continuation, text string, role uiRole, wrap, keepSpaces bool) error {
 	for {
 		if !wrap {
 			_, err := fmt.Fprintln(u.out, prefix+u.paint(text, role))
 			return err
 		}
 		budget := max(2, u.width-uniseg.StringWidth(stripUIStyle(prefix)))
-		head, tail := splitCells(text, budget)
-		if _, err := fmt.Fprintln(u.out, strings.TrimRight(prefix+u.paint(head, role), " ")); err != nil {
+		head, tail := splitCellLine(text, budget, !keepSpaces)
+		line := prefix + u.paint(head, role)
+		if !keepSpaces {
+			line = strings.TrimRight(line, " ")
+		}
+		if _, err := fmt.Fprintln(u.out, line); err != nil {
 			return err
 		}
 		if tail == "" {
@@ -239,6 +261,10 @@ func stripUIStyle(s string) string {
 
 // 优先在空白处折行，不在组合字符或宽字符中间切断。
 func splitCells(text string, width int) (string, string) {
+	return splitCellLine(text, width, true)
+}
+
+func splitCellLine(text string, width int, wordWrap bool) (string, string) {
 	if cellWidth(text) <= width {
 		return text, ""
 	}
@@ -249,10 +275,13 @@ func splitCells(text string, width int) (string, string) {
 			break
 		}
 		begin, next := g.Positions()
-		if begin > 0 && strings.TrimSpace(g.Str()) == "" {
+		if wordWrap && begin > 0 && strings.TrimSpace(g.Str()) == "" {
 			lastSpace = begin
 		}
 		end, used = next, used+g.Width()
+	}
+	if !wordWrap {
+		return text[:end], text[end:]
 	}
 	if lastSpace > 0 {
 		end = lastSpace

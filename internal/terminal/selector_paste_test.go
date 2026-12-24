@@ -25,6 +25,7 @@ func TestPickerBracketedPasteRemainsVisibleAndDoesNotConfirm(t *testing.T) {
 		{name: "trailing-CRLF", payload: "gamma\r\n", wantQuery: "gamma"},
 		{name: "append-to-query", prefix: "gam", payload: "ma\r", wantQuery: "gamma"},
 		{name: "embedded-line-break", prefix: "x", payload: "gamma\rx", wantQuery: "x", wantBoth: true},
+		{name: "embedded-LF", prefix: "x", payload: "gam\nma", wantQuery: "x", wantBoth: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			screen := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 80, height: 24,
@@ -35,9 +36,15 @@ func TestPickerBracketedPasteRemainsVisibleAndDoesNotConfirm(t *testing.T) {
 			screen.capture = func(frame string) {
 				if !pasted && len(screen.events) == 0 {
 					pasted = true
-					// tview 收齐括号粘贴后才重绘；一次投递整段，CR 对应实际的 Enter 事件。
+					// tview 收齐括号粘贴后才重绘；按真实终端的键码投递 CR 和 LF。
 					events := []tcell.Event{tcell.NewEventPaste(true)}
-					events = append(events, typedRunes(tc.payload)...)
+					for _, r := range tc.payload {
+						if r == '\n' {
+							events = append(events, tcell.NewEventKey(tcell.KeyCtrlJ, 0, tcell.ModCtrl))
+						} else {
+							events = append(events, tcell.NewEventKey(tcell.KeyRune, r, tcell.ModNone))
+						}
+					}
 					events = append(events, tcell.NewEventPaste(false), pickerKey(tcell.KeyEscape))
 					for _, event := range events {
 						if err := screen.PostEvent(event); err != nil {
@@ -76,5 +83,34 @@ func TestPickerBracketedPasteRemainsVisibleAndDoesNotConfirm(t *testing.T) {
 				t.Errorf("搜索框 %q 与候选不一致，预期计数 %s：\n%s", query, wantCount, finalFrame)
 			}
 		})
+	}
+}
+
+func TestPickerPassesCtrlJOutsidePasteThrough(t *testing.T) {
+	screen := &selectorPasteScreen{Screen: tcell.NewSimulationScreen("UTF-8")}
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer screen.Fini()
+
+	ctrlJ := tcell.NewEventKey(tcell.KeyCtrlJ, 0, tcell.ModCtrl)
+	for _, event := range []tcell.Event{ctrlJ, tcell.NewEventPaste(true), tcell.NewEventPaste(false), ctrlJ} {
+		if err := screen.PostEvent(event); err != nil {
+			t.Fatal(err)
+		}
+		if got := screen.PollEvent(); got != event {
+			t.Fatalf("粘贴外的 Ctrl-J 和粘贴边界事件应原样透传：得到 %v，期望 %v", got, event)
+		}
+	}
+}
+
+type failedPickerInitScreen struct{ tcell.Screen }
+
+func (failedPickerInitScreen) Init() error { return errors.New("screen init failed") }
+
+func TestPickerFallsBackWhenScreenCannotInitialize(t *testing.T) {
+	a := app{lang: english, environment: pickerEnvironment{}}
+	if _, err := a.chooseOnScreen(failedPickerInitScreen{}, nil, "Choose a context"); !errors.Is(err, errSelectorUnavailable) {
+		t.Fatalf("屏幕初始化失败应触发编号菜单回退：%v", err)
 	}
 }

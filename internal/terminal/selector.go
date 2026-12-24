@@ -26,13 +26,52 @@ const (
 	selectorDetails
 )
 
+type selectorPasteScreen struct {
+	tcell.Screen
+	initErr error
+	pasting bool
+}
+
+func (s *selectorPasteScreen) Init() error {
+	// SetScreen 会丢弃初始化错误，保留它以便选择器回退到编号菜单。
+	s.initErr = s.Screen.Init()
+	return s.initErr
+}
+
+func (s *selectorPasteScreen) PollEvent() tcell.Event {
+	event := s.Screen.PollEvent()
+	switch e := event.(type) {
+	case *tcell.EventPaste:
+		s.pasting = e.Start()
+	case *tcell.EventKey:
+		// tcell 把原始 LF 识别为 Ctrl-J；tview 聚合粘贴时只把 Enter 收为换行。
+		if s.pasting && e.Key() == tcell.KeyCtrlJ {
+			return tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone)
+		}
+	}
+	return event
+}
+
 // screen 为 nil 时，tcell 在 macOS 和 Linux 上使用控制终端 /dev/tty，
 // 不接触用于返回会话路径的 stdout；测试可以传入模拟屏幕。
 func (a app) chooseOnScreen(screen tcell.Screen, rows []directory.Item, title string) (directory.Item, error) {
-	selector := tview.NewApplication().EnablePaste(true)
-	if screen != nil {
-		selector.SetScreen(screen)
+	useDefaultScreen := screen == nil
+	if useDefaultScreen {
+		var err error
+		screen, err = tcell.NewScreen()
+		if err != nil {
+			return directory.Item{}, errSelectorUnavailable
+		}
 	}
+	pasteScreen := &selectorPasteScreen{Screen: screen}
+	selector := tview.NewApplication().SetScreen(pasteScreen)
+	if pasteScreen.initErr != nil {
+		return directory.Item{}, errSelectorUnavailable
+	}
+	if useDefaultScreen {
+		screen.DisableMouse()
+	}
+	selector.EnablePaste(true)
 	search := tview.NewInputField().SetFieldStyle(tcell.StyleDefault)
 	search.SetBackgroundColor(tcell.ColorDefault)
 	view := &selectorView{

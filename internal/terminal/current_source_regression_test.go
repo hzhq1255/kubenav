@@ -129,3 +129,76 @@ contexts:
 		}
 	}
 }
+
+func TestCurrentNarrowSourceFoldPreservesSpaces(t *testing.T) {
+	const width = 60
+	for _, code := range []string{"en", "zh-CN"} {
+		t.Run(code, func(t *testing.T) {
+			env := isolate(t)
+			t.Chdir(env.home)
+			allowTerminalColor(t)
+			put(t, env.settingsPath, fmt.Sprintf(`{"language":%q}`, code))
+
+			prefix := func(number int) string {
+				if code == "en" {
+					return fmt.Sprintf("\n  Config source %d: ", number)
+				}
+				return fmt.Sprintf("\n  配置来源（优先级 %d）：\n    ", number)
+			}
+			label := prefix(3)
+			valueIndent := label[strings.LastIndex(label, "\n")+1:]
+			stem := strings.Repeat("研发e\u0301", 4)
+			// 首行最后一格和下一行的第一格都属于文件名，不是排版空格。
+			edge := stem + strings.Repeat("x", width-cellWidth(valueIndent+stem)-1) + " "
+			const nextLine = " 续段e\u0301.yaml"
+			left, right := strings.Repeat("a", 30), strings.Repeat("b", 12)
+			paths := []string{left + "  " + right, left + " " + right, edge + nextLine}
+			for _, path := range paths {
+				put(t, path, config("https://example.invalid", "synthetic"))
+			}
+			t.Setenv("KUBECONFIG", strings.Join(paths, string(os.PathListSeparator)))
+
+			run := func() string {
+				t.Helper()
+				out := &layoutTTY{width: width}
+				var diag bytes.Buffer
+				if status := Execute([]string{"current"}, strings.NewReader(""), out, &diag); status != 0 || diag.Len() != 0 {
+					t.Fatalf("current：exit=%d, stderr=%q", status, diag.String())
+				}
+				return out.String()
+			}
+			plain := stripUIStyle(run())
+			t.Setenv("NO_COLOR", "")
+			if got := run(); got != plain || strings.ContainsRune(got, '\x1b') {
+				t.Errorf("NO_COLOR 改变了折行或路径空格：%q", got)
+			}
+			for i, path := range paths {
+				_, after, found := strings.Cut(plain, prefix(i+1))
+				if !found {
+					t.Errorf("缺少来源 %d：%q", i+1, plain)
+					continue
+				}
+				got, rest, _ := strings.Cut(after, "\n")
+				for _, line := range strings.Split(rest, "\n") {
+					chunk, continuation := strings.CutPrefix(line, "    ")
+					if !continuation {
+						break
+					}
+					got += chunk
+				}
+				if got != path {
+					t.Errorf("来源 %d：折行后路径为 %q，预期 %q", i+1, got, path)
+				}
+			}
+			if !strings.Contains(plain, prefix(3)+edge+"\n    "+nextLine+"\n") {
+				t.Errorf("路径空格未准确保留在折行边界：%q", plain)
+			}
+			nonTTY := invoke(t, "", "current")
+			for _, path := range paths {
+				if !strings.Contains(nonTTY, " "+path+"\n") && !strings.Contains(nonTTY, "："+path+"\n") {
+					t.Errorf("管道输出未保留未折行路径 %q：%q", path, nonTTY)
+				}
+			}
+		})
+	}
+}

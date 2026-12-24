@@ -545,10 +545,26 @@ func (u *terminalUI) renderKeys() {
 	lang := u.backend.lang
 	tr := lang.text
 	width := max(u.width-2, 1)
+	note := u.notice
 	var text string
-	if u.sidebar.HasFocus() {
+	switch {
+	case u.dialogKey != nil:
+		// 弹窗有自己的操作提示；只有已完成的结果可以与弹窗同时展示。
+		if !u.busy {
+			text = note.text
+		}
+	case u.busy:
+		note = u.busyNotice
+		text = note.text
+		if u.cancelBusy != nil {
+			hint := lang.text("  Esc Cancel operation")
+			text = clipCells(display(text), max(1, width-cellWidth(hint)), false, "…") + hint
+		}
+	case note.text != "":
+		text = note.text
+	case u.sidebar.HasFocus():
 		text = tuiCopy(lang, "Enter Open  Tab Catalog  ? Help", "Enter 打开  Tab 目录  ? 帮助")
-	} else {
+	default:
 		item, visible := u.selected()
 		var keys, optional []string
 		switch {
@@ -588,17 +604,6 @@ func (u *terminalUI) renderKeys() {
 				text = next
 			}
 		}
-	}
-	note := u.notice
-	if u.busy {
-		note = u.busyNotice
-	}
-	if u.busy || note.text != "" {
-		text = note.text
-	}
-	if u.busy && u.cancelBusy != nil {
-		hint := lang.text("  Esc Cancel operation")
-		text = clipCells(display(text), max(1, u.width-2-cellWidth(hint)), false, "…") + hint
 	}
 	u.keys.SetText(u.theme.paint(clipCells(display(text), width, false, "…"), note.role))
 }

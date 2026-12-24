@@ -50,6 +50,15 @@ func requireTUIFrame(t *testing.T, next func(...string) (string, bool), wants ..
 	}
 }
 
+func assertTUIBackdropFooterEmpty(t *testing.T, d uiDriver, stage string) {
+	t.Helper()
+	frame, _ := d.snapshot()
+	lines := strings.Split(frame, "\n")
+	if footer := strings.TrimSpace(lines[len(lines)-1]); footer != "" {
+		t.Errorf("%s：弹窗下方仍有无关提示 %q", stage, footer)
+	}
+}
+
 func TestTUIBatchEditQueuedInputs(t *testing.T) {
 	env := isolate(t)
 	t.Setenv("NO_COLOR", "")
@@ -63,8 +72,11 @@ func TestTUIBatchEditQueuedInputs(t *testing.T) {
 	next := watchTUIFrames(d)
 	d.resize(60, 28)
 	requireTUIFrame(t, next, ">   "+name)
-	d.typeText(" E")
-	requireTUIFrame(t, next, "批量编辑 · 分组")
+	d.typeText(" ")
+	requireTUIFrame(t, next, "E 批量编辑")
+	d.typeText("E")
+	requireTUIFrame(t, next, "批量编辑 · 分组", "Esc 取消")
+	assertTUIBackdropFooterEmpty(t, d, "选择批量编辑分组")
 
 	// 通过模拟终端的真实事件队列，在各弹窗之间不停顿地输入。
 	d.screen.InjectKey(tcell.KeyDown, 0, tcell.ModNone)
@@ -82,6 +94,8 @@ func TestTUIBatchEditQueuedInputs(t *testing.T) {
 	}
 	d.press(tcell.KeyEnter)
 	requireTUIFrame(t, next, "已取消。")
+	d.press(tcell.KeyDown)
+	requireTUIFrame(t, next, "E 批量编辑")
 	quit()
 	if !reflect.DeepEqual(entries(t, env.store), before) {
 		t.Error("默认取消仍写入了配置库")

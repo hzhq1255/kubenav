@@ -21,6 +21,7 @@ func (r *pickerAnswer) Read(p []byte) (int, error) {
 }
 
 func TestNumberedPickerRejectsChangedTarget(t *testing.T) {
+	unsetShellMarker(t)
 	for _, args := range [][]string{{"use"}, {"__kn_env", "select"}, {"shell", "--shell", "/usr/bin/false"}} {
 		for _, change := range []string{"rename", "refresh"} {
 			t.Run(args[0]+"/"+change, func(t *testing.T) {
