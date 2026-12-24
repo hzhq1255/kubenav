@@ -6,6 +6,8 @@ KubeNav 按 Kubernetes context 管理 kubeconfig。每个条目有独立 ID、�
 
 支持 macOS 和 Linux。源码构建需要 Go 1.26.12 或更新版本。SQLite 随二进制提供，常规构建无需 C 编译器。SSH 导入需要 OpenSSH 客户端。
 
+构建前用 `go version` 核对实际工具链。Go 1.27 分支请使用 1.27.5 或更新补丁；1.27.0–1.27.4 虽能编译，但缺少安全修复。也可用 `GOTOOLCHAIN=go1.26.12 make install` 选择本版发布工具链。
+
 ```sh
 git clone https://github.com/hzhq1255/kubenav.git
 cd kubenav
