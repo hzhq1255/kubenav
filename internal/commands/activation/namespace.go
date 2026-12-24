@@ -199,7 +199,7 @@ func (w activation) switchNamespace(env, namespace string, expected *NamespaceTa
 		return change, err
 	}
 	if scope != "global" {
-		entry, err := w.changeCopy(switchTarget{}, namespace, expected)
+		entry, err := w.changeCopy(SwitchTarget{}, namespace, expected)
 		return NamespaceChange{Name: entry.Name, ID: entry.ID, Namespace: namespace}, err
 	}
 	err = w.defaultLock(func() error {

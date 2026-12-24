@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/library"
@@ -106,7 +107,7 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := testApp(env, english)
-	copy, err := a.runtime.Open("session", before.ID, "local-only")
+	copy, err := a.runtime.Open("session", activation.SwitchTarget{ID: before.ID}, "local-only")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -148,9 +148,15 @@ func (v *selectorView) InputHandler() func(*tcell.EventKey, func(tview.Primitive
 
 func (v *selectorView) PasteHandler() func(string, func(tview.Primitive)) {
 	return func(text string, focus func(tview.Primitive)) {
-		if v.hasRoom() && v.panel == selectorList {
-			v.search.PasteHandler()(text, focus)
+		if !v.hasRoom() || v.panel != selectorList {
+			return
 		}
+		// 输入框只显示一行，不能让看不见的行参与筛选。
+		text = strings.TrimRight(text, "\r\n")
+		if text == "" || strings.ContainsAny(text, "\r\n") {
+			return
+		}
+		v.search.PasteHandler()(text, focus)
 	}
 }
 

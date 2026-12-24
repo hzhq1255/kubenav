@@ -1,0 +1,131 @@
+package terminal
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
+)
+
+func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
+	env := isolate(t)
+	t.Setenv("KUBENAV_SESSION", "")
+	if err := os.Unsetenv("KUBENAV_SESSION"); err != nil {
+		t.Fatal(err)
+	}
+	allowTerminalColor(t)
+	tmp := filepath.Join(env.home, strings.Repeat("研发e\u0301", 12), strings.Repeat("namespace", 10))
+	if err := os.MkdirAll(tmp, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", tmp)
+
+	const name, namespace = "当前环境e\u0301", "session-team"
+	input := filepath.Join(env.home, "original.yaml")
+	put(t, input, config("https://session.example.invalid", "synthetic"))
+	invoke(t, "y\n", "import", "--no-edit", "--name", name, input)
+	id := entries(t, env.store)[0].ID
+	invoke(t, "", "use", id)
+	owner := testApp(env, english).runtime
+	session, err := owner.Open("session", activation.SwitchTarget{ID: id}, namespace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := owner.Close(session); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Setenv("KUBECONFIG", session.Path)
+	t.Setenv("KUBENAV_SESSION", session.ID)
+
+	for _, lang := range []language{english, simplifiedChinese} {
+		code := tuiCopy(lang, "en", "zh-CN")
+		put(t, env.settingsPath, fmt.Sprintf(`{"language":%q}`, code))
+		for _, width := range []int{60, 80, 120} {
+			t.Run(fmt.Sprintf("%s/%d", code, width), func(t *testing.T) {
+				run := func(args ...string) string {
+					t.Helper()
+					out := &layoutTTY{width: width}
+					var diag bytes.Buffer
+					if status := Execute(append([]string{"current"}, args...), strings.NewReader(""), out, &diag); status != 0 || diag.Len() != 0 {
+						t.Fatalf("current %v：exit=%d, stderr=%q", args, status, diag.String())
+					}
+					return out.String()
+				}
+				plain := stripUIStyle(run())
+				t.Setenv("NO_COLOR", "")
+				if got := run(); got != plain || strings.ContainsRune(got, '\x1b') {
+					t.Errorf("NO_COLOR 改变了文本内容或仍有控制序列：\n%s", got)
+				}
+				if got := run("--prompt"); got != name+"\nshared\n"+namespace+"\n" {
+					t.Errorf("窄终端布局改变了 --prompt 输出：%q", got)
+				}
+
+				lines := strings.Split(strings.TrimSuffix(plain, "\n"), "\n")
+				for _, line := range lines {
+					if cellWidth(line) > width {
+						t.Errorf("输出超过 %d 字格：%q", width, line)
+					}
+				}
+				wantCount := 4 // 配置路径、上下文来源、集群来源和用户来源。
+				if width == 60 {
+					wantCount = 1
+					// 保留最后一行给下一条 shell 提示符。
+					tail := strings.Join(lines[max(0, len(lines)-17):], "\n")
+					for _, want := range []string{name, namespace, tuiCopy(lang, "Isolated shell", "独立会话")} {
+						if !strings.Contains(tail, want) {
+							t.Errorf("60×18 最后一屏缺少 %q：\n%s", want, tail)
+						}
+					}
+				}
+				if got := strings.Count(withoutWhitespace(plain), session.Path); got != wantCount {
+					t.Errorf("%d 列下完整配置路径出现 %d 次，预期 %d 次：\n%s", width, got, wantCount, plain)
+				}
+			})
+		}
+
+		nonTTY := invoke(t, "", "current")
+		if strings.Count(nonTTY, session.Path) != 4 || strings.ContainsRune(nonTTY, '\x1b') {
+			t.Errorf("%s：管道输出应保留四个完整来源值，不添加控制序列：\n%s", code, nonTTY)
+		}
+	}
+}
+
+func TestCurrentNarrowKeepsDistinctSourceReferences(t *testing.T) {
+	env := isolate(t)
+	t.Setenv("NO_COLOR", "")
+	contextPath := filepath.Join(env.home, "context.yaml")
+	refPath := filepath.Join(env.home, "references.yaml")
+	put(t, contextPath, `apiVersion: v1
+kind: Config
+current-context: shared
+contexts:
+- name: shared
+  context: {cluster: cluster, user: operator, namespace: team}
+`)
+	refs, _, _ := strings.Cut(config("https://example.invalid", "synthetic"), "contexts:\n")
+	put(t, refPath, strings.ReplaceAll(refs, "current-context: shared\n", ""))
+	t.Setenv("KUBECONFIG", contextPath+string(os.PathListSeparator)+refPath)
+
+	out := &layoutTTY{width: 60}
+	var diag bytes.Buffer
+	if status := Execute([]string{"current"}, strings.NewReader(""), out, &diag); status != 0 || diag.Len() != 0 {
+		t.Fatalf("current：exit=%d, stderr=%q", status, diag.String())
+	}
+	displayed := withoutWhitespace(out.String())
+	for _, path := range []string{contextPath, refPath} {
+		if strings.Count(displayed, path) != 1 {
+			t.Errorf("应恰好一次显示完整配置路径 %q：\n%s", path, out.String())
+		}
+	}
+	for _, want := range []string{"Effective context from: Config source 1", "Cluster from: Config source 2", "User from: Config source 2"} {
+		if !strings.Contains(displayed, withoutWhitespace(want)) {
+			t.Errorf("缺少来源关系 %q：\n%s", want, out.String())
+		}
+	}
+}

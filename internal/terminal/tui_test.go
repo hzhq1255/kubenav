@@ -67,7 +67,7 @@ func TestTUISwitchScopeAndMissingMarker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := a.runtime.Open("session", id, "local")
+	l, err := a.runtime.Open("session", activation.SwitchTarget{ID: id}, "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -712,12 +712,12 @@ func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 
 type tuiRemoveAfterPrepare struct{ activation.Environment }
 
-func (s tuiRemoveAfterPrepare) PrepareSwitch(id string) (bool, error) {
-	adopted, err := s.Environment.PrepareSwitch(id)
+func (s tuiRemoveAfterPrepare) PrepareSwitch(target activation.SwitchTarget) (bool, error) {
+	adopted, err := s.Environment.PrepareSwitch(target)
 	if err != nil {
 		return false, err
 	}
-	plan, err := s.PlanRemoval(id, "")
+	plan, err := s.PlanRemoval(target.ID, "")
 	if err != nil {
 		return false, err
 	}
@@ -739,7 +739,7 @@ func TestReselectMissingTarget(t *testing.T) {
 			case "commit":
 				a.environment = tuiRemoveAfterPrepare{a.environment}
 			case "session", "run":
-				lease, err := a.runtime.Open(phase, global, "local")
+				lease, err := a.runtime.Open(phase, activation.SwitchTarget{ID: global}, "local")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -790,7 +790,7 @@ type tuiBlockedSwitch struct {
 	release chan struct{}
 }
 
-func (s tuiBlockedSwitch) SwitchViewed(string, string) (activation.SwitchResult, error) {
+func (s tuiBlockedSwitch) SwitchDefault(activation.SwitchTarget) (activation.SwitchResult, error) {
 	close(s.started)
 	<-s.release
 	return activation.SwitchResult{}, errors.New("fixture write failure")

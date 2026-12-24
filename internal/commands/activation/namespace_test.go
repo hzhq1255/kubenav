@@ -29,7 +29,7 @@ func TestNamespaceSelectionRejectsChangedContent(t *testing.T) {
 		t.Run(scope, func(t *testing.T) {
 			r, env, path := parent, "", store.Path(id)
 			if scope == "session" {
-				l, err := parent.Open(scope, id, "")
+				l, err := parent.Open(scope, activation.SwitchTarget{ID: id}, "")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -83,7 +83,7 @@ func TestNamespaceSwitchPersistsIntoManagedEntry(t *testing.T) {
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
-	if _, err := environment.SwitchDefault(entry.ID); err != nil {
+	if _, err := environment.SwitchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
 		t.Fatal(err)
 	}
 	namespaces := activation.NewNamespace(home, store)
@@ -156,7 +156,7 @@ func TestConcurrentDefaultSwitch(t *testing.T) {
 	for _, entry := range entries {
 		go func() {
 			<-start
-			_, err := activation.New(home, store).SwitchDefault(entry.ID)
+			_, err := activation.New(home, store).SwitchDefault(activation.SwitchTarget{ID: entry.ID})
 			done <- err
 		}()
 	}
@@ -186,7 +186,7 @@ func TestNamespaceSwitchRejectsInvalidName(t *testing.T) {
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
-	if _, err := environment.SwitchDefault(entry.ID); err != nil {
+	if _, err := environment.SwitchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := activation.NewNamespace(home, store).Switch("", "Team_A"); err == nil {
@@ -206,7 +206,7 @@ func TestNamespaceSwitchAdoptsRacingExternalEdit(t *testing.T) {
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
-	if _, err := environment.SwitchDefault(entry.ID); err != nil {
+	if _, err := environment.SwitchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -243,7 +243,7 @@ func TestNamespaceAdoptsChangedManagedConfig(t *testing.T) {
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
-	if _, err := environment.SwitchDefault(entry.ID); err != nil {
+	if _, err := environment.SwitchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
 		t.Fatal(err)
 	}
 	// 模拟外部手改受管 YAML：内容仍合法，但目录记录中的摘要不再匹配。
@@ -260,7 +260,7 @@ func TestNamespaceAdoptsChangedManagedConfig(t *testing.T) {
 		t.Fatalf("candidates err = %v; want adoption", err)
 	}
 	// use 和 current 都应接管当前内容，而不是继续拒绝。
-	if _, err := environment.SwitchDefault(entry.ID); err != nil {
+	if _, err := environment.SwitchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
 		t.Fatalf("use err = %v; want adoption", err)
 	}
 	current, err := environment.Current("")
@@ -322,7 +322,7 @@ func TestNamespaceCandidatesOnlineExactServerList(t *testing.T) {
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
-	if _, err := environment.SwitchDefault(entry.ID); err != nil {
+	if _, err := environment.SwitchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -369,7 +369,7 @@ func TestNamespaceCandidatesOfflineUnion(t *testing.T) {
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
-	if _, err := environment.SwitchDefault(entry.ID); err != nil {
+	if _, err := environment.SwitchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -413,7 +413,7 @@ func TestNamespaceLocalCandidatesOfflineUnion(t *testing.T) {
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
-	if _, err := environment.SwitchDefault(entry.ID); err != nil {
+	if _, err := environment.SwitchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -624,7 +624,7 @@ func managedNamespaceFixture(t *testing.T, data []byte, id string) (string, libr
 		ID: strings.Repeat(id, 32), Name: "prod", Context: "sample", Digest: library.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
-	if _, err := activation.New(home, store).SwitchDefault(entry.ID); err != nil {
+	if _, err := activation.New(home, store).SwitchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
 		t.Fatal(err)
 	}
 	return home, store
@@ -735,7 +735,7 @@ func TestRemoveAdoptsExternalEdit(t *testing.T) {
 	applyManaged(t, store, alpha, alphaData)
 	applyManaged(t, store, beta, betaData)
 	environment := activation.New(home, store)
-	if _, err := environment.SwitchDefault(beta.ID); err != nil {
+	if _, err := environment.SwitchDefault(activation.SwitchTarget{ID: beta.ID}); err != nil {
 		t.Fatal(err)
 	}
 	edited := namespaceConfig("https://a.example.invalid", "team-a")
@@ -778,11 +778,11 @@ func TestPrepareSwitchAdoptsExternalEdit(t *testing.T) {
 	}
 
 	environment := activation.New(home, store)
-	adopted, err := environment.PrepareSwitch(entry.ID)
+	adopted, err := environment.PrepareSwitch(activation.SwitchTarget{ID: entry.ID})
 	if err != nil || !adopted {
 		t.Fatalf("prepare = %v, %v; want adoption", adopted, err)
 	}
-	adopted, err = environment.PrepareSwitch(entry.ID)
+	adopted, err = environment.PrepareSwitch(activation.SwitchTarget{ID: entry.ID})
 	if err != nil || adopted {
 		t.Fatalf("second prepare = %v, %v; want no adoption", adopted, err)
 	}

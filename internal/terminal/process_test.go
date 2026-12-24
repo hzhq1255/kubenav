@@ -137,7 +137,7 @@ func TestShellFeedback(t *testing.T) {
 				a.terminal, a.out, a.console.out = true, &out, shellPrompt{&diag, width}
 				draw := func() string {
 					diag.Reset()
-					if err := a.launch("session", id, "", []string{"/bin/sh", "-c", `test -s "$KUBECONFIG" && test -n "$KUBENAV_SESSION"`}); err != nil {
+					if err := a.launch("session", activation.SwitchTarget{ID: id}, "", []string{"/bin/sh", "-c", `test -s "$KUBECONFIG" && test -n "$KUBENAV_SESSION"`}); err != nil {
 						t.Fatal(err)
 					}
 					return diag.String()
@@ -197,7 +197,7 @@ func TestShellLaunchLifecycle(t *testing.T) {
 	} {
 		out.Reset()
 		diag.Reset()
-		err := a.launch("session", id, "local", []string{"/bin/sh", "-c", `printf %s "$KUBECONFIG"; ` + tc.command})
+		err := a.launch("session", activation.SwitchTarget{ID: id}, "local", []string{"/bin/sh", "-c", `printf %s "$KUBECONFIG"; ` + tc.command})
 		if tc.status == 0 && err != nil || tc.status != 0 && !errors.Is(err, tc.status) {
 			t.Fatalf("%s: %v", tc.command, err)
 		}
@@ -226,18 +226,18 @@ func TestShellLaunchLifecycle(t *testing.T) {
 		out.Reset()
 		diag.Reset()
 		a.terminal, a.console.out = tc.inputTTY, tc.prompt
-		if err := a.launch(tc.scope, id, "", []string{"/bin/sh", "-c", `printf output; printf diagnostic >&2`}); err != nil || out.String() != "output" || diag.String() != "diagnostic" {
+		if err := a.launch(tc.scope, activation.SwitchTarget{ID: id}, "", []string{"/bin/sh", "-c", `printf output; printf diagnostic >&2`}); err != nil || out.String() != "output" || diag.String() != "diagnostic" {
 			t.Fatalf("%s: %v stdout=%q stderr=%q", tc.scope, err, out.String(), diag.String())
 		}
 	}
 	a.terminal, a.console.out = true, shellPrompt{&diag, 80}
 	diag.Reset()
-	if err := a.launch("session", id, "", []string{filepath.Join(env.home, "missing")}); err == nil || diag.Len() != 0 {
+	if err := a.launch("session", activation.SwitchTarget{ID: id}, "", []string{filepath.Join(env.home, "missing")}); err == nil || diag.Len() != 0 {
 		t.Fatalf("启动失败：%v %q", err, diag.String())
 	}
 	failure := errors.New("owner update failed")
 	a.runtime = failedAttachment{a.runtime, failure}
-	if err := a.launch("session", id, "", []string{"/bin/sleep", "10"}); !errors.Is(err, failure) || diag.Len() != 0 {
+	if err := a.launch("session", activation.SwitchTarget{ID: id}, "", []string{"/bin/sleep", "10"}); !errors.Is(err, failure) || diag.Len() != 0 {
 		t.Fatalf("登记失败：%v %q", err, diag.String())
 	}
 	if files, err := filepath.Glob(filepath.Join(env.home, "kubenav-*")); err != nil || len(files) > 0 {
@@ -258,7 +258,7 @@ func TestShellReturnBeforeCleanupFailure(t *testing.T) {
 	for _, status := range []int{0, 37} {
 		var diag bytes.Buffer
 		a.terminal, a.console.out = true, shellPrompt{&diag, 80}
-		err := a.launch("session", id, "", []string{"/bin/sh", "-ec", `
+		err := a.launch("session", activation.SwitchTarget{ID: id}, "", []string{"/bin/sh", "-ec", `
 			printf foreign > "$KUBECONFIG.other"
 			mv "$KUBECONFIG.other" "$KUBECONFIG"
 			exit "$1"`, "sh", fmt.Sprint(status)})
@@ -284,7 +284,7 @@ func TestShellSwitchInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := parent.runtime.Open("session", id, "")
+	l, err := parent.runtime.Open("session", activation.SwitchTarget{ID: id}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestShellSwitchInPlace(t *testing.T) {
 	a := testApp(env, english)
 	var out, diag bytes.Buffer
 	a.terminal, a.out, a.console.out = true, &out, shellPrompt{&diag, 80}
-	if err := a.launch("session", id, "local", nil); err != nil || out.String() != "Switched session: "+id+"\n" || diag.Len() != 0 {
+	if err := a.launch("session", activation.SwitchTarget{ID: id}, "local", nil); err != nil || out.String() != "Switched session: "+id+"\n" || diag.Len() != 0 {
 		t.Fatalf("原地切换：%v %q %q", err, out.String(), diag.String())
 	}
 }
@@ -313,7 +313,7 @@ func TestChildLaunchFailuresAndCleanup(t *testing.T) {
 	a := testApp(env, english)
 	failure := errors.New("owner update failed")
 	a.runtime = failedAttachment{a.runtime, failure}
-	if err := a.launch("run", id, "", []string{"/bin/sleep", "10"}); !errors.Is(err, failure) {
+	if err := a.launch("run", activation.SwitchTarget{ID: id}, "", []string{"/bin/sleep", "10"}); !errors.Is(err, failure) {
 		t.Fatalf("unexpected attach error: %v", err)
 	}
 	for _, args := range [][]string{

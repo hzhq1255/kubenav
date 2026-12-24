@@ -27,7 +27,7 @@ func TestRemovalRechecksSessionCountAndIdentity(t *testing.T) {
 		return p
 	}
 	stale := plan()
-	l, err := r.Open("run", e.ID, "")
+	l, err := r.Open("run", activation.SwitchTarget{ID: e.ID}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestRemovalRechecksSessionCountAndIdentity(t *testing.T) {
 		t.Fatal("deleted renamed entry")
 	}
 	stale = plan()
-	if _, err := r.SwitchDefault(e.ID); err != nil {
+	if _, err := r.SwitchDefault(activation.SwitchTarget{ID: e.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if err := stale.Commit(); err == nil {
@@ -65,7 +65,7 @@ func TestSwitchViewedRechecksTargetInBothScopes(t *testing.T) {
 	t.Setenv("TMPDIR", home)
 	initial := strings.Repeat("a", 32)
 	global := activation.NewRuntime(home, store, "", "")
-	lease, err := global.Open("session", initial, "local")
+	lease, err := global.Open("session", activation.SwitchTarget{ID: initial}, "local")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,18 +86,26 @@ func TestSwitchViewedRechecksTargetInBothScopes(t *testing.T) {
 	data := namespaceConfig("https://other.invalid", "prod")
 	other := catalog.Entry{ID: strings.Repeat("b", 32), Name: "prod", Context: "sample", Digest: library.Digest(data)}
 	applyManaged(t, store, other, data)
-	if _, err := global.PrepareSwitch(other.ID); err != nil {
+	viewed := activation.ViewedTarget(other.ID, other.Name, other.Digest)
+	if _, err := global.PrepareSwitch(viewed); err != nil {
 		t.Fatal(err)
 	}
 	// 在准备和提交之间刷新同名的第二个条目，入口和副本都应保持原状。
-	old := other.Digest
 	data = namespaceConfig("https://new.invalid", "prod")
 	other.Digest = library.Digest(data)
 	applyManaged(t, store, other, data)
-	reject := func(digest, reason string) {
+	reject := func(target activation.SwitchTarget, reason string) {
 		t.Helper()
 		for _, runtime := range []activation.Runtime{global, child} {
-			if _, err := runtime.SwitchViewed(other.ID, digest); err == nil || !strings.Contains(err.Error(), reason) {
+			if _, err := runtime.SwitchDefault(target); err == nil || !strings.Contains(err.Error(), reason) {
+				t.Fatalf("expected %q, got %v", reason, err)
+			}
+			if opened, err := runtime.Open("session", target, "override"); err == nil {
+				if runtime == global {
+					_ = runtime.Close(opened)
+				}
+				t.Fatal("过期目标创建或替换了独立会话")
+			} else if !strings.Contains(err.Error(), reason) {
 				t.Fatalf("expected %q, got %v", reason, err)
 			}
 			if global.DefaultID() != initial || readCopy() != before {
@@ -105,18 +113,23 @@ func TestSwitchViewedRechecksTargetInBothScopes(t *testing.T) {
 			}
 		}
 	}
-	reject(old, "target changed")
+	reject(viewed, "target changed")
+	viewed = activation.ViewedTarget(other.ID, other.Name, other.Digest)
+	other.Name = "renamed"
+	applyManaged(t, store, other, data)
+	reject(viewed, "target changed")
+	viewed = activation.ViewedTarget(other.ID, other.Name, other.Digest)
 	if err := store.With(func(tx *library.Session) error {
 		return tx.Apply([]library.Change{{Entry: other, Delete: true}})
 	}); err != nil {
 		t.Fatal(err)
 	}
-	reject(other.Digest, "no longer exists")
+	reject(viewed, "no longer exists")
 	applyManaged(t, store, other, data)
-	if _, err := child.SwitchViewed(other.ID, other.Digest); err != nil || !strings.Contains(readCopy(), "new.invalid") || global.DefaultID() != initial {
+	if _, err := child.SwitchDefault(viewed); err != nil || !strings.Contains(readCopy(), "new.invalid") || global.DefaultID() != initial {
 		t.Fatalf("会话切换失败或影响全局：%v", err)
 	}
-	if _, err := global.SwitchViewed(other.ID, other.Digest); err != nil || global.DefaultID() != other.ID {
+	if _, err := global.SwitchDefault(viewed); err != nil || global.DefaultID() != other.ID {
 		t.Fatalf("同名条目按 ID 切换失败：%v", err)
 	}
 }
@@ -128,7 +141,7 @@ func TestSessionReferencesAndFailedSwitch(t *testing.T) {
 	t.Setenv("TMPDIR", home)
 	id := strings.Repeat("a", 32)
 	parent := activation.NewRuntime(home, store, "", "")
-	l, err := parent.Open("run", id, "team")
+	l, err := parent.Open("run", activation.SwitchTarget{ID: id}, "team")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,23 +174,23 @@ func TestSessionReferencesAndFailedSwitch(t *testing.T) {
 	if err != nil || local.Current != "team" || local.Online {
 		t.Fatalf("unexpected local candidates: %+v, %v", local, err)
 	}
-	if _, err := child.Open("session", id, ""); err == nil {
+	if _, err := child.Open("session", activation.SwitchTarget{ID: id}, ""); err == nil {
 		t.Fatal("shell nested in run")
 	}
-	if _, err := child.SwitchDefault(strings.Repeat("b", 32)); err == nil {
+	if _, err := child.SwitchDefault(activation.SwitchTarget{ID: strings.Repeat("b", 32)}); err == nil {
 		t.Fatal("accepted missing entry")
 	}
-	if _, err := parent.Open("run", id, "Bad_Name"); err == nil {
+	if _, err := parent.Open("run", activation.SwitchTarget{ID: id}, "Bad_Name"); err == nil {
 		t.Fatal("accepted invalid namespace")
 	}
 	for _, marker := range []string{"", strings.Repeat("b", 32)} {
 		conflict := activation.NewRuntime(home, store, marker, l.Path)
 		for _, scope := range []string{"session", "run"} {
-			if _, err := conflict.Open(scope, id, ""); err == nil {
+			if _, err := conflict.Open(scope, activation.SwitchTarget{ID: id}, ""); err == nil {
 				t.Fatal("accepted conflicting copy")
 			}
 		}
-		if _, err := conflict.SwitchDefault(id); err == nil {
+		if _, err := conflict.SwitchDefault(activation.SwitchTarget{ID: id}); err == nil {
 			t.Fatal("accepted conflicting switch")
 		}
 		if _, err := conflict.LocalCandidates(l.Path); err == nil {

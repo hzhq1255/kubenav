@@ -108,12 +108,13 @@ func (u *terminalUI) switchSelected() {
 	}
 	u.runTask(task, func() (tuiOutcome, error) {
 		reselect := tuiNote{tuiCopy(u.backend.lang, "Check the catalog and select the target again.", "请核对目录并重新选择目标。"), uiWarning}
-		adopted, err := u.backend.environment.PrepareSwitch(item.ID)
+		target := activation.ViewedTarget(item.ID, item.Name, item.ViewedDigest)
+		adopted, err := u.backend.environment.PrepareSwitch(target)
 		if err != nil {
 			return tuiOutcome{reload: true, doc: tuiDocument{{notes: []tuiNote{reselect}}}}, err
 		}
 		u.writing()
-		entry, err := u.backend.environment.SwitchViewed(item.ID, item.ViewedDigest)
+		entry, err := u.backend.environment.SwitchDefault(target)
 		result := tuiOutcome{reload: true}
 		var notes []tuiNote
 		if err == nil {

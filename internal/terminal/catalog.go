@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/spf13/cobra"
 )
@@ -47,16 +48,42 @@ func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
 }
 
 func (a app) chooseFrom(rows []directory.Item, query, title string) (directory.Item, error) {
+	item, _, err := a.selectEntry(rows, query, title)
+	return item, err
+}
+
+func (a app) chooseTarget(query, title string) (activation.SwitchTarget, error) {
+	rows, err := a.directory.Catalog()
+	if err != nil {
+		return activation.SwitchTarget{}, err
+	}
+	item, viewed, err := a.selectEntry(rows, query, title)
+	if err != nil {
+		return activation.SwitchTarget{}, err
+	}
+	if viewed {
+		return activation.ViewedTarget(item.ID, item.Name, item.ViewedDigest), nil
+	}
+	return activation.SwitchTarget{ID: item.ID}, nil
+}
+
+// 只有确实展示过候选的交互才需要在写入时复核所见版本。
+func (a app) selectEntry(rows []directory.Item, query, title string) (item directory.Item, viewed bool, err error) {
 	if len(rows) == 0 {
-		return directory.Item{}, errors.New("The library is empty. Add an entry with kubenav import.")
+		return directory.Item{}, false, errors.New("The library is empty. Add an entry with kubenav import.")
 	}
 	rows = directory.Candidates(rows, query)
 	if query != "" && len(rows) == 1 {
-		return rows[0], nil
+		return rows[0], false, nil
 	}
 	if len(rows) == 0 {
-		return directory.Item{}, errors.New("no matching entries")
+		return directory.Item{}, false, errors.New("no matching entries")
 	}
+	item, err = a.chooseMenu(rows, query, title)
+	return item, true, err
+}
+
+func (a app) chooseMenu(rows []directory.Item, query, title string) (directory.Item, error) {
 	if a.fullScreenSelector() {
 		item, err := a.chooseOnScreen(nil, rows, title)
 		if !errors.Is(err, errSelectorUnavailable) {

@@ -23,10 +23,9 @@ type Environment interface {
 	Effective(string) (Current, error)
 	ReadActive(context.Context, string) (kube.Active, *catalog.Entry, error)
 	DefaultID() string
-	SwitchDefault(string) (SwitchResult, error)
-	SwitchViewed(id, digest string) (SwitchResult, error)
+	SwitchDefault(SwitchTarget) (SwitchResult, error)
 	OverridesDefault(env, target string, relative kube.RelativeReferences) bool
-	PrepareSwitch(string) (bool, error)
+	PrepareSwitch(SwitchTarget) (bool, error)
 	PlanRemoval(id, env string) (RemovalPlan, error)
 }
 
@@ -58,26 +57,21 @@ type activation struct {
 	defaultConfig, guard string
 }
 
-func validatedEntry(ctx context.Context, tx library.Transaction, id string) (catalog.Entry, kube.Details, error) {
+func validatedEntry(ctx context.Context, tx library.Transaction, id string) (catalog.Entry, kube.Details, bool, error) {
 	entry, err := managed.Find(tx, id)
 	if err != nil {
-		return catalog.Entry{}, kube.Details{}, err
+		return catalog.Entry{}, kube.Details{}, false, err
 	}
-	updated, details, _, err := managed.ReconcileContext(ctx, tx, entry)
-	return updated, details, err
+	return managed.ReconcileContext(ctx, tx, entry)
 }
 
 // PrepareSwitch 在真正切换前接管条目，返回是否更新过摘要，供调用方提示。
-func (w activation) PrepareSwitch(id string) (adopted bool, err error) {
+func (w activation) PrepareSwitch(target SwitchTarget) (adopted bool, err error) {
 	if scope, err := w.Scope(); err != nil || scope != "global" {
 		return false, err
 	}
 	err = w.store.InTransaction(func(tx library.Transaction) error {
-		entry, err := managed.Find(tx, id)
-		if err != nil {
-			return err
-		}
-		_, _, adopted, err = managed.Reconcile(tx, entry)
+		_, adopted, err = target.validate(tx)
 		return err
 	})
 	return adopted, err
@@ -88,39 +82,37 @@ type SwitchResult struct {
 	RelativeReferences kube.RelativeReferences
 }
 
-type switchTarget struct {
-	id           string
-	viewedDigest *string
+// SwitchTarget 直接指定时只需 ID；经过选择器时必须保留用户看到的名称和文件摘要。
+type SwitchTarget struct {
+	ID           string
+	name, digest string
+	viewed       bool
 }
 
-func (t switchTarget) validate(tx library.Transaction) (SwitchResult, error) {
-	entry, details, err := validatedEntry(context.Background(), tx, t.id)
-	if err == nil && t.viewedDigest != nil && entry.Digest != *t.viewedDigest {
-		return SwitchResult{}, errors.New("switch target changed; select it again")
+func ViewedTarget(id, name, digest string) SwitchTarget {
+	return SwitchTarget{ID: id, name: name, digest: digest, viewed: true}
+}
+
+func (t SwitchTarget) validate(tx library.Transaction) (SwitchResult, bool, error) {
+	entry, details, adopted, err := validatedEntry(context.Background(), tx, t.ID)
+	if err == nil && t.viewed && (entry.Name != t.name || entry.Digest != t.digest) {
+		return SwitchResult{}, adopted, errors.New("switch target changed; select it again")
 	}
-	return SwitchResult{Entry: entry, RelativeReferences: details.RelativeReferences}, err
+	return SwitchResult{Entry: entry, RelativeReferences: details.RelativeReferences}, adopted, err
 }
 
-func (w activation) SwitchDefault(id string) (SwitchResult, error) {
-	return w.switchDefault(switchTarget{id: id})
-}
-
-func (w activation) SwitchViewed(id, digest string) (SwitchResult, error) {
-	return w.switchDefault(switchTarget{id: id, viewedDigest: &digest})
-}
-
-func (w activation) switchDefault(target switchTarget) (entry SwitchResult, err error) {
+func (w activation) SwitchDefault(target SwitchTarget) (entry SwitchResult, err error) {
 	if w.marker != "" {
 		entry.Entry, err = w.changeCopy(target, "", nil)
 		return entry, err
 	}
 	err = w.defaultLock(func() error {
 		commit := func(tx library.Transaction) error {
-			entry, err = target.validate(tx)
+			entry, _, err = target.validate(tx)
 			if err != nil {
 				return err
 			}
-			return replaceDefault(w.defaultPath(), w.store.Path(target.id))
+			return replaceDefault(w.defaultPath(), w.store.Path(target.ID))
 		}
 		if w.env != "" && w.copies != nil {
 			return w.copies.WithCopies(func(tx library.Copies) error {
@@ -398,7 +390,7 @@ func (w activation) activeEntry(ctx context.Context, tx library.Transaction, act
 			return nil, errNotManaged
 		}
 	}
-	item, _, err := validatedEntry(ctx, tx, w.store.IDForPath(target))
+	item, _, _, err := validatedEntry(ctx, tx, w.store.IDForPath(target))
 	if err != nil {
 		return nil, err
 	}

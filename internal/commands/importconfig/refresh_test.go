@@ -137,7 +137,7 @@ func (f refreshFixture) state(t *testing.T) refreshState {
 
 func TestRefreshDiffLocalNamespace(t *testing.T) {
 	f := newRefreshFixture(t)
-	if _, err := f.runtime.SwitchDefault(f.target.ID); err != nil {
+	if _, err := f.runtime.SwitchDefault(activation.SwitchTarget{ID: f.target.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.runtime.Switch("", "local-only"); err != nil {
@@ -334,7 +334,7 @@ func TestRefreshRejectsChangedTarget(t *testing.T) {
 				}
 			}
 			if kind == "default-off" || kind == "ns" {
-				if _, err := f.runtime.SwitchDefault(f.target.ID); err != nil {
+				if _, err := f.runtime.SwitchDefault(activation.SwitchTarget{ID: f.target.ID}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -342,9 +342,9 @@ func TestRefreshRejectsChangedTarget(t *testing.T) {
 			var err error
 			switch kind {
 			case "default-on":
-				_, err = f.runtime.SwitchDefault(f.target.ID)
+				_, err = f.runtime.SwitchDefault(activation.SwitchTarget{ID: f.target.ID})
 			case "default-off":
-				_, err = f.runtime.SwitchDefault(f.other.ID)
+				_, err = f.runtime.SwitchDefault(activation.SwitchTarget{ID: f.other.ID})
 			case "ns":
 				_, err = f.runtime.Switch("", "changed")
 			case "disk":
@@ -465,7 +465,7 @@ func TestRefreshDanglingDefault(t *testing.T) {
 		t.Fatalf("刷新改动了悬空默认入口: %v", err)
 	}
 	batch, selected := f.plans(t)
-	if _, err := f.runtime.SwitchDefault(f.target.ID); err != nil {
+	if _, err := f.runtime.SwitchDefault(activation.SwitchTarget{ID: f.target.ID}); err != nil {
 		t.Fatal(err)
 	}
 	before := f.state(t)

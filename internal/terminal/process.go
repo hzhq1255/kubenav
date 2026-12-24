@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
@@ -83,7 +84,7 @@ func (a app) processCommand(run bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return a.launch("run", id, *ns, args[1:])
+			return a.launch("run", activation.SwitchTarget{ID: id}, *ns, args[1:])
 		}
 		if len(args) > 1 {
 			return flagSyntax
@@ -106,11 +107,11 @@ func (a app) processCommand(run bool) *cobra.Command {
 			shell = "/bin/sh"
 		}
 		a.console.in = bufio.NewReader(menuInput{a.stdin})
-		item, err := a.chooseWithTitle(strings.Join(args, ""), "Current session · Choose a context")
+		target, err := a.chooseTarget(strings.Join(args, ""), "Current session · Choose a context")
 		if err != nil {
 			return err
 		}
-		return a.launch("session", item.ID, *ns, []string{shell, "-i"})
+		return a.launch("session", target, *ns, []string{shell, "-i"})
 	}
 	return cmd
 }
@@ -163,13 +164,13 @@ func (a app) writeShellPrompt(render func(cliUI)) {
 	_, _ = io.WriteString(a.console.out, text.String())
 }
 
-func (a app) launch(scope, id, ns string, argv []string) (err error) {
-	l, err := a.runtime.Open(scope, id, ns)
+func (a app) launch(scope string, target activation.SwitchTarget, ns string, argv []string) (err error) {
+	l, err := a.runtime.Open(scope, target, ns)
 	if err != nil {
 		return err
 	}
 	if scope == "session" && a.local {
-		return newCLIUI(a.out, a.lang).result("Switched session", id, uiSuccess)
+		return newCLIUI(a.out, a.lang).result("Switched session", target.ID, uiSuccess)
 	}
 	interactive := a.interactiveShell(scope)
 	defer func() {

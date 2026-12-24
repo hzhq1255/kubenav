@@ -1,6 +1,6 @@
 # `internal/commands/activation`
 
-> 核对基准：2026-12-24 / 0.5.0 V10
+> 核对基准：2026-12-24 / 0.5.0 选择器复核
 
 生效环境、全局/会话切换、安全删除和命名空间切换。`use`、`current`、`rm` 和 `ns` 共用这里的环境读取、引用保护和写入锁。
 
@@ -40,8 +40,8 @@
 | `Effective(env)` | 仅查询实际生效环境，提示符和 getter 无需全局默认关联 |
 | `ReadActive(ctx, env)` | 同时返回 `kube.Active` 和可认领条目；探测等待锁时取消，不发布接管变更 |
 | `DefaultID()` | 全局默认指向的受管 ID；无法识别时为空 |
-| `PrepareSwitch(id)`、`SwitchDefault(id)` | 校验后按当前作用域切换副本或默认软链 |
-| `SwitchViewed(id, digest)` | 沿用同一切换流程，写入前在锁内核对所见配置，拒绝过期目标 |
+| `SwitchTarget`、`ViewedTarget(id, name, digest)` | 直接指定只传 ID；交互选择绑定展示时的名称和摘要 |
+| `PrepareSwitch(target)`、`SwitchDefault(target)`、`Open(scope, target, namespace)` | 全局预检查不代替写入复核。更新默认软链、创建或替换副本时都在事务内重验目标 |
 | `OverridesDefault(env, target, relative)` | 判断显式入口与全局默认是否不同。目录内相对引用允许同一目录的不同别名；越出目录时，入口目录路径不同仍提示覆盖。不额外读取凭据 |
 | `ErrEntryMissing` | 准备或提交切换时目标已删除，调用方可用 `errors.Is` 识别并提示重新选择 |
 | `PlanRemoval(id, env)`、`RemovalPlan`、`RemovalPreview` | 预览并提交删除；`Preview` 返回结构化数据，`Commit` 重新复核 |

@@ -104,17 +104,21 @@ func repairCommitError(err error) error {
 }
 
 func (u *terminalUI) repairSelected() {
-	item, ok := u.selected()
+	selected, ok := u.selected()
 	if !ok {
 		return
 	}
-	if item.ConfigProblem == nil {
-		u.notice = tuiNote{u.backend.lang.text("Repair is only for damaged entries."), uiPlain}
-		u.renderKeys()
-		return
-	}
+	id := selected.ID
 	u.runTask("Repair entry", func() (tuiOutcome, error) {
 		l := u.backend.lang
+		// 目录画面可能过时；仅用所选 ID 重查，不用条目名称或旧行号。
+		item, err := u.backend.directory.Item(id)
+		if err != nil {
+			return tuiOutcome{}, err
+		}
+		if item.ConfigProblem == nil {
+			return tuiOutcome{notice: tuiNote{l.text("Repair is only for damaged entries."), uiPlain}}, nil
+		}
 		path, err := u.askRaw("Repair · local kubeconfig", l.text("Use a trusted local file with the original context. Leave blank to cancel."))
 		// 只检查是否留空，不改动文件名中有意义的空白。
 		if err != nil || strings.TrimSpace(path) == "" {
@@ -123,7 +127,7 @@ func (u *terminalUI) repairSelected() {
 		var plan importconfig.RepairPlan
 		err = u.cancellable(l.text("Preparing repair preview…"), func(ctx context.Context) error {
 			var err error
-			plan, err = u.backend.repairer.PlanRepair(ctx, item.ID, path)
+			plan, err = u.backend.repairer.PlanRepair(ctx, id, path)
 			return err
 		})
 		if err != nil {

@@ -38,7 +38,7 @@ func TestNumberedNamespaceRejectsStaleCopy(t *testing.T) {
 	invoke(t, "", "use", "alpha")
 	a := testApp(env, english)
 	id := a.environment.DefaultID()
-	l, err := a.runtime.Open("run", id, "")
+	l, err := a.runtime.Open("run", activation.SwitchTarget{ID: id}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
