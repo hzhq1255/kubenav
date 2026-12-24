@@ -316,7 +316,11 @@ func (a app) sourcePrompt() (importconfig.ImportSource, error) {
 	default:
 		return importconfig.ImportSource{}, errors.New("unknown source")
 	}
-	return readImportSource(kind, a.lang, a.console.ask)
+	ask := a.console.ask
+	if kind == importconfig.LocalFile {
+		ask = a.askLocalImportPath
+	}
+	return readImportSource(kind, a.lang, ask)
 }
 
 func readImportSource(kind importconfig.SourceKind, lang language, ask func(string) (string, error)) (importconfig.ImportSource, error) {

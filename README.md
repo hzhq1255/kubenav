@@ -105,6 +105,8 @@ kubenav import --ssh master-alias --remote-path /etc/kubernetes/admin.conf
 kubenav import --refresh ./config.yaml          # 按原来源和 context 刷新
 ```
 
+在交互式导入向导或 TUI 中选择本地文件后，按 `Tab` 补全路径。多个匹配项先补公共前缀；目录补上 `/` 后可以继续。中文和空格直接输入，无需加引号。SSH 远端路径不补全。
+
 选中 context 后可编辑名称、分组、标签和描述，再确认预览。`--no-edit` 使用预填值和命令行传入的信息，仍会要求确认。完全相同的配置默认跳过；同一来源的数据变化时，用 `--refresh` 保留 ID、路径和管理信息，并清除旧探测结果。同一 API Server 的不同凭据可以共存。
 
 `import --refresh` 和 TUI 的 `R` 会对照 API 地址和命名空间。即使只在本地执行过 `ns`，刷新也可能覆盖该设置。确认前核对目标 ID、来源和全局默认引用；直接使用受管文件的终端会读到新内容，已创建的独立会话副本不变。

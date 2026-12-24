@@ -18,6 +18,20 @@ P2：在 [主线 verify](https://github.com/hzhq1255/kubenav/actions/runs/515081
 
 本地 `make check`、依赖边界、定向 Go/race、双版格式及 tmux `zsh-sessions-protocol`、`session-failures` 通过。macOS 隔离 PTY 五种场景均清理副本：普通退出与后台启动返回 37，普通信号终止、预先启用和会话中启用 `tostop` 后的 SIGKILL 均返回 137。Linux amd64 交叉构建不等于实机测试。全量与 CI 另在 PR 记录。
 
+# 0.5.0 · V08 本地导入路径补全评审
+
+基线 `a0fe570`，V08-AC01。结论：通过，原独立代理复核后 P0、P1 为 0。对照[交互规范](../../../docs/design.md)、[变更完整性](../../../docs/coding-rules.md#变更完整性)和[用例质量与隔离](../../../docs/testing.md#用例质量与隔离)。CLI 和 TUI 共用本地候选逻辑，按输入的最后一个分隔符查目录，不清理软链后的 `..`。读取配置、预览和提交仍走原导入用例。未扩展 SSH、zsh 参数、非交互输入或库格式。
+
+- P1 `internal/terminal/import_path_input.go:183–209,389`：粘贴内的换行会提前结束字段。现在完整消费带标记的粘贴，整段拒绝多行或控制字符，避免余量进入确认。真实 tmux 验证多行粘贴后仍能重新补全并取消，不写库。
+- P1 `internal/terminal/path_completion.go:43–81`：慢目录同步枚举曾阻塞取消。改为最多一个扫描任务，过期结果丢弃；只显示 16 项，公共前缀仍考虑全部匹配。用可控阻塞、迟到结果和写满的管道验证，未连接实际慢挂载。
+- P1 `internal/terminal/import_path_input.go:79–87`：收尾输出预读下一提示，修前真实文件描述符测试将 `ny` 误读为 `y`。改为输出不再读键，真实 tmux 验证答复仍被拒绝，退出 2。
+- P1 `internal/terminal/import_path_input.go:22–40`：两个终端分离时曾在另一 PTY 启用粘贴模式。现核对设备身份，不同则走行输入。双 PTY 修前可复现，修后未更改终端属性、未向另一终端发送开关，取消返回 2。
+- P2 `internal/terminal/tui_dialog.go:145–151`：无色模式原来丢失选区提示，改用默认色反显。`internal/terminal/path_completion.go:134` 区分家目录和当前目录的 `./~`，临时 HOME 与工作目录分开验证。
+
+依赖边界检查通过。tmux 覆盖中英文路径、空格、多级目录、Esc 和 Ctrl+C 取消，返回 zsh 编辑器前核对 `stty -g`。集成后的全量及 CI 在 PR 记录。
+
+集成复核：`tui_dialog.go:133–185` 保留批量标签冲突时的错误样式和草稿，仅本地导入传入补全器。`tests/report.py:11` 只切换清单，不改阻断规则。原审阅代理复核通过。`make check`、定向 race 和 tmux 批次 `batch-20261224T044431Z-1rnq3pru` 的 `cli-lifecycle`、`tui-shared`、`zsh-sessions-protocol` 通过。
+
 # 0.5.0 · V07 离线 Schema 评审
 
 基线 `9892148`，V07-AC01。结论：通过。原独立审阅代理复核后 P0、P1 均为 0。对照[兼容契约](../../../docs/architecture.md#兼容契约)、[变更完整性](../../../docs/coding-rules.md#变更完整性)和[测试分层](../../../docs/testing.md)。四个入口共用实际 DTO，`current` 按旧映射的键顺序输出。只有终端层依赖反射库，未增加领域依赖、库读取或写入路径。

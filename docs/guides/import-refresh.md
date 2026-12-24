@@ -1,8 +1,10 @@
 # 导入与刷新
 
-> 核对基准：2026-12-24 / 0.5.0 V04
+> 核对基准：2026-12-24 / 0.5.0 V08
 
 从可信文件中选取 context。输入可包含多个 context，每个选中的 context 独立成为一个受管条目。
+
+不确定完整路径时，运行 `kubenav import`，选 `1`。例如要导入 `本地 配置/team one/demo file.yaml`，输入 `本` 后按 `Tab`，补出目录后继续输入 `te`，再按 `Tab`。如果匹配多项，继续输入以缩小范围。路径中的空格直接输入。按 `Enter` 继续，`Esc` 取消。TUI 按 `a` 选择本地文件后也可这样操作。
 
 ```sh
 kubenav import ./team.yaml --context dev --no-edit

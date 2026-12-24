@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 
-SPEC = Path('.agents/specs/2026-12-23-quality-closeout/issue.md')
+SPEC = Path('.agents/specs/2026-12-22-ssh-import/plan.md')
 RESULTS = Path('results')
 LAST = RESULTS / 'last-verify'
 CI_JOBS = ('packages', 'security', 'verify', 'e2e')
