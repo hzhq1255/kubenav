@@ -3,7 +3,6 @@ package terminal
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"strconv"
@@ -11,105 +10,140 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/spf13/cobra"
 )
 
 const defaultProbeTimeout = 5 * time.Second
 
+var errProbeTargets = errors.New("cannot read probe targets")
+
 func (a app) newProbeCommand() *cobra.Command {
-	return flagCommand("probe [NAME|ID]", "Check API server availability", func(fs *flag.FlagSet) func([]string) error {
-		all := fs.Bool("all", false, "Probe all managed entries instead of selecting one")
-		timeout := fs.Duration("timeout", defaultProbeTimeout, "Probe timeout (greater than 0 and at most 1m)")
-		return func(args []string) error {
-			if len(args) > 1 || (*all && len(args) > 0) || *timeout <= 0 || *timeout > time.Minute {
-				return flagSyntax
+	cmd := &cobra.Command{Use: "probe [NAME|ID]", Short: "Check API server availability"}
+	all := cmd.Flags().Bool("all", false, "Probe all managed entries instead of selecting one")
+	timeout := cmd.Flags().Duration("timeout", defaultProbeTimeout, "Probe timeout (greater than 0 and at most 1m)")
+	output := cmd.Flags().StringP("output", "o", "", "Output format: json or yaml")
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if len(args) > 1 || (*all && len(args) > 0) || *timeout <= 0 || *timeout > time.Minute {
+			return flagSyntax
+		}
+		format, err := parseCatalogOutput(*output)
+		if err != nil || (cmd.Flags().Changed("output") && format == catalogOutputTable) {
+			return flagSyntax
+		}
+		ctx := cmd.Context()
+		if !*all && len(args) == 0 {
+			report, err := a.observation.ProbeCurrent(ctx, os.Getenv("KUBECONFIG"), *timeout)
+			row := a.newProbeRow(report.Name, report.ID, report.Result, err)
+			if format == catalogOutputTable && report.Status == "" {
+				return row.err
 			}
-			switch {
-			case *all:
-				return a.probeAll(context.Background(), *timeout)
-			case len(args) == 1:
-				item, err := a.choose(args[0])
-				if err != nil {
-					return err
+			return a.finishProbes([]probeRow{row}, format, false)
+		}
+		if !*all && format == catalogOutputTable {
+			rows, err := a.directory.Catalog()
+			if err != nil {
+				return errProbeTargets
+			}
+			item, err := a.chooseFrom(rows, args[0], "Choose a context")
+			if err != nil {
+				return err
+			}
+			return a.probeEntries(ctx, []catalog.Entry{item.Entry}, *timeout, format)
+		}
+		targets, err := a.directory.Entries()
+		if err != nil {
+			return errProbeTargets
+		}
+		if !*all {
+			id, err := catalog.ExactID(targets, args[0])
+			if err != nil {
+				return err
+			}
+			for _, entry := range targets {
+				if entry.ID == id {
+					targets = []catalog.Entry{entry}
+					break
 				}
-				return a.probeItem(context.Background(), item, *timeout)
-			default:
-				return a.probeCurrent(*timeout)
 			}
 		}
-	})
-}
-
-func (a app) probeItem(ctx context.Context, item directory.Item, timeout time.Duration) error {
-	return a.probeEntries(ctx, []catalog.Entry{item.Entry}, timeout)
-}
-
-func (a app) probeCurrent(timeout time.Duration) error {
-	report, err := a.observation.ProbeCurrent(context.Background(), os.Getenv("KUBECONFIG"), timeout)
-	if report.Status != "" {
-		a.writeProbeResults([]probeRow{{name: report.Name, id: report.ID, result: report.Result, err: err}})
+		if len(targets) == 0 {
+			return errors.New("no entries to probe")
+		}
+		return a.probeEntries(ctx, targets, *timeout, format)
 	}
-	if err != nil {
+	return cmd
+}
+
+func (a app) probeEntries(ctx context.Context, targets []catalog.Entry, timeout time.Duration, format catalogOutputFormat) error {
+	rows, err := a.collectProbes(ctx, targets, timeout)
+	if len(rows) == 0 {
 		return err
 	}
-	return a.probeResultError(report.Result)
+	return a.finishProbes(rows, format, len(targets) > 1)
 }
 
-func (a app) probeAll(ctx context.Context, timeout time.Duration) error {
-	targets, err := a.directory.Entries()
+func (a app) newProbeRow(name, id string, result kube.Result, err error) probeRow {
+	// 只展示固定诊断，不把存储错误中的路径或下游正文交给任何渲染器。
 	if err != nil {
-		return err
+		switch err.Error() {
+		case "config changed during probe; result not saved", "effective kubeconfig source changed while loading; retry":
+			err = errors.New(a.lang.text(err.Error()))
+		default:
+			message := "cannot probe this target"
+			if result.Status != "" {
+				message = "could not save probe history"
+			}
+			err = errors.New(a.lang.text(message))
+		}
 	}
-	if len(targets) == 0 {
-		return errors.New("no entries to probe")
-	}
-	return a.probeEntries(ctx, targets, timeout)
+	return probeRow{name: name, id: id, result: result, err: err}
 }
 
-func (a app) probeEntries(ctx context.Context, targets []catalog.Entry, timeout time.Duration) error {
-	var firstFailure error
-	var cancelled error
+func (a app) collectProbes(ctx context.Context, targets []catalog.Entry, timeout time.Duration) ([]probeRow, error) {
 	rows := make([]probeRow, 0, len(targets))
 	for _, item := range targets {
 		if err := ctx.Err(); err != nil {
-			cancelled = err
-			break
+			return rows, err
 		}
 		result, err := a.observation.ProbeEntry(ctx, item.ID, timeout)
-		if errors.Is(err, context.Canceled) && ctx.Err() != nil {
-			cancelled = err
-			break
+		// 网络请求中途取消没有结果；等待保存时取消仍有完整响应。
+		cancelled := errors.Is(err, context.Canceled) && ctx.Err() != nil
+		if !cancelled || result.Status != "" {
+			rows = append(rows, a.newProbeRow(item.Name, item.ID, result, err))
 		}
-		rows = append(rows, probeRow{name: item.Name, id: item.ID, result: result, err: err})
-		if err == nil {
-			err = a.probeResultError(result)
+		if cancelled {
+			return rows, err
 		}
-		if firstFailure == nil {
-			firstFailure = err
-		}
+	}
+	return rows, nil
+}
+
+func (a app) finishProbes(rows []probeRow, format catalogOutputFormat, batch bool) error {
+	if format != catalogOutputTable {
+		return a.writeMachineProbes(rows, format)
 	}
 	a.writeProbeResults(rows)
-	if cancelled != nil && len(rows) == 0 {
-		return cancelled
-	}
-	if firstFailure != nil {
-		if len(targets) == 1 {
-			return firstFailure
+	for _, row := range rows {
+		err := row.err
+		if err == nil {
+			err = a.probeResultError(row.result)
 		}
-		return errors.New("one or more checks did not succeed")
+		if err != nil {
+			if batch {
+				return errors.New("one or more checks did not succeed")
+			}
+			return err
+		}
 	}
 	return nil
 }
 
 func (a app) probeResultError(result kube.Result) error {
-	reason := result.Status
-	if reason == kube.Available {
-		if result.Identity != kube.Authentication {
-			return nil
-		}
-		reason = result.Identity
+	reason := probe.FailureReason(result)
+	if reason == "" {
+		return nil
 	}
 	return fmt.Errorf(a.lang.text("probe failed: %s"), a.lang.text(reason))
 }

@@ -1,3 +1,28 @@
+# 0.5.0 · V05 探测协议与历史评审
+
+基线 `a971587`，V05-AC01、V05-AC02。对照[架构的切换与状态、兼容契约](../../../docs/architecture.md)、[写入和变更完整性](../../../docs/coding-rules.md)及[验证分层](../../../docs/testing.md)。结论：通过。存储、探测两位原审阅者分别复核，剩余 P0、P1 均为 0。`make check` 退出 0；候选全量验证和 CI 另在 PR 按提交记录。
+
+最后一处 P1 `internal/kube/probe.go:115`：两个响应已解析后才取消，不能仅凭父上下文状态丢弃结果。改为按两端点实际请求和读体错误判定中断。`TestProbeKeepsParsedResponsesOnLateCancellation` 在第二个响应体关闭时取消，修前丢行、修后保留；`TestProbeParentCancellationAtEachIOBoundary` 覆盖四个中断位置。探测包定向 Go 与 race、取消相关用例重复 50 次通过。
+
+`commands/probe.FailureReason` 决定整体成败。终端按已完成行投影，不以认证诊断代替服务状态；`ls --status` 和旧输出字段不变。网络在锁外，回写走库事务，`managed.Reconcile` 接管外改时只使旧结论失效。`library` 区分活动库和逻辑快照，`backup` 选择清单版本，不直接操作 SQL。未增加依赖。依赖检查 13 包、文档检查 44 页、Skill 静态检查及校验器 7 项单测通过。
+
+初审发现（行号按修前位置）：
+
+- P0 `internal/commands/activation/switch.go:308–314,371–387`：软链在加载后切换会把 A 的结果标成 B，内容相同也不能证明 ID 相同。加载前固定目标，按原入口解析相对引用，认领前复查来源。P1 `:281–287`：认领写入失败不能当作库外成功，探测和只读 `current` 分开处理。
+- P0 `internal/terminal/catalog.go:78`、`selector.go:374,516`：歧义目标的菜单、列表和详情可能暴露 API 路径；人读选择器只显示 origin，机器输出不变。
+- P1 `internal/commands/probe/probe.go:74–86`：等待首次库锁时取消仍可能接管外改。拿锁后和接管发布前复核取消，不能让未发布的接管清除旧结论。
+- P1 `internal/terminal/probe.go:84–88`：人读输出可能直接携带下游错误。结果行构造时改用固定诊断。P2 `probe_output.go:84–96`：多项失败时换行被转义。按目标分别渲染，每行仍过滤控制字符。两项定向回归修前失败。
+- P1 `internal/commands/probe/probe.go:69`：当前配置读取后、认领前，同 context 的凭据轮换可能让请求和保存使用不同快照。保存时按原入口重新核对实际使用的对象。加载时固定读取目标，先复核所有入选来源再判断是否属于同一条目；混合来源不会跳过受管软链检查。
+- P1 `internal/commands/probe/probe.go:92`：指定 ID 从字节解析后未绑定文件目录，相对 CA 和 tokenFile 可能从工作目录读取。改为按受管路径解析，当前配置仍遵循实际入口。合成凭据及替换测试修前失败，修后定向 Go 和 race 通过。
+- P1 `internal/terminal/probe.go:84`、`internal/terminal/tui_actions.go:176`：等待保存时的取消丢掉已完成响应。两入口共用 `collectProbes`，区分无结果和未保存，停止后续请求。`TestProbeCancellationBeforeSaveKeepsResponse` 和 `TestTUIProbeCancellationBeforeSave` 修前均失败，修后与请求中途取消、发布后取消、机器输出一起通过 race。
+- P1 验证缺口 `internal/library/migration_test.go:186`：候选自造事务不能证明能接管旧版中断现场。用 v0.3.1、v0.4.5 的 `TestStorageCrashWorker` 实际中断（退出 46），验证 partial 回滚、committed 重做和未知令牌拒绝。原始文本夹具仅验证恢复及拒绝迁移；另仅替换旧测试夹具为合法 YAML，保留生产源码和 worker 函数体，核对原版本恢复、迁前 v1 旧版恢复、活动库 v3、ID、字节与摘要。首两轮各 12 项通过。
+- P2 `internal/library/migration.go:91`：迁前归档已发布而后续复核失败时，同秒重试可能碰到已有输出。已改为冲突时选空闲后缀，仍独占发布。`TestMigrationBackupPathSameSecond` 覆盖已有文件、悬空软链及路径错误，迁移定向 Go 与 race 通过。
+- P2 `internal/library/migration.go:114–119`：备份完成后新增未登记文件仍可能通过升级。已在逐项摘要检查后复核目录清单。`TestMigrationRechecksInventoryAfterBackup` 修前对两个版本均错误升级，修后拒绝、保留文件并可在移走额外文件后重试。
+
+定向复验：`TestProbeCurrentCanceledBeforeAdoption` 覆盖默认锁、库锁和加载后三个时点；`TestProbeEntryCanceledWhileWaitingForLibraryLock` 核对旧摘要和结论保留。`TestProbeReloadDiagnosticKeepsResult` 修前复现刷新错误原文进入弹窗，修后保留实时结果并提示列表可能过时。终端探测、选择器及既有机器字节测试一起通过 race。`probe-loopback` 的四目标进程验收用事件控制刷新：一个正常、一个认证失败、一个损坏、一个在响应期间刷新。只输出三条结果，退出 1，旧结果未写入刷新后的条目。
+
+跨版验证使用临时 HOME 和合成库。v0.3.1、v0.4.5 的正常升级和回退验证包括旧版拒绝 v3 活动库和 v2 归档、候选恢复 v1 归档。旧版可能创建库旁空锁文件，未改变库内数据。三态往返另由 `TestArchiveSnapshotFormats` 覆盖。未使用真实集群。
+
 # 0.5.0 · V04 刷新差异评审
 
 2026-12-24，基线 `e392145`，V04-AC01。对照[架构契约](../../../docs/architecture.md)、[变更完整性](../../../docs/coding-rules.md)和[测试规范](../../../docs/testing.md)。CLI 批次和 TUI 按 ID 刷新共用 `RefreshDiff`；来源读取与确认在锁外，预览和提交依次取全局默认锁与库锁。`library.NewRefreshChange` 把目录摘要与真实回滚原件分开，和新增项一起由一次 `Apply` 发布。未修改机器协议、数据库或归档版本，无新增依赖。

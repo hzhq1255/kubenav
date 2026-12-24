@@ -11,10 +11,18 @@ type Transaction interface {
 	CopyReferences(string) (int, error)
 }
 
+// SnapshotFormat 描述不含会话的逻辑快照，独立于活动库版本。
+type SnapshotFormat uint8
+
+const (
+	SnapshotLegacy SnapshotFormat = 1
+	SnapshotProbe  SnapshotFormat = 2
+)
+
 // SnapshotReader 在同一个库会话内读取归档需要的数据。
 type SnapshotReader interface {
 	SnapshotInventory() ([]SnapshotEntry, error)
-	Snapshot(path string) error
+	Snapshot(path string, format SnapshotFormat) error
 	Read(catalog.Entry) ([]byte, error)
 }
 
@@ -22,7 +30,7 @@ type RestoreStage interface {
 	Close()
 	SnapshotPath() string
 	ConfigPath(id string) string
-	ReadEntries() ([]catalog.Entry, error)
+	ReadEntries(format SnapshotFormat) ([]catalog.Entry, error)
 	Seal([]catalog.Entry) error
 	Install() error
 }

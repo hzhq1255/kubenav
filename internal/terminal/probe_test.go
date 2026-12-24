@@ -3,12 +3,16 @@ package terminal
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
@@ -19,10 +23,185 @@ type lateCancelProbe struct {
 	err    error
 }
 
+func TestProbeMachineInvalidOptions(t *testing.T) {
+	isolate(t)
+	for _, args := range [][]string{
+		{"probe", "-o", "table"}, {"probe", "--output="}, {"probe", "-o", "xml"},
+		{"probe", "entry", "--all", "-o", "json"}, {"probe", "--output=yaml", "--timeout", "61s"},
+	} {
+		var out, diag bytes.Buffer
+		input := strings.NewReader("1\n")
+		if code := Execute(args, input, &out, &diag); code != 1 || out.Len() != 0 || diag.Len() == 0 || input.Len() != 2 {
+			t.Errorf("无效参数 %v: exit=%d stdout=%d stderr=%d", args, code, out.Len(), diag.Len())
+		}
+	}
+}
+
+func TestProbeMachineKeepsResultOnSaveFailure(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var out bytes.Buffer
+	a := app{observation: lateCancelProbe{cancel: cancel, err: errors.New("private-db-detail")}, out: &out, lang: english}
+	id := strings.Repeat("c", 32)
+	err := a.probeEntries(ctx, []catalog.Entry{{ID: id, Name: "first"}}, time.Second, catalogOutputJSON)
+	if err == nil || !strings.Contains(err.Error(), id) || !strings.Contains(err.Error(), "save probe history") ||
+		strings.Contains(err.Error()+out.String(), "private-db-detail") {
+		t.Fatal("保存错误必须按目标脱敏，且不能吞掉失败")
+	}
+	var rows []machineProbe
+	if err := json.Unmarshal(out.Bytes(), &rows); err != nil || len(rows) != 1 || !rows[0].Success ||
+		rows[0].ID == nil || *rows[0].ID != id || rows[0].Service.Status != "available" {
+		t.Fatal("历史保存失败不应丢失或改变探测结论")
+	}
+}
+
+type failedProbeDirectory struct{ directory.Directory }
+
+func (failedProbeDirectory) Entries() ([]catalog.Entry, error) {
+	return nil, errors.New("private-entries")
+}
+
+func (failedProbeDirectory) Item(string) (directory.Item, error) {
+	return directory.Item{}, errors.New("private-item")
+}
+
+type failedProbeCatalog struct{ failedProbeDirectory }
+
+func (failedProbeCatalog) Catalog() ([]directory.Item, error) {
+	return nil, errors.New("private-catalog")
+}
+
+func TestProbeTargetReadDiagnostics(t *testing.T) {
+	env, _, _ := importListFixtures(t)
+	a := testApp(env, english)
+	a.directory = failedProbeDirectory{a.directory}
+	d, quit := startTestUI(t, a)
+	for _, key := range []string{"p", "P"} {
+		d.expect("not probed")
+		d.typeText(key)
+		d.expect("cannot read probe targets")
+		if text, _ := d.snapshot(); strings.Contains(text, "private-") {
+			t.Fatal("目标读取错误暴露下游文本")
+		}
+		d.press(tcell.KeyEscape)
+	}
+	quit()
+	a.directory = failedProbeCatalog{}
+	for _, args := range [][]string{{"Alpha"}, {"--all"}, {"--all", "-o", "json"}} {
+		cmd := a.newProbeCommand()
+		cmd.SilenceErrors, cmd.SilenceUsage = true, true
+		cmd.SetArgs(args)
+		if err := cmd.Execute(); err != errProbeTargets {
+			t.Fatalf("目标读取未返回安全诊断：%v", args)
+		}
+	}
+}
+
+type failedProbeReload struct{ directory.Directory }
+
+func (failedProbeReload) Catalog() ([]directory.Item, error) {
+	return nil, errors.New("private-reload-path")
+}
+
+func TestProbeReloadDiagnosticKeepsResult(t *testing.T) {
+	env, _, _ := importListFixtures(t)
+	a := testApp(env, english)
+	a.observation = lateCancelProbe{cancel: func() {}}
+	d, quit := startTestUI(t, a)
+	d.expect("not probed")
+	d.ui.screen.QueueUpdate(func() { d.ui.backend.directory = failedProbeReload{a.directory} })
+	d.typeText("p")
+	d.expect("Service", "available")
+	text, _ := d.snapshot()
+	if strings.Contains(text, "private-reload-path") || !strings.Contains(text, "Could not reload the library") {
+		t.Error("探测后刷新失败应显示安全提示并保留已完成结果")
+	}
+	d.press(tcell.KeyEscape)
+	quit()
+}
+
+func TestProbeHumanDiagnosticsOmitPrivateErrors(t *testing.T) {
+	for _, result := range []kube.Result{{}, {Status: kube.Available}} {
+		var out bytes.Buffer
+		a := app{out: &out, lang: english}
+		rows := []probeRow{a.newProbeRow("first", "", result, errors.New("private-detail\nsecond"))}
+		err := a.finishProbes(rows, catalogOutputTable, false)
+		doc := (&terminalUI{backend: a}).probeDocument(rows, 1)
+		want := "cannot probe this target"
+		if result.Status != "" {
+			want = "could not save probe history"
+		}
+		for _, text := range []string{out.String(), fmt.Sprint(err), fmt.Sprint(doc)} {
+			if strings.Contains(text, "private-detail") || !strings.Contains(text, want) {
+				t.Errorf("诊断未脱敏或缺少分类 %q", want)
+			}
+		}
+	}
+}
+
+func TestProbeMachineDiagnosticLines(t *testing.T) {
+	env, _, _ := importListFixtures(t)
+	items := entries(t, env.store)
+	for _, item := range items {
+		put(t, env.store.Path(item.ID), "private-broken-yaml")
+	}
+	var out, diag bytes.Buffer
+	code := Execute([]string{"probe", "--all", "-o", "json"}, strings.NewReader(""), &out, &diag)
+	lines := strings.Split(strings.TrimSpace(diag.String()), "\n")
+	if code != 1 || out.Len() != 0 || len(lines) != 2 || strings.ContainsAny(diag.String(), "�\x1b") {
+		t.Fatalf("应逐目标输出两行纯文本诊断：exit=%d lines=%d", code, len(lines))
+	}
+	for _, item := range items {
+		if strings.Contains(lines[0], item.ID) == strings.Contains(lines[1], item.ID) {
+			t.Fatal("每项 ID 应仅出现在自己的诊断行")
+		}
+	}
+}
+
+func TestProbeMachineStatusCodes(t *testing.T) {
+	for status, code := range map[string]string{
+		kube.Available: "available", kube.Authentication: "authenticationFailed", kube.Forbidden: "permissionDenied",
+		kube.InvalidServiceResponse: "invalidServiceResponse", kube.UnexpectedServiceStatus: "unexpectedServiceStatus",
+		kube.Invalid: "invalidConfig", kube.TLSError: "tlsError", kube.Timeout: "timeout",
+		kube.Network: "networkUnavailable", kube.ExternalAuth: "externalAuthenticationRequired",
+	} {
+		item := probeObject(probeRow{result: kube.Result{Status: status}})
+		if item.Service.Status != code || item.Success != (status == kube.Available) {
+			t.Errorf("服务状态 %q: %+v", status, item)
+		}
+	}
+	for status, code := range map[string]string{
+		"": "notChecked", kube.Verified: "verified", kube.Unverified: "unverified", kube.Authentication: "failed",
+		kube.Forbidden: "permissionDenied", kube.UnsupportedReview: "unsupported", kube.TLSError: "tlsError",
+		kube.Timeout: "timeout", kube.Network: "networkUnavailable", kube.Invalid: "invalidConfig",
+		kube.InvalidReviewResponse: "invalidReviewResponse", kube.ReviewServerError: "reviewServerError",
+		kube.UnexpectedReviewStatus: "unexpectedReviewStatus",
+	} {
+		item := probeObject(probeRow{result: kube.Result{Status: kube.Available, Identity: status}})
+		if item.Authentication.Status != code || item.Success != (status != kube.Authentication) {
+			t.Errorf("认证状态 %q: %+v", status, item)
+		}
+	}
+}
+
 func (p lateCancelProbe) ProbeEntry(context.Context, string, time.Duration) (kube.Result, error) {
 	// 用例返回前模拟用户按键，结果已经由发布阶段确定。
 	p.cancel()
 	return kube.Result{Status: kube.Available}, p.err
+}
+
+func TestProbeCancellationBeforeSaveKeepsResponse(t *testing.T) {
+	for _, format := range []catalogOutputFormat{catalogOutputTable, catalogOutputJSON} {
+		ctx, cancel := context.WithCancel(t.Context())
+		var out bytes.Buffer
+		a := app{observation: lateCancelProbe{cancel: cancel, err: context.Canceled}, out: &out, lang: english}
+		err := a.probeEntries(ctx, []catalog.Entry{{Name: "first"}, {Name: "second"}}, time.Second, format)
+		cancel()
+		if err == nil || !strings.Contains(out.String(), "first") || strings.Contains(out.String(), "second") ||
+			!strings.Contains(out.String(), "available") || !strings.Contains(out.String()+err.Error(), "save probe history") {
+			t.Fatalf("保存前取消应保留实时结果并停止下一项：%s %v", out.String(), err)
+		}
+	}
 }
 
 func TestProbeResultExitDecision(t *testing.T) {
@@ -74,7 +253,7 @@ func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 		writeErr    error
 	}{
 		{"成功不报取消", kube.Available, []catalog.Entry{{Name: "first"}}, nil},
-		{"保留写库错误", "write failed", []catalog.Entry{{Name: "first"}}, errors.New("write failed")},
+		{"保留写库错误", "could not save probe history", []catalog.Entry{{Name: "first"}}, errors.New("write failed")},
 		{"保留批次已完成项", kube.Available, []catalog.Entry{{Name: "first"}, {Name: "second"}}, nil},
 	} {
 		t.Run(test.label, func(t *testing.T) {
@@ -82,7 +261,7 @@ func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 			defer cancel()
 			var out bytes.Buffer
 			a := app{observation: lateCancelProbe{cancel: cancel, err: test.writeErr}, out: &out, lang: english}
-			err := a.probeEntries(ctx, test.targets, time.Second)
+			err := a.probeEntries(ctx, test.targets, time.Second, catalogOutputTable)
 			got := out.String()
 			if (err != nil) != (test.writeErr != nil) || errors.Is(err, context.Canceled) ||
 				!strings.Contains(got, "first") || !strings.Contains(got, test.want) || strings.Contains(got, "second") {

@@ -1,6 +1,6 @@
 # 帮助与补全
 
-> 核对基准：2026-12-24 / 0.5.0 V03
+> 核对基准：2026-12-24 / 0.5.0 V05
 
 `kubenav -h` / `--help` 显示全局帮助。`kubenav COMMAND -h` / `--help` 显示子命令用法、说明和选项，输出到 stdout 并返回 `0`，不选择目标、不启动子进程。`kubenav help` 和未知命令返回 `1`。
 
@@ -10,8 +10,8 @@
 
 | 调用 | 只有标签 `prod` 命中一项 | 名称 `Alpha` 重复 |
 | --- | --- | --- |
-| [`use`](use.md)、人读 [`show`](show.md) | 模糊搜索后使用该项 | 提示选择 |
-| [`run`](run.md)、指定目标的 [`path`](path.md)、`show -o json` 或 `show -o yaml` | 返回 `1` | 返回 `1`，改用完整 ID |
+| [`use`](use.md)、人读 [`show`](show.md) 和 [`probe`](probe.md) | 模糊搜索后使用该项 | 提示选择 |
+| [`run`](run.md)、指定目标的 [`path`](path.md)、指定目标的 `show` 和 `probe` 的 JSON 或 YAML 输出 | 返回 `1` | 返回 `1`，改用完整 ID |
 
 后一组只接受完整 ID 或区分大小写的唯一精确名称。`path --help` 沿用英文，不初始化语言设置；中文说明见全局帮助。
 

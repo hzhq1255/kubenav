@@ -44,5 +44,5 @@ func (s Store) LookupEntries() ([]catalog.Entry, error) {
 	if err := validateSchema(db, version); err != nil {
 		return nil, err
 	}
-	return listEntries(db)
+	return listEntries(db, activeLayout(version))
 }

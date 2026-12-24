@@ -19,6 +19,7 @@ kubenav edit NAME|ID         # 只改名称/分组/标签/描述
 kubenav ns [NAMESPACE]       # 修改当前生效受管条目的命名空间
 kubenav probe [--timeout 5s] [NAME|ID]
 kubenav probe --all [--timeout 5s]
+kubenav probe --all -o json      # 0.5 起，按 ID 读取已完成行
 kubenav import FILE [--refresh]
 kubenav import --legacy
 kubenav import --ssh HOST [--remote-path PATH]

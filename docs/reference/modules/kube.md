@@ -1,6 +1,6 @@
 # `internal/kube`
 
-> 核对基准：2026-12-24 / 0.5.0 V03
+> 核对基准：2026-12-24 / 0.5.0 V05
 
 kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Kubernetes API 的版本、身份和命名空间探测。`ServerOrigin` 为修复预览和全屏目录提取协议、主机与端口，不改写配置和机器输出。Kubernetes 格式和探测协议集中在这里，不感知配置库。
 
@@ -38,6 +38,8 @@ kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Ku
 | `Contexts`、`Describe` | 排序列出 context；校验引用并返回 `Details`（context、cluster、user、namespace、server、依赖、隐式 namespace） |
 | `Single` | 从来源配置生成单 context 配置；内嵌 CA、证书、私钥和 token 文件，按来源解析相对路径 |
 | `Managed`、`InspectManaged`、`ParseManaged` | 校验受管单 context 配置及 context 对应关系 |
+| `ParseManagedAt` | 用受管文件的入口目录解析相对引用，不重新读取 YAML |
+| `Active.MatchesManaged` | 按加载时各自的来源路径核对生效 context、集群和用户，忽略多文件合并中未使用的对象 |
 | `Details` | 结构化详情；`NamespaceImplicit` 区分显式 `default` 与省略值 |
 
 `Single` 拒绝同时设置 CA 与 insecure TLS、只有证书或只有私钥、无法读取的引用，以及超过 16 MiB 的序列化结果。远端来源的相对 `exec` 命令没有本地对应目录，由导入来源拒绝。
@@ -50,6 +52,8 @@ kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Ku
 | `Active` | 合并后的配置、`Details`、参与合并的 `Sources` 和各引用来源 `Origins` |
 
 `Current` 失败时不区分缺失、不可读和无效（正文省略），调用方只能按整体错误处理。
+
+`CurrentBound` 允许调用方在加载前固定受管入口的读取目标。文件按传入顺序合并，引用路径仍按原入口目录解析，不能用软链目标目录替代。
 
 ### 探测与命名空间
 

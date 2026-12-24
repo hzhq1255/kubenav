@@ -3,6 +3,7 @@ package library
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -28,7 +29,7 @@ users:
   user: {token: fake-new-secret}
 `
 
-func repairFixture(t *testing.T, v1 bool) (Store, RepairTarget) {
+func repairFixture(t *testing.T, version int) (Store, RepairTarget) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -39,13 +40,14 @@ func repairFixture(t *testing.T, v1 bool) (Store, RepairTarget) {
 	c.Entry.Source = catalog.Source{Kind: "ssh", Locator: "example.invalid", Path: "config"}
 	c.Entry.Probe = catalog.Probe{Time: time.Unix(1000, 0).UTC(), Status: "ok", Version: "v1"}
 	path := s.Path(c.Entry.ID)
-	if v1 {
+	if version < schemaVersion {
 		requireOK(t, makePrivateDir(s.Root))
 		requireOK(t, makePrivateDir(filepath.Dir(path)))
 		db := filepath.Join(s.Root, dbName)
 		requireOK(t, createPrivateFile(db, nil))
-		requireOK(t, writeV1Snapshot(db, []catalog.Entry{c.Entry}))
+		requireOK(t, writeSnapshot(db, []catalog.Entry{c.Entry}, activeLayout(version)))
 	} else {
+		c.Entry.Probe.Outcome = catalog.ProbeFailed
 		mustApply(t, s, c)
 	}
 	requireOK(t, os.WriteFile(path, []byte(brokenConfig), 0600))
@@ -79,7 +81,7 @@ func assertRepairState(t *testing.T, s Store, want catalog.Entry, contents strin
 }
 
 func TestRepairPreservesOriginal(t *testing.T) {
-	s, target := repairFixture(t, false)
+	s, target := repairFixture(t, schemaVersion)
 	path := s.Path(target.Entry.ID)
 	link := filepath.Join(t.TempDir(), "config")
 	requireOK(t, os.Symlink(path, link))
@@ -104,7 +106,7 @@ func TestRepairPreservesOriginal(t *testing.T) {
 func TestRepairRejectsStaleOrUnsafeTarget(t *testing.T) {
 	for _, kind := range []string{"disk", "catalog", "context", "source", "metadata", "missing", "symlink", "directory", "permissions", "oversize", "collision", "backup link", "backup mode", "forged path", "empty candidate", "large candidate"} {
 		t.Run(kind, func(t *testing.T) {
-			s, target := repairFixture(t, false)
+			s, target := repairFixture(t, schemaVersion)
 			want := target.Entry
 			path := s.Path(want.ID)
 			dir := filepath.Dir(target.BackupPath)
@@ -192,9 +194,17 @@ func TestRepairRejectsStaleOrUnsafeTarget(t *testing.T) {
 }
 
 func TestRepairV1RejectsCorruptDatabase(t *testing.T) {
+	checkCorruptLegacyRepair(t, 1)
+}
+
+func TestRepairV2RejectsCorruptDatabase(t *testing.T) {
+	checkCorruptLegacyRepair(t, 2)
+}
+
+func checkCorruptLegacyRepair(t *testing.T, version int) {
 	for _, phase := range []string{"preview", "commit"} {
 		t.Run(phase, func(t *testing.T) {
-			s, target := repairFixture(t, true)
+			s, target := repairFixture(t, version)
 			path := filepath.Join(s.Root, dbName)
 			before, err := os.ReadFile(path)
 			requireOK(t, err)
@@ -202,8 +212,14 @@ func TestRepairV1RejectsCorruptDatabase(t *testing.T) {
 			before[39] ^= 1
 			requireOK(t, os.WriteFile(path, before, 0600))
 			assertRepairState(t, s, target.Entry, brokenConfig)
-			_, err = ReadSnapshot(path)
-			requireFailure(t, err, "integrity")
+			db, err := openDB(path, "ro")
+			requireOK(t, err)
+			var integrity string
+			requireOK(t, db.QueryRow("PRAGMA integrity_check(1)").Scan(&integrity))
+			requireOK(t, db.Close())
+			if integrity == "ok" {
+				t.Fatal("expected a corrupt database")
+			}
 
 			if phase == "preview" {
 				_, _, err = s.PrepareRepair(target.Entry.ID)
@@ -217,14 +233,14 @@ func TestRepairV1RejectsCorruptDatabase(t *testing.T) {
 			after, err := os.ReadFile(path)
 			requireOK(t, err)
 			if !bytes.Equal(before, after) {
-				t.Fatal("repair modified corrupt v1 database")
+				t.Fatal("repair modified corrupt legacy database")
 			}
 		})
 	}
 }
 
 func TestRepairV1IgnoresUnrelatedMissingConfig(t *testing.T) {
-	s, target := repairFixture(t, true)
+	s, target := repairFixture(t, 1)
 	other := fixedChange("2", "missing")
 	path := filepath.Join(s.Root, dbName)
 	requireOK(t, os.Remove(path))
@@ -236,7 +252,7 @@ func TestRepairV1IgnoresUnrelatedMissingConfig(t *testing.T) {
 	assertRepairBytes(t, preview.BackupPath, brokenConfig)
 	assertRepairBytes(t, s.Path(target.Entry.ID), repairedConfig)
 	assertMissing(t, s.Path(other.Entry.ID))
-	entries, err := ReadSnapshot(path)
+	entries, err := ReadSnapshot(path, SnapshotLegacy)
 	requireOK(t, err)
 	want := target.Entry
 	want.Probe = catalog.Probe{}
@@ -246,11 +262,11 @@ func TestRepairV1IgnoresUnrelatedMissingConfig(t *testing.T) {
 }
 
 func TestRepairV1RequiresMigrationAfterRepair(t *testing.T) {
-	s, target := repairFixture(t, true)
+	s, target := repairFixture(t, 1)
 	db := filepath.Join(s.Root, dbName)
 	checkV1 := func(want catalog.Entry) {
 		t.Helper()
-		entries, err := ReadSnapshot(db)
+		entries, err := ReadSnapshot(db, SnapshotLegacy)
 		requireOK(t, err)
 		if !reflect.DeepEqual(entries, []catalog.Entry{want}) {
 			t.Fatal("unexpected v1 catalog")
@@ -281,8 +297,8 @@ func TestRepairV1RequiresMigrationAfterRepair(t *testing.T) {
 		if calls == 1 {
 			return backupErr
 		}
-		requireOK(t, src.Snapshot(stage.SnapshotPath()))
-		entries, err := stage.ReadEntries()
+		requireOK(t, src.Snapshot(stage.SnapshotPath(), SnapshotLegacy))
+		entries, err := stage.ReadEntries(SnapshotLegacy)
 		requireOK(t, err)
 		if !reflect.DeepEqual(entries, []catalog.Entry{want}) {
 			t.Fatal("wrong migration snapshot")
@@ -302,10 +318,10 @@ func TestRepairV1RequiresMigrationAfterRepair(t *testing.T) {
 }
 
 func TestRepairInterruptedTransaction(t *testing.T) {
-	for _, version := range []string{"v1", "v2"} {
+	for _, version := range []int{1, 2, 3} {
 		for _, phase := range []string{"install failure", "before commit", "after commit"} {
-			t.Run(version+"/"+phase, func(t *testing.T) {
-				s, target := repairFixture(t, version == "v1")
+			t.Run(fmt.Sprintf("v%d/%s", version, phase), func(t *testing.T) {
+				s, target := repairFixture(t, version)
 				path := s.Path(target.Entry.ID)
 				candidate := repairedConfig + "# changed\n"
 				updated := target.Entry
@@ -357,7 +373,7 @@ func TestRepairInterruptedTransaction(t *testing.T) {
 }
 
 func TestRepairReadbackRejectsBadRescue(t *testing.T) {
-	s, target := repairFixture(t, false)
+	s, target := repairFixture(t, schemaVersion)
 	// 传入截断内容，确认回读与预览摘要不一致时不能继续。
 	requireFailure(t, s.saveRescue(target, []byte("truncated")), "digest mismatch")
 	assertMissing(t, target.BackupPath)
@@ -370,7 +386,7 @@ func TestRepairReadbackRejectsBadRescue(t *testing.T) {
 }
 
 func TestRepairInterruptedRescueWrite(t *testing.T) {
-	s, target := repairFixture(t, false)
+	s, target := repairFixture(t, schemaVersion)
 	// 只写入原件前缀，模拟中断后未执行回读、发布和清理的磁盘状态。
 	prefix := brokenConfig[:len(brokenConfig)/2]
 	tmp, err := s.stageRescue(target.BackupPath, []byte(prefix))
@@ -403,7 +419,7 @@ func TestRepairInterruptedRescueWrite(t *testing.T) {
 }
 
 func TestRepairConcurrentPlans(t *testing.T) {
-	s, first := repairFixture(t, false)
+	s, first := repairFixture(t, schemaVersion)
 	second, _, err := s.PrepareRepair(first.Entry.ID)
 	requireOK(t, err)
 	results := make(chan error, 1)

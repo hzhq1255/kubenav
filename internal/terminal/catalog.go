@@ -43,6 +43,10 @@ func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
 	if err != nil {
 		return directory.Item{}, err
 	}
+	return a.chooseFrom(rows, query, title)
+}
+
+func (a app) chooseFrom(rows []directory.Item, query, title string) (directory.Item, error) {
 	if len(rows) == 0 {
 		return directory.Item{}, errors.New("The library is empty. Add an entry with kubenav import.")
 	}
@@ -75,7 +79,7 @@ func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
 			header += "* "
 		}
 		u.heading(header + display(item.Name))
-		fields := []detailField{field("API Server", item.Server)}
+		fields := []detailField{field("API Server", selectorServer(item))}
 		if counts[display(item.Name)] > 1 || item.Context != "" {
 			fields = append(fields, field("Context", item.Context))
 		}

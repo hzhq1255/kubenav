@@ -96,3 +96,36 @@ users:
 		t.Fatalf("wrong effective context: %+v, origins %v", active.Details, active.Origins)
 	}
 }
+
+func TestMatchesManagedWithoutUser(t *testing.T) {
+	const data = `apiVersion: v1
+kind: Config
+current-context: shared
+clusters:
+- name: cluster
+  cluster: {server: https://one.example.invalid, certificate-authority: ../ca.pem}
+contexts:
+- name: shared
+  context: {cluster: cluster}
+`
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	active, err := NewEffectiveLoader().Current(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !active.MatchesManaged([]byte(data)) {
+		t.Fatal("matching cluster without a user was rejected")
+	}
+	for _, changed := range []string{
+		strings.Replace(data, "one.example", "two.example", 1),
+		strings.Replace(data, "../ca.pem", "ca.pem", 1),
+		strings.Replace(data, "cluster: cluster}", "cluster: cluster, namespace: other}", 1),
+	} {
+		if active.MatchesManaged([]byte(changed)) {
+			t.Fatal("changed cluster or context was accepted")
+		}
+	}
+}

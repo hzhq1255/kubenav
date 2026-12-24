@@ -28,7 +28,7 @@ func TestStorageLifecycle(t *testing.T) {
 		if err != nil || len(entries) != 0 {
 			return fmt.Errorf("empty list: %+v, %w", entries, err)
 		}
-		return tx.Snapshot(empty)
+		return tx.Snapshot(empty, SnapshotLegacy)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestStorageLifecycle(t *testing.T) {
 	assertMode(t, filepath.Dir(s.Root), os.ModeDir|0700)
 	assertMode(t, s.Root+".lock", 0600)
 	assertMode(t, empty, 0600)
-	if entries, err := ReadSnapshot(empty); err != nil || len(entries) != 0 {
+	if entries, err := ReadSnapshot(empty, SnapshotLegacy); err != nil || len(entries) != 0 {
 		t.Fatalf("empty snapshot: %+v, %v", entries, err)
 	}
 
@@ -73,12 +73,12 @@ func TestStorageLifecycle(t *testing.T) {
 		if err != nil || !bytes.Equal(data, a.Data) {
 			return fmt.Errorf("config changed unexpectedly: %w", err)
 		}
-		return tx.Snapshot(snapshot)
+		return tx.Snapshot(snapshot, SnapshotLegacy)
 	}); err != nil {
 		t.Fatal(err)
 	}
 	assertMode(t, snapshot, 0600)
-	if rows, err := ReadSnapshot(snapshot); err != nil || !reflect.DeepEqual(rows, []catalog.Entry{a.Entry}) {
+	if rows, err := ReadSnapshot(snapshot, SnapshotLegacy); err != nil || !reflect.DeepEqual(rows, []catalog.Entry{a.Entry}) {
 		t.Fatalf("snapshot rows: %+v, %v", rows, err)
 	}
 }
@@ -119,7 +119,7 @@ func TestStorageRejectsBadFilesAndSnapshots(t *testing.T) {
 	} {
 		t.Run(query, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "backup.db")
-			if err := s.With(func(tx *Session) error { return tx.Snapshot(path) }); err != nil {
+			if err := s.With(func(tx *Session) error { return tx.Snapshot(path, SnapshotLegacy) }); err != nil {
 				t.Fatal(err)
 			}
 			db, err := openDB(path, "rw")
@@ -130,7 +130,7 @@ func TestStorageRejectsBadFilesAndSnapshots(t *testing.T) {
 			if err := errors.Join(err, db.Close()); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := ReadSnapshot(path); err == nil {
+			if _, err := ReadSnapshot(path, SnapshotLegacy); err == nil {
 				t.Fatal("accepted invalid SQLite snapshot")
 			}
 		})
@@ -181,14 +181,14 @@ func TestStorageSnapshotAndWriterShareLock(t *testing.T) {
 		go func() {
 			done <- writerStore.With(func(other *Session) error { return other.Apply([]Change{updated}) })
 		}()
-		return tx.Snapshot(snapshot)
+		return tx.Snapshot(snapshot, SnapshotLegacy)
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if entries, err := ReadSnapshot(snapshot); err != nil || !reflect.DeepEqual(entries, []catalog.Entry{a.Entry}) {
+	if entries, err := ReadSnapshot(snapshot, SnapshotLegacy); err != nil || !reflect.DeepEqual(entries, []catalog.Entry{a.Entry}) {
 		t.Fatalf("snapshot was not isolated from the writer: %+v, %v", entries, err)
 	}
 	if err := s.With(func(tx *Session) error {
@@ -423,6 +423,10 @@ func TestStorageCrashWorker(t *testing.T) {
 		return nil
 	})
 	t.Fatalf("worker did not reach simulated crash: %v", err)
+}
+
+func writeV1Snapshot(path string, entries []catalog.Entry) error {
+	return writeSnapshot(path, entries, activeLayout(1))
 }
 
 func storeFor(t testing.TB, path string) Store {

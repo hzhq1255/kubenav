@@ -153,7 +153,7 @@ func TestSessionReferencesAndFailedSwitch(t *testing.T) {
 	}
 	child := activation.NewRuntime(home, store, l.ID, l.Path)
 	// 临时副本可提供候选和实时探测参数，但不能将探测记录写回源条目。
-	active, managed, err := child.ReadActive(l.Path)
+	active, managed, err := child.ReadActive(t.Context(), l.Path)
 	if err != nil || managed != nil || active.Details.Namespace != "team" {
 		t.Fatalf("probe inherited source identity: %v, %v", managed != nil, err)
 	}

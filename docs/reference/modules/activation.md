@@ -1,6 +1,6 @@
 # `internal/commands/activation`
 
-> 核对基准：2026-12-24 / 0.5.0 V04
+> 核对基准：2026-12-24 / 0.5.0 V05
 
 生效环境、全局/会话切换、安全删除和命名空间切换。`use`、`current`、`rm` 和 `ns` 共用这里的环境读取、引用保护和写入锁。
 
@@ -19,7 +19,7 @@
 - **锁顺序固定。** 需要同时持有全局默认锁和库锁时，先取全局默认锁（`~/.kswitch-default.guard`），再在 `library.InTransaction` 内复核和写入。全局锁保护软链切换；库锁同时完成事务恢复。
 - **刷新按目录项判断默认引用。** `DefaultReferences` 区分指向同一受管目录项的别名和独立硬链接。替换文件后，独立硬链接仍保留旧内容。无法判断时不提交。
 - **不持锁等待用户或网络。** 确认、选择器和集群列表读取在锁外进行；`Switch` 只在已取得目标和候选后进入锁内复核，命名空间列表在库事务外请求。
-- **认领需要完整匹配。** `ReadActive` 读取合并后的配置；只有所有引用来源都指向同一受管 ID，且条目通过 `managed.Reconcile` 校验、context 与实际生效 context 一致时，才在 `Current.Managed` 中认领。不能认领时仍返回实际生效详情。
+- **认领需要完整匹配。** 加载前后核对生效来源指向的受管 ID。只有引用都属于同一条目，且通过 `managed.Reconcile` 校验、context 与实际生效 context 一致时才认领。`Current` 无法认领时仍展示实际生效详情。供探测使用的 `ReadActive` 区分库外来源与认领失败：前者不写历史，后者返回错误。独立副本不认领来源条目。
 - **写前接管。** 读取受管来源时经 `managed.Reconcile` 接受结构有效的外部修改；`PrepareSwitch` 给全局切换返回 `adopted`。
 - **全局默认只改软链。** 目标已存在且不是软链时拒绝覆盖；新链接先在同目录创建临时链接，再 `rename` 到目标；已指向同一路径时只做持久化。切换成功后同步 `.kube` 和 HOME 目录项。
 - **删除提交复核。** `PlanRemoval` 生成 `RemovalPreview`（条目、路径、API 地址、当前会话引用）；`Commit` 重新加锁，要求条目名称和摘要未变化、仍未成为全局默认，然后先同步默认入口再删除条目和凭据文件。
@@ -38,7 +38,7 @@
 | `Environment`、`New` | 环境读取、全局/会话切换、删除规划 |
 | `Current(env)`、`Current` 值 | 实际生效详情、配置来源顺序、context/cluster/user 来源和可认领条目 |
 | `Effective(env)` | 仅查询实际生效环境，提示符和 getter 无需全局默认关联 |
-| `ReadActive(env)` | 同时返回 `kube.Active` 和可认领条目；供探测复用 |
+| `ReadActive(ctx, env)` | 同时返回 `kube.Active` 和可认领条目；探测等待锁时取消，不发布接管变更 |
 | `DefaultID()` | 全局默认指向的受管 ID；无法识别时为空 |
 | `PrepareSwitch(id)`、`SwitchDefault(id)` | 校验后按当前作用域切换副本或默认软链 |
 | `SwitchViewed(id, digest)` | 沿用同一切换流程，写入前在锁内核对所见配置，拒绝过期目标 |

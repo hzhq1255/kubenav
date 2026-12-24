@@ -128,7 +128,7 @@ func (w activation) activeManaged(env string) (kube.Active, NamespaceTarget, err
 	if _, err := w.Scope(); err != nil {
 		return kube.Active{}, NamespaceTarget{}, err
 	}
-	state, err := w.effective(env, false)
+	state, err := w.effective(context.Background(), env, false)
 	if err != nil {
 		return kube.Active{}, NamespaceTarget{}, err
 	}
@@ -204,11 +204,12 @@ func (w activation) switchNamespace(env, namespace string, expected *NamespaceTa
 	}
 	err = w.defaultLock(func() error {
 		return w.store.InTransaction(func(tx library.Transaction) error {
-			active, err := w.loader.Current(w.defaultPath(), env)
+			origins := w.managedOrigins(env)
+			active, err := w.loader.CurrentBound(w.defaultPath(), env, origins)
 			if err != nil {
 				return err
 			}
-			entry, err := w.activeEntry(tx, active)
+			entry, err := w.activeEntry(context.Background(), tx, active, origins)
 			if err != nil {
 				return err
 			}

@@ -13,9 +13,19 @@ type Source struct {
 	Kind, Locator, Path string
 }
 
+// ProbeOutcome 是最近一次探测的整体结论。旧记录仅有服务状态，不能据此推断结论。
+type ProbeOutcome uint8
+
+const (
+	ProbeUnknown ProbeOutcome = iota
+	ProbeFailed
+	ProbePassed
+)
+
 type Probe struct {
 	Time            time.Time
 	Status, Version string
+	Outcome         ProbeOutcome
 }
 
 type Entry struct {
@@ -74,6 +84,9 @@ func (e Entry) Validate() error {
 		if !validText(tag) {
 			return errors.New("invalid library tag")
 		}
+	}
+	if e.Probe.Outcome > ProbePassed {
+		return errors.New("invalid library probe outcome")
 	}
 	if year := e.Probe.Time.UTC().Year(); !e.Probe.Time.IsZero() && (year < 0 || year > 9999) {
 		return errors.New("invalid library probe time")

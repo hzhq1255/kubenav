@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"syscall"
@@ -258,24 +259,90 @@ func ParseManaged(data []byte, expectedContext string) (*api.Config, Details, er
 	return config, details, nil
 }
 
+// ParseManagedAt 按受管 YAML 的入口路径解析相对引用，不重新打开配置文件。
+func ParseManagedAt(data []byte, expectedContext, path string) (*api.Config, error) {
+	config, details, err := ParseManaged(data, expectedContext)
+	if err != nil {
+		return nil, err
+	}
+	if err := resolveManaged(config, details, []string{path, path, path}); err != nil {
+		return nil, err
+	}
+	return config, nil
+}
+
+func resolveManaged(config *api.Config, details Details, origins []string) error {
+	if len(origins) < 2 || origins[0] == "" || origins[1] == "" ||
+		(details.User != "" && (len(origins) < 3 || origins[2] == "")) {
+		return errors.New("missing managed kubeconfig origin")
+	}
+	config.Contexts[details.Context].LocationOfOrigin = origins[0]
+	config.Clusters[details.Cluster].LocationOfOrigin = origins[1]
+	if details.User != "" {
+		config.AuthInfos[details.User].LocationOfOrigin = origins[2]
+	}
+	if err := clientcmd.ResolveLocalPaths(config); err != nil {
+		return errors.New("cannot resolve managed kubeconfig references")
+	}
+	return nil
+}
+
+// MatchesManaged 仅核对实际使用的三类对象，忽略多文件合并带来的无关条目。
+// 同一受管文件可有不同入口，各引用沿用加载时的来源目录。
+func (a Active) MatchesManaged(data []byte) bool {
+	config, d, err := ParseManaged(data, a.Config.CurrentContext)
+	if err != nil || d.Cluster != a.Details.Cluster || d.User != a.Details.User {
+		return false
+	}
+	if resolveManaged(config, d, a.Origins) != nil {
+		return false
+	}
+	return reflect.DeepEqual(config.Contexts[d.Context], a.Config.Contexts[d.Context]) &&
+		reflect.DeepEqual(config.Clusters[d.Cluster], a.Config.Clusters[d.Cluster]) &&
+		(d.User == "" || reflect.DeepEqual(config.AuthInfos[d.User], a.Config.AuthInfos[d.User]))
+}
+
 type EffectiveLoader interface {
 	Current(defaultPath, env string) (Active, error)
+	CurrentBound(defaultPath, env string, targets map[string]string) (Active, error)
 }
 
 type effectiveLoader struct{}
 
 func NewEffectiveLoader() EffectiveLoader { return effectiveLoader{} }
 
-func (effectiveLoader) Current(defaultPath, env string) (Active, error) {
-	rules := &clientcmd.ClientConfigLoadingRules{}
+func (l effectiveLoader) Current(defaultPath, env string) (Active, error) {
+	return l.CurrentBound(defaultPath, env, nil)
+}
+
+// CurrentBound 从已绑定的目标读取，保留入口路径作为相对引用的基准。
+func (effectiveLoader) CurrentBound(defaultPath, env string, targets map[string]string) (Active, error) {
 	paths := []string{defaultPath}
-	if env == "" {
-		rules.ExplicitPath = defaultPath
-	} else {
+	if env != "" {
 		paths = filepath.SplitList(env)
-		rules.Precedence = paths
+	}
+	files := make([]string, len(paths))
+	origins := make(map[string]string)
+	for i, path := range paths {
+		files[i] = path
+		if target := targets[path]; target != "" {
+			files[i] = target
+			// 同一文件出现多次时，合并规则优先采用首个入口。
+			if _, ok := origins[target]; !ok {
+				origins[target] = path
+			}
+		}
+	}
+	rules := &clientcmd.ClientConfigLoadingRules{DoNotResolvePaths: len(origins) != 0}
+	if env == "" {
+		rules.ExplicitPath = files[0]
+	} else {
+		rules.Precedence = files
 	}
 	config, err := rules.Load()
+	if err == nil && len(origins) != 0 {
+		err = restoreOrigins(config, origins)
+	}
 	if err != nil {
 		return Active{}, errors.New("cannot load effective kubeconfig (missing, unreadable or invalid; content omitted)")
 	}
@@ -283,9 +350,27 @@ func (effectiveLoader) Current(defaultPath, env string) (Active, error) {
 	if err != nil {
 		return Active{}, err
 	}
-	origins := []string{config.Contexts[details.Context].LocationOfOrigin, config.Clusters[details.Cluster].LocationOfOrigin}
+	selected := []string{config.Contexts[details.Context].LocationOfOrigin, config.Clusters[details.Cluster].LocationOfOrigin}
 	if details.User != "" {
-		origins = append(origins, config.AuthInfos[details.User].LocationOfOrigin)
+		selected = append(selected, config.AuthInfos[details.User].LocationOfOrigin)
 	}
-	return Active{Config: config, Details: details, Sources: paths, Origins: origins}, nil
+	return Active{Config: config, Details: details, Sources: paths, Origins: selected}, nil
+}
+
+func restoreOrigins(config *api.Config, origins map[string]string) error {
+	restore := func(path *string) {
+		if source, ok := origins[*path]; ok {
+			*path = source
+		}
+	}
+	for _, ctx := range config.Contexts {
+		restore(&ctx.LocationOfOrigin)
+	}
+	for _, cluster := range config.Clusters {
+		restore(&cluster.LocationOfOrigin)
+	}
+	for _, user := range config.AuthInfos {
+		restore(&user.LocationOfOrigin)
+	}
+	return clientcmd.ResolveLocalPaths(config)
 }

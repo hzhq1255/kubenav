@@ -2,6 +2,7 @@
 package managed
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -51,6 +52,11 @@ func InspectCurrent(tx interface {
 // 摘要不一致但配置仍是合法单 context 时，静默把目录摘要更新为当前内容并返回 adopted=true。
 // 只有文件无法解析、context 不匹配或引用失效时才返回错误；错误描述的是配置问题，而不是“外部修改”。
 func Reconcile(tx reconciler, entry catalog.Entry) (catalog.Entry, kube.Details, bool, error) {
+	return ReconcileContext(context.Background(), tx, entry)
+}
+
+// ReconcileContext 在接管发布前响应取消，进入 Apply 后以事务结果为准。
+func ReconcileContext(ctx context.Context, tx reconciler, entry catalog.Entry) (catalog.Entry, kube.Details, bool, error) {
 	data, err := tx.ReadCurrent(entry)
 	if err != nil {
 		return entry, kube.Details{}, false, err
@@ -65,6 +71,11 @@ func Reconcile(tx reconciler, entry catalog.Entry) (catalog.Entry, kube.Details,
 	}
 	updated := entry
 	updated.Digest = digest
+	// 保留服务历史，旧配置的整体结论不再适用。
+	updated.Probe.Outcome = catalog.ProbeUnknown
+	if err := ctx.Err(); err != nil {
+		return entry, kube.Details{}, false, err
+	}
 	if err := tx.Apply([]library.Change{{Entry: updated, Adopt: true}}); err != nil {
 		return entry, kube.Details{}, false, err
 	}
