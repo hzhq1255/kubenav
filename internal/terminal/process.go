@@ -8,12 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/spf13/cobra"
+	"golang.org/x/sys/unix"
 )
 
 type pathLookup interface {
@@ -117,6 +119,50 @@ type childStatus int
 
 func (s childStatus) Error() string { return fmt.Sprintf("child exited with status %d", s) }
 
+func (a app) interactiveShell(scope string) bool {
+	if scope != "session" || !a.terminal {
+		return false
+	}
+	if tty, ok := a.console.out.(interface{ isTTY() bool }); ok {
+		return tty.isTTY()
+	}
+	tty, ok := a.console.out.(*os.File)
+	if !ok {
+		return false
+	}
+	group, err := unix.IoctlGetInt(int(tty.Fd()), unix.TIOCGPGRP)
+	return err == nil && group == unix.Getpgrp()
+}
+
+// 子 shell 可能已接管前台，异常退出也未必归还。已启用 TOSTOP 时跳过提示。
+func (a app) writeShellPrompt(render func(cliUI)) {
+	u := newCLIUI(a.console.out, a.lang)
+	var text strings.Builder
+	u.out = &text
+	render(u)
+	if tty, ok := a.console.out.(*os.File); ok {
+		state, err := unix.IoctlGetTermios(int(tty.Fd()), getTermiosRequest)
+		if err != nil || state.Lflag&unix.TOSTOP != 0 {
+			return
+		}
+	}
+	// 检查后子 shell 仍可能启用 TOSTOP。仅在执行写入的线程上屏蔽 SIGTTOU。
+	var block, previous shellSignalMask
+	block.blockTTOU()
+	runtime.LockOSThread()
+	if err := shellThreadMask(shellBlock, &block, &previous); err != nil {
+		runtime.UnlockOSThread()
+		return
+	}
+	defer func() {
+		// 恢复失败时不把掩码已改变的线程交回调度器。
+		if shellThreadMask(shellSetMask, &previous, nil) == nil {
+			runtime.UnlockOSThread()
+		}
+	}()
+	_, _ = io.WriteString(a.console.out, text.String())
+}
+
 func (a app) launch(scope, id, ns string, argv []string) (err error) {
 	l, err := a.runtime.Open(scope, id, ns)
 	if err != nil {
@@ -125,10 +171,16 @@ func (a app) launch(scope, id, ns string, argv []string) (err error) {
 	if scope == "session" && a.local {
 		return newCLIUI(a.out, a.lang).result("Switched session", id, uiSuccess)
 	}
+	interactive := a.interactiveShell(scope)
 	defer func() {
 		if e := a.runtime.Close(l); e != nil {
 			if err == nil {
 				err = e
+				if interactive {
+					err = fmt.Errorf("Session cleanup failed: %w", e)
+				}
+			} else if interactive {
+				a.writeShellPrompt(func(u cliUI) { u.note(a.lang.text("Session cleanup failed"), uiWarning) })
 			} else {
 				newCLIUI(a.console.out, a.lang).note(a.lang.text("Session cleanup failed"), uiWarning)
 			}
@@ -150,6 +202,13 @@ func (a app) launch(scope, id, ns string, argv []string) (err error) {
 		return err
 	}
 	l.Owner = cmd.Process.Pid
+	if interactive {
+		a.writeShellPrompt(func(u cliUI) {
+			u.result("Entered isolated shell", l.Name, uiSuccess)
+			u.fields(uiIndent, field("Namespace", namespaceLabel(a.lang, l.Namespace, l.Namespace == "")))
+			u.note(a.lang.text("use and ns affect only this copy. Type exit to return."), uiPlain)
+		})
+	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	for {
@@ -157,6 +216,9 @@ func (a app) launch(scope, id, ns string, argv []string) (err error) {
 		case sig := <-signals:
 			_ = cmd.Process.Signal(sig)
 		case err := <-done:
+			if interactive {
+				a.writeShellPrompt(func(u cliUI) { u.note(a.lang.text("Returned to the parent shell."), uiPlain) })
+			}
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) {
 				return err

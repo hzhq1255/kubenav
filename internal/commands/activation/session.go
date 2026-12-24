@@ -18,15 +18,21 @@ type copyStore interface {
 	WithCopies(func(library.Copies) error) error
 }
 
+// SessionCopy 保留创建副本时的显示名称和实际写入的命名空间，空值表示隐式 default。
+type SessionCopy struct {
+	library.Lease
+	Name, Namespace string
+}
+
 type Runtime interface {
 	Environment
 	Namespace
 	WithDefaultLock(func() error) error
 	DefaultReferences(id string) (bool, error)
 	Scope() (string, error)
-	Open(scope, id, namespace string) (library.Lease, error)
-	Close(library.Lease) error
-	Attach(library.Lease, int) error
+	Open(scope, id, namespace string) (SessionCopy, error)
+	Close(SessionCopy) error
+	Attach(SessionCopy, int) error
 }
 
 // WithDefaultLock 供刷新在库事务期间固定全局默认入口。回调内只能按默认锁、库锁的顺序加锁。
@@ -89,23 +95,24 @@ func (w activation) Scope() (string, error) {
 	return scope, err
 }
 
-func copyConfig(data []byte, base, namespace string) ([]byte, error) {
+func copyConfig(data []byte, base, namespace string) ([]byte, string, error) {
 	config, d, err := kube.ParseManaged(data, "")
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
+	current := config.Contexts[d.Context]
 	if namespace != "" {
 		if err := kube.ValidateNamespace(namespace); err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		config.Contexts[d.Context].Namespace = namespace
+		current.Namespace = namespace
 	}
 	resolveCopyPaths(config, base)
 	out, err := clientcmd.Write(*config)
 	if err != nil || len(out) > kube.MaxConfigBytes {
-		return nil, errors.New("cannot serialize managed kubeconfig")
+		return nil, "", errors.New("cannot serialize managed kubeconfig")
 	}
-	return out, nil
+	return out, current.Namespace, nil
 }
 
 func resolveCopyPaths(config *api.Config, base string) {
@@ -127,17 +134,17 @@ func resolveCopyPaths(config *api.Config, base string) {
 	}
 }
 
-func (w activation) Open(scope, id, namespace string) (lease library.Lease, err error) {
+func (w activation) Open(scope, id, namespace string) (session SessionCopy, err error) {
 	if scope == "session" && w.marker != "" {
 		parent, err := w.Scope()
 		if err != nil {
-			return lease, err
+			return session, err
 		}
 		if parent == "run" {
-			return lease, errors.New("cannot start shell inside run")
+			return session, errors.New("cannot start shell inside run")
 		}
 		_, err = w.changeCopy(switchTarget{id: id}, namespace, nil)
-		return lease, err
+		return session, err
 	}
 	err = w.copies.WithCopies(func(tx library.Copies) error {
 		if w.marker != "" {
@@ -156,22 +163,23 @@ func (w activation) Open(scope, id, namespace string) (lease library.Lease, err 
 		if err != nil {
 			return err
 		}
-		data, err = copyConfig(data, filepath.Dir(w.store.Path(id)), namespace)
+		data, session.Namespace, err = copyConfig(data, filepath.Dir(w.store.Path(id)), namespace)
 		if err != nil {
 			return err
 		}
-		lease, err = tx.CreateCopy(scope, id, data)
+		session.Name = entry.Name
+		session.Lease, err = tx.CreateCopy(scope, id, data)
 		return err
 	})
-	return lease, err
+	return session, err
 }
 
-func (w activation) Attach(l library.Lease, pid int) error {
-	return w.copies.WithCopies(func(tx library.Copies) error { return tx.SetCopyOwner(l, pid) })
+func (w activation) Attach(l SessionCopy, pid int) error {
+	return w.copies.WithCopies(func(tx library.Copies) error { return tx.SetCopyOwner(l.Lease, pid) })
 }
 
-func (w activation) Close(l library.Lease) error {
-	return w.copies.WithCopies(func(tx library.Copies) error { return tx.CloseCopy(l) })
+func (w activation) Close(l SessionCopy) error {
+	return w.copies.WithCopies(func(tx library.Copies) error { return tx.CloseCopy(l.Lease) })
 }
 
 func (w activation) changeCopy(target switchTarget, namespace string, expected *NamespaceTarget) (entry catalog.Entry, err error) {
@@ -211,7 +219,7 @@ func (w activation) changeCopy(target switchTarget, namespace string, expected *
 				entry.Name = l.Scope
 			}
 		}
-		data, err = copyConfig(data, base, namespace)
+		data, _, err = copyConfig(data, base, namespace)
 		if err != nil {
 			return err
 		}
