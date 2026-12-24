@@ -460,7 +460,8 @@ def zsh_sessions_protocol(s):
     sessions = {}
     for pane in (alpha,beta):
         sessions[pane] = s.start(("shell",pane),pane=pane)
-        s.wait(pane, "__KN_CHILD_READY__", command=sessions[pane])
+        s.wait(pane, "__KN_CHILD_READY__", f"Entered isolated shell: {pane}", f"ns-{pane}",
+               "use and ns affect only this copy.", "Type exit to return.", command=sessions[pane])
         s.command(f"source {shlex.quote(str(PLUGIN))} && test -n \"$KUBENAV_SESSION\"", pane=pane)
     for name in ("alpha", "beta", "global"):
         s.cli("use", ids[name])
@@ -478,7 +479,8 @@ def zsh_sessions_protocol(s):
     assert_scope("global","global","ns-global")
     assert_scope("run","alpha","isolated","run","alpha","-n","isolated","--","kubenav")
     for pane in (alpha,beta):
-        s.command(("shell","alpha","-n",f"team-{pane}"),pane=pane)
+        s.command(("shell","alpha","-n",f"team-{pane}"),pane=pane, expected=("Switched session",),
+                  absent=("Entered isolated shell", "Returned to the parent shell."))
         s.command("kubenav current -o json > scope.json",pane=pane)
         value=json.loads((s.root/"scope.json").read_text())
         s.check(value["scope"]=="session" and value["entry"]["id"]==ids["alpha"] and
@@ -505,8 +507,12 @@ def zsh_sessions_protocol(s):
         s.command(("ns","local"),pane=pane)
         s.command(("shell","global"),pane=pane)
         s.command(f"kn {pane} && [[ $(kubenav current --get-namespace) == ns-{pane} ]]",pane=pane)
+        s.wait(pane, "Entered isolated shell:", command=sessions[pane],
+               missing=("Returned to the parent shell.",))
         s.input(pane,"exit")
-        s.finish(sessions[pane],pane=pane)
+        log = s.finish(sessions[pane], pane=pane, expected=("Returned to the parent shell.",))
+        s.check(log.count("Entered isolated shell:") == log.count("Returned to the parent shell.") == 1,
+                "原地切换不重复输出独立会话的进入和返回提示")
     s.check(s.config_files() == files, "反复切换未新增或改写受管文件")
 
     # 等到子命令真正写出副本路径，再验证前台作业控制。

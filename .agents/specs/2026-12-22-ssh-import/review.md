@@ -6,6 +6,18 @@ P2：在 [主线 verify](https://github.com/hzhq1255/kubenav/actions/runs/515081
 
 请求中断、各 I/O 边界取消和完整响应后取消三个用例各运行 1000 次、race 各 100 次通过；`go test ./internal/kube -count=1` 和 13 包依赖边界检查通过。保留原 CI 失败记录，修复候选与合并后主线分别验收。
 
+# 0.5.0 · V10 独立会话反馈评审
+
+结论：通过。原独立审阅代理复核实际写入保护及两项测试修订后，P0、P1 为 0。
+
+基线 `a0fe570`，V10-AC01。对照[兼容契约](../../../docs/architecture.md#兼容契约)、[变更完整性](../../../docs/coding-rules.md#变更完整性)和[用例质量与隔离](../../../docs/testing.md#用例质量与隔离)。`activation.Open` 返回的 `SessionCopy` 提供创建副本时的名称和命名空间，登记、回收仍使用原 `library.Lease`。`terminal.launch` 只在 `Start`、`Attach` 成功后向提示流报告进入，`Wait` 后报告返回。没有第二次查库、存储格式或子进程协议改动。
+
+- P1 `internal/terminal/process.go:122–163`：交互 Bash 接管前台后若开启 `stty tostop` 并被杀死，等待进程写返回提示会收到 `SIGTTOU`。隔离 PTY 修前实测挂起、副本残留。现在初始后台作业不提示；每次输出前检查终端属性，启用 `TOSTOP` 或读取失败则跳过。复审指出检查与写入间仍可切换终端属性，故只在实际写入线程临时屏蔽 `SIGTTOU`，写完恢复原掩码，不改全局信号处置或前台归属。`TestShellPromptThreadMask` 修前失败，修后覆盖成功和失败写入及两种初始掩码。
+- P2 `tests/e2e_scenarios.py:510–515`：原断言只数提示次数，不能排除提前报告返回。现先在两个子 Shell 执行命令，确认退出前没有返回提示，再验证退出后仅出现一次。
+- P2 `internal/terminal/process_test.go:191–215`：测试显式取消继承的会话标记，按值和存在位检查父环境，不用空值代替未设置。
+
+本地 `make check`、依赖边界、定向 Go/race、双版格式及 tmux `zsh-sessions-protocol`、`session-failures` 通过。macOS 隔离 PTY 五种场景均清理副本：普通退出与后台启动返回 37，普通信号终止、预先启用和会话中启用 `tostop` 后的 SIGKILL 均返回 137。Linux amd64 交叉构建不等于实机测试。全量与 CI 另在 PR 记录。
+
 # 0.5.0 · V07 离线 Schema 评审
 
 基线 `9892148`，V07-AC01。结论：通过。原独立审阅代理复核后 P0、P1 均为 0。对照[兼容契约](../../../docs/architecture.md#兼容契约)、[变更完整性](../../../docs/coding-rules.md#变更完整性)和[测试分层](../../../docs/testing.md)。四个入口共用实际 DTO，`current` 按旧映射的键顺序输出。只有终端层依赖反射库，未增加领域依赖、库读取或写入路径。

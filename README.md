@@ -90,6 +90,8 @@ CLI 和 TUI 共用 `language`：`zh-CN` 为简体中文，`en` 为英文，`auto
 
 普通终端的 `use` 原子更新 `~/.kube/config` 软链，拒绝覆盖普通文件。`shell` 和 `run` 内的 `use`、`ns` 只改临时副本，管理命令仍操作真实库。详见[作用域指南](docs/guides/switch-scope.md)。
 
+交互式 `kubenav shell dev -n team-a` 启动后会提示环境和命名空间。输入 `exit` 返回父终端。会话内再次执行 `kubenav shell` 只切换当前副本，不嵌套新进程。
+
 `current` 按 Kubernetes 客户端规则合并 `KUBECONFIG` 多路径，也可查看库外配置。需要实时验证时运行 `kubenav probe`。
 
 ## 导入和旧插件迁移

@@ -102,6 +102,11 @@ var zhCN = map[string]string{
 	"Switched session":               "已切换当前会话",
 	"Only this session was updated.": "仅更新当前会话。",
 	"Session cleanup failed":         "会话清理失败",
+
+	"Entered isolated shell":                                 "已进入独立会话",
+	"use and ns affect only this copy. Type exit to return.": "use 和 ns 只修改当前副本。输入 exit 返回父终端。",
+	"Returned to the parent shell.":                          "已返回父终端。",
+
 	"session marker and KUBECONFIG do not match; no changes made; exit the session and retry": "会话标记与 KUBECONFIG 不匹配，未执行切换或写入。请退出会话后重试。",
 	"cannot start shell inside run":                                "不能在 run 内启动独立会话。",
 	"exit the session before specifying --shell":                   "请先退出当前会话再指定 --shell。",

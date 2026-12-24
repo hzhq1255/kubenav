@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-24 / 0.5.0 V07
+> 核对基准：2026-12-24 / 0.5.0 V10
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -38,7 +38,7 @@ SSH 导入和刷新由终端层检查前台进程组、输入及提示流。仅�
 - `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace` 各输出一行；用户为空时为空行，缺省 namespace 输出 `default`。这些模式不加载语言偏好。
 - **`ls -o json|yaml` 投影。** `catalog_output.go` 把 `[]directory.Item` 投影为固定 camelCase 字段的 `catalogMachineEntry`，顶层始终是数组；空标签和空依赖经 `nonNilStrings` 输出 `[]`，探测时间按 UTC RFC3339Nano 输出，从未探测为空串。JSON 使用 `SetEscapeHTML(false)` 和两空格缩进，YAML 输出等价序列；空库和零匹配都写成 `[]`，不混入人读提示。`parseCatalogOutput` 接受大小写和首尾空白不敏感的 `table`、`json`、`yaml`，其他值返回参数错误。字段顺序不构成契约。
 - 机器模式直接写原流，不经过列表、宽度、颜色、折行或本地化组件；不探测终端宽度。字段顺序、换行、空行和转义属于兼容契约。
-- **进程适配。** `shell`、`run` 在取得副本后启动进程、等待退出并清理，标准流不加样式。`path` 仅输出路径。`show` 与 `ls` 共享条目模型，`current` 单独报告作用域。
+- **进程适配。** `shell`、`run` 在取得副本后启动进程、等待退出并清理，子进程标准流原样透传。新建交互式 `shell` 仅在 `Start` 和 `Attach` 成功后向 stderr 输出副本信息，`Wait` 后提示返回，清理失败另报。`path` 仅输出路径。`show` 与 `ls` 共享条目模型，`current` 单独报告作用域。
 - 退出码由 `Execute` 统一映射：成功 `0`、错误 `1`、显式取消 `2`。错误和取消写 stderr；取消是中性结果，不写成成功。
 
 ### 输出流与能力
