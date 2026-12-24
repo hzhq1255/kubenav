@@ -1,6 +1,6 @@
 # 导入与刷新
 
-> 核对基准：2026-12-17 / 0.4.0 工作区
+> 核对基准：2026-12-24 / 0.5.0 V04
 
 从可信文件中选取 context。输入可包含多个 context，每个选中的 context 独立成为一个受管条目。
 
@@ -17,5 +17,7 @@ kubenav ls -o json
 kubenav import --refresh --context dev ./team.yaml
 kubenav show "$ID" -o json
 ```
+
+如果之前只在本地执行过 `kubenav ns`，也要比较刷新前后的命名空间。来源中未指定命名空间时，刷新可能把本地设置改回隐式 `default`。确认前核对全局默认和直接引用该文件的终端；不想替换就取消。
 
 将 `ID` 设为前一步记录的值。核对 `context`、`server`、`configProblem` 和 `source`。若未识别为刷新，先取消并核对来源。已有会话不会自动改用新凭据，在会话内执行 `kubenav use "$ID"` 重新生成副本。

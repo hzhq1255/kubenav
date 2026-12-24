@@ -20,11 +20,16 @@ type copyStore interface {
 type Runtime interface {
 	Environment
 	Namespace
+	WithDefaultLock(func() error) error
+	DefaultReferences(id string) (bool, error)
 	Scope() (string, error)
 	Open(scope, id, namespace string) (library.Lease, error)
 	Close(library.Lease) error
 	Attach(library.Lease, int) error
 }
+
+// WithDefaultLock 供刷新在库事务期间固定全局默认入口。回调内只能按默认锁、库锁的顺序加锁。
+func (w activation) WithDefaultLock(fn func() error) error { return w.defaultLock(fn) }
 
 func NewRuntime(home string, store interface {
 	activationStore

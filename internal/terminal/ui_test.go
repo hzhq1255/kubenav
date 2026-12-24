@@ -88,9 +88,12 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 					{"import", func(out *layoutTTY) {
 						writeCLIImportPreview(newCLIUI(out, lang), importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: path},
 							[]importconfig.ImportItem{{Metadata: entry.Metadata(), Context: entry.Context, Server: server,
-								Action: catalog.ImportRefresh, Reason: catalog.ImportKeepMetadata, ExistingID: id, Dependencies: entry.Dependencies}},
+								Action: catalog.ImportRefresh, Reason: catalog.ImportKeepMetadata, ExistingID: id, Dependencies: entry.Dependencies,
+								Refresh: importconfig.RefreshDiff{Source: entry.Source, ClearsHistory: true,
+									After: importconfig.RefreshConfig{Server: server, Namespace: "default", NamespaceImplicit: true}}}},
 							[]importconfig.ImportProblem{{Source: "/invalid", Context: "broken", Err: errors.New("invalid config")}})
-					}, []string{path, id, server, lang.text("refresh"), lang.text("Invalid"), lang.text("Refreshing clears the previous probe result."), "broken"}},
+					}, []string{path, id, server, lang.text("refresh"), lang.text("Invalid"), lang.text("Refreshing clears the previous probe result."),
+						lang.text("default (implicit)"), lang.text("Namespace before") + lang.text(":") + "—", "broken"}},
 					{"restore", func(out *layoutTTY) {
 						writeCLIRestorePreview(newCLIUI(out, lang), transfer.RestorePreview{Target: path, Count: 2, Dependencies: map[string]int{"exec authentication program": 2}})
 					}, []string{path, lang.text("Target library"), lang.text("Entries"), lang.text("exec authentication program"), "KUBECONFIG"}},

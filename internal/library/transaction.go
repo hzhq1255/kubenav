@@ -46,6 +46,12 @@ func (tx *Session) Apply(changes []Change) error {
 			return errors.New("invalid or duplicate ID in change batch")
 		}
 		seen[id] = true
+		if prior := change.refresh; prior != nil {
+			if change.Delete || change.Adopt || change.Data == nil || prior.id != id ||
+				!catalog.ValidDigest(prior.catalogDigest) || !catalog.ValidDigest(prior.diskDigest) {
+				return errors.New("invalid managed refresh change")
+			}
+		}
 		if change.Delete {
 			if change.Data != nil || change.Adopt {
 				return errors.New("delete change cannot contain config data or adopt a digest")
@@ -61,7 +67,7 @@ func (tx *Session) Apply(changes []Change) error {
 				return errors.New("new config exceeds 16 MiB or has an invalid digest")
 			}
 		}
-		if tx.db == nil && change.Data == nil {
+		if tx.db == nil && (change.Data == nil || change.refresh != nil) {
 			return errors.New("entry does not exist")
 		}
 	}
@@ -104,7 +110,7 @@ func (tx *Session) stage(sqlTx *sql.Tx, changes []Change) (manifest, error) {
 		err := sqlTx.QueryRow("SELECT digest FROM entries WHERE id = ?", e.ID).Scan(&previousDigest)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			if change.Data == nil {
+			if change.Data == nil || change.refresh != nil {
 				return m, errors.New("entry does not exist")
 			}
 		case err != nil:
@@ -129,6 +135,13 @@ func (tx *Session) stage(sqlTx *sql.Tx, changes []Change) (manifest, error) {
 				return m, errors.New("metadata-only change cannot alter config digest")
 			}
 		default:
+			if prior := change.refresh; prior != nil {
+				if previousDigest != prior.catalogDigest {
+					return m, errors.New("managed refresh catalog digest changed")
+				}
+				// 清单的 Old 对应实际回滚原件，目录记录由 SQLite 自行回滚。
+				previousDigest = prior.diskDigest
+			}
 			if err := tx.stageFile(&m, change, previousDigest); err != nil {
 				return m, err
 			}

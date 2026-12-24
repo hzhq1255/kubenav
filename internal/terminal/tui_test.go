@@ -368,6 +368,8 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 
 func TestTUIImportAndSourceRefreshWaitForConfirmation(t *testing.T) {
 	env := isolate(t)
+	t.Setenv("NO_COLOR", "")
+	t.Chdir(env.home)
 	source := filepath.Join(env.home, "source.yaml")
 	put(t, source, config("https://before.example.invalid", "test-before"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "Existing entry", source)
@@ -381,7 +383,7 @@ func TestTUIImportAndSourceRefreshWaitForConfirmation(t *testing.T) {
 	d.expect("Import source")
 	d.press(tcell.KeyEnter)
 	d.expect("Local kubeconfig path")
-	d.typeText(candidate)
+	d.typeText(filepath.Base(candidate))
 	d.press(tcell.KeyEnter)
 	d.expect("Management info", "candidate")
 	d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
@@ -394,11 +396,29 @@ func TestTUIImportAndSourceRefreshWaitForConfirmation(t *testing.T) {
 
 	put(t, source, config("https://after.example.invalid", "test-after"))
 	d.typeText("R")
-	d.expect("Refresh preview", "refresh: Existing entry", "https://after.example.invalid", "Cancel")
+	d.expect("Refresh preview", "refresh: Existing entry", "https://before.example.invalid", "https://after.example.invalid",
+		"Direct references update; copies stay unchanged.", "> Cancel", "Refresh from source")
+	d.forbid("test-before", "test-after")
+	for _, width := range []int{60, 80, 120} {
+		d.resize(width, 32)
+		d.expect("Refresh preview", "refresh: Existing entry", "> Cancel", "Refresh from source")
+	}
+	if _, colored := d.snapshot(); colored {
+		t.Fatal("NO_COLOR 下的刷新确认仍使用自定义颜色")
+	}
+	d.press(tcell.KeyEnd)
+	d.expect("Existing shell and run copies stay unchanged.", "Refreshing clears the previous probe result.", "> Cancel")
 	d.press(tcell.KeyEscape)
 	d.expect("Cancelled.")
 	if got := entries(t, env.store)[0]; got.Digest != original.Digest {
 		t.Fatal("refresh changed the configuration before confirmation")
+	}
+	d.typeText("R")
+	d.expect("Refresh preview", "> Cancel")
+	d.press(tcell.KeyEnter)
+	d.expect("Cancelled.")
+	if got := entries(t, env.store)[0]; got.Digest != original.Digest {
+		t.Fatal("默认取消仍修改了受管配置")
 	}
 	d.typeText("R")
 	d.expect("Refresh preview", "refresh: Existing entry", "Write the previewed changes")
@@ -639,7 +659,12 @@ func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 	source := importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "fixture.example"}
 	importDoc := importDocument(english, source, []importconfig.ImportItem{
 		{Action: catalog.ImportRefresh, Reason: catalog.ImportKeepMetadata, ExistingID: id, Context: "testing",
-			Metadata: catalog.Metadata{Name: "Mixed [red] name"}, Dependencies: []string{"external token file"}},
+			Metadata: catalog.Metadata{Name: "Mixed [red] name"}, Dependencies: []string{"external token file"},
+			Refresh: importconfig.RefreshDiff{
+				Source: catalog.Source{Kind: string(importconfig.SSHHost), Locator: "refresh-target.invalid", Path: path},
+				Before: importconfig.RefreshConfig{Namespace: "default"},
+				After:  importconfig.RefreshConfig{Namespace: "default", NamespaceImplicit: true}, ClearsHistory: true,
+			}},
 		{Action: catalog.ImportSkip, Reason: catalog.ImportSameBatch, Metadata: catalog.Metadata{Name: "Duplicate"}},
 	}, []importconfig.ImportProblem{{Source: path, Context: "broken", Err: errors.New("invalid fixture")}})
 	deleteDoc := removalDocument(english, activation.RemovalPreview{Entry: catalog.Entry{ID: id, Name: "Target"}, Path: path, Copies: 1,
@@ -650,7 +675,8 @@ func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 		doc  tuiDocument
 		want []string
 	}{
-		{importDoc, []string{"refresh:", "keep ID and management info:", "previous probe result", "external token file", "skip: Duplicate", "Invalid", "invalid fixture", "Mixed [red[] name"}},
+		{importDoc, []string{"refresh:", "Keeps the entry ID and management info.", "previous probe result", "external token file", "refresh-target.invalid",
+			"Namespace before: default", "Namespace after: default (implicit)", "skip: Duplicate", "Invalid", "invalid fixture", "Mixed [red[] name"}},
 		{deleteDoc, []string{"Global default: not referenced", "KUBECONFIG", "/known-reference", "/unknown-reference", "Other shells", "Active sessions will keep using"}},
 		{restoreDoc, []string{"Entries: 7", "configured proxy: 2", "historical", "KUBECONFIG"}},
 	} {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/library"
@@ -18,7 +19,7 @@ func TestImportPlanRejectsAStalePreviewWithoutWriting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	importer := importconfig.New(home, store)
+	importer := importconfig.New(home, store, activation.NewRuntime(home, store, "", ""))
 	entries := func() ([]catalog.Entry, error) {
 		var entries []catalog.Entry
 		err := store.InTransaction(func(tx library.Transaction) error {
@@ -100,7 +101,7 @@ func TestRefreshAdoptsExternalEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	importer := importconfig.New(home, store)
+	importer := importconfig.New(home, store, activation.NewRuntime(home, store, "", ""))
 	config := []byte(`apiVersion: v1
 kind: Config
 current-context: ctx-a
@@ -138,17 +139,18 @@ contexts:
 		t.Fatal(err)
 	}
 
-	var id string
+	var original catalog.Entry
 	if err := store.InTransaction(func(tx library.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
 		}
-		id = entries[0].ID
+		original = entries[0]
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
+	id := original.ID
 	edited := []byte(strings.Replace(string(config), "namespace: default", "namespace: team-a", 1))
 	if err := os.WriteFile(store.Path(id), edited, 0600); err != nil {
 		t.Fatal(err)
@@ -158,6 +160,18 @@ contexts:
 	if err != nil || len(problems) != 0 {
 		t.Fatalf("refresh plan = %v, %v", problems, err)
 	}
+	if diff := refresh.Items()[0].Refresh; diff.Before.Namespace != "team-a" || diff.After.Namespace != "default" || diff.After.NamespaceImplicit {
+		t.Fatal("刷新未使用磁盘当前命名空间与来源的显式 default")
+	}
+	if err := store.InTransaction(func(tx library.Transaction) error {
+		entries, err := tx.List()
+		if err != nil || len(entries) != 1 || entries[0].Digest != original.Digest {
+			t.Fatal("预览提前接管了外部修改")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := refresh.Commit(); err != nil {
 		t.Fatalf("refresh commit: %v", err)
 	}
@@ -165,6 +179,9 @@ contexts:
 		entries, err := tx.List()
 		if err != nil {
 			return err
+		}
+		if len(entries) != 1 || entries[0].ID != id || !entries[0].SameMetadata(original) || entries[0].Source != original.Source || entries[0].Digest != original.Digest {
+			t.Fatal("刷新改变了原目标或未恢复来源摘要")
 		}
 		data, err := tx.Read(entries[0])
 		if err != nil {

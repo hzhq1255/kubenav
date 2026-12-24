@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -215,13 +214,17 @@ var importReasons = [...]string{
 	catalog.ImportIdentical:         "identical to",
 	catalog.ImportSameBatch:         "identical to an earlier item in this import",
 	catalog.ImportSameServerInBatch: "new entry; also uses an API Server shown above",
-	catalog.ImportKeepMetadata:      "keep ID and management info:",
 	catalog.ImportRequiresRefresh:   "source changed; use --refresh for",
 }
 
 func writeCLIImportPreview(u cliUI, source importconfig.ImportSource, items []importconfig.ImportItem, problems []importconfig.ImportProblem) {
 	tr := u.lang.text
-	u.heading(tr("Import preview"))
+	title := "Import preview"
+	if onlyRefreshItems(items) {
+		title = "Refresh preview"
+		source = importconfig.ImportSource{}
+	}
+	u.heading(tr(title))
 	u.fields(uiIndent, field("Target", tr("Active library")))
 	switch source.Kind {
 	case importconfig.LocalFile:
@@ -241,6 +244,14 @@ func writeCLIImportPreview(u cliUI, source importconfig.ImportSource, items []im
 			role = uiFocus
 		}
 		u.result(importActions[item.Action], item.Metadata.Name, role)
+		if item.Action == catalog.ImportRefresh {
+			fields, notes := refreshPreview(u.lang, item)
+			u.fields(uiIndent, fields...)
+			for _, note := range notes {
+				u.note(note, uiPlain)
+			}
+			return
+		}
 		reason := tr(importReasons[item.Reason])
 		if item.ExistingID != "" {
 			reason += " " + item.ExistingID
@@ -261,9 +272,6 @@ func writeCLIImportPreview(u cliUI, source importconfig.ImportSource, items []im
 		if item.Action == catalog.ImportAdd && item.ExistingServer {
 			u.note(tr("API Server also used by an existing entry"), uiWarning)
 		}
-		if item.Action == catalog.ImportRefresh {
-			u.note(tr("Refreshing clears the previous probe result."), uiPlain)
-		}
 	}
 	fmt.Fprintln(u.out)
 	for _, item := range items {
@@ -277,34 +285,6 @@ func writeCLIImportPreview(u cliUI, source importconfig.ImportSource, items []im
 		}
 		fields = append(fields, field("Reason", u.lang.localize(problem.Err).Error()))
 		u.fields(uiIndent, fields...)
-	}
-}
-
-// 原 TUI 预览由后续阶段迁移；它仍直接拿到用例的预览数据。
-func writeImportPreview(out io.Writer, lang language, items []importconfig.ImportItem, problems []importconfig.ImportProblem) {
-	tr := lang.text
-	fmt.Fprintln(out, "\n"+tr("Import preview"))
-	for _, problem := range problems {
-		label := problem.Source
-		if problem.Context != "" {
-			label += " [" + problem.Context + "]"
-		}
-		fmt.Fprintln(out, tr("invalid:"), display(label+": "+lang.localize(problem.Err).Error()))
-	}
-	for _, item := range items {
-		reason := tr(importReasons[item.Reason])
-		if item.ExistingID != "" {
-			reason += " " + item.ExistingID
-		}
-		fmt.Fprintf(out, "%s: %s [%s] | %s | %s", tr(importActions[item.Action]),
-			display(item.Metadata.Name), display(item.Context), display(item.Server), reason)
-		if item.Action == catalog.ImportAdd && item.ExistingServer {
-			fmt.Fprint(out, " | "+tr("API Server also used by an existing entry"))
-		}
-		if len(item.Dependencies) > 0 {
-			fmt.Fprintf(out, tr(" | dependencies: %s"), lang.dependencies(item.Dependencies))
-		}
-		fmt.Fprintln(out)
 	}
 }
 

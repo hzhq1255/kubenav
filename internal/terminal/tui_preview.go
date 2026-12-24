@@ -96,7 +96,7 @@ func (u *terminalUI) refreshSource() {
 	if !ok {
 		return
 	}
-	title := tuiCopy(u.backend.lang, "Refresh preview", "刷新预览")
+	const title = "Refresh preview"
 	u.runTask(title, func() (tuiOutcome, error) {
 		var plan importconfig.ImportPlan
 		var problems []importconfig.ImportProblem
@@ -117,6 +117,9 @@ func (u *terminalUI) refreshSource() {
 
 func importDocument(l language, source importconfig.ImportSource, items []importconfig.ImportItem, problems []importconfig.ImportProblem) tuiDocument {
 	scope := tuiSection{fields: []detailField{field("Target", l.text("Active library"))}}
+	if onlyRefreshItems(items) {
+		source = importconfig.ImportSource{}
+	}
 	switch source.Kind {
 	case importconfig.LocalFile:
 		scope.fields = append(scope.fields, field("Source", source.Locator))
@@ -131,11 +134,18 @@ func importDocument(l language, source importconfig.ImportSource, items []import
 	}
 	doc := tuiDocument{scope}
 	for _, item := range items {
-		section := tuiSection{
-			title: l.text(importActions[item.Action]) + tuiCopy(l, ": ", "：") + item.Metadata.Name,
-			fields: []detailField{field("Context", item.Context), field("API Server", item.Server),
-				field("Reason", l.text(importReasons[item.Reason]))},
+		section := tuiSection{title: l.text(importActions[item.Action]) + tuiCopy(l, ": ", "：") + item.Metadata.Name}
+		if item.Action == catalog.ImportRefresh {
+			fields, notes := refreshPreview(l, item)
+			section.fields = fields
+			for _, note := range notes {
+				section.notes = append(section.notes, tuiNote{note, uiPlain})
+			}
+			doc = append(doc, section)
+			continue
 		}
+		section.fields = []detailField{field("Context", item.Context), field("API Server", item.Server),
+			field("Reason", l.text(importReasons[item.Reason]))}
 		if item.ExistingID != "" {
 			section.fields = append(section.fields, field("ID", item.ExistingID))
 		}
@@ -148,9 +158,6 @@ func importDocument(l language, source importconfig.ImportSource, items []import
 			if item.ExistingServer {
 				section.notes = append(section.notes, tuiNote{l.text("API Server also used by an existing entry"), uiWarning})
 			}
-		}
-		if item.Action == catalog.ImportRefresh {
-			section.notes = append(section.notes, tuiNote{l.text("Refreshing clears the previous probe result."), uiPlain})
 		}
 		if len(item.Dependencies) > 0 {
 			section.fields = append(section.fields, field("Dependencies", l.dependencies(item.Dependencies)))
@@ -192,6 +199,12 @@ func (u *terminalUI) confirmImport(title string, source importconfig.ImportSourc
 		risk = fmt.Sprintf(tuiCopy(l, "%d to write; %d will not be written.", "将写入 %d 项；%d 项不写入。"), writeCount, skipped)
 	}
 	action := tuiCopy(l, "Write changes", "写入变更")
+	if onlyRefreshItems(items) {
+		action = "Refresh from source"
+		if risk == "" && slices.ContainsFunc(items, func(item importconfig.ImportItem) bool { return item.Refresh.AffectsShared }) {
+			risk = l.text("Direct references update; copies stay unchanged.")
+		}
+	}
 	if err := u.confirm(title, doc, "Write the previewed changes?", action, risk); err != nil {
 		return tuiOutcome{}, err
 	}

@@ -300,7 +300,13 @@ def local_multi_legacy_refresh(s):
     token.write_text(SECRET + "-rotated\n", encoding="utf-8")
     fixture(src, "blue", "green", namespace="rotated", auth={"tokenFile": token.name})
     args = ("import", "--refresh", "--no-edit", "--context", "blue", src)
-    s.command(args, code=2, replies=((IMPORT, "n"),))
+    preview = s.command(args, code=2, replies=((IMPORT, "n"),), absent=(SECRET,))
+    text = " ".join(preview.split())
+    s.check(all(value in text for value in (
+        "Refresh preview", one, "Namespace before: lab", "Namespace after: rotated",
+        "Global default: Does not reference this file", "Existing shell and run copies stay unchanged.",
+        "Refreshing clears the previous probe result.",
+    )), "刷新预览显示目标、命名空间前后值、默认引用、独立副本与历史影响")
     s.check(s.config_files()[f"{one}.yaml"] == files[f"{one}.yaml"], "取消刷新保留原 YAML")
     s.command(args, replies=((IMPORT, "y"),), expected=("Saved 1 entries.",))
     s.check(entry_id(s, "multi/blue") == one and b"namespace: rotated" in

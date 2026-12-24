@@ -1,13 +1,18 @@
 package terminal
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/rivo/tview"
 )
 
 func TestRefreshPreviewIdentifiesManagedTarget(t *testing.T) {
@@ -79,5 +84,132 @@ func TestRefreshPreviewIdentifiesManagedTarget(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
+	env := isolate(t)
+	t.Setenv("TMPDIR", env.home)
+	t.Setenv("NO_COLOR", "")
+	source := filepath.Join(env.home, "配置 e\u0301.yaml")
+	const server, token, query = "https://same.invalid:6443", "fixture-token", "fixture-query"
+	put(t, source, strings.Replace(config(server+"?auth="+query, token), ", namespace: team", "", 1))
+	invoke(t, "y\n", "import", "--no-edit", "--group", "team", "--tags", "blue", source)
+	initial := entries(t, env.store)[0]
+	invoke(t, "", "use", initial.ID)
+	invoke(t, "", "ns", "local-only")
+	before := entries(t, env.store)[0]
+	before.Probe = catalog.Probe{Status: kube.Available, Version: "v1.35.0"}
+	if err := env.store.InTransaction(func(tx library.Transaction) error {
+		return tx.Apply([]library.Change{{Entry: before}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a := testApp(env, english)
+	copy, err := a.runtime.Open("session", before.ID, "local-only")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := a.runtime.Close(copy); err != nil {
+			t.Error(err)
+		}
+	})
+	read := func(path string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	managedPath := env.store.Path(before.ID)
+	prior, copied := read(managedPath), read(copy.Path)
+	args := []string{"import", "--refresh", "--no-edit", source}
+	for _, answer := range []string{"\n", "y\n"} {
+		var out, stderr bytes.Buffer
+		wantCode := 2
+		if answer == "y\n" {
+			wantCode = 0
+		}
+		if code := Execute(args, strings.NewReader(answer), &out, &stderr); code != wantCode || out.Len() != 0 {
+			t.Fatalf("刷新退出码 %d，预期 %d，stdout 字节数 %d", code, wantCode, out.Len())
+		}
+		text := stderr.String()
+		for _, forbidden := range []string{"\x1b", token, query} {
+			if strings.Contains(text, forbidden) {
+				t.Fatal("非 TTY 预览包含样式或凭据")
+			}
+		}
+		for _, want := range []string{"Refresh preview", before.ID, source, "API Server before: " + server,
+			"API Server after: " + server, "Namespace before: local-only", "Namespace after: default (implicit)",
+			"Global default: References this file", "Terminals that directly reference this file will use the updated configuration.",
+			"Existing shell and run copies stay unchanged.", "Refreshing clears the previous probe result.", "[y/N]"} {
+			if !strings.Contains(withoutWhitespace(text), withoutWhitespace(want)) {
+				t.Errorf("刷新预览缺少 %q", want)
+			}
+		}
+		after := entries(t, env.store)[0]
+		data := read(managedPath)
+		if after.ID != before.ID || !after.SameMetadata(before) || after.Source != before.Source ||
+			a.environment.DefaultID() != before.ID || !bytes.Equal(copied, read(copy.Path)) {
+			t.Fatal("条目身份、管理信息、默认引用或独立会话副本发生变化")
+		}
+		if wantCode == 2 {
+			if after.Probe != before.Probe || after.Digest != before.Digest || !bytes.Equal(prior, data) {
+				t.Fatal("空回车取消仍修改了文件、摘要或探测历史")
+			}
+		} else {
+			details, err := kube.InspectManaged(data, after.Context)
+			if err != nil || !details.NamespaceImplicit || after.Digest != initial.Digest || after.Probe != (catalog.Probe{}) {
+				t.Fatal("确认后未恢复为来源的隐式命名空间，或未清除探测历史")
+			}
+		}
+	}
+}
+
+func TestTUIRefreshPreviewResponsive(t *testing.T) {
+	path := "/配置/" + strings.Repeat("测试e\u0301", 20) + "/config.yaml"
+	source := importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: "/unused-request-path"}
+	item := importconfig.ImportItem{
+		Metadata: catalog.Metadata{Name: "研发 [red]"}, Context: "核心上下文", ExistingID: strings.Repeat("b", 32),
+		Action: catalog.ImportRefresh,
+		Refresh: importconfig.RefreshDiff{
+			Source:        catalog.Source{Kind: string(importconfig.LocalFile), Locator: path},
+			After:         importconfig.RefreshConfig{Server: "https://新配置.invalid", Namespace: "default", NamespaceImplicit: true},
+			AffectsShared: true, ClearsHistory: true,
+		},
+	}
+	for _, tc := range []struct {
+		lang language
+		want []string
+	}{
+		{english, []string{"refresh:", "API Server before: —", "Namespace before: —", "Namespace after: default (implicit)",
+			"Global default: Does not reference this file", "Terminals that directly reference this file", "Existing shell and run copies stay unchanged.",
+			"Refreshing clears the previous probe result."}},
+		{simplifiedChinese, []string{"刷新：", "原 API 地址：—", "原命名空间：—", "新命名空间：default（隐式）",
+			"全局默认：不引用此文件", "直接引用此文件的终端将使用更新后的配置。", "已有的 shell 和 run 配置副本不变。", "刷新会清除上次探测结果。"}},
+	} {
+		for _, width := range []int{60, 80, 120} {
+			t.Run(fmt.Sprintf("%d/%d", tc.lang, width), func(t *testing.T) {
+				t.Setenv("NO_COLOR", "")
+				u := terminalUI{backend: app{lang: tc.lang}, theme: tuiTheme{plain: plainColors()}}
+				dialogContent := min(width, dialogWidth) - 4
+				rendered := u.documentText(importDocument(tc.lang, source, []importconfig.ImportItem{item}, nil), dialogContent)
+				for _, want := range append(append([]string{}, tc.want...), path, item.Context, item.ExistingID, "研发 [red[]", item.Refresh.After.Server) {
+					if !strings.Contains(withoutWhitespace(rendered), withoutWhitespace(want)) {
+						t.Errorf("缺少 %q：\n%s", want, rendered)
+					}
+				}
+				if strings.Contains(rendered, source.Locator) || strings.ContainsAny(rendered, "\x1b…") {
+					t.Error("显示了命令行路径，或预览值被截断")
+				}
+				for _, line := range strings.Split(rendered, "\n") {
+					if tview.TaggedStringWidth(line) > dialogContent || strings.HasSuffix(line, " ") {
+						t.Errorf("预览超出 %d 字格或含行尾空格：%q", dialogContent, line)
+					}
+				}
+			})
+		}
 	}
 }

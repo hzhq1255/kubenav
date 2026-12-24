@@ -1,3 +1,16 @@
+# 0.5.0 · V04 刷新差异评审
+
+2026-12-24，基线 `e392145`，V04-AC01。对照[架构契约](../../../docs/architecture.md)、[变更完整性](../../../docs/coding-rules.md)和[测试规范](../../../docs/testing.md)。CLI 批次和 TUI 按 ID 刷新共用 `RefreshDiff`；来源读取与确认在锁外，预览和提交依次取全局默认锁与库锁。`library.NewRefreshChange` 把目录摘要与真实回滚原件分开，和新增项一起由一次 `Apply` 发布。未修改机器协议、数据库或归档版本，无新增依赖。
+
+原独立审阅者已复核三项 P1 修订，剩余 P0、P1 均为 0，另记录一项 P2：
+
+- `activation.DefaultReferences` 按实际父目录与末级目录项判定影响，区分大小写别名与独立硬链接。悬空软链不引用已验证存在的目标；解析循环等错误则阻断。确认时重查，切换默认后拒绝过期计划。
+- `importSnapshot` 在每次事务内只读检查实际配置。合法外改后按磁盘内容去重，不提前接管摘要或清除历史。
+- 混合新增和刷新按整批结束后仍保留的摘要去重。`TestRefreshBatchRetainedDigests` 修前六个分支失败，修后覆盖候选顺序互换、另有独立副本和新来源与待写候选相同。
+- P2：显式 `--refresh` 即使本批只有新增也会取全局锁，要求可创建默认锁文件。按参数确定锁顺序，避免在库锁中反向取锁。
+
+`make check`、13 包依赖检查、43 页文档校验通过。`go test -count=1 ./internal/commands/importconfig -run 'Test(Refresh|Import)'` 及对应 race 通过；`local-multi-legacy-refresh` 核对预览、取消与确认。SQLite 提交失败和中断回滚由 `internal/library/refresh_test.go` 验证。与 V03 集成后须重新验证两条写入路径，最终结果见 PR。
+
 # 0.5.0 · V01 SSH 认证交接评审
 
 2026-12-23，基线 `40c1094`。按[用例边界](../../../docs/architecture.md)和[安全规则](../../../docs/coding-rules.md)核对：终端层检查前台进程组、暂停和恢复屏幕，`importconfig` 负责 SSH 连接、读取和释放。CLI 与 TUI 共用 `Source.Open`，按 ID 刷新不在库锁内等认证。主文件与引用由同一连接读取，草稿不携带连接进入确认。未改活动库、备份或机器协议，未引入产品依赖。
