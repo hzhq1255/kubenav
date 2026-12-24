@@ -1,6 +1,6 @@
 # `internal/commands/directory`
 
-> 核对基准：2026-12-24 / 0.5.0 V06
+> 核对基准：2026-12-24 / 0.5.0 V09
 
 目录读模型、搜索筛选和按 ID 的管理信息更新。`ls`、`show` 和 `edit` 共用这里的条目描述、候选规则和写入前复核。
 
@@ -22,7 +22,8 @@
 - **读模型是数据，不是界面。** `Item` 暴露 `Server`、`Cluster`、`User`、`Namespace`、`Dependencies`、`ConfigProblem` 和 `NamespaceImplicit`；列选择、断点、颜色、字段顺序和中英文措辞属于 `internal/terminal`。CLI `show` 和 TUI 详情使用的 `entryDetails` 也在终端层从 `Item` 生成，本包不返回该视图类型。
 - **列表顺序稳定。** `Catalog` 按显示名称的忽略大小写值稳定排序；`Candidates` 不重排。
 - **候选规则分层。** 查询为空返回全部；ID 完全匹配优先；名称忽略大小写完全匹配返回全部同名项；否则退回 `Filter{Query: query}.Apply`。`Filter` 是值对象，`Apply` 先按分组、状态、命名空间和 context 做忽略大小写的精确匹配，再要求每个标签都能忽略大小写命中条目标签（空标签跳过），最后要求每个搜索词按顺序模糊命中 `catalog.Entry.Matches`。所有条件按 AND 组合，返回新切片且不改变原顺序。
-- **编辑只改管理信息。** `Edit` 先校验新元数据，再在事务内按 ID 读取，要求当前元数据与调用方看到的一致，最后提交不含 `Data` 的 `library.Change`；`library` 会拒绝摘要变化的纯元数据写入。
+- **编辑只改管理信息。** `Edit` 和 `EditBatch` 共用 `applyMetadata`。一次事务内按 ID 复核全部原管理信息，包括预览中未变化的条目。全部通过才在最新记录上设置管理信息，调用一次 `Apply`，不传 `Data`，保留期间更新的摘要和探测结果。
+- **批量范围。** `PreviewBatch` 保留选择顺序，仅修改分组和标签。`EditBatch` 拒绝空批次、重复 ID、名称或描述变化以及无效元数据。复核全部条目后只提交有变化的项，没有变化时不调用 `Apply`。
 - **过期选择不自动重试。** 条目消失或管理信息在预览后变化时返回错误，要求重新选择或重新编辑。
 
 ## 接口
@@ -35,6 +36,8 @@
 | `Item(id)` | 按 ID 读取单个条目，返回当前配置问题 |
 | `ConfigPath(id)` | 返回受管文件路径；不读取文件 |
 | `Edit(original, metadata)` | 校验、复核并提交管理信息更新 |
+| `PreviewBatch(originals, edit)` | 按勾选快照生成分组、标签的逐项预览 |
+| `EditBatch(changes)` | 在同一事务复核并保存整批管理信息 |
 | `Item` | 条目 + 当前文件详情 + `ConfigProblem`；`Status()` 给出列表状态 |
 | `Filter` | 筛选条件值对象：`Query`、`Group`、`Status`、`Namespace`、`Context` 与 `Tags` |
 | `Apply(items)` | 按 `Filter` 做只读筛选；返回新切片，保持原顺序 |

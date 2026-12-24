@@ -8,13 +8,18 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/rivo/tview"
 	"golang.org/x/term"
 )
 
-const tuiMinWidth, tuiMinHeight = 36, 12
+const (
+	tuiMinWidth, tuiMinHeight = 36, 12
+	tuiHeaderRows, tuiKeyRows = 2, 1
+	tuiMinCatalogTableRows    = 2 // 固定表头与一条实际记录。
+)
 
 // 旧本地化条目仍引用这两个键。
 const tuiKeys = " Tab Focus  ↑↓ Move  Enter Details  / Search  a Import  e Edit  u Switch  p Probe  d Delete  ? Help"
@@ -44,7 +49,9 @@ type terminalUI struct {
 
 	header, filter, details, legend, keys *tview.TextView
 	root, body, catalog                   *tview.Flex
+	filterRows, legendRows                int
 	rows, visible                         []directory.Item
+	checked                               map[string]catalog.Entry
 	rowIndex                              map[int]int
 	rowFocus, sideFocus                   int
 	query, group, probeStatus             string
@@ -95,7 +102,7 @@ func (a app) tui() error {
 
 func newTerminalUI(a app) (*terminalUI, error) {
 	u := &terminalUI{backend: a, theme: tuiTheme{plainColors()}, screen: tview.NewApplication().EnablePaste(true),
-		pages: tview.NewPages(), rowFocus: -1, sideFocus: -1}
+		pages: tview.NewPages(), checked: make(map[string]catalog.Entry), rowFocus: -1, sideFocus: -1}
 	u.pages.SetBackgroundColor(tcell.ColorDefault)
 	u.header, u.filter, u.details, u.legend, u.keys = tuiText(), tuiText(), tuiText(), tuiText(), tuiText()
 	u.table = tuiTable().SetFixed(1, 0)
@@ -138,7 +145,7 @@ func newTerminalUI(a app) (*terminalUI, error) {
 	u.body.SetBackgroundColor(tcell.ColorDefault)
 	u.catalog.SetBackgroundColor(tcell.ColorDefault)
 	u.root = tview.NewFlex().SetDirection(tview.FlexRow).
-		AddItem(u.header, 2, 0, false).AddItem(u.body, 0, 1, true).AddItem(u.keys, 1, 0, false)
+		AddItem(u.header, tuiHeaderRows, 0, false).AddItem(u.body, 0, 1, true).AddItem(u.keys, tuiKeyRows, 0, false)
 	u.root.SetBackgroundColor(tcell.ColorDefault)
 	u.root.SetBorderPadding(0, 0, 1, 1)
 	u.pages.AddPage("catalog", u.root, true, true)
@@ -299,6 +306,7 @@ func (u *terminalUI) renderRows(prefer []string) {
 		}
 		u.table.Select(0, 0)
 		u.legend.SetText("")
+		u.legendRows = 0
 		u.catalog.ResizeItem(u.legend, 0, 0)
 		u.renderDetails()
 		u.renderKeys()
@@ -310,11 +318,13 @@ func (u *terminalUI) renderRows(prefer []string) {
 	for i, col := range catalogListColumns {
 		heading[i] = tr(col.label)
 	}
-	u.table.SetCell(0, 0, tuiCell("    "+u.catalogLine(heading, widths, columns, uiPlain, true)).SetSelectable(false))
+	u.table.SetCell(0, 0, tuiCell("    "+u.catalogLine(heading, widths, columns, uiPlain, true, "   ")).SetSelectable(false))
 	counts := make(map[string]int, len(u.visible))
-	seen := make(map[string]int)
-	for _, item := range u.visible {
-		counts[display(item.Name)]++
+	numbers := make(map[string]int, len(u.rows))
+	for _, item := range u.rows {
+		name := display(item.Name)
+		counts[name]++
+		numbers[item.ID] = counts[name]
 	}
 	var marked bool
 	byID := make(map[string]int, len(u.visible))
@@ -322,8 +332,7 @@ func (u *terminalUI) renderRows(prefer []string) {
 	for i, item := range u.visible {
 		name := display(item.Name)
 		if counts[name] > 1 {
-			seen[name]++
-			tag := fmt.Sprintf(" [%d]", seen[name])
+			tag := fmt.Sprintf(" [%d]", numbers[item.ID])
 			name = clipCells(name, widths[catalogListName]-cellWidth(tag), false, "…") + tag
 		}
 		status := item.Status()
@@ -333,7 +342,11 @@ func (u *terminalUI) renderRows(prefer []string) {
 		if mark == "" {
 			mark = " "
 		}
-		text := u.theme.paint(mark+" ", uiHeading) + u.catalogLine(values, widths, columns, catalogListStatusRole(status), false)
+		check := "[ ]"
+		if _, checked := u.checked[item.ID]; checked {
+			check = "[x]"
+		}
+		text := u.theme.paint(mark+" ", uiHeading) + u.catalogLine(values, widths, columns, catalogListStatusRole(status), false, check)
 		u.table.SetCell(row, 0, tuiCell(u.theme.cursor(false)+text).SetReference(text))
 		u.rowIndex[row], byID[item.ID] = i, row
 		row++
@@ -356,19 +369,38 @@ func (u *terminalUI) renderRows(prefer []string) {
 	}
 	u.table.Select(cursor, 0)
 	u.renderFocus()
-	legend := tr("Probe results are historical.")
-	if marked {
-		legend = tr("* = global default") + "  ·  " + legend
-	}
-	legendLines := tuiWrap(legend, width)
-	u.legend.SetText(u.theme.paint(strings.Join(legendLines, "\n"), uiPlain))
-	u.catalog.ResizeItem(u.legend, len(legendLines), 0)
+	u.renderLegend(width, marked)
 	u.renderDetails()
 	u.renderKeys()
 }
 
+func (u *terminalUI) catalogNoteRows() int {
+	return max(0, u.height-tuiHeaderRows-tuiKeyRows-tuiMinCatalogTableRows)
+}
+
+func (u *terminalUI) renderLegend(width int, marked bool) {
+	tr := u.backend.lang.text
+	defaultMark := tr("* = global default")
+	legend := tr("Probe results are historical.")
+	if marked {
+		legend = defaultMark + "  ·  " + legend
+	}
+	lines := tuiWrap(legend, width)
+	budget := u.catalogNoteRows() - u.filterRows
+	if len(lines) > budget {
+		// 行高不足时保留焦点与筛选计数，图例优先说明可见条目上的 *。
+		lines = nil
+		if marked && budget > 0 {
+			lines = []string{defaultMark}
+		}
+	}
+	u.legendRows = len(lines)
+	u.legend.SetText(u.theme.paint(strings.Join(lines, "\n"), uiPlain))
+	u.catalog.ResizeItem(u.legend, u.legendRows, 0)
+}
+
 func (u *terminalUI) catalogColumns(width int) (widths [catalogListColumnCount]int, columns []int) {
-	const marks = 4
+	const marks = 8 // 光标、默认标记，以及名称右侧的勾选栏。
 	lang := u.backend.lang
 	columns = []int{catalogListName, catalogListProbe}
 	remaining := width - marks - 2
@@ -410,7 +442,7 @@ func (u *terminalUI) catalogColumns(width int) (widths [catalogListColumnCount]i
 	return widths, columns
 }
 
-func (u *terminalUI) catalogLine(values catalogListValues, widths [catalogListColumnCount]int, columns []int, statusRole uiRole, heading bool) string {
+func (u *terminalUI) catalogLine(values catalogListValues, widths [catalogListColumnCount]int, columns []int, statusRole uiRole, heading bool, check string) string {
 	var text strings.Builder
 	for i, col := range columns {
 		if i > 0 {
@@ -425,8 +457,11 @@ func (u *terminalUI) catalogLine(values catalogListValues, widths [catalogListCo
 			role = statusRole
 		}
 		text.WriteString(u.theme.paint(value, role))
-		if i < len(columns)-1 {
+		if i < len(columns)-1 || col == catalogListName {
 			text.WriteString(strings.Repeat(" ", widths[col]-cellWidth(value)))
+		}
+		if col == catalogListName {
+			text.WriteString(" " + u.theme.paint(check, uiPlain))
 		}
 	}
 	return text.String()
@@ -438,7 +473,22 @@ func (u *terminalUI) renderFilters(width int) {
 	if u.table.HasFocus() {
 		role = uiFocus
 	}
-	lines := []string{u.theme.paint(u.backend.lang.text("Contexts"), role) + "  " + fmt.Sprintf(count, len(u.visible), len(u.rows))}
+	title := u.backend.lang.text("Contexts")
+	scope := title + "  " + fmt.Sprintf(count, len(u.visible), len(u.rows))
+	parts := []string{scope}
+	if len(u.checked) > 0 {
+		hidden, missing := u.checkedOutsideView()
+		tr := u.backend.lang.text
+		parts = append(parts, fmt.Sprintf(tr("%d checked"), len(u.checked)), fmt.Sprintf(tr("%d hidden by filters"), hidden))
+		if missing > 0 {
+			parts = append(parts, fmt.Sprintf(tr("%d missing"), missing))
+		}
+	}
+	lines := tuiPack(parts, width)
+	lines[0] = u.theme.paint(title, role) + u.theme.paint(strings.TrimPrefix(lines[0], title), uiPlain)
+	for i := 1; i < len(lines); i++ {
+		lines[i] = u.theme.paint(lines[i], uiPlain)
+	}
 	var active []string
 	for _, f := range []detailField{field("Search", u.query), field("Group", u.group), field("Probe", u.backend.lang.text(u.probeStatus))} {
 		if f.value != "" {
@@ -450,7 +500,8 @@ func (u *terminalUI) renderFilters(width int) {
 		lines = append(lines, u.theme.paint(row, uiPlain))
 	}
 	u.filter.SetText(strings.Join(lines, "\n"))
-	u.catalog.ResizeItem(u.filter, len(lines), 0)
+	u.filterRows = len(lines)
+	u.catalog.ResizeItem(u.filter, u.filterRows, 0)
 }
 
 func (u *terminalUI) entryFields(item directory.Item) [][]detailField {
@@ -481,12 +532,7 @@ func (u *terminalUI) renderDetails() {
 	for _, line := range tuiPack(summaries, width) {
 		lines = append(lines, u.theme.paint(line, uiPlain))
 	}
-	// 给表头和至少一条记录让位，特别是启用多个筛选器的矮屏。
-	legendHeight := 1
-	if u.width < 52 && u.globalID != "" {
-		legendHeight = 2
-	}
-	available := max(1, u.height-2-1-strings.Count(u.filter.GetText(false), "\n")-1-legendHeight-2)
+	available := max(0, u.catalogNoteRows()-u.filterRows-u.legendRows)
 	height := min(len(lines), available, 3)
 	if u.height < 16 {
 		height = min(height, 2)
@@ -497,20 +543,51 @@ func (u *terminalUI) renderDetails() {
 
 func (u *terminalUI) renderKeys() {
 	lang := u.backend.lang
-	text := tuiCopy(lang, "/ Search  a Import  ? Help", "/ 搜索  a 导入  ? 帮助")
-	if item, ok := u.selected(); ok && !u.sidebar.HasFocus() {
-		text = tuiCopy(lang, "Enter Details  / Search  ? Help", "Enter 详情  / 搜索  ? 帮助")
-		if item.ConfigProblem != nil {
-			text = tuiCopy(lang, "Enter Details  F Repair  / Search  ? Help", "Enter 详情  F 修复  / 搜索  ? 帮助")
-		}
-	} else if u.sidebar.HasFocus() {
+	tr := lang.text
+	width := max(u.width-2, 1)
+	var text string
+	if u.sidebar.HasFocus() {
 		text = tuiCopy(lang, "Enter Open  Tab Catalog  ? Help", "Enter 打开  Tab 目录  ? 帮助")
-	}
-	if u.sideVisible && !u.sidebar.HasFocus() {
-		text += tuiCopy(lang, "  Tab Actions", "  Tab 操作")
-	}
-	if u.query != "" || u.group != "" || u.probeStatus != "" {
-		text += tuiCopy(lang, "  x Clear", "  x 清除")
+	} else {
+		item, visible := u.selected()
+		var keys, optional []string
+		switch {
+		case len(u.checked) > 0:
+			if visible {
+				keys = append(keys, tr("Space Toggle"))
+			}
+			keys = append(keys, tr("E Batch edit"), tr("? Help"))
+			optional = append(optional, tr("X Clear checks"))
+			if visible {
+				optional = append(optional, tr("Enter Details"))
+			}
+		case visible:
+			keys = append(keys, tr("Enter Details"), tr("Space Check"), tr("? Help"))
+			withSearch := []string{tr("Enter Details"), tr("/ Search"), tr("? Help"), tr("Space Check")}
+			if cellWidth(strings.Join(withSearch, "  ")) <= width {
+				keys = withSearch
+			}
+		default:
+			keys = append(keys, tr("/ Search"), tuiCopy(lang, "a Import", "a 导入"), tr("? Help"))
+		}
+		if visible && item.ConfigProblem != nil {
+			optional = append(optional, tr("F Repair"))
+		}
+		if u.query != "" || u.group != "" || u.probeStatus != "" {
+			optional = append(optional, tr("x Clear filters"))
+		}
+		if u.sideVisible {
+			optional = append(optional, tr("Tab Actions"))
+		}
+		if len(u.checked) > 0 {
+			optional = append(optional, tr("/ Search"))
+		}
+		text = strings.Join(keys, "  ")
+		for _, key := range optional {
+			if next := text + "  " + key; cellWidth(next) <= width {
+				text = next
+			}
+		}
 	}
 	note := u.notice
 	if u.busy {
@@ -523,7 +600,7 @@ func (u *terminalUI) renderKeys() {
 		hint := lang.text("  Esc Cancel operation")
 		text = clipCells(display(text), max(1, u.width-2-cellWidth(hint)), false, "…") + hint
 	}
-	u.keys.SetText(u.theme.paint(clipCells(display(text), max(u.width-2, 1), false, "…"), note.role))
+	u.keys.SetText(u.theme.paint(clipCells(display(text), width, false, "…"), note.role))
 }
 
 func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
@@ -599,6 +676,19 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 			u.restore()
 		case 'e':
 			u.editSelected()
+		case ' ':
+			if u.table.HasFocus() {
+				u.toggleChecked()
+			}
+		case 'E':
+			if u.table.HasFocus() {
+				u.editChecked()
+			}
+		case 'X':
+			if u.table.HasFocus() && len(u.checked) > 0 {
+				clear(u.checked)
+				u.renderRows(nil)
+			}
 		case 'u':
 			u.switchSelected()
 		case 'p':
@@ -692,6 +782,11 @@ func (u *terminalUI) help() {
 			field("R", l.text("Refresh source")),
 			field("F", l.text("Repair damaged entry")),
 		}, notes: []tuiNote{{l.text("* = global default"), uiPlain}}},
+		{title: l.text("Batch selection"), fields: []detailField{
+			field("Space", l.text("Check or uncheck the focused entry")),
+			field("E", l.text("Batch edit checked entries, including entries hidden by filters")),
+			field("X", l.text("Clear checked entries without clearing filters")),
+		}},
 		{title: tuiCopy(l, "Library", "配置库"), fields: []detailField{
 			field("a / b / r", tuiCopy(l, "Import / backup / restore", "导入 / 备份 / 恢复")),
 		}},

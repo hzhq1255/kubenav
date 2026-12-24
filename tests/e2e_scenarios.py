@@ -666,8 +666,32 @@ def tui_shared(s):
     s.check(candidate.read_bytes() == original and not marker.exists(),
             "TUI 导入保留源文件且不执行认证程序")
 
+    before = json.loads(s.cli("ls", "-o", "json").stdout)
+    files = s.config_files()
+    s.keys(pane, "Space", "Down", "Space")
+    s.wait(pane, "2 checked", screen=True)
     select_search(s, pane, "blue")
-    s.wait(pane, "1/2 contexts", "Lab", screen=True)
+    s.wait(pane, "1/2 contexts", "Lab", "1 hidden by filters", screen=True)
+    for confirm in (False, True):
+        s.keys(pane, "E")
+        s.wait(pane, "Batch edit", "> Keep group", screen=True)
+        s.keys(pane, "Enter")
+        s.wait(pane, "Add tags", screen=True)
+        s.input(pane, "shared-tag")
+        s.wait(pane, "Remove tags", screen=True)
+        s.keys(pane, "Enter")
+        s.wait(pane, "Batch edit preview", "> Cancel", "1 checked entries hidden",
+               *(row["id"] for row in before), screen=True)
+        if confirm:
+            s.keys(pane, "Down")
+        s.keys(pane, "Enter")
+        if not confirm:
+            s.wait(pane, "Cancelled.", "2 checked", screen=True)
+            s.check(json.loads(s.cli("ls", "-o", "json").stdout) == before, "批量预览默认取消，所有元数据不变")
+    s.wait(pane, "Entries updated: 2", screen=True, missing=("2 checked",))
+    expected = [dict(row, tags=[*row["tags"], "shared-tag"]) for row in before]
+    s.check(json.loads(s.cli("ls", "-o", "json").stdout) == expected and s.config_files() == files,
+            "批量提交包含筛选隐藏项，仅追加指定标签，ID、管理信息其余字段和 YAML 字节不变")
     s.keys(pane, "x", "g")
     s.wait(pane, "Filter by exact group", screen=True)
     s.input(pane, "West")

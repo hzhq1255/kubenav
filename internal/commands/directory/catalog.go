@@ -1,7 +1,6 @@
 package directory
 
 import (
-	"errors"
 	"slices"
 	"sort"
 	"strings"
@@ -20,6 +19,7 @@ type Directory interface {
 	Item(id string) (Item, error)
 	ConfigPath(id string) string
 	Edit(original catalog.Entry, updated catalog.Metadata) error
+	EditBatch(changes []MetadataChange) error
 }
 
 type entryStore interface {
@@ -161,21 +161,4 @@ func Candidates(items []Item, query string) []Item {
 		return exact
 	}
 	return Filter{Query: query}.Apply(items)
-}
-
-func (w directory) Edit(original catalog.Entry, updated catalog.Metadata) error {
-	if err := updated.Validate(); err != nil {
-		return err
-	}
-	return w.store.InTransaction(func(tx library.Transaction) error {
-		current, err := managed.Find(tx, original.ID)
-		if err != nil {
-			return err
-		}
-		if !current.SameMetadata(original) {
-			return errors.New("management info changed after selection; re-run edit")
-		}
-		current.SetMetadata(updated)
-		return tx.Apply([]library.Change{{Entry: current}})
-	})
 }
