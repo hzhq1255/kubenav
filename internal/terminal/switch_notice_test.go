@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
@@ -146,7 +147,7 @@ func TestSwitchNoticeLayout(t *testing.T) {
 				a.out, a.console.out = &bytes.Buffer{}, stderr
 				draw := func() string {
 					stderr.Reset()
-					if err := a.switchDefault(id); err != nil {
+					if err := a.switchDefault(activation.SwitchTarget{ID: id}); err != nil {
 						t.Fatal(err)
 					}
 					return stderr.String()
@@ -181,7 +182,7 @@ func TestSwitchNoticeSession(t *testing.T) {
 	invoke(t, "", "use", "Alpha")
 	a := testApp(env, english)
 	id := a.environment.DefaultID()
-	lease, err := a.runtime.Open("session", id, "local")
+	lease, err := a.runtime.Open("session", activation.SwitchTarget{ID: id}, "local")
 	if err != nil {
 		t.Fatal(err)
 	}

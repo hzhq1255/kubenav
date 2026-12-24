@@ -60,86 +60,106 @@ func (u *terminalUI) editChecked() {
 		return
 	}
 	hidden, _ := u.checkedOutsideView()
-	u.runTask("Batch edit", func() (tuiOutcome, error) {
-		changes, err := u.prepareBatchEdit(originals)
-		if err != nil {
-			return tuiOutcome{}, err
+	u.batchEditForm(originals, func(changes []directory.MetadataChange, formErr error) {
+		if errors.Is(formErr, errCancelled) {
+			u.showCancelled()
+			return
 		}
-		doc, changed := batchEditDocument(u.backend.lang, changes, hidden)
-		if changed == 0 {
-			note := tuiNote{tr("No changes to management info."), uiPlain}
-			return tuiOutcome{doc: append(tuiDocument{{notes: []tuiNote{note}}}, doc...)}, nil
-		}
-		question := fmt.Sprintf(tr("Save changes to %d of %d checked entries?"), changed, len(changes))
-		if err := u.confirm("Batch edit preview", doc, question, "Save batch changes", ""); err != nil {
-			return tuiOutcome{}, err
-		}
-		if err := u.backend.directory.EditBatch(changes); err != nil {
-			result := tuiOutcome{reload: true}
-			switch {
-			case errors.Is(err, managed.ErrEntryMissing):
-				err = managed.ErrEntryMissing
-			case errors.Is(err, directory.ErrMetadataChanged):
-				err = errors.New("Management info changed since the entries were checked.")
-			default:
-				return result, errors.New("Could not save changes. Check the library before retrying.")
+		u.runTask("Batch edit", func() (tuiOutcome, error) {
+			if formErr != nil {
+				return tuiOutcome{}, formErr
 			}
-			result.doc = tuiDocument{{notes: []tuiNote{{tr("Press X in the catalog to clear checks, then check the entries again."), uiPlain}}}}
-			return result, err
-		}
-		return tuiOutcome{reload: true, clearChecks: true,
-			notice: tuiNote{fmt.Sprintf(tr("Entries updated: %d"), changed), uiSuccess}}, nil
+			doc, changed := batchEditDocument(u.backend.lang, changes, hidden)
+			if changed == 0 {
+				note := tuiNote{tr("No changes to management info."), uiPlain}
+				return tuiOutcome{doc: append(tuiDocument{{notes: []tuiNote{note}}}, doc...)}, nil
+			}
+			question := fmt.Sprintf(tr("Save changes to %d of %d checked entries?"), changed, len(changes))
+			if err := u.confirm("Batch edit preview", doc, question, "Save batch changes", ""); err != nil {
+				return tuiOutcome{}, err
+			}
+			if err := u.backend.directory.EditBatch(changes); err != nil {
+				result := tuiOutcome{reload: true}
+				switch {
+				case errors.Is(err, managed.ErrEntryMissing):
+					err = managed.ErrEntryMissing
+				case errors.Is(err, directory.ErrMetadataChanged):
+					err = errors.New("Management info changed since the entries were checked.")
+				default:
+					return result, errors.New("Could not save changes. Check the library before retrying.")
+				}
+				result.doc = tuiDocument{{notes: []tuiNote{{tr("Press X in the catalog to clear checks, then check the entries again."), uiPlain}}}}
+				return result, err
+			}
+			return tuiOutcome{reload: true, clearChecks: true,
+				notice: tuiNote{fmt.Sprintf(tr("Entries updated: %d"), changed), uiSuccess}}, nil
+		})
+		u.setBusy("")
 	})
 }
 
-func (u *terminalUI) prepareBatchEdit(originals []catalog.Entry) ([]directory.MetadataChange, error) {
+// 在同一次按键处理内安装下一输入框。跨步骤无需等待后台任务，也不把按键重放到确认框。
+func (u *terminalUI) batchEditForm(originals []catalog.Entry, done func([]directory.MetadataChange, error)) {
 	tr := u.backend.lang.text
-	groupChoice, err := interact(u, func(done func(int, error)) {
-		u.setBusy("")
-		u.pickDialog("Batch edit · Group", []string{tr("Keep group"), tr("Set group"), tr("Clear group")}, 0, done)
-	})
-	if err != nil {
-		return nil, err
-	}
 	var edit directory.BatchEdit
-	switch groupChoice {
-	case 1:
-		for {
-			group, err := u.ask("New group", tr("A group name is required. To clear, cancel and choose Clear group."))
+	var askRemove func(string, tuiNote)
+	askRemove = func(initial string, prompt tuiNote) {
+		u.inputDialog("Remove tags", prompt, initial, nil, func(remove string, err error) {
 			if err != nil {
-				return nil, err
+				done(nil, err)
+				return
 			}
-			if group != "" {
-				edit.Group = &group
-				break
+			edit.RemoveTags = parseTags(remove)
+			changes, err := directory.PreviewBatch(originals, edit)
+			if errors.Is(err, directory.ErrTagConflict) {
+				// 仅回到冲突字段，保留其他字段和当前输入。
+				askRemove(remove, tuiNote{u.backend.lang.localize(err).Error(), uiFailure})
+				return
 			}
-		}
-	case 2:
-		empty := ""
-		edit.Group = &empty
-	}
-	add, err := u.ask("Add tags", tr("Separate tags with commas. Leave blank to add none."))
-	if err != nil {
-		return nil, err
-	}
-	edit.AddTags = parseTags(add)
-	prompt := tuiNote{tr("Separate tags with commas. Leave blank to remove none."), uiPlain}
-	var remove string
-	for {
-		remove, err = interact(u, func(done func(string, error)) {
-			u.inputDialog("Remove tags", prompt, remove, nil, done)
+			done(changes, err)
 		})
-		if err != nil {
-			return nil, err
-		}
-		edit.RemoveTags = parseTags(remove)
-		changes, err := directory.PreviewBatch(originals, edit)
-		if !errors.Is(err, directory.ErrTagConflict) {
-			return changes, err
-		}
-		// 仅回到冲突字段，保留分组、新增标签和移除字段的原始输入。
-		prompt = tuiNote{u.backend.lang.localize(directory.ErrTagConflict).Error(), uiFailure}
 	}
+	askAdd := func() {
+		u.input("Add tags", tr("Separate tags with commas. Leave blank to add none."), "", func(add string, err error) {
+			if err != nil {
+				done(nil, err)
+				return
+			}
+			edit.AddTags = parseTags(add)
+			askRemove("", tuiNote{tr("Separate tags with commas. Leave blank to remove none."), uiPlain})
+		})
+	}
+	var askGroup func()
+	askGroup = func() {
+		u.input("New group", tr("A group name is required. To clear, cancel and choose Clear group."), "", func(group string, err error) {
+			if err != nil {
+				done(nil, err)
+				return
+			}
+			if group == "" {
+				askGroup()
+				return
+			}
+			edit.Group = &group
+			askAdd()
+		})
+	}
+	u.pickDialog("Batch edit · Group", []string{tr("Keep group"), tr("Set group"), tr("Clear group")}, 0, func(choice int, err error) {
+		if err != nil {
+			done(nil, err)
+			return
+		}
+		switch choice {
+		case 1:
+			askGroup()
+		case 2:
+			empty := ""
+			edit.Group = &empty
+			askAdd()
+		default:
+			askAdd()
+		}
+	})
 }
 
 func batchEditDocument(lang language, changes []directory.MetadataChange, hidden int) (tuiDocument, int) {

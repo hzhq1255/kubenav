@@ -49,7 +49,7 @@ func TestManagedContextMismatchCannotBeUsedAsAnEntry(t *testing.T) {
 		}
 	}
 	write(data)
-	if _, err := w.SwitchDefault(entry.ID); err != nil {
+	if _, err := w.SwitchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
 		t.Fatal(err)
 	}
 	// 只破坏目录记录，YAML 和摘要仍一致。
@@ -60,10 +60,10 @@ func TestManagedContextMismatchCannotBeUsedAsAnEntry(t *testing.T) {
 	if err != nil || item.ConfigProblem == nil || item.Probe.Status != entry.Probe.Status {
 		t.Fatalf("受管配置异常和历史探测应分别保留: %+v, %v", item, err)
 	}
-	if _, err := activation.NewRuntime(home, store, "", "").Open("session", entry.ID, ""); err == nil {
+	if _, err := activation.NewRuntime(home, store, "", "").Open("session", activation.SwitchTarget{ID: entry.ID}, ""); err == nil {
 		t.Fatal("会话切换接受了不匹配的 context")
 	}
-	if _, err := w.SwitchDefault(entry.ID); err == nil {
+	if _, err := w.SwitchDefault(activation.SwitchTarget{ID: entry.ID}); err == nil {
 		t.Fatal("全局切换接受了不匹配的 context")
 	}
 	if _, err := probe.New(store, w).ProbeEntry(t.Context(), entry.ID, time.Second); err == nil || requests.Load() != 0 {

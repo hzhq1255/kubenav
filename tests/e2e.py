@@ -40,10 +40,15 @@ def utc():
 
 
 def load_cases():
-    cases = [json.loads(line) for line in MANIFEST.read_text(encoding="utf-8").splitlines()]
+    cases = read_cases(MANIFEST)
     ids = [case["id"] for case in cases]
     if len(ids) != len(set(ids)) or set(ids) != SCENARIOS.keys():
         raise ValueError("用例 ID 必须唯一，且和场景函数一一对应")
+    return cases
+
+
+def read_cases(path):
+    cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
     for case in cases:
         for field in ("spec", "prerequisites", "steps", "assertions"):
             if not isinstance(case[field], list) or not case[field]:

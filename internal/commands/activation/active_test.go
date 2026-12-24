@@ -53,7 +53,7 @@ func activeFixture(t *testing.T) (activation, library.Store, string, string) {
 		t.Fatal(err)
 	}
 	w := newActivation(home, store)
-	if _, err := w.SwitchDefault(a); err != nil {
+	if _, err := w.SwitchDefault(SwitchTarget{ID: a}); err != nil {
 		t.Fatal(err)
 	}
 	return w, store, a, b

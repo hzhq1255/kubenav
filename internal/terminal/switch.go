@@ -54,15 +54,15 @@ func (a app) shortcutEnv(args []string) error {
 	if op == "unset" {
 		return nil
 	}
-	item, err := a.chooseWithTitle(strings.Join(args, ""), "Current terminal · Choose a context")
+	target, err := a.chooseTarget(strings.Join(args, ""), "Current terminal · Choose a context")
 	if err != nil {
 		return err
 	}
-	path := a.directory.ConfigPath(item.ID)
+	path := a.directory.ConfigPath(target.ID)
 	if strings.ContainsAny(path, ":\r\n") {
 		return errors.New("managed path cannot be represented as one KUBECONFIG entry")
 	}
-	if _, err := a.environment.PrepareSwitch(item.ID); err != nil {
+	if _, err := a.environment.PrepareSwitch(target); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(a.out, path)
@@ -78,22 +78,22 @@ func (a app) use(query string) error {
 	if scope != "global" {
 		title = "Current session · Choose a context"
 	}
-	item, err := a.chooseWithTitle(query, title)
+	target, err := a.chooseTarget(query, title)
 	if err != nil {
 		return err
 	}
-	return a.switchDefault(item.ID)
+	return a.switchDefault(target)
 }
 
-func (a app) switchDefault(id string) error {
-	adopted, err := a.environment.PrepareSwitch(id)
+func (a app) switchDefault(target activation.SwitchTarget) error {
+	adopted, err := a.environment.PrepareSwitch(target)
 	if err != nil {
 		return err
 	}
 	if adopted {
 		newCLIUI(a.console.out, a.lang).note(a.lang.text("Config changed; switching will use the current file."), uiWarning)
 	}
-	entry, err := a.environment.SwitchDefault(id)
+	entry, err := a.environment.SwitchDefault(target)
 	if err == nil {
 		label := "Switched global default"
 		if a.local {
@@ -259,7 +259,24 @@ func (a app) current(mode currentOutput) error {
 		return err
 	}
 	title, groups := currentDetailFields(a.lang, active, active.GlobalID(), os.Getenv("KUBECONFIG") != "")
-	newCLIUI(a.out, a.lang).detail(title, groups...)
+	ui := newCLIUI(a.out, a.lang)
+	if ui.sized && ui.width < uiNarrow {
+		scope, refs, sources := groups[0], groups[1], groups[2]
+		// 按加载优先级完整列出路径，实际各引用仍标明它来自哪一项。
+		paths, origins := sources[:len(active.Sources)], sources[len(active.Sources):]
+		for i, origin := range origins {
+			for _, path := range paths {
+				if path.value != "" && origin.value == path.value {
+					origins[i].value = path.label
+					break
+				}
+			}
+		}
+		// 标题仍显示实际 context；长路径之后保留当前条目、作用域和命名空间。
+		ui.detailWithLeadingVerbatimValues(title, len(paths), sources, scope, refs)
+		return nil
+	}
+	ui.detail(title, groups...)
 	return nil
 }
 

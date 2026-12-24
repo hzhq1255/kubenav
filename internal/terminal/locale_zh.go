@@ -76,6 +76,7 @@ var zhCN = map[string]string{
 	"Probe history for this entry will be cleared.":                                                              "将清空此条目的探测历史。",
 	"Repaired entry":                                     "已修复条目",
 	"Repair is only for damaged entries.":                "只能修复损坏条目。",
+	"cannot check the selected entry for repair":         "无法检查所选条目是否需要修复。",
 	"managed kubeconfig is valid; repair is unnecessary": "受管 kubeconfig 有效，无需修复。",
 	"cannot preview repair; check the full ID and use a readable local kubeconfig with the original context": "无法预览修复，请核对完整 ID，并提供可读取且包含原上下文的本地 kubeconfig。",
 	"cannot display repair preview":       "无法显示修复预览。",

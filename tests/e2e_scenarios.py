@@ -478,6 +478,48 @@ def native_picker(s):
             "编号回退选择候选并更新默认入口")
 
 
+def stale_picker(s, args, title):
+    pane = s.shell()
+    import_file(s, fixture(s.root / "base.yaml", "base"))
+    s.cli("use", "base")
+    original = s.default.readlink()
+    source = fixture(s.root / "target.yaml", "target", server="https://old.example.invalid")
+    import_file(s, source)
+    target = entry_id(s, "target")
+    serial = s.start(args)
+    s.wait(pane, title, "old.example.invalid", screen=True)
+    s.text(pane, "target")
+    s.wait(pane, "Search: target", "old.example.invalid", screen=True, missing=("base.example.invalid",))
+
+    fixture(source, "target", namespace="rotated", server="https://new.example.invalid")
+    import_file(s, source, "--refresh")
+    s.check(entry_id(s, "target") == target, "另一进程刷新后仍为原 ID")
+    s.cli("show", target, expected=("new.example.invalid", "rotated"), absent=("old.example.invalid",))
+    refreshed = s.config_files()
+    s.wait(pane, "Search: target", "old.example.invalid", screen=True, missing=("new.example.invalid",))
+    s.keys(pane, "Enter")
+    s.finish(serial, code=1, expected=("switch target changed", "select it again"),
+             absent=("Switched global default", "Entered isolated shell", SECRET))
+    s.check(s.default.readlink() == original and s.config_files() == refreshed,
+            "过期选择不改变全局软链和刷新后的受管文件")
+
+
+@scenario
+def stale_global_picker(s):
+    stale_picker(s, (), "Global default · Choose a context")
+
+
+@scenario
+def stale_shell_picker(s):
+    # 旧版若误启动子进程，记录启动事实并立即退出，避免等待交互输入。
+    sentinel = s.bin_dir / "shell-sentinel"
+    sentinel.write_text('#!/bin/sh\n: > "$HOME/shell-started"\nexit 37\n', encoding="utf-8")
+    sentinel.chmod(0o700)
+    stale_picker(s, ("shell", "--shell", sentinel), "Current session · Choose a context")
+    s.check(not (s.home / "shell-started").exists() and not list(s.root.glob("kubenav-*")),
+            "过期选择未启动子 shell，也未遗留会话目录")
+
+
 @scenario
 def zsh_sessions_protocol(s):
     alpha, beta = s.shell("alpha"), s.shell("beta")
@@ -689,6 +731,8 @@ def tui_shared(s):
         s.keys(pane, "Enter")
         s.wait(pane, "Local kubeconfig path", screen=True)
         s.text(pane, "candi")
+        typing = s.wait(pane, "Local kubeconfig path", "candi", screen=True)
+        s.check("Reading…" not in typing, "输入本地文件路径时不显示 Reading…")
         s.keys(pane, "Tab")
         s.wait(pane, candidate.name, screen=True)
         s.keys(pane, "Enter")

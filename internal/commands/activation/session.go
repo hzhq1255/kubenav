@@ -1,7 +1,6 @@
 package activation
 
 import (
-	"context"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -30,7 +29,7 @@ type Runtime interface {
 	WithDefaultLock(func() error) error
 	DefaultReferences(id string) (bool, error)
 	Scope() (string, error)
-	Open(scope, id, namespace string) (SessionCopy, error)
+	Open(scope string, target SwitchTarget, namespace string) (SessionCopy, error)
 	Close(SessionCopy) error
 	Attach(SessionCopy, int) error
 }
@@ -134,7 +133,7 @@ func resolveCopyPaths(config *api.Config, base string) {
 	}
 }
 
-func (w activation) Open(scope, id, namespace string) (session SessionCopy, err error) {
+func (w activation) Open(scope string, target SwitchTarget, namespace string) (session SessionCopy, err error) {
 	if scope == "session" && w.marker != "" {
 		parent, err := w.Scope()
 		if err != nil {
@@ -143,7 +142,7 @@ func (w activation) Open(scope, id, namespace string) (session SessionCopy, err 
 		if parent == "run" {
 			return session, errors.New("cannot start shell inside run")
 		}
-		_, err = w.changeCopy(switchTarget{id: id}, namespace, nil)
+		_, err = w.changeCopy(target, namespace, nil)
 		return session, err
 	}
 	err = w.copies.WithCopies(func(tx library.Copies) error {
@@ -155,20 +154,20 @@ func (w activation) Open(scope, id, namespace string) (session SessionCopy, err 
 		} else if err := w.checkUnmarked(tx); err != nil {
 			return err
 		}
-		entry, _, err := validatedEntry(context.Background(), tx, id)
+		selected, _, err := target.validate(tx)
 		if err != nil {
 			return err
 		}
-		data, err := tx.Read(entry)
+		data, err := tx.Read(selected.Entry)
 		if err != nil {
 			return err
 		}
-		data, session.Namespace, err = copyConfig(data, filepath.Dir(w.store.Path(id)), namespace)
+		data, session.Namespace, err = copyConfig(data, filepath.Dir(w.store.Path(selected.ID)), namespace)
 		if err != nil {
 			return err
 		}
-		session.Name = entry.Name
-		session.Lease, err = tx.CreateCopy(scope, id, data)
+		session.Name = selected.Name
+		session.Lease, err = tx.CreateCopy(scope, selected.ID, data)
 		return err
 	})
 	return session, err
@@ -182,7 +181,7 @@ func (w activation) Close(l SessionCopy) error {
 	return w.copies.WithCopies(func(tx library.Copies) error { return tx.CloseCopy(l.Lease) })
 }
 
-func (w activation) changeCopy(target switchTarget, namespace string, expected *NamespaceTarget) (entry catalog.Entry, err error) {
+func (w activation) changeCopy(target SwitchTarget, namespace string, expected *NamespaceTarget) (entry catalog.Entry, err error) {
 	err = w.copies.WithCopies(func(tx library.Copies) error {
 		l, data, err := w.bound(tx)
 		if err != nil {
@@ -192,8 +191,8 @@ func (w activation) changeCopy(target switchTarget, namespace string, expected *
 			return errNamespaceChanged
 		}
 		base := filepath.Dir(l.Path)
-		if target.id != "" {
-			selected, err := target.validate(tx)
+		if target.ID != "" {
+			selected, _, err := target.validate(tx)
 			if err != nil {
 				return err
 			}
@@ -202,8 +201,8 @@ func (w activation) changeCopy(target switchTarget, namespace string, expected *
 			if err != nil {
 				return err
 			}
-			l.EntryID = target.id
-			base = filepath.Dir(w.store.Path(target.id))
+			l.EntryID = target.ID
+			base = filepath.Dir(w.store.Path(target.ID))
 		} else {
 			entries, err := tx.List()
 			if err != nil {

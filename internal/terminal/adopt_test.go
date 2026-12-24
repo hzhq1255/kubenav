@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/library"
 )
 
@@ -92,7 +93,7 @@ contexts:
 	var output bytes.Buffer
 	a.console.out = &output
 	a.out = &output
-	if err := a.switchDefault(entry.ID); err != nil {
+	if err := a.switchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(output.String(), "Config changed; switching will use the current file.") {
