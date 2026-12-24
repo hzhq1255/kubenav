@@ -32,6 +32,34 @@ func testApp(env sandbox, lang language) app {
 	return a
 }
 
+func TestTUIInputLabelUsesTerminalBackground(t *testing.T) {
+	screen := tcell.NewSimulationScreen("UTF-8")
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer screen.Fini()
+	for _, plain := range []bool{false, true} {
+		u := terminalUI{theme: tuiTheme{plain: plain}}
+		for _, width := range []int{60, 80, 120} {
+			screen.SetSize(width, 2)
+			for _, label := range []string{"  名称：", "> Tags (comma-separated): "} {
+				field := u.textField(label, "demo")
+				field.SetRect(0, 0, width, 1)
+				field.Draw(screen)
+				x := 0
+				for _, want := range label {
+					r, _, style, size := screen.GetContent(x, 0)
+					fg, bg, _ := style.Decompose()
+					if r != want || bg != tcell.ColorDefault || fg != u.theme.color(uiFocus) {
+						t.Fatalf("标签 %q 第 %d 格 %q (宽度 %d, plain=%t)：前景 %v，背景 %v", label, x, r, width, plain, fg, bg)
+					}
+					x += max(1, size)
+				}
+			}
+		}
+	}
+}
+
 func TestTUISwitchReportsOverride(t *testing.T) {
 	env := isolate(t)
 	for _, name := range []string{"Alpha", "Beta"} {

@@ -116,10 +116,11 @@ func (u *terminalUI) message(title string, doc tuiDocument) {
 
 func (u *terminalUI) textField(label, initial string) *tview.InputField {
 	f := tview.NewInputField().SetFieldWidth(0).SetText(initial).SetLabel(tview.Escape(label)).
-		SetLabelColor(u.theme.color(uiFocus)).SetFieldStyle(tcell.StyleDefault).
 		SetPlaceholderStyle(tcell.StyleDefault).
 		SetAutocompleteUseTags(false).
 		SetAutocompleteStyles(tcell.ColorDefault, tcell.StyleDefault, tcell.StyleDefault.Bold(true))
+	// 外层 Box 和内层 TextArea 各自绘制背景，标签继承内层背景。
+	f.SetFormAttributes(0, u.theme.color(uiFocus), tcell.ColorDefault, tcell.ColorDefault, tcell.ColorDefault)
 	f.SetBackgroundColor(tcell.ColorDefault)
 	return f
 }
@@ -138,7 +139,7 @@ type plainPathField struct{ *tview.InputField }
 type plainFieldScreen struct{ tcell.Screen }
 
 func (f plainPathField) Draw(screen tcell.Screen) {
-	// InputField 的文本区还会绘制不可单独配置的默认黑色底色。
+	// NO_COLOR 下将文本选区的固定配色改为终端反显。
 	f.InputField.Draw(plainFieldScreen{screen})
 }
 
