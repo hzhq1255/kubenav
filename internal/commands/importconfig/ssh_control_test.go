@@ -26,6 +26,7 @@ func controlFixture(t *testing.T) string {
 	const script = `#!/bin/sh
 set -eu
 case "$1" in
+  fixture-ready) exit 0;;
   -oForkAfterAuthentication=no)
     [ "$#" = 2 ] && [ "$2" = -V ] || exit 8
     case "${MODE:-}" in
@@ -61,6 +62,13 @@ esac
 `
 	if err := os.WriteFile("ssh", []byte(script), 0700); err != nil {
 		t.Fatal(err)
+	}
+	// macOS 首次执行新写入的脚本可能耗时数秒。把夹具启动放在业务计时之外，
+	// 仍由被测代码实际执行 -V 探测，保留探测及控制检查各自的超时。
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	if err := exec.CommandContext(ctx, "./ssh", "fixture-ready").Run(); err != nil {
+		t.Fatalf("启动 SSH 测试脚本: %v", err)
 	}
 	return "./ssh"
 }
@@ -282,20 +290,68 @@ func TestSSHControlStopsProxyGroup(t *testing.T) {
 	if _, err := syscall.Read(fd, b[:]); err != syscall.EAGAIN {
 		t.Fatal("代理未持有写端")
 	}
+	// 只终止组长，代理忽略 TERM。直接检查 done 边界，不能靠 Close 补救。
+	if err := c.process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-c.done:
+	case <-ctx.Done():
+		t.Fatal("组长退出后未完成清理")
+	}
+	if n, err := syscall.Read(fd, b[:]); n != 0 || err != nil {
+		t.Fatal("组长退出并通知完成时同组代理仍持有写端", err)
+	}
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
-	for {
-		n, err := syscall.Read(fd, b[:])
-		if n == 0 && err == nil {
-			break
-		}
-		if err != syscall.EAGAIN || ctx.Err() != nil {
-			t.Fatal("SSH 退出后同组代理仍持有写端")
-		}
-		time.Sleep(10 * time.Millisecond)
+	if n, err := syscall.Read(fd, b[:]); n != 0 || err != nil {
+		t.Fatal("关闭返回时未读到 EOF", err)
 	}
 	checkControlCleanup(t)
+}
+
+func TestSSHProcGroupEmpty(t *testing.T) {
+	// 仅使用合成目录；非本组的 stat 故意不可解析。
+	root := t.TempDir()
+	for _, name := range []string{"self", "41", "42", "43", "44"} {
+		if err := os.Mkdir(root+"/"+name, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(root+"/41/stat", []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	getpgid := func(pid int) (int, error) {
+		switch pid {
+		case 41:
+			return 41, nil
+		case 42:
+			return 0, syscall.ESRCH
+		case 43, 44:
+			return 40, nil // 43 在读取 stat 前退出。
+		default:
+			t.Fatal("查询了非数字目录")
+		}
+		return 0, nil
+	}
+	for _, tc := range []struct {
+		state       string
+		empty, fail bool
+	}{
+		{"Z", true, false}, {"X", true, false}, {"S", false, false}, {"D", false, false}, {"", false, true},
+	} {
+		if err := os.WriteFile(root+"/44/stat", []byte("44 (a) b) "+tc.state+" 1 40"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		empty, err := sshProcGroupEmpty(root, 40, getpgid, time.Now().Add(time.Second))
+		if empty != tc.empty || (err != nil) != tc.fail {
+			t.Fatalf("状态 %q: empty=%v err=%v", tc.state, empty, err)
+		}
+	}
+	if _, err := sshProcGroupEmpty(root, 40, getpgid, time.Now()); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatal("未遵守检查期限")
+	}
 }
 
 func TestSSHControlHandoff(t *testing.T) {

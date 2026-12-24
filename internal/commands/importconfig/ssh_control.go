@@ -133,11 +133,12 @@ func (c *sshControl) connect(ctx context.Context, ssh, host string, ttyFD int) e
 	}
 	c.process = cmd.Process
 	go func() {
-		// 先观察退出，保留子进程 PID 到组清理完成。监听失败也要立即停止整组。
+		// 先观察退出，保留组长 PID 到唯一的组信号发出，再按平台确认代理退出。
 		waitSSHExit(cmd.Process.Pid)
 		c.killGroup()
-		// 主进程正常关闭也可能返回 255；就绪由控制协议判定。
-		_ = cmd.Wait()
+		if !reapSSHGroup(cmd) {
+			c.groupErr = errors.New("cannot stop SSH proxy processes")
+		}
 		close(c.done)
 	}()
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
@@ -150,7 +151,7 @@ func (c *sshControl) connect(ctx context.Context, ssh, host string, ttyFD int) e
 			return ctx.Err()
 		case <-c.done:
 			// 认证期间只有 SSH 前台进程组直接收到 Ctrl-C。
-			if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && status.Signal() == syscall.SIGINT {
+			if cmd.ProcessState != nil && cmd.ProcessState.Sys().(syscall.WaitStatus).Signal() == syscall.SIGINT {
 				return context.Canceled
 			}
 			return errors.New("SSH connection failed; check host, authentication and host key")
@@ -195,6 +196,19 @@ func (c *sshControl) killGroup() {
 			c.groupErr = errors.New("cannot stop SSH proxy processes")
 		}
 	})
+}
+
+// 在 Close 的第二段等待内确认组内没有活进程。查询失败不能当作已退出。
+func waitSSHGroupEmpty(empty func(time.Time) (bool, error)) bool {
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		done, err := empty(deadline)
+		if err != nil || done {
+			return err == nil && done
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return false
 }
 
 func (c *sshControl) Close() error {

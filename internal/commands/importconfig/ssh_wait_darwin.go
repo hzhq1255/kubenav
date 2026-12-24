@@ -1,23 +1,38 @@
 package importconfig
 
-import "golang.org/x/sys/unix"
+import (
+	"os/exec"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
 
 func killSSHGroup(pid int) error {
 	err := unix.Kill(-pid, unix.SIGKILL)
-	if err != unix.EPERM {
-		return err
+	// 只剩僵尸时也会返回 EPERM，交由回收前的组成员检查确认。
+	if err == unix.EPERM {
+		return nil
 	}
-	// macOS 对只剩待回收进程的组也返回 EPERM。只在确认没有活成员时忽略。
-	members, queryErr := unix.SysctlKinfoProcSlice("kern.proc.pgrp", pid)
-	if queryErr != nil {
-		return err
-	}
-	for _, member := range members {
-		if _, e := unix.Getpgid(int(member.Proc.P_pid)); e != unix.ESRCH {
-			return err
+	return err
+}
+
+func reapSSHGroup(cmd *exec.Cmd) bool {
+	// 保留组长 PID，只查询本次组。SZOMB 来自 Darwin sys/proc.h。
+	const zombie = 5
+	empty := waitSSHGroupEmpty(func(time.Time) (bool, error) {
+		members, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", cmd.Process.Pid)
+		if err != nil {
+			return false, err
 		}
-	}
-	return nil
+		for _, member := range members {
+			if member.Proc.P_stat != zombie {
+				return false, nil
+			}
+		}
+		return true, nil
+	})
+	_ = cmd.Wait()
+	return empty && cmd.ProcessState != nil
 }
 
 // NOTE_EXIT 只通知进程退出，不消耗 cmd.Wait 所需的退出状态。
