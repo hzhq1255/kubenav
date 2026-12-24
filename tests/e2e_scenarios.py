@@ -216,6 +216,50 @@ def cli_lifecycle(s):
     copy = src.read_bytes()
     other = fixture(s.root / "other.yaml", "shared")
     s.command(("import", "--help"), expected=("--legacy", "--context", "--all-contexts", "--refresh"))
+    folder = s.root / "本地 配置" / "team one"
+    folder.mkdir(parents=True)
+    (folder.parent / "team two").mkdir()
+    target = fixture(folder / "demo file.yaml", "preview-only")
+    original = target.read_bytes()
+    for key in ("Escape", "C-c"):
+        # 在 zsh 重新显示提示符前核对终端状态，避免行编辑器代为恢复。
+        cancel = s.start('saved_tty=$(stty -g); kubenav import; result=$?; '
+                         '[[ "$(stty -g)" == "$saved_tty" ]] && (exit "$result")')
+        s.wait(pane, "config-* files", command=cancel)
+        s.input(pane, "1")
+        s.wait(pane, "Local kubeconfig path", command=cancel)
+        s.text(pane, "本")
+        s.keys(pane, "Tab")
+        s.wait(pane, "本地 配置/", command=cancel)
+        s.keys(pane, key)
+        s.finish(cancel, code=2, absent=(SECRET,))
+    # 路径结束后已到达的拒绝答复不能丢掉首字节，变成单独的 y。
+    reject = s.start(("import", "--no-edit"))
+    s.wait(pane, "config-* files", command=reject)
+    s.input(pane, "1")
+    s.wait(pane, "Local kubeconfig path", command=reject)
+    s.text(pane, "origin.yaml\rny")
+    s.wait(pane, IMPORT, command=reject)
+    s.keys(pane, "Enter")
+    s.finish(reject, code=2, absent=("Saved 1 entries.", SECRET))
+    s.check(not script_entries(s) and not s.config_files(), "路径编辑结束时不吞下一提示的首字节")
+    serial = s.start(("import", "--no-edit"))
+    s.wait(pane, "config-* files", command=serial)
+    s.input(pane, "1")
+    s.wait(pane, "Local kubeconfig path", command=serial)
+    # 同一段带标记粘贴中的第二行不能成为后续预览的确认输入。
+    s.text(pane, "\x1b[200~origin.yaml\ny\n\x1b[201~")
+    for prefix, completed in (("本", "本地 配置/"), ("te", "team two/"), ("o", "本地 配置/team one/"),
+                              ("dem", "demo file.yaml")):
+        s.text(pane, prefix)
+        s.keys(pane, "Tab")
+        s.wait(pane, completed, command=serial)
+    s.keys(pane, "Enter")
+    s.wait(pane, "preview-only", IMPORT, command=serial)
+    s.keys(pane, "Enter")
+    s.finish(serial, code=2, absent=(SECRET, "Saved 1 entries."))
+    s.check(not script_entries(s) and not s.config_files() and target.read_bytes() == original,
+            "CLI 连续补全中文、空格和多级路径后取消，不写入条目或改动源文件")
     s.command(("import",), replies=(("config-* files", "1"), ("Local kubeconfig path", str(src)),
                                     ("Name [origin]:", "Lab"), ("Group [—]:", "West"),
                                     ("Tags (comma-separated) [—]:", "blue,offline"),
@@ -644,7 +688,10 @@ def tui_shared(s):
         s.wait(pane, "Import source", "Local kubeconfig file", screen=True)
         s.keys(pane, "Enter")
         s.wait(pane, "Local kubeconfig path", screen=True)
-        s.input(pane, str(candidate))
+        s.text(pane, "candi")
+        s.keys(pane, "Tab")
+        s.wait(pane, candidate.name, screen=True)
+        s.keys(pane, "Enter")
         s.wait(pane, "Select contexts", "> [x] * first-context", "[ ]   second-context",
                "* = source current context", screen=True)
         s.keys(pane, "Space", "Down", "Space")

@@ -127,7 +127,7 @@ func (u *terminalUI) prepareBatchEdit(originals []catalog.Entry) ([]directory.Me
 	var remove string
 	for {
 		remove, err = interact(u, func(done func(string, error)) {
-			u.inputPrompt("Remove tags", prompt, remove, done)
+			u.inputDialog("Remove tags", prompt, remove, nil, done)
 		})
 		if err != nil {
 			return nil, err

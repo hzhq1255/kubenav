@@ -39,6 +39,11 @@ func (u *terminalUI) importSources() {
 			title = "SSH host"
 		}
 		source, err := readImportSource(kind, lang, func(prompt string) (string, error) {
+			if kind == importconfig.LocalFile {
+				return interact(u, func(done func(string, error)) {
+					u.inputDialog(title, tuiNote{strings.TrimSpace(prompt), uiPlain}, "", localPathCompleter, done)
+				})
+			}
 			if title == remoteTitle {
 				prompt = fmt.Sprintf(tuiCopy(lang, "Remote kubeconfig path (empty uses %s).", "远端 kubeconfig 路径（留空使用 %s）。"), importconfig.DefaultRemotePath)
 			}
