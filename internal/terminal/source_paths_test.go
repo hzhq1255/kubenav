@@ -110,7 +110,7 @@ func TestImportSymlinkParent(t *testing.T) {
 						t.Fatal("embedded credentials came from the wrong directory")
 					}
 				}
-				plan, problems, err := importconfig.New(env.home, env.store).PlanRefresh(t.Context(), entry.ID)
+				plan, problems, err := newApp(env.home, env.store).importer.PlanRefresh(t.Context(), entry.ID)
 				if err != nil || len(problems) != 0 || plan.Items()[0].Server != want {
 					t.Fatalf("refresh by stored locator: %v, %v", problems, err)
 				}
@@ -181,7 +181,7 @@ func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "config")
 	invoke(t, "y\n", "import", "--no-edit", "link/../config")
 	put(t, "other/config", config("https://changed.invalid", "changed"))
-	importer := importconfig.New(env.home, env.store)
+	importer := newApp(env.home, env.store).importer
 	sources, err := importer.ImportSources(importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: "link/../config"})
 	if err != nil {
 		t.Fatal(err)
@@ -275,7 +275,7 @@ func checkPinnedSource(t *testing.T, request importconfig.ImportSource) {
 		}
 		t.Chdir("remote")
 	}
-	importer := importconfig.New(env.home, env.store)
+	importer := newApp(env.home, env.store).importer
 	sources, err := importer.ImportSources(request)
 	if err != nil {
 		t.Fatal(err)
@@ -329,7 +329,7 @@ func TestSSHStoredPathLiteralAndCleanAlias(t *testing.T) {
 	}
 	load("~/~/../config")
 	first := entries(t, env.store)[0]
-	plan, problems, err := importconfig.New(env.home, env.store).PlanRefresh(t.Context(), first.ID)
+	plan, problems, err := newApp(env.home, env.store).importer.PlanRefresh(t.Context(), first.ID)
 	if first.Source.Path != "~/../config" || err != nil || len(problems) != 0 || plan.Items()[0].Server != "https://literal.invalid" {
 		t.Error("stored path expanded a literal tilde during refresh")
 	}

@@ -27,8 +27,13 @@ type transactionStore interface {
 	InTransaction(func(library.Transaction) error) error
 }
 
-func New(home string, store transactionStore) Importer {
-	return importer{home: home, store: store}
+type defaultGuard interface {
+	WithDefaultLock(func() error) error
+	DefaultReferences(id string) (bool, error)
+}
+
+func New(home string, store transactionStore, defaults defaultGuard) Importer {
+	return importer{home: home, store: store, defaults: defaults}
 }
 
 type SourceKind string
@@ -61,9 +66,10 @@ type source struct {
 
 // importer 管理来源、导入计划和按稳定 ID 刷新。
 type importer struct {
-	home    string
-	store   transactionStore
-	handoff SSHHandoff
+	home     string
+	store    transactionStore
+	handoff  SSHHandoff
+	defaults defaultGuard
 }
 
 // 交接只属于当前操作，不能让其他来源或非交互调用继承。
@@ -242,6 +248,7 @@ func (s openSource) Contexts() []SourceContext {
 	var contexts []SourceContext
 	for _, name := range kube.Contexts(s.config) {
 		details, err := kube.Describe(s.config, name)
+		details.Server = kube.ServerOrigin(details.Server)
 		contexts = append(contexts, SourceContext{name, name == s.config.CurrentContext, details, err})
 	}
 	return contexts
@@ -317,6 +324,7 @@ func uniqueContexts(contexts []string) []string {
 }
 
 type ImportItem struct {
+	Refresh                     RefreshDiff
 	Context, Server, ExistingID string
 	Metadata                    catalog.Metadata
 	Action                      catalog.ImportAction
@@ -334,39 +342,44 @@ type ImportPlan interface {
 
 type importPlan struct {
 	store           transactionStore
+	defaults        defaultGuard
 	candidates      []candidate
 	decisions       []catalog.ImportDecision
 	refresh         bool
-	target          *catalog.Entry
+	byID            bool
+	targets         map[string]refreshTarget
 	existingServers map[string]bool
 }
 
 func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []catalog.Metadata, error) {
-	plan := &importPlan{store: i.store, candidates: slices.Clone(draft.items()), refresh: refresh}
+	plan := &importPlan{store: i.store, defaults: i.defaults, candidates: slices.Clone(draft.items()), refresh: refresh}
 	var metadata []catalog.Metadata
-	err := i.store.InTransaction(func(tx library.Transaction) error {
+	err := plan.transaction(func(tx library.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
 		}
-		plan.decisions, err = planImport(plan.candidates, entries, refresh)
+		current := make(importSnapshot)
+		plan.decisions, err = current.decide(tx, plan.candidates, entries, refresh)
 		if err != nil {
 			return err
 		}
-		// 刷新预览沿用同一快照中命中的管理信息；提交时仍以锁内重读的条目为准。
-		for i, decision := range plan.decisions {
-			if decision.Action == catalog.ImportRefresh {
-				index := slices.IndexFunc(entries, func(e catalog.Entry) bool { return e.ID == decision.ID })
-				plan.candidates[i].entry.SetMetadata(entries[index].Metadata())
+		for n, decision := range plan.decisions {
+			if decision.Action != catalog.ImportRefresh {
+				continue
 			}
+			index := slices.IndexFunc(entries, func(e catalog.Entry) bool { return e.ID == decision.ID })
+			if err := plan.inspectTarget(entries[index], current.inspect(tx, entries[index])); err != nil {
+				return err
+			}
+			plan.candidates[n].entry.SetMetadata(entries[index].Metadata())
 		}
 		// 同 API 地址仅用于预览提示，不参与写入判定。
 		if slices.ContainsFunc(plan.decisions, func(d catalog.ImportDecision) bool { return d.Action == catalog.ImportAdd }) {
 			plan.existingServers = make(map[string]bool, len(entries))
-			for _, entry := range entries {
-				_, details, _, err := managed.Reconcile(tx, entry)
-				if err == nil {
-					plan.existingServers[details.Server] = true
+			for _, config := range current {
+				if config.err == nil {
+					plan.existingServers[config.details.Server] = true
 				}
 			}
 		}
@@ -385,14 +398,15 @@ func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []cat
 }
 
 func (i importer) PlanRefresh(ctx context.Context, id string) (result ImportPlan, problems []ImportProblem, err error) {
+	plan := &importPlan{store: i.store, defaults: i.defaults, byID: true, refresh: true}
 	var target catalog.Entry
-	if err := i.store.InTransaction(func(tx library.Transaction) error {
+	if err := plan.transaction(func(tx library.Transaction) error {
 		var err error
 		target, err = managed.Find(tx, id)
-		if err == nil {
-			target, _, _, err = managed.Reconcile(tx, target)
+		if err != nil {
+			return err
 		}
-		return err
+		return plan.inspectTarget(target, inspectConfig(tx, target))
 	}); err != nil {
 		return nil, nil, err
 	}
@@ -409,7 +423,6 @@ func (i importer) PlanRefresh(ctx context.Context, id string) (result ImportPlan
 	default:
 		return nil, nil, errors.New("This entry has no supported import source.")
 	}
-	plan := &importPlan{store: i.store, target: &target}
 	opened, err := source.Open(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -452,12 +465,16 @@ func (p *importPlan) Items() []ImportItem {
 	items := make([]ImportItem, 0, len(p.candidates))
 	for i, item := range p.candidates {
 		decision := p.decisions[i]
-		items = append(items, ImportItem{
-			Context: item.entry.Context, Server: item.details.Server, ExistingID: decision.ID,
+		preview := ImportItem{
+			Context: item.entry.Context, Server: kube.ServerOrigin(item.details.Server), ExistingID: decision.ID,
 			Metadata: item.entry.Metadata(), Action: decision.Action, Reason: decision.Reason,
 			ExistingServer: p.existingServers[item.details.Server],
 			Dependencies:   slices.Clone(item.details.Dependencies),
-		})
+		}
+		if decision.Action == catalog.ImportRefresh {
+			preview.Refresh = p.targets[decision.ID].diff(item.details)
+		}
+		items = append(items, preview)
 	}
 	return items
 }
@@ -475,24 +492,19 @@ func (p *importPlan) EditNew(index int, metadata catalog.Metadata) error {
 
 func (p *importPlan) Commit() (int, error) {
 	var count int
-	err := p.store.InTransaction(func(tx library.Transaction) error {
+	err := p.transaction(func(tx library.Transaction) error {
 		fresh, err := tx.List()
 		if err != nil {
 			return err
 		}
-		if p.target != nil {
-			index := slices.IndexFunc(fresh, func(e catalog.Entry) bool { return e.ID == p.target.ID })
-			if index < 0 || fresh[index].Digest != p.target.Digest ||
-				fresh[index].Context != p.target.Context || fresh[index].Source != p.target.Source {
-				return errors.New("directory changed after preview; re-run import")
-			}
-		} else {
-			decisions, err := planImport(p.candidates, fresh, p.refresh)
+		current := make(importSnapshot)
+		if !p.byID {
+			decisions, err := current.decide(tx, p.candidates, fresh, p.refresh)
 			if err != nil {
 				return err
 			}
 			if !slices.Equal(p.decisions, decisions) {
-				return errors.New("directory changed after preview; re-run import")
+				return errStaleImport
 			}
 		}
 		var changes []library.Change
@@ -507,15 +519,22 @@ func (p *importPlan) Commit() (int, error) {
 				if err != nil {
 					return err
 				}
+				changes = append(changes, library.Change{Entry: item.entry, Data: item.data})
 			case catalog.ImportRefresh:
+				target := p.targets[decision.ID]
 				index := slices.IndexFunc(fresh, func(e catalog.Entry) bool { return e.ID == decision.ID })
-				entry := fresh[index]
-				entry.ReplaceConfig(item.entry.Digest)
-				item.entry = entry
-			default:
-				continue
+				if index < 0 {
+					return errStaleImport
+				}
+				global, err := p.defaults.DefaultReferences(decision.ID)
+				if err != nil {
+					return err
+				}
+				if !target.matches(fresh[index], current.inspect(tx, fresh[index]), global) {
+					return errStaleImport
+				}
+				changes = append(changes, library.NewRefreshChange(fresh[index], target.diskDigest, item.data))
 			}
-			changes = append(changes, library.Change{Entry: item.entry, Data: item.data})
 		}
 		if err := tx.Apply(changes); err != nil {
 			return err
@@ -526,12 +545,72 @@ func (p *importPlan) Commit() (int, error) {
 	return count, err
 }
 
-func planImport(items []candidate, entries []catalog.Entry, refresh bool) ([]catalog.ImportDecision, error) {
+// 每次库事务独立读取，去重、同地址提示和刷新复核复用同一次检查。
+type importSnapshot map[string]inspectedConfig
+
+type inspectedConfig struct {
+	details kube.Details
+	digest  string
+	err     error
+}
+
+func inspectConfig(tx library.Transaction, entry catalog.Entry) inspectedConfig {
+	var config inspectedConfig
+	config.details, config.digest, config.err = managed.InspectCurrent(tx, entry)
+	return config
+}
+
+func (s importSnapshot) inspect(tx library.Transaction, entry catalog.Entry) inspectedConfig {
+	if config, ok := s[entry.ID]; ok {
+		return config
+	}
+	config := inspectConfig(tx, entry)
+	s[entry.ID] = config
+	return config
+}
+
+func (s importSnapshot) decide(tx library.Transaction, items []candidate, entries []catalog.Entry, refresh bool) ([]catalog.ImportDecision, error) {
 	input := make([]catalog.ImportCandidate, 0, len(items))
 	for _, item := range items {
 		input = append(input, catalog.ImportCandidate{
 			Source: item.entry.Source, ExactSource: item.exact, Context: item.entry.Context, Digest: item.entry.Digest, Server: item.details.Server,
 		})
 	}
-	return catalog.PlanImport(input, entries, refresh)
+	// 先按来源和 context 绑定刷新目标。纯刷新只需读取命中的条目。
+	var bound []catalog.ImportDecision
+	var replacements map[string]string
+	if refresh {
+		var err error
+		bound, err = catalog.PlanImport(input, entries, true)
+		if err != nil || !slices.ContainsFunc(bound, func(d catalog.ImportDecision) bool { return d.Action != catalog.ImportRefresh }) {
+			return bound, err
+		}
+		replacements = make(map[string]string)
+		for i, decision := range bound {
+			if decision.Action == catalog.ImportRefresh {
+				replacements[decision.ID] = input[i].Digest
+			}
+		}
+	}
+	// 新来源只与整批提交后仍保留的配置去重，不依赖候选顺序。
+	// 仅改判定副本；原目录和磁盘摘要仍由刷新目标分别复核。
+	retained := slices.Clone(entries)
+	for i, entry := range entries {
+		if digest, ok := replacements[entry.ID]; ok {
+			retained[i].Digest = digest
+		} else if config := s.inspect(tx, entry); config.err == nil {
+			retained[i].Digest = config.digest
+		}
+	}
+	decisions, err := catalog.PlanImport(input, retained, refresh)
+	if err != nil {
+		return nil, err
+	}
+	// 刷新决策的 PreviousDigest 必须保留原目录摘要。
+	for i, decision := range bound {
+		if decision.Action == catalog.ImportRefresh {
+			decisions[i] = decision
+		}
+	}
+	return decisions, nil
 }

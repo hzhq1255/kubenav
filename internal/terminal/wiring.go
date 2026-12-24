@@ -23,7 +23,7 @@ func newApp(home string, store library.Store) app {
 		environment: environment,
 		namespaces:  environment,
 		directory:   directory.New(store),
-		importer:    importconfig.New(home, store),
+		importer:    importconfig.New(home, store, environment),
 		repairer:    importconfig.NewRepairer(home, store),
 		observation: probe.New(store, environment),
 		transfer:    transfer.New(home, store),

@@ -26,7 +26,20 @@ type Change struct {
 	Data   []byte
 	Delete bool
 	// Adopt 只更新目录记录中的摘要，用于接管磁盘上的当前配置；不重写文件。
-	Adopt bool
+	Adopt   bool
+	refresh *refreshPrecondition
+}
+
+type refreshPrecondition struct {
+	id, catalogDigest, diskDigest string
+}
+
+// NewRefreshChange 用于已校验当前受管配置的刷新。目录和磁盘的旧摘要分别复核，
+// 使合法的外部修改和来源刷新只需一次提交，失败时保留原有差异。
+func NewRefreshChange(current catalog.Entry, diskDigest string, data []byte) Change {
+	prior := &refreshPrecondition{id: current.ID, catalogDigest: current.Digest, diskDigest: diskDigest}
+	current.ReplaceConfig(Digest(data))
+	return Change{Entry: current, Data: data, refresh: prior}
 }
 
 type Store struct {

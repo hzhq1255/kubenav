@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -225,6 +226,55 @@ func (w activation) managedOrigin(path string) string {
 }
 
 func (w activation) DefaultID() string { return w.managedOrigin(w.defaultPath()) }
+
+// DefaultReferences 在默认锁和库锁内检查刷新替换的目录项。独立硬链接会保留旧内容，
+// 即使它当前与受管文件共用 inode，刷新也不会影响它。
+func (w activation) DefaultReferences(id string) (bool, error) {
+	path, target := w.defaultPath(), w.store.Path(id)
+	// 刷新目标已经验证存在，缺失或悬空的默认入口不会引用它。
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	dir, err := os.Stat(filepath.Dir(resolved))
+	if err != nil {
+		return false, err
+	}
+	managedDir, err := os.Stat(filepath.Dir(target))
+	if err != nil {
+		return false, err
+	}
+	name, managedName := filepath.Base(resolved), filepath.Base(target)
+	if !os.SameFile(dir, managedDir) || !strings.EqualFold(name, managedName) {
+		return false, nil
+	}
+	if name == managedName {
+		return true, nil
+	}
+	// 两种拼写都可打开时，区分大小写的卷上仍可能存在两个仅大小写不同的硬链接。
+	entries, err := os.ReadDir(filepath.Dir(target))
+	if err != nil {
+		return false, err
+	}
+	var matches int
+	for _, entry := range entries {
+		if strings.EqualFold(entry.Name(), managedName) {
+			matches++
+		}
+	}
+	if matches == 0 {
+		return false, os.ErrNotExist
+	}
+	return matches == 1, nil
+}
 
 // 在同一个快照中读取实际生效的配置并识别所属条目。
 // 全局锁防止软链接切换，库锁保证 client-go 读取受管路径前完成事务恢复。

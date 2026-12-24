@@ -120,7 +120,7 @@ esac
 	put(t, "config", strings.Replace(config("https://fixture.invalid", "unused"), `token: "unused"`, "client-certificate: client.crt, client-key: client.key", 1)+"- name: second\n  context: {cluster: cluster, user: operator}\n")
 	put(t, "cert", "fixture-cert")
 	put(t, "key", "fixture-key")
-	importer := importconfig.New(env.home, env.store).WithSSHHandoff(func(_ context.Context, connect func(int) error) error {
+	importer := newApp(env.home, env.store).importer.WithSSHHandoff(func(_ context.Context, connect func(int) error) error {
 		return connect(-1)
 	})
 	return env, importer, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "fixture", Path: "link/../config"}
