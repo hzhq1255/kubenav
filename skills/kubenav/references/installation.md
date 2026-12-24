@@ -68,7 +68,9 @@ export PATH="$HOME/.local/bin:$PATH"
 
 ## 3. 从源码安装
 
-要求 Go 1.26 或更高版本，常规构建不需要 C 编译器。
+要求 Go 1.26.12 或更高版本，常规构建不需要 C 编译器。
+
+先用 `go version` 检查实际工具链。Go 1.27 分支需使用 1.27.5 或更新补丁才能包含本次安全修复。`go.mod` 不会自动降级较新的编译器；如需与本版发布构建一致，可用 `GOTOOLCHAIN=go1.26.12 make install`，本机缺少该工具链时 Go 可能联网下载。
 
 ```sh
 git clone https://github.com/hzhq1255/kubenav.git
