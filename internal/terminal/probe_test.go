@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -159,6 +160,25 @@ func TestProbeMachineDiagnosticLines(t *testing.T) {
 }
 
 func TestProbeMachineStatusCodes(t *testing.T) {
+	isolate(t)
+	var schema struct {
+		Defs map[string]struct {
+			Properties map[string]struct{ Enum []string }
+		} `json:"$defs"`
+	}
+	if err := json.Unmarshal([]byte(invoke(t, "", "probe", "--schema")), &schema); err != nil {
+		t.Fatal(err)
+	}
+	checkEnum := func(typ, field string, values []string) {
+		t.Helper()
+		enum := schema.Defs[typ].Properties[field].Enum
+		slices.Sort(enum)
+		slices.Sort(values)
+		if !slices.Equal(enum, values) {
+			t.Errorf("%s.%s: Schema %v 与输出 %v 不一致", typ, field, enum, values)
+		}
+	}
+	var services, identities []string
 	for status, code := range map[string]string{
 		kube.Available: "available", kube.Authentication: "authenticationFailed", kube.Forbidden: "permissionDenied",
 		kube.InvalidServiceResponse: "invalidServiceResponse", kube.UnexpectedServiceStatus: "unexpectedServiceStatus",
@@ -166,6 +186,7 @@ func TestProbeMachineStatusCodes(t *testing.T) {
 		kube.Network: "networkUnavailable", kube.ExternalAuth: "externalAuthenticationRequired",
 	} {
 		item := probeObject(probeRow{result: kube.Result{Status: status}})
+		services = append(services, item.Service.Status)
 		if item.Service.Status != code || item.Success != (status == kube.Available) {
 			t.Errorf("服务状态 %q: %+v", status, item)
 		}
@@ -178,10 +199,14 @@ func TestProbeMachineStatusCodes(t *testing.T) {
 		kube.UnexpectedReviewStatus: "unexpectedReviewStatus",
 	} {
 		item := probeObject(probeRow{result: kube.Result{Status: kube.Available, Identity: status}})
+		identities = append(identities, item.Authentication.Status)
 		if item.Authentication.Status != code || item.Success != (status != kube.Authentication) {
 			t.Errorf("认证状态 %q: %+v", status, item)
 		}
 	}
+	checkEnum("machineProbeService", "status", services)
+	checkEnum("machineProbeAuthentication", "status", identities)
+	checkEnum("machineProbeAttempt", "apiVersion", []string{"v1", "v1beta1", "v1alpha1"})
 }
 
 func (p lateCancelProbe) ProbeEntry(context.Context, string, time.Duration) (kube.Result, error) {

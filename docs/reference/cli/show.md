@@ -1,6 +1,6 @@
 # `kubenav show`
 
-> 核对基准：2026-12-23 / 0.4.5 开发工作区
+> 核对基准：2026-12-24 / 0.5.0 V07
 
 选择一个受管条目并输出完整键值详情，包括完整 ID、context 引用、来源和配置路径。命令只读，不探测、不修改条目。
 
@@ -10,9 +10,12 @@
 kubenav show            # 打开选择器
 kubenav show NAME
 kubenav show ID
+kubenav show --schema
 ```
 
 ## 选项
+
+[`show --schema`](help.md#离线-schema) 离线描述单个条目，与 `ls` 数组元素共用定义。不能指定目标、输出格式或其他选项，不打开选择器。
 
 `show NAME|ID -o json|yaml`（长选项 `--output`）输出与 [`ls`](ls.md) 数组元素完全相同的单个对象。必须给完整 ID 或区分大小写的唯一精确名称；缺少目标、重名或仅有标签等模糊匹配时不交互，返回 `1` 且 stdout 为空。配置损坏但目录记录可读时仍返回 `0`，用 `configProblem` 标注。以下交互与排版规则仅适用于人读模式。
 

@@ -31,36 +31,36 @@ func parseCatalogOutput(value string) (catalogOutputFormat, error) {
 }
 
 type catalogMachineEntry struct {
-	ID                string               `json:"id"`
-	Name              string               `json:"name"`
-	Context           string               `json:"context"`
-	Group             string               `json:"group"`
-	Tags              []string             `json:"tags"`
-	Description       string               `json:"description"`
-	Server            string               `json:"server"`
-	Cluster           string               `json:"cluster"`
-	User              string               `json:"user"`
-	Namespace         string               `json:"namespace"`
-	NamespaceImplicit bool                 `json:"namespaceImplicit"`
-	GlobalDefault     bool                 `json:"globalDefault"`
-	Status            string               `json:"status"`
-	ConfigProblem     string               `json:"configProblem"`
-	ConfigPath        string               `json:"configPath"`
-	Source            catalogMachineSource `json:"source"`
-	Probe             catalogMachineProbe  `json:"probe"`
-	Dependencies      []string             `json:"dependencies"`
+	ID                string               `json:"id" jsonschema_description:"Stable identifier of the managed entry."`
+	Name              string               `json:"name" jsonschema_description:"Display name; multiple entries may share a name."`
+	Context           string               `json:"context" jsonschema_description:"Kubeconfig context selected at import."`
+	Group             string               `json:"group" jsonschema_description:"User-assigned group, or an empty string."`
+	Tags              []string             `json:"tags" jsonschema_description:"User-assigned tags, empty when none are set."`
+	Description       string               `json:"description" jsonschema_description:"User-supplied notes, or an empty string."`
+	Server            string               `json:"server" jsonschema_description:"Configured API server URL, not a connectivity check."`
+	Cluster           string               `json:"cluster" jsonschema_description:"Cluster referenced by the managed context."`
+	User              string               `json:"user" jsonschema_description:"Kubeconfig user reference, not a verified identity."`
+	Namespace         string               `json:"namespace" jsonschema_description:"Effective namespace, 'default' when unspecified, or an empty string if the configuration cannot be read."`
+	NamespaceImplicit bool                 `json:"namespaceImplicit" jsonschema_description:"True when the default namespace is implicit rather than explicitly configured."`
+	GlobalDefault     bool                 `json:"globalDefault" jsonschema_description:"Whether the global default points to this entry, independent of session overrides."`
+	Status            string               `json:"status" jsonschema_description:"Service status used by the status filter. Invalid configuration takes precedence over stored history; this is not overall availability."`
+	ConfigProblem     string               `json:"configProblem" jsonschema_description:"Current configuration error, or an empty string when valid."`
+	ConfigPath        string               `json:"configPath" jsonschema_description:"Local path to the managed kubeconfig."`
+	Source            catalogMachineSource `json:"source" jsonschema_description:"Original import location, not the managed copy."`
+	Probe             catalogMachineProbe  `json:"probe" jsonschema_description:"Last saved service observation, not a live check."`
+	Dependencies      []string             `json:"dependencies" jsonschema_description:"External dependencies such as authentication programs, certificate files or a configured proxy. Empty when none are known."`
 }
 
 type catalogMachineSource struct {
-	Kind    string `json:"kind"`
-	Locator string `json:"locator"`
-	Path    string `json:"path"`
+	Kind    string `json:"kind" jsonschema_description:"Import source type, such as file or ssh."`
+	Locator string `json:"locator" jsonschema_description:"Local source path or SSH host."`
+	Path    string `json:"path" jsonschema_description:"Remote source path for SSH, empty for local files."`
 }
 
 type catalogMachineProbe struct {
-	Status  string `json:"status"`
-	Version string `json:"version"`
-	Time    string `json:"time"`
+	Status  string `json:"status" jsonschema_description:"Last saved service status, empty if never probed."`
+	Version string `json:"version" jsonschema_description:"Last observed Kubernetes version, empty if unknown."`
+	Time    string `json:"time" jsonschema_description:"UTC time of the last saved probe in RFC3339Nano format, or an empty string if never probed."`
 }
 
 func writeCatalogMachine(out io.Writer, items []directory.Item, defaultID string, configPath func(string) string, format catalogOutputFormat) error {

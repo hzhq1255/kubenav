@@ -8,26 +8,26 @@ import (
 )
 
 type machineProbe struct {
-	ID             *string                    `json:"id"`
-	Name           string                     `json:"name"`
-	Service        machineProbeService        `json:"service"`
-	Authentication machineProbeAuthentication `json:"authentication"`
-	Success        bool                       `json:"success"`
+	ID             *string                    `json:"id" jsonschema:"nullable" jsonschema_description:"Managed entry ID, or null for external configurations and isolated copies."`
+	Name           string                     `json:"name" jsonschema_description:"Display name of the probe target; not necessarily unique."`
+	Service        machineProbeService        `json:"service" jsonschema_description:"API server availability determined by the version endpoint."`
+	Authentication machineProbeAuthentication `json:"authentication" jsonschema_description:"SelfSubjectReview result, independent of service availability."`
+	Success        bool                       `json:"success" jsonschema_description:"Service available without an explicit authentication failure. Does not prove identity, permissions or successful history persistence."`
 }
 
 type machineProbeService struct {
-	Status  string `json:"status"`
-	Version string `json:"version"`
+	Status  string `json:"status" jsonschema:"enum=available,enum=authenticationFailed,enum=externalAuthenticationRequired,enum=invalidServiceResponse,enum=unexpectedServiceStatus,enum=permissionDenied,enum=tlsError,enum=networkUnavailable,enum=timeout,enum=invalidConfig" jsonschema_description:"Outcome of the version request or configuration validation."`
+	Version string `json:"version" jsonschema_description:"Kubernetes gitVersion, or an empty string if unavailable."`
 }
 
 type machineProbeAuthentication struct {
-	Status   string                `json:"status"`
-	Attempts []machineProbeAttempt `json:"attempts"`
+	Status   string                `json:"status" jsonschema:"enum=notChecked,enum=verified,enum=failed,enum=unverified,enum=unsupported,enum=invalidReviewResponse,enum=reviewServerError,enum=unexpectedReviewStatus,enum=permissionDenied,enum=tlsError,enum=networkUnavailable,enum=timeout,enum=invalidConfig" jsonschema_description:"Identity check outcome. HTTP 401 or an anonymous identity means failed; permission denied does not verify identity."`
+	Attempts []machineProbeAttempt `json:"attempts" jsonschema_description:"Ordered identity review requests; empty when no request was attempted."`
 }
 
 type machineProbeAttempt struct {
-	APIVersion string `json:"apiVersion"`
-	HTTPStatus *int   `json:"httpStatus"`
+	APIVersion string `json:"apiVersion" jsonschema:"enum=v1,enum=v1beta1,enum=v1alpha1" jsonschema_description:"SelfSubjectReview API version attempted."`
+	HTTPStatus *int   `json:"httpStatus" jsonschema:"nullable" jsonschema_description:"HTTP status code, or null when no response was received."`
 }
 
 var probeStatusCodes = map[string]string{

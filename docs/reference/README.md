@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-24 / 0.5.0 V06
+> 核对基准：2026-12-24 / 0.5.0 V07
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -24,7 +24,7 @@
 | `shell` | `commands/activation` | ✅ [shell：编号选择与输入继承](cli/shell.md) |
 | `run` | `commands/activation` | ✅ [run：目标与命令分隔](cli/run.md) |
 | `path` | `catalog`、`library` | ✅ [path](cli/path.md) |
-| `--help`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [帮助和补全](cli/help.md) |
+| `--help`、`--schema`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [帮助、离线 Schema 和补全](cli/help.md) |
 
 ## 模块
 

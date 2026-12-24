@@ -58,6 +58,9 @@ func (a app) cobraRoot() *cobra.Command {
 		a.newRepairCommand(),
 		a.newProbeCommand(), a.newRemoveCommand(), a.newBackupCommand(), a.newRestoreCommand(), a.newTUICommand(),
 	)
+	for name, spec := range schemaCommands {
+		findCommand(root, name).Flags().Bool("schema", false, spec.help)
+	}
 	return root
 }
 

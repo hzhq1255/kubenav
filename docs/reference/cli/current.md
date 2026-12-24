@@ -1,6 +1,6 @@
 # `kubenav current`
 
-> 核对基准：2026-12-17 / 0.4.0 工作区
+> 核对基准：2026-12-24 / 0.5.0 V07
 
 显示当前进程实际生效的 kubeconfig 环境：可能是受管条目，也可能是库外文件或多文件合并结果。无选项时输出键值详情；`--prompt` 和 `--get-*` 是独立的机器输出模式。
 
@@ -9,6 +9,7 @@
 ```sh
 kubenav current
 kubenav current -o json
+kubenav current --schema
 kubenav current --prompt
 kubenav current --get-config-name
 kubenav current --get-context
@@ -21,6 +22,7 @@ kubenav current --get-namespace
 
 | 选项 | 说明 |
 | --- | --- |
+| [`--schema`](help.md#离线-schema) | 离线描述生效环境，不读取实际配置。`entry`、`globalDefault` 必须存在，但可分别为 `null` |
 | `--prompt` | 依次输出显示名称、context、命名空间三行 |
 | `--get-config-name` | 只输出生效配置的显示名称 |
 | `--get-context` | 只输出生效 context 名称 |

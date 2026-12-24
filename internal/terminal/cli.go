@@ -20,6 +20,9 @@ func isTerminal(stream any) bool {
 }
 
 func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
+	if handled, err := offlineSchema(out, args); handled {
+		return err
+	}
 	// 补全元数据不依赖配置库和语言偏好。
 	if len(args) > 1 && args[0] == "__command_metadata" &&
 		((len(args) == 2 && args[1] == "commands") || (len(args) == 3 && args[1] == "flags")) {

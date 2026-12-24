@@ -1,5 +1,7 @@
 # 机器可读输出
 
+从 0.5 起，用对应命令单独加 `--schema` 导出本机版本的 JSON Schema Draft 2020-12，如 `kubenav show --schema`。不传目标、筛选或 `-o`，不会打开配置库或探测集群。用它校验 JSON 或解码后的 YAML。允许为 `null` 不等于可省略字段。
+
 先检查退出码。脚本使用 `ls`、`show`、`current` 和 0.5 起的 `probe` 的 `-o json` 或 `-o yaml`，不要解析默认人读表格或 `probe` 的文本。
 
 - `kubenav probe [NAME|ID] -o json` 或 `kubenav probe --all -o yaml`：指定目标只用完整 ID 或唯一精确名称。按 ID 读取结果数组；库外和独立副本的 `id` 为 `null`。非零退出仍可能有已完成行，先检查 stdout 是否为空，另查 stderr。`success` 不是授权证明；分开核对 `service`、`authentication`。
