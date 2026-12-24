@@ -1,8 +1,10 @@
 # KubeNav 文档
 
-> 核对基准：2026-12-23 / 0.4.5 开发工作区
+> 核对基准：2026-12-24 / 0.5.0 发布准备
 
 首次使用且已有普通 `~/.kube/config`？从[首次接管与回退](guides/first-adoption.md)开始。
+
+升级前先看[迁移与回退](guides/backup-restore.md)。日常使用可查阅[探测与排障](guides/probe-troubleshooting.md)和 [zsh 集成](guides/zsh-integration.md)。
 
 文档按用途分层，避免同一件事写两遍：
 

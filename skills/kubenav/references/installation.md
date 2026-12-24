@@ -11,6 +11,8 @@ kubenav --help
 
 用 `kubenav --help` 和 `kubenav COMMAND -h` 逐项确认当前版本提供的能力。
 
+升级到 0.5 前，先退出旧版 `shell` 会话，等 `run` 结束，并关闭仍在使用该库的旧版进程。
+
 ## 2. 安装发布二进制（推荐）
 
 发布页：<https://github.com/hzhq1255/kubenav/releases>
@@ -161,10 +163,14 @@ plugins+=(kubenav)
 
 ```sh
 kubenav --help
-kubenav ls
+kubenav ls --schema
 ```
 
-`kubenav ls` 会打开或创建配置库；只读列表即可，不必执行切换。
+先用 `kubenav ls --schema` 离线验证，确认能输出 JSON Schema。它不会打开或创建配置库。
+
+确认可以迁移后再执行 `kubenav ls`。0.5 首次正常打开 v1 或 v2 库时，会先生成并验证 `backups/pre-migration-v*-*.tgz`（v1 归档），再将活动库升级到 v3。
+
+回退时保留升级后的库，用旧版程序将迁前归档恢复到另一个空目录。恢复结果只包含快照生成时的数据，快照生成后到回退前的修改不会随之恢复。0.5 的普通备份为 v2 归档，0.3 和 0.4 无法读取。凭据保护和恢复步骤见[安全与恢复](safety.md#安全与恢复)。
 
 ## 常见问题
 
