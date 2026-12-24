@@ -51,7 +51,7 @@ kubenav ls --group platform --tag prod west   # 先筛选，再在结果里搜�
 
 `--status` 使用存储层的英文规范值（如 `available`、`authentication failed`、`not probed`）；中文界面下也可写对应中文标签（如 `可用`、`认证失败`、`未探测`），旧值 `服务可用` 仍等同于 `available`。未知值不报错，只会得到零匹配。
 
-选项要放在搜索词之前：`kubenav ls --group platform west`。写成 `kubenav ls west --group platform` 时，`--group` 会被当作搜索词的一部分。
+选项可以放在搜索词前后：`kubenav ls --group platform west` 与 `kubenav ls west --group platform` 等价。要搜索字面量 `--group`，用 `kubenav ls -- --group`。
 
 ## 给脚本用 JSON / YAML
 
@@ -119,7 +119,7 @@ kubenav ls -o yaml | yq '.[] | select(.status == "available") | .name'
 | 标签与搜索词同时生效 | `kubenav ls --tag prod west` |
 | 隐式命名空间也能匹配 | `kubenav ls --namespace default` |
 | 空结果是合法数组 | `kubenav ls -o json --tag 不存在的标签` |
-| 状态取值 | `kubenav ls --status not probed` |
+| 尚未探测的条目 | `kubenav ls --status 'not probed'` |
 | 条目顺序 | `kubenav ls -o json \| jq -r '.[].name'` |
 
 成功输出（包括空库和零匹配）退出码为 `0`；参数错误（包括不支持的 `--output`）、读取目录或设置失败为 `1`。`ls` 不读取交互输入，因此没有取消退出码。
@@ -128,13 +128,14 @@ kubenav ls -o yaml | yq '.[] | select(.status == "available") | .name'
 
 | 现象 | 原因 |
 | --- | --- |
-| 筛选没生效，反而搜不到东西 | 选项写在了搜索词之后，被当成 `QUERY` 的一部分 |
+| `--status not probed` 搜不到未探测的条目 | `not` 被当作状态，`probed` 成了搜索词。含空格的值要加引号，如 `--status 'authentication failed'` |
 | `--status` 没报错但零匹配 | 未知状态值只得到零结果；核对英文规范值或中文标签 |
 | `--namespace team` 没有命中 | 条目可能使用隐式 `default`；用 `--namespace default` 或查看 `namespaceImplicit` |
 | 脚本解析 `table` 后字段错位 | 人读列宽随终端变化；改用 `-o json`/`-o yaml` |
 
 ## 相关文档
 
+- [探测与排障](probe-troubleshooting.md)：核对服务状态、身份和整体结论
 - [`kubenav ls`](../reference/cli/ls.md)：选项、字段和退出码的完整契约
 - [切换作用域对照](switch-scope.md)：全局默认与实际生效环境的区别
 - [`current`](../reference/cli/current.md)：读取当前实际生效的字段
