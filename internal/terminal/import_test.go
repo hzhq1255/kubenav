@@ -192,18 +192,27 @@ func TestImportPreviewDuplicatesRefreshAndLegacy(t *testing.T) {
 
 func TestSearchAmbiguityAndEffectiveCurrent(t *testing.T) {
 	env := isolate(t)
-	for i, server := range []string{"https://one.example.invalid", "https://two.example.invalid"} {
+	servers := []string{"https://one.example.invalid", "https://two.example.invalid"}
+	for i, server := range servers {
 		path := filepath.Join(env.home, fmt.Sprintf("source-%d", i))
 		put(t, path, config(server, "test-token"))
 		invoke(t, "y\n", "import", "--no-edit", "--name", "Shared", "--group", "blue", "--tags", "west", path)
 	}
 	all := entries(t, env.store)
 	out := invoke(t, "", "ls", "--group", "BLUE", "bl wst")
-	if strings.Count(out, "Shared") != 2 || !strings.Contains(out, "blue") || !strings.Contains(out, "west") || strings.Contains(out, "example.invalid") {
+	if strings.Count(out, "\n  Shared ") != 2 || strings.Count(out, "Group: blue") != 2 || strings.Count(out, "Tags: west") != 2 {
 		t.Fatalf("search by group and tag did not match:\n%s", out)
+	}
+	for _, server := range servers {
+		if strings.Count(out, "API Server: "+server+"\n") != 1 {
+			t.Fatalf("search results must include both matching entries; missing or duplicate API address %q:\n%s", server, out)
+		}
 	}
 	if out := invoke(t, "", "ls", "--group", "other", "bl wst"); strings.Contains(out, "Shared") {
 		t.Fatalf("group filter should exclude nonmatching entries:\n%s", out)
+	}
+	if out := invoke(t, "", "ls", "--group", "BLUE", "bl nonexistent"); strings.Contains(out, "Shared") {
+		t.Fatalf("search should exclude entries that match the group but not the query:\n%s", out)
 	}
 	if out, err := attempt("q\n", "use", "Shared"); !errors.Is(err, errCancelled) || !strings.Contains(out, "Ambiguous") {
 		t.Fatalf("ambiguous name: %v\n%s", err, out)
