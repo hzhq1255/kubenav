@@ -63,11 +63,7 @@ func (u *terminalUI) importSources() {
 			var err error
 			draft, problems, err = collectImport(ctx, sources, source, catalog.Metadata{}, importSelection{
 				choose: func(source string, contexts []importconfig.SourceContext) ([]string, error) {
-					return interact(u, func(done func([]string, error)) {
-						if err := ctx.Err(); err != nil {
-							done(nil, err)
-							return
-						}
+					return interactContext(ctx, u, func(done func([]string, error)) {
 						u.contextDialog(source, contexts, done)
 					})
 				},

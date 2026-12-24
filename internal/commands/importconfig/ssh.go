@@ -108,7 +108,8 @@ func (s *source) bindSSH(ctx context.Context, control *sshControl) error {
 func sshRun(ctx context.Context, ssh, host string, control *sshControl, remoteCommand string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	args := []string{"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-oStrictHostKeyChecking=yes", "-oUpdateHostKeys=no", "-oVerifyHostKeyDNS=no"}
+	// 允许复用已有控制连接，但不能由批量读取创建驻留的主进程。
+	args := []string{"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-oControlMaster=no", "-oControlPersist=no"}
 	if control != nil {
 		args = append(control.readOptions(), "-T")
 	}

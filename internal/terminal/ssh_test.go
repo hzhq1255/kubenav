@@ -5,8 +5,11 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -14,6 +17,75 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 )
+
+func TestSSHBatchParentTermination(t *testing.T) {
+	if os.Getenv("KN_TEST_BATCH_PARENT") == "1" {
+		os.Exit(Execute([]string{"import", "--ssh", "fixture", "--remote-path", "/config"}, os.Stdin, os.Stdout, os.Stderr))
+	}
+	env := isolate(t)
+	ssh := filepath.Join(env.home, "bin", "ssh")
+	put(t, ssh, `#!/bin/sh
+set -eu
+[ "$3" = BatchMode=yes ] || exit 10
+echo $$ > "$HOME/ssh.pid"
+exec /bin/sleep 30
+`)
+	if err := os.Chmod(ssh, 0700); err != nil {
+		t.Fatal(err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestSSHBatchParentTermination$")
+	cmd.Env = []string{"KN_TEST_BATCH_PARENT=1", "HOME=" + env.home, "PATH=" + filepath.Dir(ssh), "KUBENAV_HOME=" + env.root}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if cmd.ProcessState == nil {
+			cancel()
+			_ = cmd.Wait()
+		}
+	}()
+	var pid int
+	for pid == 0 {
+		if ctx.Err() != nil {
+			t.Fatal("非交互 SSH 未启动")
+		}
+		data, err := os.ReadFile(filepath.Join(env.home, "ssh.pid"))
+		if err == nil {
+			pid, _ = strconv.Atoi(strings.TrimSpace(string(data)))
+		}
+		if pid == 0 {
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if pid <= 1 {
+		t.Fatal("模拟 SSH 的 PID 无效")
+	}
+	defer func() {
+		if group, err := syscall.Getpgid(pid); err == nil && group == pid {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	}()
+	// 只通知 CLI，不向它的进程组或已独立建会话的 SSH 发送信号。
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	_ = cmd.Wait()
+	if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+		t.Errorf("CLI 退出后独立 SSH 仍在运行: %v", err)
+	}
+	if ctx.Err() != nil || cmd.ProcessState.ExitCode() != 2 {
+		t.Errorf("期望 CLI 取消退出，得到 %v", cmd.ProcessState)
+	}
+	if len(entries(t, env.store)) != 0 {
+		t.Fatal("终止读取后写入了库")
+	}
+}
 
 // 只接受本次主进程创建的路径。所有读取缺少复用参数或改用直连都会失败。
 func sshSourceFixture(t *testing.T) (sandbox, importconfig.Importer, importconfig.ImportSource) {
@@ -26,7 +98,7 @@ func sshSourceFixture(t *testing.T) (sandbox, importconfig.Importer, importconfi
 set -eu
 [ "$SSH_ASKPASS_REQUIRE" = never ] && [ -z "$SSH_ASKPASS" ] || exit 9
 case "$1" in
-  -M) echo master >> events; echo "$5" > path; : > "$5"; exec /bin/sleep 30;;
+  -M) echo master >> events; echo $$ > master.pid; echo "$5" > path; : > "$5"; exec /bin/sleep 30;;
   -F) [ "$2" = /dev/null ] && [ "$3" = -S ] && [ "$4" = "$(/bin/cat path)" ] && [ -e "$4" ] || exit 10;;
   *) echo fallback >> events; exit 11;;
 esac
@@ -47,8 +119,8 @@ esac
 	put(t, "config", strings.Replace(config("https://fixture.invalid", "unused"), `token: "unused"`, "client-certificate: client.crt, client-key: client.key", 1)+"- name: second\n  context: {cluster: cluster, user: operator}\n")
 	put(t, "cert", "fixture-cert")
 	put(t, "key", "fixture-key")
-	importer := importconfig.New(env.home, env.store).WithSSHHandoff(func(_ context.Context, connect func() error) error {
-		return connect()
+	importer := importconfig.New(env.home, env.store).WithSSHHandoff(func(_ context.Context, connect func(int) error) error {
+		return connect(-1)
 	})
 	return env, importer, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "fixture", Path: "link/../config"}
 }
@@ -138,6 +210,58 @@ func TestSSHSelectionAndOpenFailureReleaseControl(t *testing.T) {
 	}
 }
 
+func TestTUISSHCancelDuringContextSelection(t *testing.T) {
+	env, importer, _ := sshSourceFixture(t)
+	a := testApp(env, english)
+	a.importer = importer
+	d, quit := startTestUI(t, a)
+	d.expect("The library is empty")
+	d.typeText("a")
+	d.expect("Import source", "SSH host")
+	d.press(tcell.KeyDown, tcell.KeyDown, tcell.KeyEnter)
+	d.expect("SSH alias")
+	d.typeText("fixture")
+	d.press(tcell.KeyEnter)
+	d.expect("Remote kubeconfig path")
+	d.typeText("link/../config")
+	d.press(tcell.KeyEnter)
+	d.expect("Select contexts", "shared", "second")
+	// 模拟读取上下文从外部取消，不给弹窗发送 Esc 或 Enter。
+	d.ui.screen.QueueUpdate(func() { d.ui.cancelBusy() })
+	for deadline := time.Now().Add(2 * time.Second); ; {
+		text, _ := d.snapshot()
+		if strings.Contains(text, "Cancelled.") {
+			break
+		}
+		if time.Now().After(deadline) {
+			d.press(tcell.KeyEscape)
+			d.expect("Cancelled.")
+			t.Fatal("取消后仍在等待 context 选择按键")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	d.expect("Cancelled.", "The library is empty")
+	d.forbid("Select contexts", "Write the previewed changes?")
+	checkSSHReads(t, "master bind config")
+	data, err := os.ReadFile("master.pid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil || pid <= 1 || !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+		t.Fatal("取消选择后 SSH 控制进程未回收")
+	}
+	if len(entries(t, env.store)) != 0 {
+		t.Fatal("取消选择后写入了库")
+	}
+	// 确认工作协程已退出，事件循环可以执行下一次操作。
+	d.typeText("a")
+	d.expect("Import source")
+	d.press(tcell.KeyEscape)
+	d.expect("Cancelled.")
+	quit()
+}
+
 type sshTestScreen struct {
 	tcell.Screen
 	events []string
@@ -161,13 +285,36 @@ func (s *sshTestScreen) Resume() error {
 }
 
 func TestTUISSHScreenHandoff(t *testing.T) {
-	for _, mode := range []string{"ok", "suspend", "connect", "resume"} {
+	for _, tc := range []struct {
+		mode, want string
+		fatal      bool
+	}{
+		{"ok", "suspend restore connect restore resume", false},
+		{"no-state", "", false},
+		{"suspend", "suspend", false},
+		{"before", "suspend restore", true},
+		{"connect", "suspend restore connect restore resume", false},
+		{"after", "suspend restore connect restore", true},
+		{"resume", "suspend restore connect restore resume", true},
+	} {
+		mode := tc.mode
 		t.Run(mode, func(t *testing.T) {
 			u, err := newTerminalUI(testApp(isolate(t), english))
 			if err != nil {
 				t.Fatal(err)
 			}
 			s := &sshTestScreen{Screen: tcell.NewSimulationScreen("UTF-8"), fail: mode}
+			if mode != "no-state" {
+				calls := 0
+				u.restoreTerminal = func() error {
+					s.events = append(s.events, "restore")
+					calls++
+					if (mode == "before" && calls == 1) || (mode == "after" && calls == 2) {
+						return errors.New("restore")
+					}
+					return nil
+				}
+			}
 			u.screen.SetScreen(s)
 			done := make(chan error, 1)
 			go func() { done <- u.screen.Run() }()
@@ -177,21 +324,48 @@ func TestTUISSHScreenHandoff(t *testing.T) {
 					t.Error(err)
 				}
 			}()
-			err = u.withSuspendedScreen(t.Context(), func() error {
+			err = u.authenticateSSH(t.Context(), func(int) error {
 				s.events = append(s.events, "connect")
 				if mode == "connect" {
 					return context.Canceled
 				}
 				return nil
 			})
-			want := "suspend connect resume"
-			if mode == "suspend" {
-				want = "suspend"
-			}
-			if strings.Join(s.events, " ") != want || (err == nil) != (mode == "ok") || (u.terminalErr != nil) != (mode == "resume") {
+			if strings.Join(s.events, " ") != tc.want || (err == nil) != (mode == "ok") || (u.terminalErr != nil) != tc.fatal {
 				t.Fatalf("终端交接顺序或返回值异常: %v %v", s.events, err)
 			}
 		})
+	}
+}
+
+func TestTUISSHRestoreFailureStopsAfterCleanup(t *testing.T) {
+	env, _, source := sshSourceFixture(t)
+	u, err := newTerminalUI(testApp(env, english))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.screen.SetScreen(tcell.NewSimulationScreen("UTF-8"))
+	u.restoreTerminal = func() error { return errors.New("restore") }
+	finished := make(chan error, 1)
+	go func() { finished <- u.screen.Run() }()
+	u.screen.QueueUpdate(func() {
+		u.runTask("Import", func() (tuiOutcome, error) {
+			reader := u.backend.importer.WithSSHHandoff(u.authenticateSSH)
+			_, _, err := collectImport(t.Context(), reader, source, catalog.Metadata{}, importSelection{all: true})
+			return tuiOutcome{}, err
+		})
+	})
+	select {
+	case err := <-finished:
+		if err != nil || u.terminalErr == nil {
+			t.Fatalf("恢复失败未终止界面: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		u.screen.Stop()
+		t.Fatal("恢复失败后仍在等待全屏事件")
+	}
+	if _, err := os.Stat("events"); !os.IsNotExist(err) || len(entries(t, env.store)) != 0 {
+		t.Fatal("恢复失败后仍启动了 SSH 或写入库")
 	}
 }
 
@@ -201,18 +375,23 @@ func TestSSHChoiceCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer in.Close()
-	defer out.Close()
 	if (app{stdin: in}).canAuthenticateSSH(out) {
 		t.Fatal("管道允许交互")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	reader := sshChoiceReader{ctx, bufio.NewReader(in), int(in.Fd())}
-	if _, err := out.WriteString("q\n"); err != nil {
+	if _, err := out.WriteString("1\ny\n"); err != nil {
 		t.Fatal(err)
 	}
-	if line, err := bufio.NewReader(reader).ReadString('\n'); err != nil || line != "q\n" {
+	if line, err := bufio.NewReader(reader).ReadString('\n'); err != nil || line != "1\n" {
 		t.Fatal("选择输入读取失败")
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := reader.in.ReadString('\n'); err != nil || line != "y\n" {
+		t.Fatal("写入确认内容发生变化")
 	}
 	cancel()
 	if _, err := reader.Read(make([]byte, 1)); !errors.Is(err, context.Canceled) {

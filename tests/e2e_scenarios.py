@@ -1027,7 +1027,7 @@ def fake_ssh(s):
         f"remote = Path({str(remote)!r})\n"
         f"log = Path({str(calls)!r})\n"
         "assert sys.argv[1:-2] == ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', "
-        "'-oStrictHostKeyChecking=yes', '-oUpdateHostKeys=no', '-oVerifyHostKeyDNS=no', '--']\n"
+        "'-oControlMaster=no', '-oControlPersist=no', '--']\n"
         "host, command = sys.argv[-2:]\n"
         "tool, option, path, *rest = shlex.split(command)\n"
         "quoted = \"'\" + path.replace(\"'\", \"'\\\\''\") + \"'\"\n"

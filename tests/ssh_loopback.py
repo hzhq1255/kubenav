@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """V01 定向验收：python3 -B tests/ssh_loopback.py [--fixture-only]。
 
-仅用已缓存的 x/crypto v0.58.0、系统 OpenSSH 客户端和 tmux；不修改根模块或 CI。
+使用 tests/testdata 独立模块的已缓存依赖、系统 OpenSSH 客户端和 tmux。
 回环端只提供合成文件，真实 sshd、外部主机与终端恢复故障另行验收。
 """
 
@@ -20,23 +20,24 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 from e2e import Failure, ROOT, Sandbox, find_tool, prepare_binary, require, run_process
-from e2e_scenarios import IMPORT, SECRET, fixture
+from e2e_scenarios import IMPORT, SECRET, dismiss_message, fixture
 
 ARGS = ("import", "--no-edit", "--ssh", "fixture", "--remote-path", "source/config")
 PROMPT = "fixture@127.0.0.1's password:"
+TRUST = "Are you sure you want to continue connecting"
 READS = ["directory", "config", "ca", "token"]
 
 
 def build_server(s):
     go = find_tool("go")
+    module = ROOT / "tests/testdata"
     cache, modules = subprocess.check_output(
-        [go, "env", "GOCACHE", "GOMODCACHE"], cwd=ROOT, text=True,
-        env=dict(os.environ, GOENV="off", GOTOOLCHAIN="local", GOPROXY="off")).splitlines()
+        [go, "env", "GOCACHE", "GOMODCACHE"], cwd=module, text=True,
+        env=dict(os.environ, GOENV="off", GOTOOLCHAIN="local", GOWORK="off", GOPROXY="off")).splitlines()
     env = dict(s.env, GOENV="off", GOTOOLCHAIN="local", GOWORK="off", GOPROXY="off",
-               GOSUMDB="off", GOCACHE=cache, GOMODCACHE=modules, CGO_ENABLED="0")
-    (s.root / "go.mod").write_text("module loopback\n\ngo 1.26.0\n\nrequire golang.org/x/crypto v0.58.0\n")
-    result = run_process([go, "build", "-mod=mod", "-o", "server",
-                          ROOT / "tests/testdata/ssh_loopback.go"], cwd=s.root, env=env, timeout=180)
+               GOCACHE=cache, GOMODCACHE=modules, CGO_ENABLED="0")
+    result = run_process([go, "build", "-mod=readonly", "-o", s.root / "server", "."],
+                         cwd=module, env=env, timeout=180)
     require(result.returncode == 0, "离线构建 SSH 夹具失败，请检查本机 Go 缓存")
 
 
@@ -72,8 +73,7 @@ def install_client(s, port):
     User fixture
     UserKnownHostsFile "{s.root}/known"
     GlobalKnownHostsFile /dev/null
-    StrictHostKeyChecking yes
-    UpdateHostKeys no
+    HashKnownHosts no
     IdentityAgent none
     IdentitiesOnly yes
     IdentityFile "{s.root}/identity"
@@ -87,6 +87,9 @@ def install_client(s, port):
     wrapper.write_text(f'''#!/bin/sh
 cd {shlex.quote(str(s.root))} || exit 1
 ssh={shlex.quote(ssh)}
+case "$*" in
+    *StrictHostKeyChecking*|*UpdateHostKeys*|*VerifyHostKeyDNS*|*BatchMode=no*) exit 1 ;;
+esac
 case "$1" in
     -F)
         [ "$2" = /dev/null ] && [ "$3" = -S ] && [ "$5" = -oBatchMode=yes ] &&
@@ -101,7 +104,7 @@ case "$1" in
         exec "$ssh" "$@" ;;
     -M)
         [ "$2" = -N ] && [ "$3" = -T ] && [ "$4" = -S ] || exit 1
-        echo "$$ $5" >> masters ;;
+        echo "$$ $5 $PPID" >> masters ;;
 esac
 exec "$ssh" -F ./client "$@"
 ''')
@@ -155,6 +158,16 @@ def enter_password(s, password):
     s.keys("main", "Enter")
 
 
+def answer_host(s, serial, answer, occurrence=1):
+    # TUI 暂停后主屏还留着上次的提示，按本次 kubenav 命令中的出现次数区分。
+    def prompted():
+        output = s.capture("main", history=True).partition(f"\n__BEGIN_{serial}__\n")[2]
+        return output.count(TRUST) == occurrence and "yes/no" in output.rpartition(TRUST)[2]
+
+    until(prompted, "未出现 OpenSSH 主机信任确认")
+    s.input("main", answer)
+
+
 def run(options):
     with tempfile.TemporaryDirectory(dir=ROOT / "tests", prefix="v.") as directory:
         root = Path(directory)
@@ -177,8 +190,13 @@ def run(options):
                 try:
                     s.shell()
                     start = len(events(s))
+                    known = root / "known"
+                    trusted = known.read_bytes()
+                    known.write_bytes(b"")
                     serial = s.start("ssh -S none fixture \"cd -P './source/' && pwd -P\"")
+                    answer_host(s, serial, "yes")
                     s.wait("main", PROMPT, command=serial)
+                    s.check(known.read_bytes() == trusted, "OpenSSH 默认询问信任并写入合成主机密钥")
                     enter_password(s, password)
                     s.finish(serial, expected=("/physical",), absent=(password,))
                     check_events(s, start, ["connect", "password", "authenticated", "directory", "closed"])
@@ -192,10 +210,27 @@ def snapshot(s):
     return {p.relative_to(s.library): p.read_bytes() for p in s.library.rglob("*") if p.is_file()}
 
 
+def master(s):
+    return (s.root / "masters").read_text().splitlines()[-1].split()
+
+
+def check_foreground(s, *, ssh):
+    # 仅检查本次包装器记录的子进程和它的调用方，不读取进程参数或环境。
+    pid, _, app = master(s)
+    result = run_process([find_tool("ps"), "-p", app, "-o", "pgid=,tpgid="], env=s.env, cwd=s.root)
+    require(result.returncode == 0, "无法读取 KubeNav 进程组和终端前台组")
+    group, foreground = result.stdout.decode().split()
+    if ssh:
+        s.check(group != pid and foreground == pid and os.getpgid(int(pid)) == int(pid),
+                "认证时独立的 OpenSSH 进程组持有终端前台")
+    else:
+        s.check(group == foreground, "认证后已将终端前台交回 KubeNav")
+
+
 def check_closed(s, start, reads=READS, auth=True, password=True):
     expected = ["connect"] + ["password"] * password + ["authenticated"] * auth + reads + ["closed"]
     check_events(s, start, expected)
-    pid, socket = (s.root / "masters").read_text().splitlines()[-1].split()
+    pid, socket, _ = master(s)
     try:
         os.kill(int(pid), 0)
     except ProcessLookupError:
@@ -218,13 +253,36 @@ def saved(s, namespace, original=None):
     return entry
 
 
-def cli(s, password, namespace, refresh=False):
+def unknown_host(s):
+    known = s.root / "known"
+    known.write_bytes(b"")
+    s.cli("ls")
+    original = snapshot(s)
+    start = len(events(s))
+    s.cli(*ARGS, stdin=b"yes\ny\n", code=1, expected=("SSH read failed",), absent=(TRUST, PROMPT, SECRET))
+    check_events(s, start, ["connect", "closed"])
+    s.check(not known.read_bytes() and snapshot(s) == original, "非交互未知主机不读取管道确认、不记住、不写库")
+    start = len(events(s))
+    serial = s.start(ARGS)
+    answer_host(s, serial, "no")
+    s.finish(serial, code=1, expected=("SSH connection failed",), absent=(PROMPT, IMPORT, SECRET))
+    check_closed(s, start, [], auth=False, password=False)
+    s.check(not known.read_bytes() and snapshot(s) == original, "CLI 拒绝未知主机后未记住且未写库")
+
+
+def cli(s, password, namespace, trusted, refresh=False):
     source(s, namespace)
     start = len(events(s))
     serial = s.start((*ARGS, "--refresh") if refresh else ARGS)
-    s.wait("main", PROMPT, command=serial)
+    if not refresh:
+        answer_host(s, serial, "yes")
+    output = s.wait("main", PROMPT, command=serial)
+    check_foreground(s, ssh=True)
+    s.check(output.count(TRUST) == (0 if refresh else 1) and (s.root / "known").read_bytes() == trusted,
+            "CLI 记住已接受的主机密钥，刷新时不重复询问")
     enter_password(s, password)
     s.wait("main", IMPORT, command=serial)
+    check_foreground(s, ssh=False)
     check_closed(s, start)
     s.input("main", "y")
     s.finish(serial, expected=("Saved 1 entries",), absent=(password, SECRET))
@@ -263,10 +321,11 @@ def failures(s, password):
         elif mode != "changed":
             s.wait("main", PROMPT, command=serial)
             if mode == "cancel":
+                check_foreground(s, ssh=True)
                 s.keys("main", "C-c")
             else:
                 enter_password(s, password if mode == "cut" else "wrong")
-        s.finish(serial, code=2 if mode == "cancel" else 1, absent=(IMPORT, password, SECRET))
+        s.finish(serial, code=2 if mode == "cancel" else 1, absent=(TRUST, IMPORT, password, SECRET))
         check_closed(s, start, ["directory"] if mode == "cut" else [], mode == "cut",
                      mode in ("reject", "cut"))
         if mode == "cut":
@@ -278,33 +337,54 @@ def failures(s, password):
             (s.root / mode).unlink()
 
 
-def tui(s, password):
-    s.command('export KUBENAV_HOME="$PWD/tui-library"')
-    s.library = s.root / "tui-library"
-    prompts = s.capture("main", history=True).count(PROMPT)
-    serial = s.start(("tui",))
-    s.wait("main", "The library is empty", screen=True)
+def tui_ssh_import(s):
     s.keys("main", "a")
     s.wait("main", "Import source", "SSH host", screen=True)
     s.keys("main", "Down", "Down", "Enter")
     s.wait("main", "SSH alias", screen=True)
     s.input("main", "fixture")
     s.wait("main", "Remote kubeconfig path", screen=True)
+    s.input("main", "source/config")
+
+
+def tui(s, password):
+    s.command('export KUBENAV_HOME="$PWD/tui-library"')
+    s.library = s.root / "tui-library"
+    known = s.root / "known"
+    trusted = known.read_bytes()
+    known.write_bytes(b"")
+    prompts = s.capture("main", history=True).count(PROMPT)
+    serial = s.start(("tui",))
+    s.wait("main", "The library is empty", screen=True)
+    original = snapshot(s)
+    start = len(events(s))
+    tui_ssh_import(s)
+    answer_host(s, serial, "no")
+    # 暂停全屏时主屏可能露出 CLI 的同名错误，需等 TUI 错误弹窗一并恢复。
+    s.wait("main", "SSH connection failed", "Enter / Esc Close", screen=True)
+    check_foreground(s, ssh=False)
+    check_closed(s, start, [], auth=False, password=False)
+    s.check(not known.read_bytes() and snapshot(s) == original, "TUI 拒绝未知主机后未记住且未写库")
+    dismiss_message(s, "main")
     entry = None
     for namespace in ("third", "cancelled", "fourth"):
         source(s, namespace)
         start = len(events(s))
         if entry is None:
-            s.input("main", "source/config")
+            tui_ssh_import(s)
+            answer_host(s, serial, "yes", occurrence=2)
         else:
             s.keys("main", "R")
         # 暂停全屏会露出上一次的口令提示；必须等待新增的一条，避免把口令发到回显中的终端。
         prompts += 1
         until(lambda: s.capture("main", history=True).count(PROMPT) == prompts, "未出现新的 SSH 口令提示")
+        check_foreground(s, ssh=True)
+        s.check(known.read_bytes() == trusted, "TUI 使用已接受的合成主机密钥")
         if namespace == "cancelled":
             original = snapshot(s)
             s.keys("main", "C-c")
             s.wait("main", "Cancelled.", "1/1 contexts", screen=True)
+            check_foreground(s, ssh=False)
             check_closed(s, start, [], auth=False, password=False)
             s.check(snapshot(s) == original, "TUI 中断认证后返回原列表且不写库")
             continue
@@ -313,20 +393,34 @@ def tui(s, password):
             s.wait("main", "Management info", "Context: lab", screen=True)
             s.keys("main", "Tab", "Tab", "Tab", "Tab", "Enter")
         s.wait("main", "Import preview" if entry is None else "Refresh preview", "> Cancel", screen=True)
+        check_foreground(s, ssh=False)
         check_closed(s, start)
         s.keys("main", "Down", "Enter")
         s.wait("main", "Saved 1 entries", "1/1 contexts", screen=True)
         entry = saved(s, namespace, entry)
+    original = snapshot(s)
+    changed = (s.root / "changed").read_bytes()
+    known.write_bytes(changed)
+    start = len(events(s))
+    s.keys("main", "R")
+    s.wait("main", "SSH connection failed", "Enter / Esc Close", screen=True)
+    check_foreground(s, ssh=False)
+    check_closed(s, start, [], auth=False, password=False)
+    s.check(known.read_bytes() == changed and snapshot(s) == original, "TUI 主机密钥变化不覆盖信任文件和原库")
+    known.write_bytes(trusted)
+    dismiss_message(s, "main")
     s.keys("main", "q")
-    s.finish(serial, absent=(password, SECRET))
+    output = s.finish(serial, absent=(password, SECRET))
+    s.check(output.count(TRUST) == 2, "TUI 仅拒绝和首次接受时询问，后续刷新不再询问")
 
 
 def exercise(s, password):
     known = (s.root / "known").read_bytes()
     s.command("saved_tty=$(stty -g)")
-    cli(s, password, "first")
+    unknown_host(s)
+    cli(s, password, "first", known)
     entry = saved(s, "first")
-    cli(s, password, "second", refresh=True)
+    cli(s, password, "second", known, refresh=True)
     saved(s, "second", entry)
     failures(s, password)
     tui(s, password)

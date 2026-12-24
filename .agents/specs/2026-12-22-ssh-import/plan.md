@@ -19,7 +19,7 @@
 
 `importconfig` 把一次 SSH 来源打开到 `OpenSource.prepare` 完成视为同一次读取。主文件、所选 context 的引用文件共用连接。`collectImport` 和 `PlanRefresh` 都要在打开成功后登记释放；打开中途失败由创建者清理。选择取消、无候选、读取失败也走释放。草稿只保留候选数据，不带连接进入写入确认。网络请求和等待用户输入期间不占库锁。
 
-1. `terminal` 判断输入、交互输出和控制终端是否可用。无交互条件时沿用 `BatchMode=yes`；不从管道、确认输入或 GUI askpass 获取密码。交互只允许在导入和刷新建连阶段，落地时同步修订[编码规则](../../../docs/coding-rules.md)的非交互边界。主机密钥必须已受信任，不自动接受或改写信任文件。
+1. `terminal` 判断输入、交互输出和控制终端是否可用。无交互条件时沿用 `BatchMode=yes`；不从管道、确认输入或 GUI askpass 获取密码。交互只允许在导入和刷新建连阶段，落地时同步修订[编码规则](../../../docs/coding-rules.md)的非交互边界。主机信任按 OpenSSH 配置处理。默认首次连接由用户核对指纹并选择是否记住；不代答、不自行编辑信任文件。
 2. `importconfig` 接受窄的终端交接能力，负责 OpenSSH 参数、连接和清理。CLI 在前台交接；TUI 通过事件循环暂停全屏输入、恢复终端模式，再运行建连步骤，结束后恢复界面和选中项。不得在 `cancellable` 后台任务里争读键盘。Ctrl-C、超时、恢复失败都终止本次操作，不能继续确认。
 3. 交互建连使用本次专有 `0700` 短目录、唯一控制套接字和受监管的 OpenSSH 主进程，不复用用户的控制路径。以控制连接就绪检查为准，不用固定等待。后续文件读取只走该连接，禁止断线后另行认证或直连回退；保留参数转义、读取超时及每文件 16 MiB 上限。密码由 OpenSSH 读取，程序不接收、不记录。关闭时仅终止本次主进程，限时等待、回收子进程，再移除私有目录。
 
@@ -104,7 +104,7 @@
 | 验收 ID | 验收条件 | 证据 |
 | --- | --- | --- |
 | V01-AC01 | A · F02：CLI/TUI 导入和刷新由 OpenSSH 认证一次，主文件与引用共用连接；免密仍可用，非交互不等待 | go:terminal.TestSSHImportAndRefreshShareControl go:terminal.TestTUISSHScreenHandoff go:commands/importconfig.TestSSHControlLifecycle e2e:fake-ssh |
-| V01-AC02 | 拒绝、断连、取消及超时均清理临时资源，保留原库和用户连接，不保存密码或更改 SSH 信任配置 | go:commands/importconfig.TestSSHControlHandoff go:commands/importconfig.TestSSHControlFailure go:terminal.TestSSHSelectionAndOpenFailureReleaseControl go:terminal.TestSSHChoiceCancellation go:terminal.TestTUISSHImportCancellationStopsRead |
+| V01-AC02 | 拒绝、断连、取消及超时均清理临时资源，保留原库和用户连接，不保存密码，主机信任由 OpenSSH 处理 | go:commands/importconfig.TestSSHControlHandoff go:commands/importconfig.TestSSHControlFailure go:commands/importconfig.TestSSHControlStopsProxyGroup go:terminal.TestSSHSelectionAndOpenFailureReleaseControl go:terminal.TestSSHChoiceCancellation go:terminal.TestTUISSHImportCancellationStopsRead go:terminal.TestSSHBatchParentTermination go:terminal.TestTUISSHCancelDuringContextSelection go:terminal.TestTUISSHRestoreFailureStopsAfterCleanup |
 | V02-AC01 | A · 本地、SSH、备份和恢复按真实文件系统解析软链接与父目录，引用基准正确，旧来源仍可刷新 | go:terminal.TestImportSymlinkParent go:terminal.TestBrokenSymlinkParent go:terminal.TestBackupRestoreSymlinkParent go:terminal.TestImportRotatedLinkPrefersStoredLocator go:terminal.TestImportOpenPinsSymlinkParent go:terminal.TestSSHStoredPathLiteralAndCleanAlias go:terminal.TestSSHRejectsUnsafePhysicalDirectory go:terminal.TestImportExecEquivalentParent go:terminal.TestInaccessibleParentRejected go:catalog.TestImportPrefersExactSourceBeforeCleanAlias go:catalog.TestImportRejectsAmbiguousSourceSpellings go:terminal.TestImportRejectsSourceAliasAfterPreview go:terminal.TestSSHAbsoluteRootParentMatchesOldSource e2e:fake-ssh |
 | V03-AC01 | B · 损坏 YAML、context 不符或引用失效时先预览，确认后复核、备份原件再修复，保留 ID 和管理信息 | - |
 | V03-AC02 | 取消、候选不符、并发修改或备份失败不覆盖原件，事务中断可恢复 | - |

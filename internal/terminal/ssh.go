@@ -34,13 +34,18 @@ func sshContext(ctx context.Context) (context.Context, context.CancelFunc) {
 
 func (a app) collectCLIImport(request importRequest) (importconfig.ImportDraft, []importconfig.ImportProblem, error) {
 	ctx := context.Background()
-	if request.source.Kind == importconfig.SSHHost && a.canAuthenticateSSH(a.console.out) {
+	if request.source.Kind == importconfig.SSHHost {
+		// 批量读取也会创建独立会话；只向 CLI 发信号时必须通过上下文回收 SSH。
 		var stop context.CancelFunc
 		ctx, stop = sshContext(ctx)
 		defer stop()
-		a.importer = a.importer.WithSSHHandoff(authenticateSSH)
-		// 连接存活期间也要能中断编号选择，避免 Ctrl-C 留下控制目录。
-		a.console.in = bufio.NewReader(sshChoiceReader{ctx, a.console.in, int(a.stdin.(*os.File).Fd())})
+		if a.canAuthenticateSSH(a.console.out) {
+			a.importer = a.importer.WithSSHHandoff(authenticateSSH)
+		}
+		// 监听信号期间，终端和管道中的编号选择都必须可中断。
+		if in, ok := a.stdin.(*os.File); ok {
+			a.console.in = bufio.NewReader(sshChoiceReader{ctx, a.console.in, int(in.Fd())})
+		}
 	}
 	return collectImport(ctx, a.importer, request.source, request.metadata,
 		importSelection{names: request.contexts, all: request.all, choose: a.chooseContexts})
@@ -69,10 +74,19 @@ func (r sshChoiceReader) Read(p []byte) (int, error) {
 			break
 		}
 	}
-	return r.in.Read(p)
+	// 临时选择器不能预读留给原 console 的写入确认。
+	return menuInput{r.in}.Read(p)
 }
 
-func authenticateSSH(ctx context.Context, connect func() error) error {
+func restoreSSHState(fd int, state *term.State) error {
+	group, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP)
+	if err != nil || group != unix.Getpgrp() {
+		return errors.New("cannot restore SSH foreground process group")
+	}
+	return term.Restore(fd, state)
+}
+
+func authenticateSSH(ctx context.Context, connect func(int) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -86,9 +100,9 @@ func authenticateSSH(ctx context.Context, connect func() error) error {
 	if err != nil {
 		return errors.New("cannot save terminal state for SSH authentication")
 	}
-	err = connect()
+	err = connect(fd)
 	// 超时强制终止 OpenSSH 时，它可能来不及恢复回显。
-	if term.Restore(fd, state) != nil {
+	if restoreSSHState(fd, state) != nil {
 		return errors.New("cannot restore terminal after SSH authentication")
 	}
 	return err
@@ -105,14 +119,14 @@ func (u *terminalUI) readSource(ctx context.Context, kind importconfig.SourceKin
 	return read(ctx, importer)
 }
 
-func (u *terminalUI) authenticateSSH(ctx context.Context, connect func() error) error {
-	return u.withSuspendedScreen(ctx, func() error { return authenticateSSH(ctx, connect) })
-}
-
-func (u *terminalUI) withSuspendedScreen(ctx context.Context, foreground func() error) error {
+func (u *terminalUI) authenticateSSH(ctx context.Context, connect func(int) error) error {
 	var err error
 	u.screen.QueueUpdate(func() {
 		if err = ctx.Err(); err != nil {
+			return
+		}
+		if u.restoreTerminal == nil {
+			err = errors.New("cannot save terminal state for SSH authentication")
 			return
 		}
 		// tview.Application.Suspend 不返回 Resume 的错误，必须在事件循环里分别检查。
@@ -121,8 +135,16 @@ func (u *terminalUI) withSuspendedScreen(ctx context.Context, foreground func() 
 			err = errors.New("cannot suspend terminal for SSH authentication")
 			return
 		}
-		err = foreground()
-		if s.Resume() != nil {
+		// 暂停成功不保证底层终端已恢复。失败时不能输入密码，也不能把异常状态保存为下一次退出的基准。
+		if u.restoreTerminal() != nil {
+			u.terminalErr = errors.New("cannot restore terminal before SSH authentication")
+			err = u.terminalErr
+			return
+		}
+		if err = ctx.Err(); err == nil {
+			err = connect(u.ttyFD)
+		}
+		if u.restoreTerminal() != nil || s.Resume() != nil {
 			u.terminalErr = errors.New("cannot restore terminal after SSH authentication")
 			err = u.terminalErr
 		}

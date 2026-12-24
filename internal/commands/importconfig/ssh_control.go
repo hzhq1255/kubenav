@@ -5,20 +5,24 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
-// SSHHandoff 仅由确认可交互的终端提供。交出前台后同步调用一次 connect，
-// 恢复终端后再返回。取消、建连或恢复失败都应返回错误。
-type SSHHandoff func(ctx context.Context, connect func() error) error
+// SSHHandoff 仅由确认可交互的终端提供。同步调用一次 connect，控制终端描述符
+// 只在调用期间借给启动器切换前台进程组，应用不从中读取认证输入。
+type SSHHandoff func(ctx context.Context, connect func(ttyFD int) error) error
 
 type sshControl struct {
 	dir       string
 	process   *os.Process
 	done      chan struct{}
+	groupErr  error
 	closeOnce sync.Once
 	closeErr  error
 }
@@ -29,9 +33,21 @@ func openSSHControl(ctx context.Context, ssh, host string, handoff SSHHandoff) (
 		return nil, errors.New("SSH authentication requires an interactive terminal")
 	}
 	var control *sshControl
-	err := handoff(ctx, func() error {
+	err := handoff(ctx, func(ttyFD int) (err error) {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if ttyFD >= 0 {
+			group, e := unix.IoctlGetInt(ttyFD, unix.TIOCGPGRP)
+			if e != nil || group != unix.Getpgrp() {
+				return errors.New("SSH authentication requires an interactive terminal")
+			}
+			// 建连失败时先回收仍在读终端的进程，再把前台交还给调用者。
+			defer func() {
+				if restoreSSHForeground(ttyFD, group) != nil {
+					err = errors.New("cannot restore SSH foreground process group")
+				}
+			}()
 		}
 		// OpenSSH 还要在套接字名后追加随机后缀。避免长路径和 ControlPath 展开。
 		root := os.TempDir()
@@ -43,7 +59,7 @@ func openSSHControl(ctx context.Context, ssh, host string, handoff SSHHandoff) (
 			return errors.New("cannot create private SSH control directory")
 		}
 		c := &sshControl{dir: dir, done: make(chan struct{})}
-		if err := c.connect(ctx, ssh, host); err != nil {
+		if err := c.connect(ctx, ssh, host, ttyFD); err != nil {
 			// 交还终端前必须停止仍在等待输入的认证进程。
 			return errors.Join(err, c.Close())
 		}
@@ -69,14 +85,20 @@ func sshEnvironment() []string {
 	return append(os.Environ(), "SSH_ASKPASS_REQUIRE=never", "SSH_ASKPASS=")
 }
 
-func (c *sshControl) connect(ctx context.Context, ssh, host string) error {
-	// 保留前台进程组，OpenSSH 自行从 /dev/tty 认证。标准流不接入应用。
+func (c *sshControl) connect(ctx context.Context, ssh, host string, ttyFD int) error {
+	// 主机信任、跳板和认证由 OpenSSH 按用户配置处理。
 	cmd := exec.Command(ssh, "-M", "-N", "-T", "-S", c.dir+"/m",
-		"-oControlPersist=no", "-oForkAfterAuthentication=no", "-oBatchMode=no",
-		"-oStrictHostKeyChecking=yes", "-oUpdateHostKeys=no", "-oVerifyHostKeyDNS=no",
+		"-oControlPersist=no",
+		// 旧版不识别该选项；支持它的客户端仍须覆盖配置中的后台派生设置。
+		"-oIgnoreUnknown=ForkAfterAuthentication", "-oForkAfterAuthentication=no",
 		"-oClearAllForwardings=yes", "-oPermitLocalCommand=no", "-oAddKeysToAgent=no",
 		"-oConnectTimeout=10", "--", host)
 	cmd.Env = sshEnvironment()
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if ttyFD >= 0 {
+		// 在 exec 前切到独立前台组，避免代理先读终端而收到 SIGTTIN。
+		cmd.SysProcAttr.Foreground, cmd.SysProcAttr.Ctty = true, ttyFD
+	}
 	if err := cmd.Start(); err != nil {
 		return errors.New("cannot start SSH control connection")
 	}
@@ -84,6 +106,10 @@ func (c *sshControl) connect(ctx context.Context, ssh, host string) error {
 	go func() {
 		// 主进程正常关闭也可能返回 255；就绪由控制协议判定。
 		_ = cmd.Wait()
+		// 主进程退出时立即清理同组代理，不能等到用户完成选择后再按旧 PID 发信号。
+		if e := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); e != nil && e != syscall.ESRCH {
+			c.groupErr = errors.New("cannot stop SSH proxy processes")
+		}
 		close(c.done)
 	}()
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
@@ -95,7 +121,7 @@ func (c *sshControl) connect(ctx context.Context, ssh, host string) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-c.done:
-			// 同一前台进程组的 Ctrl-C 可能先于终端的取消通知到达子进程。
+			// 认证期间只有 SSH 前台进程组直接收到 Ctrl-C。
 			if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && status.Signal() == syscall.SIGINT {
 				return context.Canceled
 			}
@@ -114,6 +140,15 @@ func (c *sshControl) connect(ctx context.Context, ssh, host string) error {
 	}
 }
 
+func restoreSSHForeground(fd, group int) error {
+	// 从后台收回终端时，内核默认会向调用组发送 SIGTTOU。仅在 ioctl 期间忽略。
+	if !signal.Ignored(syscall.SIGTTOU) {
+		signal.Ignore(syscall.SIGTTOU)
+		defer signal.Reset(syscall.SIGTTOU)
+	}
+	return unix.IoctlSetPointerInt(fd, unix.TIOCSPGRP, group)
+}
+
 // 复用时不再加载用户配置。仅指定 -S 和 BatchMode 仍可能在断线后免密直连。
 func (c *sshControl) readOptions() []string {
 	return []string{"-F", os.DevNull, "-S", c.dir + "/m", "-oBatchMode=yes", "-oProxyCommand=/usr/bin/false"}
@@ -122,7 +157,7 @@ func (c *sshControl) readOptions() []string {
 func (c *sshControl) Close() error {
 	c.closeOnce.Do(func() {
 		if c.process != nil {
-			// 先让 OpenSSH 恢复回显并退出，只向本次启动的进程发信号。
+			// 先让 OpenSSH 有机会正常退出并通知代理，等待协程负责清理同组残留。
 			_ = c.process.Signal(syscall.SIGTERM)
 			select {
 			case <-c.done:
@@ -135,6 +170,7 @@ func (c *sshControl) Close() error {
 					return
 				}
 			}
+			c.closeErr = c.groupErr
 		}
 		if err := os.RemoveAll(c.dir); err != nil {
 			c.closeErr = errors.New("cannot remove private SSH control directory")

@@ -61,6 +61,15 @@ jobs:
           make tools
           make tools-check
           go mod download
+      - name: Verify SSH loopback fixture dependencies
+        working-directory: tests/testdata
+        env:
+          GOWORK: 'off'
+        run: |
+          go mod download
+          go mod verify
+          go list -mod=readonly -deps ./... > /dev/null
+          git diff --exit-code -- go.mod go.sum
       - run: make security
       - uses: actions/upload-artifact@v7
         if: always()

@@ -35,7 +35,7 @@ func (a app) newImportCommand() *cobra.Command {
 	return flagCommand("import [FILE]", "Select contexts, edit, preview, confirm", func(fs *flag.FlagSet) func([]string) error {
 		var request importRequest
 		legacy := fs.Bool("legacy", false, "Read old ~/.kube/config-* files")
-		host := fs.String("ssh", "", "Read via OpenSSH; password prompts require a TTY")
+		host := fs.String("ssh", "", "OpenSSH handles host trust and authentication; prompts require a TTY")
 		fs.StringVar(&request.source.Path, "remote-path", "", "Remote kubeconfig path (requires --ssh)")
 		fs.BoolVar(&request.refresh, "refresh", false, "Refresh matching source and context in place")
 		fs.BoolVar(&request.all, "all-contexts", false, "Import all contexts")

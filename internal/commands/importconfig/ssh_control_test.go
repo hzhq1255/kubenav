@@ -36,6 +36,9 @@ case "$1" in
       reject) echo synthetic-secret >&2; exit 255;;
       interrupt) kill -INT $$; exit 255;;
       stubborn) trap '' TERM; : > waiting; exec /bin/sleep 30;;
+      proxy)
+        (trap '' TERM INT; : > proxy.ready; exec /bin/sleep 30) > proxy.pipe &
+        echo $! > proxy.pid;;
     esac
     : > "$5"
     exec /bin/sleep 30;;
@@ -43,6 +46,7 @@ case "$1" in
     [ "$2" = /dev/null ] && [ "$3" = -S ] && [ -e "$4" ] || exit 255
     [ "$5" = -oBatchMode=yes ] && [ "$6" = -oProxyCommand=/usr/bin/false ] || exit 5
     [ "$7" = -O ] && [ "$8" = check ] || exit 6
+    if [ "${MODE:-}" = proxy ] && [ ! -e proxy.ready ]; then exit 1; fi
     if [ ! -e "$4.checked" ]; then : > "$4.checked"; exit 1; fi
     if [ "${MODE:-}" = blocked ]; then exec /bin/sleep 30; fi;;
   *) exit 7;;
@@ -54,7 +58,8 @@ esac
 	return "./ssh"
 }
 
-func foregroundSSH(_ context.Context, connect func() error) error { return connect() }
+// 假进程也独占进程组，但测试不交接运行 go test 的真实终端。
+func foregroundSSH(_ context.Context, connect func(int) error) error { return connect(-1) }
 
 func checkControlCleanup(t *testing.T) {
 	t.Helper()
@@ -108,8 +113,24 @@ func TestSSHControlLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, option := range []string{"-T", "-oControlPersist=no", "-oForkAfterAuthentication=no", "-oStrictHostKeyChecking=yes", "-oUpdateHostKeys=no", "-oVerifyHostKeyDNS=no", "-oBatchMode=no", "-oClearAllForwardings=yes", "-oPermitLocalCommand=no", "-oAddKeysToAgent=no", "--", "fixture"} {
-		if !slices.Contains(strings.Fields(string(args)), option) {
+	options := strings.Fields(string(args))
+	ignore := slices.Index(options, "-oIgnoreUnknown=ForkAfterAuthentication")
+	if ignore < 0 || ignore >= slices.Index(options, "-oForkAfterAuthentication=no") {
+		t.Error("旧版客户端必须在解析前只忽略不支持的 ForkAfterAuthentication")
+	}
+	if strings.Count(string(args), "IgnoreUnknown") != 1 {
+		t.Error("不得放宽其他未知配置项")
+	}
+	if slices.Contains(options, "-G") || slices.Contains(options, "-F") {
+		t.Fatal("认证应使用原生 SSH 配置")
+	}
+	for _, key := range []string{"StrictHostKeyChecking", "UpdateHostKeys", "VerifyHostKeyDNS", "CheckHostIP", "KnownHostsFile", "BatchMode", "ProxyJump", "ProxyCommand"} {
+		if strings.Contains(string(args), key) {
+			t.Errorf("不应覆盖 OpenSSH 原生配置: %s", key)
+		}
+	}
+	for _, option := range []string{"-T", "-oControlPersist=no", "-oForkAfterAuthentication=no", "-oClearAllForwardings=yes", "-oPermitLocalCommand=no", "-oAddKeysToAgent=no", "--", "fixture"} {
+		if !slices.Contains(options, option) {
 			t.Errorf("缺少参数 %s", option)
 		}
 	}
@@ -134,11 +155,62 @@ func TestSSHControlLifecycle(t *testing.T) {
 	checkControlCleanup(t)
 }
 
+func TestSSHControlStopsProxyGroup(t *testing.T) {
+	ssh := controlFixture(t)
+	t.Setenv("MODE", "proxy")
+	// 仅代理持有写端，读到 EOF 即可证明其已退出，不依赖系统何时回收孤儿进程。
+	if err := syscall.Mkfifo("proxy.pipe", 0600); err != nil {
+		t.Fatal(err)
+	}
+	fd, err := syscall.Open("proxy.pipe", syscall.O_RDONLY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	c, err := openSSHControl(ctx, ssh, "fixture", foregroundSSH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	data, err := os.ReadFile("proxy.pid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil || pid <= 1 {
+		t.Fatal("无效代理 PID")
+	}
+	group, err := syscall.Getpgid(pid)
+	if err != nil || group != c.process.Pid || group == syscall.Getpgrp() {
+		t.Fatal("代理未进入独立 SSH 进程组")
+	}
+	var b [1]byte
+	if _, err := syscall.Read(fd, b[:]); err != syscall.EAGAIN {
+		t.Fatal("代理未持有写端")
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		n, err := syscall.Read(fd, b[:])
+		if n == 0 && err == nil {
+			break
+		}
+		if err != syscall.EAGAIN || ctx.Err() != nil {
+			t.Fatal("SSH 退出后同组代理仍持有写端")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	checkControlCleanup(t)
+}
+
 func TestSSHControlHandoff(t *testing.T) {
 	ssh := controlFixture(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	for _, handoff := range []SSHHandoff{nil, func(context.Context, func() error) error { return context.Canceled }} {
+	for _, handoff := range []SSHHandoff{nil, func(context.Context, func(int) error) error { return context.Canceled }} {
 		if c, err := openSSHControl(ctx, ssh, "fixture", handoff); err == nil || c != nil {
 			t.Fatal("未交接就启动认证")
 		}
@@ -147,8 +219,8 @@ func TestSSHControlHandoff(t *testing.T) {
 		t.Fatal("启动了主进程")
 	}
 	restore := errors.New("restore failed")
-	c, err := openSSHControl(ctx, ssh, "fixture", func(_ context.Context, connect func() error) error {
-		if err := connect(); err != nil {
+	c, err := openSSHControl(ctx, ssh, "fixture", func(_ context.Context, connect func(int) error) error {
+		if err := connect(-1); err != nil {
 			return err
 		}
 		return restore
@@ -170,7 +242,7 @@ func TestSSHControlFailure(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), limit)
 			defer cancel()
-			c, err := openSSHControl(ctx, ssh, "fixture", func(_ context.Context, connect func() error) error {
+			c, err := openSSHControl(ctx, ssh, "fixture", func(_ context.Context, connect func(int) error) error {
 				if mode == "stubborn" {
 					go func() {
 						for ctx.Err() == nil {
@@ -182,7 +254,7 @@ func TestSSHControlFailure(t *testing.T) {
 						}
 					}()
 				}
-				err := connect()
+				err := connect(-1)
 				checkControlCleanup(t)
 				return err
 			})
