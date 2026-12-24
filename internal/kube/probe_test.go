@@ -267,10 +267,14 @@ func TestProbeParentCancellationAtEachIOBoundary(t *testing.T) {
 func TestProbeParentCanceledDuringRequestHasNoResult(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		cancel()
+		// 在探测返回前不结束处理，否则隐式的空 200 响应可能先于取消到达。
+		<-release
 	}))
 	defer server.Close()
+	defer close(release)
 	config, err := Parse([]byte(testProbeConfig(server.URL)))
 	if err != nil {
 		t.Fatal(err)
