@@ -76,11 +76,11 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	states := make(map[string]string)
 	for _, line := range strings.Split(out, "\n") {
 		fields := strings.Fields(line)
-		if len(fields) >= 2 && (fields[0] == "allowed" || fields[0] == "rejected") {
-			states[fields[0]] = fields[len(fields)-1]
+		if len(fields) >= 3 && (fields[0] == "allowed" || fields[0] == "rejected") {
+			states[fields[0]] = strings.Join(fields[2:], " ")
 		}
 	}
-	if states["allowed"] != "available" || states["rejected"] != "unavailable" ||
+	if states["allowed"] != "available" || states["rejected"] != "authentication failed" ||
 		strings.Count(out, "Kubernetes version: v1.35.0") != 2 || strings.Count(out, "API Server: "+server.URL) != 2 ||
 		strings.Contains(invoke(t, "", "ls", "--status", kube.Authentication), "rejected") || requests.Load() != count {
 		t.Fatalf("list failed to show stored results without live requests: %s", out)

@@ -1183,9 +1183,9 @@ def probe_cases(s, api, cluster):
     listing = s.command(("ls", "--status", "available"), expected=("denied", "forbidden", "slow", "24", "probe"),
                         absent=("tls", SECRET))
     rows = [line.split() for line in listing.splitlines()]
-    s.check(["denied", "lab", "unavailable", version, server] in rows and
+    s.check(["denied", "lab", "authentication", "failed", version, server] in rows and
             ["*", "allowed", "lab", "available", version, server] in rows,
-            "宽屏列表按整体结论显示可用性，保留全局标记，历史版本和 API 地址排在最后")
+            "宽屏列表显示认证失败原因，保留全局标记，历史版本和 API 地址排在最后")
     s.command(("show", allowed), expected=("available", "v1.35.7"))
     verify_requests(begin)
     library_before = s.config_files()

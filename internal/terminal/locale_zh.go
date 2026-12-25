@@ -130,6 +130,7 @@ var zhCN = map[string]string{
 	"Availability is based on probes from the past 24 hours.": "可用性参考过去 24 小时内的探测结果。",
 	"Run kubenav probe NAME|ID for details.":                  "运行 kubenav probe 名称或ID 查看详情。",
 	"unknown":                                                 "未知",
+	"last: %s":                                                "上次：%s",
 	"unavailable":                                             "不可用",
 
 	"The library is empty. Add an entry with kubenav import.": "配置库为空。使用 kubenav import 添加条目。",
