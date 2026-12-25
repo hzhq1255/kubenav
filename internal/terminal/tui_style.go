@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 	"github.com/rivo/tview"
 )
 
@@ -43,8 +45,8 @@ func (theme tuiTheme) cursor(focused bool) string {
 	return "  "
 }
 
-func tuiCopy(lang language, en, zh string) string {
-	if lang == simplifiedChinese {
+func tuiCopy(lang locale.Language, en, zh string) string {
+	if lang == locale.SimplifiedChinese {
 		return zh
 	}
 	return en
@@ -52,10 +54,10 @@ func tuiCopy(lang language, en, zh string) string {
 
 func (u *terminalUI) label(key string) string {
 	if key == "Search" {
-		return u.backend.lang.text("Search: ")
+		return u.backend.lang.Text("Search: ")
 	}
 	l := u.backend.lang
-	return l.text(key) + tuiCopy(l, ": ", "：")
+	return l.Text(key) + tuiCopy(l, ": ", "：")
 }
 
 func tuiText() *tview.TextView {
@@ -85,7 +87,7 @@ func tuiWrap(text string, width int) []string {
 	width = max(2, width)
 	var lines []string
 	for {
-		line, rest := splitCells(text, width)
+		line, rest := render.Split(text, width)
 		lines = append(lines, line)
 		if rest == "" {
 			return lines
@@ -101,7 +103,7 @@ func tuiPack(items []string, width int) []string {
 		switch {
 		case line == "":
 			line = item
-		case cellWidth(line+"  ·  "+item) <= width:
+		case render.Width(line+"  ·  "+item) <= width:
 			line += "  ·  " + item
 		default:
 			lines = append(lines, line)
@@ -143,7 +145,7 @@ func (u *terminalUI) documentText(doc tuiDocument, width int) string {
 	add := func(text string, role uiRole, prefix, continuation string) {
 		text = display(text)
 		for {
-			line, rest := splitCells(text, max(2, width-cellWidth(prefix)))
+			line, rest := render.Split(text, max(2, width-render.Width(prefix)))
 			lines = append(lines, prefix+u.theme.paint(line, role))
 			if rest == "" {
 				return
@@ -164,7 +166,7 @@ func (u *terminalUI) documentText(doc tuiDocument, width int) string {
 		}
 		for _, f := range section.fields {
 			label := u.label(f.label)
-			if cellWidth(label) > min(width/3, width-26) {
+			if render.Width(label) > min(width/3, width-26) {
 				add(strings.TrimSpace(label), uiPlain, uiIndent, uiIndent)
 				add(orDash(f.value), f.role, uiIndent+uiIndent, uiIndent+uiIndent)
 			} else {

@@ -9,6 +9,8 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/protocol"
 	"github.com/spf13/cobra"
 )
 
@@ -24,9 +26,9 @@ func (a app) shortcutEnv(args []string) error {
 			return flagSyntax
 		}
 		u := newCLIUI(a.out, a.lang)
-		u.heading(a.lang.text("Zsh shortcut only"))
-		writeHelpLine(u, uiIndent, "-e, --env [NAME|ID]", a.lang.text("Set KUBECONFIG in this shell (shared file)"))
-		writeHelpLine(u, uiIndent, "--unset", a.lang.text("Clear KUBECONFIG in this shell"))
+		u.heading(a.lang.Text("Zsh shortcut only"))
+		writeHelpLine(u, uiIndent, "-e, --env [NAME|ID]", a.lang.Text("Set KUBECONFIG in this shell (shared file)"))
+		writeHelpLine(u, uiIndent, "--unset", a.lang.Text("Clear KUBECONFIG in this shell"))
 		return nil
 	case "unset":
 		if len(args) != 0 {
@@ -91,7 +93,7 @@ func (a app) switchDefault(target activation.SwitchTarget) error {
 		return err
 	}
 	if adopted {
-		newCLIUI(a.console.out, a.lang).note(a.lang.text("Config changed; switching will use the current file."), uiWarning)
+		newCLIUI(a.console.out, a.lang).note(a.lang.Text("Config changed; switching will use the current file."), uiWarning)
 	}
 	entry, err := a.environment.SwitchDefault(target)
 	if err == nil {
@@ -117,9 +119,9 @@ func (a app) switchNotice(id string, relative kube.RelativeReferences) string {
 		return ""
 	}
 	if strings.ContainsRune(env, os.PathListSeparator) {
-		return a.lang.text("This shell still uses the KUBECONFIG list. Check kubenav current.")
+		return a.lang.Text("This shell still uses the KUBECONFIG list. Check kubenav current.")
 	}
-	notice := a.lang.text("KUBECONFIG still overrides the global default in this shell.")
+	notice := a.lang.Text("KUBECONFIG still overrides the global default in this shell.")
 	// 插件只导出受管路径，没有来源标记。即使完全匹配，也只能给条件式建议。
 	if filepath.Dir(env) != filepath.Dir(target) {
 		return notice
@@ -130,7 +132,7 @@ func (a app) switchNotice(id string, relative kube.RelativeReferences) string {
 	}
 	for _, entry := range entries {
 		if env == a.directory.ConfigPath(entry.ID) {
-			return notice + " " + a.lang.text("If you used your zsh shortcut with -e, use the same shortcut with --unset.")
+			return notice + " " + a.lang.Text("If you used your zsh shortcut with -e, use the same shortcut with --unset.")
 		}
 	}
 	return notice
@@ -189,8 +191,8 @@ func (a app) newCurrentCommand() *cobra.Command {
 			return flagSyntax
 		}
 		if cmd.Flags().Changed("output") {
-			format, err := parseCatalogOutput(*output)
-			if err != nil || format == catalogOutputTable {
+			format, err := protocol.ParseFormat(*output)
+			if err != nil || format == protocol.Table {
 				return flagSyntax
 			}
 			return a.currentMachine(format)
@@ -211,13 +213,13 @@ func (a app) newCurrentCommand() *cobra.Command {
 	return cmd
 }
 
-func (a app) currentMachine(format catalogOutputFormat) error {
+func (a app) currentMachine(format protocol.Format) error {
 	env := os.Getenv("KUBECONFIG")
 	cur, err := a.environment.Current(env)
 	if err != nil {
 		return err
 	}
-	return writeMachine(a.out, currentObject(cur), format)
+	return protocol.Write(a.out, protocol.Current(cur), format)
 }
 
 func (a app) current(mode currentOutput) error {
@@ -280,29 +282,29 @@ func (a app) current(mode currentOutput) error {
 	return nil
 }
 
-func currentDetailFields(lang language, active activation.Current, defaultID string, fromEnv bool) (string, [][]detailField) {
+func currentDetailFields(lang locale.Language, active activation.Current, defaultID string, fromEnv bool) (string, [][]detailField) {
 	d := active.Details
-	scope := []detailField{field("Scope", lang.text("Outside the library"))}
+	scope := []detailField{field("Scope", lang.Text("Outside the library"))}
 	if active.Managed != nil {
 		scope = []detailField{field("Managed entry", active.Managed.Name), field("ID", active.Managed.ID)}
 	}
-	origin := lang.text("Global default")
+	origin := lang.Text("Global default")
 	if fromEnv {
 		origin = "KUBECONFIG"
 	}
 	if active.Scope == "session" {
-		origin = lang.text("Isolated shell")
+		origin = lang.Text("Isolated shell")
 	}
 	if active.Scope == "run" {
-		origin = lang.text("Isolated command")
+		origin = lang.Text("Isolated command")
 	}
 	scope = append(scope, field("Activation", origin))
 	defaultValue := defaultID
 	switch {
 	case defaultID == "":
-		defaultValue = lang.text("Outside the library or unset")
+		defaultValue = lang.Text("Outside the library or unset")
 	case active.Managed != nil && active.Managed.ID == defaultID:
-		defaultValue = lang.text("Matches the effective entry")
+		defaultValue = lang.Text("Matches the effective entry")
 	}
 	scope = append(scope, field("Global default", defaultValue))
 	if active.Managed != nil {
@@ -313,7 +315,7 @@ func currentDetailFields(lang language, active activation.Current, defaultID str
 	var sources []detailField
 	if len(active.Sources) > 0 {
 		for i, source := range active.Sources {
-			sources = append(sources, field(fmt.Sprintf(lang.text("Config source %d"), i+1), source))
+			sources = append(sources, field(fmt.Sprintf(lang.Text("Config source %d"), i+1), source))
 		}
 	}
 	sources = append(sources, field("Effective context from", active.ContextSource), field("Cluster from", active.ClusterSource))

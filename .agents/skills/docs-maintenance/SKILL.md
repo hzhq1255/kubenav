@@ -9,13 +9,15 @@ description: Keep KubeNav's specification docs in sync with the implementation. 
 
 ## 文档地图
 
+按[开发手册](../../../docs/development.md)定位模块。每个生产 Go 包对应一个模块目录，模块 README 链接源码和本模块页面。命令契约同时登记在模块和总索引。界面变化时按渲染归属核对[视觉基线](../../../docs/modules/terminal/visual/README.md)和样式测试。
+
 | 位置 | 写什么 | 不写什么 |
 | --- | --- | --- |
 | `docs/README.md` | 读者路径、写作约定、维护顺序 | 具体命令行为 |
 | `docs/architecture.md` | 核心域、包职责、依赖方向、用例边界、兼容契约 | 单个命令的参数细节 |
 | `docs/coding-rules.md` | 实现方式、安全边界、验证要求 | 对外行为 |
-| `docs/reference/cli/<命令>.md` | 一个子命令的语法、行为、输出、退出码、副作用与错误 | 跨命令的重复规则、计划 |
-| `docs/reference/modules/<包>.md` | 一个包的职责、边界、不变量、接口与常见改动 | 命令用法、未实现的设想 |
+| `docs/modules/<模块>/<命令>.md` | 一个子命令的语法、行为、输出、退出码、副作用与错误 | 跨命令的重复规则、计划 |
+| `docs/modules/<模块>/README.md` | 一个包的职责、边界、不变量、接口与常见改动 | 命令用法、未实现的设想 |
 | `docs/guides/<场景>.md` | 用户要完成什么、怎么做、如何验证、常见失败 | 完整错误文案表 |
 | `docs/release.md` | SemVer 判定与发布流程 | 功能行为 |
 
@@ -34,10 +36,10 @@ description: Keep KubeNav's specification docs in sync with the implementation. 
 
 | 改动 | 必须更新 |
 | --- | --- |
-| 新增或修改子命令、选项、退出码、stdout 格式、副作用 | `docs/reference/cli/<命令>.md`；在 `docs/reference/README.md` 标为 ✅；用法变化时同步 `README.md` |
+| 新增或修改子命令、选项、退出码、stdout 格式、副作用 | `docs/modules/<模块>/<命令>.md`；在 `docs/modules/README.md` 标为 ✅；用法变化时同步 `README.md` |
 | 命令新增拒绝条件、兼容旧值或回退路径 | 对应契约页的「错误与边界」；影响跨版本时同步架构的兼容契约 |
-| 包职责、依赖方向、写入或锁边界变化 | 先改 `docs/architecture.md`，再同步 `docs/reference/modules/<包>.md` |
-| 新增包或拆分命令包 | `docs/reference/README.md` 的模块/命令表；`architecture.md` 的包职责与命令归属 |
+| 包职责、依赖方向、写入或锁边界变化 | 先改 `docs/architecture.md`，再同步 `docs/modules/<模块>/README.md` |
+| 新增包或拆分命令包 | `docs/modules/README.md` 的模块/命令表；`architecture.md` 的包职责与命令归属 |
 | 用户工作流变化（旧做法不再正确） | 更新或新增 `docs/guides/` 页面，并登记到 `docs/guides/README.md` |
 | 机器协议、持久化格式、备份格式变化 | 契约页 + `architecture.md` 兼容契约 + `CHANGELOG.md` |
 | 纯修复，行为不变 | 只需 `CHANGELOG.md`；除非原文档描述有误 |
@@ -60,10 +62,10 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 
 | 变更区域 | 复核重点 |
 | --- | --- |
-| `internal/terminal` 的 CLI 参数、输出、选择器或 TUI | `docs/reference/cli/*`；界面规则变化同步 `docs/design.md` |
-| `internal/commands/*`、`internal/catalog`、`internal/managed`、`internal/library`、`internal/kube`、`internal/backup`、`internal/localfs` | `docs/architecture.md` 和对应 `docs/reference/modules/*` |
+| `internal/terminal` 的 CLI 参数、输出、选择器或 TUI | 对应命令契约和 `docs/modules/terminal/visual/`；界面规则变化同步 `docs/design.md` |
+| `internal/commands/*`、`internal/catalog`、`internal/managed`、`internal/library`、`internal/kube`、`internal/backup`、`internal/localfs` | `docs/architecture.md` 和对应模块的 README |
 | 用户工作流、新增场景或旧做法不再正确 | `docs/guides/*` 和 `docs/guides/README.md` |
-| 新增、删除命令、模块或页面 | `docs/reference/README.md`、`docs/README.md`、索引和相对链接 |
+| 新增、删除命令、模块或页面 | `docs/modules/README.md`、`docs/README.md`、索引和相对链接 |
 | 仅内部重构、构建或测试改动，无行为变化 | 在交付说明中写明「无需更新契约」，不能默认跳过 |
 
 复核结果至少说明：
@@ -73,7 +75,7 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 - 没有更新时，为什么用户可观察行为没有变化；
 - `check_docs.py` 的实际结果。
 
-`check_docs.py` 只检查链接、索引和核对基准，不能判断语义是否正确；命令、选项、输出和退出码仍要对照实现与测试。代码有变化但 docs 没有变化时，明确指出缺口，不要为了“有 docs diff”而写空泛页面或把计划写进契约。
+`check_docs.py` 检查包与模块映射、链接、索引和核对基准；命令、选项、输出和退出码仍要对照实现与测试。代码有变化但 docs 没有变化时，说明原因。
 
 ## 审计现有页面
 
@@ -166,7 +168,7 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 
 ## 索引与状态
 
-- `docs/reference/README.md` 的命令表和模块表就是覆盖清单。写完一页把 ⏳ 改成 ✅，并检查链接指向真实文件。
+- `docs/modules/README.md` 的命令表和模块表就是覆盖清单。写完一页把 ⏳ 改成 ✅，并检查链接指向真实文件。
 - 新增页面必须同时登记到索引；没有索引的页面视为孤儿。
 - 每页顶部的「核对基准」在行为变化时更新，不要只看文件修改时间。
 

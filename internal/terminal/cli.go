@@ -9,6 +9,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 	"golang.org/x/term"
 )
 
@@ -48,14 +49,14 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	lang := english
+	lang := locale.English
 	if !shellDataCommand(args) && !(len(args) > 0 && args[0] == "path") {
 		lang, err = loadLanguage(configRoot)
 		if err != nil {
 			return err
 		}
 	}
-	defer func() { err = lang.localize(err) }()
+	defer func() { err = lang.Localize(err) }()
 
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		helpRoot := (app{}).cobraRoot()

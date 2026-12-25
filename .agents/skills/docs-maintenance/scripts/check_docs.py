@@ -2,7 +2,7 @@
 """校验 docs/ 的索引完整性和相对链接。
 
 检查项：
-1. reference/cli、reference/modules、guides 下的页面都登记在各自索引中；
+1. 源码包与模块入口一一对应，模块、视觉基线和场景手册均可从索引进入；
 2. docs/ 内的相对 Markdown 链接可以解析到真实文件；
 3. 契约页和手册带有「核对基准」。
 
@@ -17,16 +17,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 DOCS = ROOT / "docs"
-
-# 子目录 -> 索引文件
-INDEXED_DIRS = {
-    DOCS / "reference" / "cli": DOCS / "reference" / "README.md",
-    DOCS / "reference" / "modules": DOCS / "reference" / "README.md",
-    DOCS / "guides": DOCS / "guides" / "README.md",
-}
-
-# 需要标注核对基准的目录
-BASELINE_DIRS = [DOCS / "reference" / "cli", DOCS / "reference" / "modules", DOCS / "guides"]
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
@@ -53,37 +43,63 @@ def check_links(errors: list[str]) -> None:
                 errors.append(f"{page.relative_to(ROOT)}: 链接不存在 -> {raw}")
 
 
+def source_modules(root: Path) -> dict[Path, Path]:
+    # 按源码目录而非当前平台的编译结果枚举，保留其他平台的包。
+    packages = {}
+    for base in (root / "cmd", root / "internal"):
+        for source in base.rglob("*.go"):
+            parts = source.relative_to(base).parts
+            if source.name.endswith("_test.go") or any(
+                p.startswith((".", "_")) or p in {"vendor", "testdata"} for p in parts
+            ):
+                continue
+            key = source.parent.relative_to(root if base.name == "cmd" else base)
+            packages[key] = source.parent
+    return packages
+
+
 def check_indexes(errors: list[str]) -> None:
-    for directory, index in INDEXED_DIRS.items():
-        if not directory.is_dir():
+    modules = DOCS / "modules"
+    catalog = modules / "README.md"
+    packages = source_modules(ROOT)
+    required = {DOCS / "README.md": {catalog, DOCS / "development.md", DOCS / "guides/README.md"},
+                catalog: set()}
+    for key, src in packages.items():
+        entry = modules / key / "README.md"
+        required[catalog].add(entry)
+        required[entry] = {src}
+
+    for page in markdown_files(modules):
+        if page == catalog:
             continue
+        folder = page.parent
+        if folder.name == "visual":
+            required.setdefault(folder.parent / "README.md", set()).add(folder / "README.md")
+            folder = folder.parent
+        if folder.relative_to(modules) not in packages:
+            errors.append(f"{page.relative_to(ROOT)}: 无对应源码包")
+            continue
+        if page.name != "README.md":
+            required.setdefault(page.parent / "README.md", set()).add(page)
+            if page.parent == folder and page.stem not in {"design", "testing"}:
+                required[catalog].add(page)
+
+    guides = DOCS / "guides"
+    required[guides / "README.md"] = set(markdown_files(guides)) - {guides / "README.md"}
+    for index, targets in required.items():
         if not index.is_file():
             errors.append(f"{index.relative_to(ROOT)}: 缺少索引文件")
             continue
-        index_text = index.read_text(encoding="utf-8")
-        linked: set[Path] = set()
-        for raw in LINK_RE.findall(index_text):
-            target = strip_target(raw)
-            if not target or SCHEME_RE.match(target):
-                continue
-            linked.add((index.parent / target).resolve())
-        for page in markdown_files(directory):
-            if page.name == "README.md":
-                continue
-            if page.resolve() not in linked:
-                errors.append(f"{page.relative_to(ROOT)}: 未登记在 {index.relative_to(ROOT)}")
+        linked = {(index.parent / strip_target(raw)).resolve()
+                  for raw in LINK_RE.findall(index.read_text(encoding="utf-8"))}
+        for target in sorted(targets - linked):
+            errors.append(f"{target.relative_to(ROOT)}: 未登记在 {index.relative_to(ROOT)}")
 
 
 def check_baselines(errors: list[str]) -> None:
-    for directory in BASELINE_DIRS:
-        if not directory.is_dir():
-            continue
-        for page in markdown_files(directory):
-            if page.name == "README.md":
-                continue
-            text = page.read_text(encoding="utf-8")
-            if "核对基准：" not in text:
-                errors.append(f"{page.relative_to(ROOT)}: 缺少「核对基准」")
+    for page in markdown_files(DOCS):
+        if "核对基准：" not in page.read_text(encoding="utf-8"):
+            errors.append(f"{page.relative_to(ROOT)}: 缺少「核对基准」")
 
 
 def main() -> int:

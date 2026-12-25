@@ -5,6 +5,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 func onlyRefreshItems(items []importconfig.ImportItem) bool {
@@ -14,7 +15,7 @@ func onlyRefreshItems(items []importconfig.ImportItem) bool {
 }
 
 // 刷新展示受管条目及其保存的来源，而不是本次命令输入的别名或预填的管理信息。
-func refreshPreview(l language, item importconfig.ImportItem) ([]detailField, []string) {
+func refreshPreview(l locale.Language, item importconfig.ImportItem) ([]detailField, []string) {
 	diff := item.Refresh
 	fields := []detailField{field("Context", item.Context), field("ID", item.ExistingID)}
 	if diff.Source.Kind == string(importconfig.SSHHost) {
@@ -31,21 +32,21 @@ func refreshPreview(l language, item importconfig.ImportItem) ([]detailField, []
 		field("API Server after", diff.After.Server),
 		field("Namespace before", namespaceLabel(l, diff.Before.Namespace, diff.Before.NamespaceImplicit)),
 		field("Namespace after", namespaceLabel(l, diff.After.Namespace, diff.After.NamespaceImplicit)),
-		field("Global default", l.text(global)),
+		field("Global default", l.Text(global)),
 	)
 	if len(item.Dependencies) > 0 {
-		fields = append(fields, field("Dependencies", l.dependencies(item.Dependencies)))
+		fields = append(fields, field("Dependencies", l.Dependencies(item.Dependencies)))
 	}
 	var notes []string
 	if diff.PathChanged {
-		notes = append(notes, l.text("The API Server path will change."))
+		notes = append(notes, l.Text("The API Server path will change."))
 	}
 	if diff.AffectsShared {
-		notes = append(notes, l.text("Terminals that directly reference this file will use the updated configuration."))
+		notes = append(notes, l.Text("Terminals that directly reference this file will use the updated configuration."))
 	}
-	notes = append(notes, l.text("Existing shell and run copies stay unchanged."), l.text("Keeps the entry ID and management info."))
+	notes = append(notes, l.Text("Existing shell and run copies stay unchanged."), l.Text("Keeps the entry ID and management info."))
 	if diff.ClearsHistory {
-		notes = append(notes, l.text("Refreshing clears the previous probe result."))
+		notes = append(notes, l.Text("Refreshing clears the previous probe result."))
 	}
 	return fields, notes
 }

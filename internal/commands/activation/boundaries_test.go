@@ -113,8 +113,8 @@ func TestRefreshPlanStaysBoundToSelectedID(t *testing.T) {
 	if err := remove.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if count, err := plan.Commit(); count != 0 || err == nil {
-		t.Fatalf("删除后的刷新应拒绝提交: count=%d, err=%v", count, err)
+	if result, err := plan.Commit(); len(result.IDs) != 0 || err == nil {
+		t.Fatalf("删除后的刷新应拒绝提交: count=%d, err=%v", len(result.IDs), err)
 	}
 	entries, err := directory.New(store).Entries()
 	if err != nil || len(entries) != 1 || entries[0].ID == selected.ID || entries[0].Digest != selected.Digest {

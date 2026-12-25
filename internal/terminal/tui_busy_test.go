@@ -9,6 +9,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 type tuiGatedEditDirectory struct {
@@ -31,7 +32,7 @@ func (d tuiGatedEditDirectory) Edit(original catalog.Entry, updated catalog.Meta
 }
 
 func TestEditFooter(t *testing.T) {
-	for _, lang := range []language{english, simplifiedChinese} {
+	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		env, _, _ := importListFixtures(t)
 		t.Setenv("NO_COLOR", "")
 		d, quit := startTestUI(t, testApp(env, lang))
@@ -66,15 +67,15 @@ func TestEditFooter(t *testing.T) {
 
 func TestTUIEditBusyNotice(t *testing.T) {
 	for _, tc := range []struct {
-		lang                               language
+		lang                               locale.Language
 		code, reading, writing, cancelOp   string
 		form, name, group, preview, cancel string
 		cancelled, saved, failure, missing string
 	}{
-		{simplifiedChinese, "zh-CN", "正在读取…", "正在写入变更…", "Esc 取消操作",
+		{locale.SimplifiedChinese, "zh-CN", "正在读取…", "正在写入变更…", "Esc 取消操作",
 			"管理信息", "> 名称：", "> 分组：", "编辑预览", "> 取消",
 			"已取消。", "已保存管理信息", "操作未完成：编辑", "所选条目已不存在。"},
-		{english, "en", "Reading…", "Writing changes…", "Esc Cancel operation",
+		{locale.English, "en", "Reading…", "Writing changes…", "Esc Cancel operation",
 			"Management info", "> Name: ", "> Group: ", "Edit preview", "> Cancel",
 			"Cancelled.", "Management info saved", "Could not complete edit", "selected entry no longer exists"},
 	} {

@@ -40,4 +40,4 @@ kubenav probe --all -o json || rc=$?
 printf 'probe exit: %s\n' "$rc" >&2
 ```
 
-按 `id` 与 `kubenav ls -o json` 对照，逐项检查 `success`。缺行或 stdout 为空时查看 stderr，配置读取失败的目标没有结果行。若已有结果但历史保存失败，也会退出 `1`；先用 `show` 核对条目是否在探测期间变化，确认后再单独探测。分享诊断前遮盖地址、路径和身份信息。完整字段和退出码见 [`probe` 契约](../reference/cli/probe.md)。
+按 `id` 与 `kubenav ls -o json` 对照，逐项检查 `success`。缺行或 stdout 为空时查看 stderr，配置读取失败的目标没有结果行。若已有结果但历史保存失败，也会退出 `1`；先用 `show` 核对条目是否在探测期间变化，确认后再单独探测。分享诊断前遮盖地址、路径和身份信息。完整字段和退出码见 [`probe` 契约](../modules/commands/probe/probe.md)。

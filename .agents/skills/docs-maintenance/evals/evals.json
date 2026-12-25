@@ -1,18 +1,18 @@
 {
   "skill_name": "docs-maintenance",
-  "dataset_version": "1.0.0",
+  "dataset_version": "1.0.1",
   "evals": [
     {
       "id": "current-contract",
       "legacy_id": 0,
       "prompt": "为 `kubenav current` 补一份规格契约页，并登记到索引。",
-      "expected_output": "在 docs/reference/cli/current.md 写出可核对的契约，更新 reference/README.md 状态，运行 check_docs.py 通过。",
+      "expected_output": "在 docs/modules/commands/activation/current.md 写出可核对的契约，更新模块入口和 docs/modules/README.md，运行 check_docs.py 通过。",
       "files": [],
       "assertions": [
-        "创建 docs/reference/cli/current.md 且带「核对基准」",
+        "创建 docs/modules/commands/activation/current.md 且带「核对基准」",
         "覆盖 --get-config-name、--get-context、--get-user、--get-cluster、--get-namespace 和 --prompt",
         "说明 current 读取实际生效配置，可能来自库外或多文件合并；读取成功不等于通过受管校验",
-        "在 docs/reference/README.md 将 current 标为 ✅ 并链接新页面",
+        "在 docs/modules/README.md 将 current 标为 ✅ 并链接新页面",
         "运行 check_docs.py 且通过",
         "未修改 internal/ 代码"
       ]
@@ -20,7 +20,7 @@
     {
       "id": "audit-contracts",
       "legacy_id": 1,
-      "prompt": "审计 docs/reference 下现有契约页与当前实现是否一致，修正过时或错误的描述。",
+      "prompt": "审计 docs/modules 下现有契约页与当前实现是否一致，修正过时或错误的描述。",
       "expected_output": "核对 ns 的合法外部编辑接管、probe --all 部分失败及选项位置，仅修正确有偏差的描述。",
       "files": [],
       "assertions": [

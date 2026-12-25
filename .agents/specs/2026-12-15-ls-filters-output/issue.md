@@ -3,7 +3,7 @@
 - ID：`2026-12-15-ls-filters-output`
 - 状态：completed（v0.3.0）
 - 需求记录日期：2026-12-15。
-- 关联：[Plan](plan.md)、[Task](task.md)、[`ls` 契约](../../../docs/reference/cli/ls.md)。
+- 关联：[Plan](plan.md)、[Task](task.md)、[`ls` 契约](../../../docs/modules/commands/directory/ls.md)。
 
 ## 事实、现象与影响
 

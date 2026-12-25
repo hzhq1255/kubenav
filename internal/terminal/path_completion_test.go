@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 	"golang.org/x/sys/unix"
 )
 
@@ -65,7 +67,7 @@ func TestCompleteLocalImportPath(t *testing.T) {
 	lines := pathCandidateLines(name, 60)
 	var got strings.Builder
 	for _, line := range lines {
-		if cellWidth(line) > 60 {
+		if render.Width(line) > 60 {
 			t.Errorf("too wide: %q", line)
 		}
 		got.WriteString(strings.TrimPrefix(line, uiIndent))
@@ -112,7 +114,7 @@ func TestLocalImportPathCandidateLimit(t *testing.T) {
 	put(t, "配置 beta.yaml", "")
 	got := scanLocalPath(t.Context(), "配")
 	if len(got.candidates) < 2 || len(got.candidates) >= 50 || got.value != "配置 " ||
-		!strings.Contains(got.feedback(english, "配").text, "Some matches are not shown") {
+		!strings.Contains(got.feedback(locale.English, "配").text, "Some matches are not shown") {
 		t.Fatalf("want bounded matches, truncation notice and a prefix considering the omitted match; got %#v", got)
 	}
 }
@@ -316,7 +318,7 @@ func (w pathTestWriter) Write(p []byte) (int, error) { return w(p) }
 
 func TestTUILocalImportPathCancelDuringLookup(t *testing.T) {
 	env := isolate(t)
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	started, release := make(chan string, 1), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	defer unblock()
@@ -385,7 +387,7 @@ func TestCLIImportPathBracketedPaste(t *testing.T) {
 func TestTUILocalImportPathPlainSelection(t *testing.T) {
 	env := isolate(t)
 	t.Setenv("NO_COLOR", "")
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	d.typeText("a")
 	d.expect("Import source")
 	d.press(tcell.KeyEnter)
@@ -431,7 +433,7 @@ func TestCLIImportPathEditing(t *testing.T) {
 	put(t, "入口 A/二层/配置 文件.yaml", "")
 	put(t, "入口 B/ignore", "")
 	ready := func(int) (bool, error) { return true, nil }
-	for _, lang := range []language{english, simplifiedChinese} {
+	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				var out bytes.Buffer
@@ -445,7 +447,7 @@ func TestCLIImportPathEditing(t *testing.T) {
 					{"> ./入口 A/二层/配置 文件.yaml", "\rnext\n"},
 				}}
 				in := bufio.NewReader(&script)
-				value, err := c.readLocalImportPath(t.Context(), in, script.ready, lang.text("Local kubeconfig path (empty to cancel): "), localPathCompleter)
+				value, err := c.readLocalImportPath(t.Context(), in, script.ready, lang.Text("Local kubeconfig path (empty to cancel): "), localPathCompleter)
 				if value != "./入口 A/二层/配置 文件.yaml" || err != nil {
 					t.Fatalf("path=%q err=%v\n%s", value, err, &out)
 				}
@@ -462,7 +464,7 @@ func TestCLIImportPathEditing(t *testing.T) {
 					}
 				}
 				for _, line := range strings.Split(out.String(), "\r\n") {
-					if strings.Contains(line, "\x1b") || cellWidth(line) > width {
+					if strings.Contains(line, "\x1b") || render.Width(line) > width {
 						t.Errorf("unexpected control sequence or wide line: %q", line)
 					}
 				}
@@ -545,7 +547,7 @@ func TestCLIImportPathNonTTY(t *testing.T) {
 }
 
 func TestTUILocalImportPathCompletion(t *testing.T) {
-	for _, lang := range []language{english, simplifiedChinese} {
+	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		t.Run(tuiCopy(lang, "English", "中文"), func(t *testing.T) {
 			env := isolate(t)
 			t.Chdir(env.home)
@@ -559,7 +561,7 @@ func TestTUILocalImportPathCompletion(t *testing.T) {
 			d, quit := startTestUI(t, testApp(env, lang))
 			open := func() {
 				d.typeText("a")
-				d.expect(lang.text("Import source"))
+				d.expect(lang.Text("Import source"))
 				d.press(tcell.KeyEnter)
 				d.expect(tuiCopy(lang, "Tab Complete path", "Tab 补全路径"))
 			}
@@ -605,9 +607,9 @@ func TestTUILocalImportPathCompletion(t *testing.T) {
 			d.press(tcell.KeyTab)
 			d.expect("> ./团队 A/二层/配置 [red].yaml")
 			d.press(tcell.KeyEnter)
-			d.expect(lang.text("Management info"), "shared")
+			d.expect(lang.Text("Management info"), "shared")
 			d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
-			d.expect(lang.text("Import preview"), "> "+lang.text("Cancel"))
+			d.expect(lang.Text("Import preview"), "> "+lang.Text("Cancel"))
 			d.press(tcell.KeyEnter)
 			d.expect(tuiCopy(lang, "Cancelled.", "已取消。"))
 			quit()

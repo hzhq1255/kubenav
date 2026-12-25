@@ -175,6 +175,30 @@ func (l afterLoad) CurrentBound(path, env string, targets map[string]string) (ku
 	return active, l.change()
 }
 
+func TestNamespaceRejectsMixedSnapshot(t *testing.T) {
+	for _, mode := range []string{"local", "online"} {
+		t.Run(mode, func(t *testing.T) {
+			w, store, id, _ := activeFixture(t)
+			changed := strings.Replace(activeYAML, "example.invalid", "changed.invalid", 1)
+			w.loader = afterLoad{w.loader, func() error {
+				return os.WriteFile(store.Path(id), []byte(changed), 0600)
+			}}
+			var err error
+			if mode == "local" {
+				_, err = w.LocalCandidates("")
+			} else {
+				_, err = w.Candidates("", time.Second)
+			}
+			if !errors.Is(err, errNamespaceChanged) {
+				t.Errorf("候选绑定了不同版本的配置: %v", err)
+			}
+			if data, err := os.ReadFile(store.Path(id)); err != nil || string(data) != changed {
+				t.Fatal("拒绝候选时不得覆盖外部修改")
+			}
+		})
+	}
+}
+
 func TestReadActiveRejectsRetargetedOrigin(t *testing.T) {
 	for _, mode := range []string{"default", "multi", "different-credentials"} {
 		t.Run(mode, func(t *testing.T) {

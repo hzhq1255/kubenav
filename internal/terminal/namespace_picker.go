@@ -9,6 +9,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 	"github.com/rivo/tview"
 )
 
@@ -48,7 +50,7 @@ func (a app) chooseNamespaceOnScreen(screen tcell.Screen, names []string, active
 	var selected string
 	started := false
 	if refresh != nil {
-		view.hint = a.lang.text("Loading namespaces from the server…")
+		view.hint = a.lang.Text("Loading namespaces from the server…")
 	}
 	picker.SetRoot(view, true).SetFocus(search).SetAfterDrawFunc(func(tcell.Screen) {
 		if started {
@@ -70,7 +72,7 @@ func (a app) chooseNamespaceOnScreen(screen tcell.Screen, names []string, active
 					return
 				}
 				if err != nil {
-					view.hint = a.lang.text("Server namespaces unavailable; showing local candidates.")
+					view.hint = a.lang.Text("Server namespaces unavailable; showing local candidates.")
 					view.warning = true
 					return
 				}
@@ -122,7 +124,7 @@ func (a app) chooseNamespaceOnScreen(screen tcell.Screen, names []string, active
 type namespacePicker struct {
 	*tview.Box
 	search                   *tview.InputField
-	lang                     language
+	lang                     locale.Language
 	names, visible           []string
 	active, hint             string
 	warning                  bool
@@ -177,7 +179,7 @@ func (v *namespacePicker) Draw(screen tcell.Screen) {
 	if width <= 0 || height <= 0 {
 		return
 	}
-	tr := v.lang.text
+	tr := v.lang.Text
 	bottom := y + height
 	line := func(text string) {
 		if y < bottom {
@@ -195,7 +197,7 @@ func (v *namespacePicker) Draw(screen tcell.Screen) {
 	line(tview.Escape(tr("* = current namespace")))
 	bottom--
 	footer := tr("↑↓  Type to filter  Enter Select  Esc Cancel")
-	if cellWidth(footer) > width {
+	if render.Width(footer) > width {
 		footer = tr("↑↓  Enter Select  Esc Cancel  ? Help")
 		footer = strings.Split(footer, "  ?")[0]
 	}
@@ -222,7 +224,7 @@ func (v *namespacePicker) Draw(screen tcell.Screen) {
 		text := v.hint
 		for bottom-y >= 2 && text != "" {
 			var chunk string
-			chunk, text = splitCells(text, width)
+			chunk, text = render.Split(text, width)
 			line(selectorStyle(role) + tview.Escape(chunk))
 		}
 	}

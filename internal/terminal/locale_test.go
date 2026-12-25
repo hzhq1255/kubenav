@@ -6,28 +6,30 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 func TestLanguageSelection(t *testing.T) {
 	t.Setenv("LC_ALL", "")
 	t.Setenv("LC_MESSAGES", "")
 	t.Setenv("LANG", "en_US.UTF-8")
-	assertLanguage := func(setting string, want language) {
+	assertLanguage := func(setting string, want locale.Language) {
 		t.Helper()
-		got, err := selectLanguage(setting)
+		got, err := locale.Select(setting)
 		if err != nil || got != want {
 			t.Fatalf("selectLanguage(%q) = %v, %v; want %v", setting, got, err, want)
 		}
 	}
 
-	assertLanguage("en", english)
-	assertLanguage("auto", english)
+	assertLanguage("en", locale.English)
+	assertLanguage("auto", locale.English)
 	t.Setenv("LC_MESSAGES", "zh_CN.UTF-8")
-	assertLanguage("auto", simplifiedChinese)
+	assertLanguage("auto", locale.SimplifiedChinese)
 	t.Setenv("LC_ALL", "en_GB.UTF-8")
-	assertLanguage("auto", english)
-	assertLanguage("zh-CN", simplifiedChinese)
-	if _, err := selectLanguage("fr"); err == nil {
+	assertLanguage("auto", locale.English)
+	assertLanguage("zh-CN", locale.SimplifiedChinese)
+	if _, err := locale.Select("fr"); err == nil {
 		t.Fatal("unsupported explicit language should give an error")
 	}
 }

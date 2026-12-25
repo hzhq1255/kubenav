@@ -215,7 +215,7 @@ func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := entries(t, env.store)
-	if count, err := plan.Commit(); err == nil || count != 0 {
+	if result, err := plan.Commit(); err == nil || len(result.IDs) != 0 {
 		t.Fatal("ambiguous commit selected an entry")
 	}
 	if _, _, err := importer.PlanImport(draft, true); err == nil || !reflect.DeepEqual(before, entries(t, env.store)) {

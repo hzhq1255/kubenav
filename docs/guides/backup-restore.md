@@ -13,7 +13,7 @@ kubenav repair "$ID" --from ./trusted.yaml
 kubenav show "$ID" -o json
 ```
 
-核对预览中的目标、候选地址、命名空间和救援位置再确认。确认后检查 `configProblem` 已清除、ID 和来源未变。救援副本只是损坏原件，可能含密钥，不要上传或用它整库恢复。旧库因损坏无法打开时，参见[修复命令](../reference/cli/repair.md)。
+核对预览中的目标、候选地址、命名空间和救援位置再确认。确认后检查 `configProblem` 已清除、ID 和来源未变。救援副本只是损坏原件，可能含密钥，不要上传或用它整库恢复。旧库因损坏无法打开时，参见[修复命令](../modules/commands/importconfig/repair.md)。
 
 ## 整库备份与恢复
 

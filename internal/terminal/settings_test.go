@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 func TestLibraryRootKeepsExistingPaths(t *testing.T) {
@@ -49,7 +50,7 @@ func TestConcurrentSettingsInitialization(t *testing.T) {
 	for range workers {
 		wg.Go(func() {
 			lang, err := loadLanguage(root)
-			if err != nil || lang != simplifiedChinese {
+			if err != nil || lang != locale.SimplifiedChinese {
 				t.Errorf("loadLanguage = %v, %v", lang, err)
 			}
 		})

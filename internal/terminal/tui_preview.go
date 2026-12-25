@@ -13,19 +13,13 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
-	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
-
-type tuiImportSources func(importconfig.ImportSource) ([]importconfig.Source, error)
-
-func (f tuiImportSources) ImportSources(source importconfig.ImportSource) ([]importconfig.Source, error) {
-	return f(source)
-}
 
 func (u *terminalUI) importSources() {
 	u.runTask("Import", func() (tuiOutcome, error) {
 		lang := u.backend.lang
-		tr := lang.text
+		tr := lang.Text
 		index, err := interact(u, func(done func(int, error)) {
 			u.pickDialog("Import source", []string{tr("Local kubeconfig file"), tr("Legacy ~/.kube/config-* files"), tr("SSH host")}, 0, done)
 		})
@@ -57,17 +51,9 @@ func (u *terminalUI) importSources() {
 		importer := u.backend.importer
 		var draft importconfig.ImportDraft
 		var problems []importconfig.ImportProblem
-		var labels []string
 		read := func(ctx context.Context, reader importconfig.Importer) error {
-			sources := tuiImportSources(func(source importconfig.ImportSource) ([]importconfig.Source, error) {
-				values, err := reader.ImportSources(source)
-				for _, value := range values {
-					labels = append(labels, value.Label())
-				}
-				return values, err
-			})
 			var err error
-			draft, problems, err = collectImport(ctx, sources, source, catalog.Metadata{}, importSelection{
+			draft, problems, err = collectImport(ctx, reader, source, catalog.Metadata{}, importSelection{
 				choose: func(source string, contexts []importconfig.SourceContext) ([]string, error) {
 					return interactContext(ctx, u, func(done func([]string, error)) {
 						u.contextDialog(source, contexts, done)
@@ -93,7 +79,7 @@ func (u *terminalUI) importSources() {
 		if err := editImport(plan, existing, u.editMetadata); err != nil {
 			return tuiOutcome{}, err
 		}
-		return u.confirmImport("Import preview", source, labels, plan, problems)
+		return u.confirmImport("Import preview", source, plan, problems)
 	})
 }
 
@@ -117,12 +103,12 @@ func (u *terminalUI) refreshSource() {
 			return tuiOutcome{}, err
 		}
 		source := importconfig.ImportSource{Kind: importconfig.SourceKind(item.Source.Kind), Locator: item.Source.Locator, Path: item.Source.Path}
-		return u.confirmImport(title, source, nil, plan, problems)
+		return u.confirmImport(title, source, plan, problems)
 	})
 }
 
-func importDocument(l language, source importconfig.ImportSource, items []importconfig.ImportItem, problems []importconfig.ImportProblem) tuiDocument {
-	scope := tuiSection{fields: []detailField{field("Target", l.text("Active library"))}}
+func importDocument(l locale.Language, source importconfig.ImportSource, items []importconfig.ImportItem, problems []importconfig.ImportProblem) tuiDocument {
+	scope := tuiSection{fields: []detailField{field("Target", l.Text("Active library"))}}
 	if onlyRefreshItems(items) {
 		source = importconfig.ImportSource{}
 	}
@@ -130,7 +116,7 @@ func importDocument(l language, source importconfig.ImportSource, items []import
 	case importconfig.LocalFile:
 		scope.fields = append(scope.fields, field("Source", source.Locator))
 	case importconfig.LegacyFiles:
-		scope.fields = append(scope.fields, field("Source", l.text("Legacy ~/.kube/config-* files")))
+		scope.fields = append(scope.fields, field("Source", l.Text("Legacy ~/.kube/config-* files")))
 	case importconfig.SSHHost:
 		path := source.Path
 		if path == "" {
@@ -140,7 +126,7 @@ func importDocument(l language, source importconfig.ImportSource, items []import
 	}
 	doc := tuiDocument{scope}
 	for _, item := range items {
-		section := tuiSection{title: l.text(importActions[item.Action]) + tuiCopy(l, ": ", "：") + item.Metadata.Name}
+		section := tuiSection{title: l.Text(importActions[item.Action]) + tuiCopy(l, ": ", "：") + item.Metadata.Name}
 		if item.Action == catalog.ImportRefresh {
 			fields, notes := refreshPreview(l, item)
 			section.fields = fields
@@ -151,7 +137,7 @@ func importDocument(l language, source importconfig.ImportSource, items []import
 			continue
 		}
 		section.fields = []detailField{field("Context", item.Context), field("API Server", item.Server),
-			field("Reason", l.text(importReasons[item.Reason]))}
+			field("Reason", l.Text(importReasons[item.Reason]))}
 		if item.ExistingID != "" {
 			section.fields = append(section.fields, field("ID", item.ExistingID))
 		}
@@ -162,32 +148,32 @@ func importDocument(l language, source importconfig.ImportSource, items []import
 				}
 			}
 			if item.ExistingServer {
-				section.notes = append(section.notes, tuiNote{l.text("API Server also used by an existing entry"), uiWarning})
+				section.notes = append(section.notes, tuiNote{l.Text("API Server also used by an existing entry"), uiWarning})
 			}
 		}
 		if len(item.Dependencies) > 0 {
-			section.fields = append(section.fields, field("Dependencies", l.dependencies(item.Dependencies)))
+			section.fields = append(section.fields, field("Dependencies", l.Dependencies(item.Dependencies)))
 		}
 		doc = append(doc, section)
 	}
 	for _, problem := range problems {
-		section := tuiSection{title: l.text("Invalid"), titleRole: uiWarning,
+		section := tuiSection{title: l.Text("Invalid"), titleRole: uiWarning,
 			fields: []detailField{field("Source", problem.Source)}}
 		if problem.Context != "" {
 			section.fields = append(section.fields, field("Context", problem.Context))
 		}
-		section.fields = append(section.fields, field("Reason", l.localize(problem.Err).Error()))
+		section.fields = append(section.fields, field("Reason", l.Localize(problem.Err).Error()))
 		doc = append(doc, section)
 	}
 	return doc
 }
 
-func (u *terminalUI) confirmImport(title string, source importconfig.ImportSource, labels []string, plan importconfig.ImportPlan, problems []importconfig.ImportProblem) (tuiOutcome, error) {
+func (u *terminalUI) confirmImport(title string, source importconfig.ImportSource, plan importconfig.ImportPlan, problems []importconfig.ImportProblem) (tuiOutcome, error) {
 	l := u.backend.lang
 	items := plan.Items()
 	doc := importDocument(l, source, items, problems)
 	if !plan.HasChanges() {
-		noChange := tuiNote{l.text("No changes to write."), uiPlain}
+		noChange := tuiNote{l.Text("No changes to write."), uiPlain}
 		result := tuiOutcome{doc: append(tuiDocument{{notes: []tuiNote{noChange}}}, doc...)}
 		if len(problems) > 0 {
 			return result, errors.New("no valid changes to import")
@@ -208,99 +194,35 @@ func (u *terminalUI) confirmImport(title string, source importconfig.ImportSourc
 	if onlyRefreshItems(items) {
 		action = "Refresh from source"
 		if risk == "" && slices.ContainsFunc(items, func(item importconfig.ImportItem) bool { return item.Refresh.AffectsShared }) {
-			risk = l.text("Direct references update; copies stay unchanged.")
+			risk = l.Text("Direct references update; copies stay unchanged.")
 		}
 	}
 	if err := u.confirm(title, doc, "Write the previewed changes?", action, risk); err != nil {
 		return tuiOutcome{}, err
 	}
-	// 新增计划只返回数量。用提交前 ID 和预览字段定位唯一匹配项，
-	// 不把跳过项或并发出现的不相关条目当成本次提交结果。
-	var before []catalog.Entry
-	var beforeErr error
-	if len(labels) > 0 {
-		before, beforeErr = u.backend.directory.Entries()
-	}
-	count, err := plan.Commit()
+	committed, err := plan.Commit()
 	if err != nil {
 		return tuiOutcome{reload: true}, err
 	}
-	result := tuiOutcome{reload: true}
-	result.focus = u.committedImportIDs(source.Kind, labels, items, before, beforeErr)
+	result := tuiOutcome{reload: true, focus: committed.IDs}
+	count := len(committed.IDs)
 	if skipped := len(items) + len(problems) - count; skipped > 0 {
 		note := fmt.Sprintf(tuiCopy(l, "Saved %d entries; %d not written.", "已保存 %d 个条目；%d 项未写入。"), count, skipped)
 		result.doc = append(tuiDocument{{notes: []tuiNote{{note, uiWarning}}}}, doc...)
 	} else {
-		result.notice = tuiNote{strings.TrimSpace(fmt.Sprintf(l.text("Saved %d entries.\n"), count)), uiSuccess}
+		result.notice = tuiNote{strings.TrimSpace(fmt.Sprintf(l.Text("Saved %d entries.\n"), count)), uiSuccess}
 	}
 	return result, nil
 }
 
-func (u *terminalUI) committedImportIDs(kind importconfig.SourceKind, labels []string, items []importconfig.ImportItem, before []catalog.Entry, beforeErr error) []string {
-	var ids []string
-	hasAdd := false
-	for _, item := range items {
-		if item.Action == catalog.ImportRefresh {
-			ids = append(ids, item.ExistingID)
-		}
-		hasAdd = hasAdd || item.Action == catalog.ImportAdd
-	}
-	if !hasAdd || beforeErr != nil {
-		return ids
-	}
-	fresh, err := u.backend.directory.Catalog()
-	if err != nil {
-		return ids
-	}
-	known := make(map[string]bool, len(before))
-	for _, entry := range before {
-		known[entry.ID] = true
-	}
-	if kind == importconfig.LegacyFiles {
-		kind = importconfig.LocalFile
-	}
-	for _, item := range items {
-		if item.Action != catalog.ImportAdd {
-			continue
-		}
-		match := ""
-		for _, entry := range fresh {
-			if known[entry.ID] || entry.Context != item.Context || kube.ServerOrigin(entry.Server) != item.Server || entry.Source.Kind != string(kind) {
-				continue
-			}
-			label := entry.Source.Locator
-			if kind == importconfig.SSHHost {
-				label += ":" + entry.Source.Path
-			}
-			if !slices.Contains(labels, label) {
-				continue
-			}
-			preview := entry.Entry
-			preview.SetMetadata(item.Metadata)
-			if !entry.SameMetadata(preview) {
-				continue
-			}
-			if match != "" {
-				match = ""
-				break
-			}
-			match = entry.ID
-		}
-		if match != "" {
-			ids = append(ids, match)
-		}
-	}
-	return ids
-}
-
-func removalDocument(l language, preview activation.RemovalPreview, allowed bool) tuiDocument {
+func removalDocument(l locale.Language, preview activation.RemovalPreview, allowed bool) tuiDocument {
 	doc := tuiDocument{{title: preview.Entry.Name, fields: []detailField{
 		field("ID", preview.Entry.ID), field("Config file", preview.Path), field("API Server", preview.Server),
 	}}}
 	if allowed {
-		references := tuiSection{title: tuiCopy(l, "References", "引用"), notes: []tuiNote{{l.text("Global default: not referenced"), uiPlain}}}
+		references := tuiSection{title: tuiCopy(l, "References", "引用"), notes: []tuiNote{{l.Text("Global default: not referenced"), uiPlain}}}
 		if preview.Copies > 0 {
-			references.notes = append(references.notes, tuiNote{l.text("Active sessions will keep using their copies after deletion."), uiWarning})
+			references.notes = append(references.notes, tuiNote{l.Text("Active sessions will keep using their copies after deletion."), uiWarning})
 		}
 		for _, ref := range preview.References {
 			label := "Referenced by this session's KUBECONFIG"
@@ -309,7 +231,7 @@ func removalDocument(l language, preview activation.RemovalPreview, allowed bool
 			}
 			references.fields = append(references.fields, detailField{label, ref.Path, uiWarning})
 		}
-		references.notes = append(references.notes, tuiNote{l.text("Other shells may still reference this config; they cannot be checked here."), uiWarning})
+		references.notes = append(references.notes, tuiNote{l.Text("Other shells may still reference this config; they cannot be checked here."), uiWarning})
 		doc = append(doc, references)
 	}
 	return doc
@@ -345,12 +267,12 @@ func (u *terminalUI) removeSelected() {
 	})
 }
 
-func restoreDocument(l language, preview transfer.RestorePreview) tuiDocument {
+func restoreDocument(l locale.Language, preview transfer.RestorePreview) tuiDocument {
 	fields := []detailField{field("Target library", preview.Target), field("Entries", fmt.Sprint(preview.Count))}
 	for _, dependency := range slices.Sorted(maps.Keys(preview.Dependencies)) {
 		fields = append(fields, field(dependency, fmt.Sprint(preview.Dependencies[dependency])))
 	}
-	return tuiDocument{{fields: fields, notes: []tuiNote{{l.text("Probe results are historical. Global default and KUBECONFIG will not change."), uiPlain}}}}
+	return tuiDocument{{fields: fields, notes: []tuiNote{{l.Text("Probe results are historical. Global default and KUBECONFIG will not change."), uiPlain}}}}
 }
 
 func (u *terminalUI) restore() {

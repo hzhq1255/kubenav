@@ -75,9 +75,9 @@ def main() -> int:
 
     print("复核提示：")
     if "terminal" in groups:
-        print("  - 终端或插件变更：核对 docs/reference/cli/*、docs/guides/* 与 docs/design.md。")
+        print("  - 终端或插件变更：核对 docs/modules/ 下的命令契约、docs/guides/* 与 docs/design.md。")
     if "code" in groups:
-        print("  - 命令/模块变更：核对 docs/architecture.md 与 docs/reference/modules/*。")
+        print("  - 命令/模块变更：核对 docs/architecture.md 与 docs/modules/ 下的模块 README。")
     if "docs" not in groups:
         print("  - 没有 docs/ diff；若确为内部重构，请在交付说明写明「无需更新契约」。")
     if "skill" not in groups:

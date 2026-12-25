@@ -8,6 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 func TestPickerBracketedPasteRemainsVisibleAndDoesNotConfirm(t *testing.T) {
@@ -109,7 +110,7 @@ type failedPickerInitScreen struct{ tcell.Screen }
 func (failedPickerInitScreen) Init() error { return errors.New("screen init failed") }
 
 func TestPickerFallsBackWhenScreenCannotInitialize(t *testing.T) {
-	a := app{lang: english, environment: pickerEnvironment{}}
+	a := app{lang: locale.English, environment: pickerEnvironment{}}
 	if _, err := a.chooseOnScreen(failedPickerInitScreen{}, nil, "Choose a context"); !errors.Is(err, errSelectorUnavailable) {
 		t.Fatalf("屏幕初始化失败应触发编号菜单回退：%v", err)
 	}

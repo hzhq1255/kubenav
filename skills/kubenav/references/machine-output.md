@@ -8,7 +8,7 @@
 - `kubenav __complete`：交替输出 `ID` 和名称，每个条目一对，按 ID 升序排列。与 `ls` 的名称排序不同。
 - `kubenav current --prompt`：显示名称、context、namespace 各一行。
 - `kubenav current --get-config-name|--get-context|--get-user|--get-cluster|--get-namespace`：输出单个值（namespace 为空时回退到 `default`）。适合提示符和脚本。
-- `kubenav ls -o json|yaml`：按名称排序的条目数组，包含稳定 ID、context、分组、标签、命名空间（含 `namespaceImplicit`）、API 地址、来源、探测历史、`globalDefault` 和生效 `status`。筛选条件（`--group`、`--tag`、`--namespace`、`--context`、`--status` 和 `QUERY`）先应用，空结果为 `[]`。字段契约见 `docs/reference/cli/ls.md`。
+- `kubenav ls -o json|yaml`：按名称排序的条目数组，包含稳定 ID、context、分组、标签、命名空间（含 `namespaceImplicit`）、API 地址、来源、探测历史、`globalDefault` 和生效 `status`。筛选条件（`--group`、`--tag`、`--namespace`、`--context`、`--status` 和 `QUERY`）先应用，空结果为 `[]`。字段契约见 `docs/modules/commands/directory/ls.md`。
 - `kubenav __command_metadata commands|flags CMD`：静态补全元数据。
 
 `show NAME|ID -o json|yaml` 返回 `ls` 的单条对象，只接受精确目标。`current -o json|yaml` 用 `scope` 判断作用域，以 `effective` 和 `configPaths` 确认实际环境，`entry` 与 `globalDefault` 可分别为 null。`path` 原样输出非空 `KUBECONFIG` 或默认入口，指定目标时只查受管路径，不验证 YAML。查询失败无数据输出。

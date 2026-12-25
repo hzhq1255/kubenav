@@ -2,9 +2,15 @@ package terminal
 
 import (
 	"bytes"
+	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 type failPreviewAt struct {
@@ -32,6 +38,83 @@ func TestRepairRequiresCompletePreview(t *testing.T) {
 			}
 			assertRepairTestFile(t, env.store.Path(entry.ID), repairTestBroken)
 			assertRepairTestNoRescue(t, env.store.Root)
+		})
+	}
+}
+
+func TestRemovalPreviewOmitsServerPath(t *testing.T) {
+	env := isolate(t)
+	const origin = "https://demo.example.invalid:6443"
+	path := filepath.Join(env.home, "demo")
+	data := config(origin+"/sensitive-marker", "test-token")
+	put(t, path, data)
+	invoke(t, "y\n", "import", "--no-edit", path)
+	entry := entries(t, env.store)[0]
+	a := newApp(env.home, env.store)
+	a.lang = locale.English
+	ui := &terminalUI{backend: a, theme: tuiTheme{plain: true}}
+	for _, blocked := range []bool{false, true} {
+		if blocked {
+			invoke(t, "", "use", entry.ID)
+		}
+		cli, err := attempt("n\n", "rm", entry.ID)
+		if err == nil || errors.Is(err, errCancelled) == blocked {
+			t.Fatalf("blocked=%v: %v", blocked, err)
+		}
+		plan, err := a.environment.PlanRemoval(entry.ID, "")
+		if plan == nil || (err != nil) != blocked {
+			t.Fatalf("blocked=%v: %v", blocked, err)
+		}
+		tui := ui.documentText(removalDocument(locale.English, plan.Preview(), !blocked), 120)
+		for mode, text := range map[string]string{"CLI": cli, "TUI": tui} {
+			if !strings.Contains(text, origin) || strings.Contains(text, "sensitive-marker") {
+				t.Errorf("%s blocked=%v: 删除预览应仅显示 API 来源", mode, blocked)
+			}
+		}
+		data, err := os.ReadFile(env.store.Path(entry.ID))
+		if err != nil || library.Digest(data) != entry.Digest || len(entries(t, env.store)) != 1 {
+			t.Fatal("取消或拒绝删除后原件或目录发生变化")
+		}
+	}
+}
+
+func TestWriteRequiresCompletePreview(t *testing.T) {
+	for _, tc := range []struct{ command, label string }{
+		{"rm", "API Server"}, {"edit", "Changed"}, {"restore", "Target library"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			env := isolate(t)
+			path := filepath.Join(env.home, "demo")
+			put(t, path, config("https://demo.example.invalid", "test-token"))
+			invoke(t, "y\n", "import", "--no-edit", path)
+			entry := entries(t, env.store)[0]
+			args := []string{tc.command, entry.ID}
+			target := filepath.Join(env.home, "restored")
+			var form string
+			switch tc.command {
+			case "restore":
+				bundle := filepath.Join(env.home, "snapshot.tar.gz")
+				invoke(t, "", "backup", bundle)
+				args = []string{"restore", "--to", target, bundle}
+			case "edit":
+				form = "Changed\n\n\n\n"
+			}
+			// 表单与确认分开读取，避免缓冲区预读确认字符。
+			answer := strings.NewReader("y\n")
+			w := &failPreviewAt{label: tc.label}
+			code := Execute(args, io.MultiReader(strings.NewReader(form), answer), io.Discard, w)
+			if !w.failed || code != 1 || answer.Len() != 2 {
+				t.Errorf("failed=%v exit=%d unread=%d", w.failed, code, answer.Len())
+			}
+			if got := entries(t, env.store); len(got) != 1 || got[0].Name != entry.Name || got[0].Digest != entry.Digest {
+				t.Error("预览失败仍修改了目录")
+			}
+			if data, err := os.ReadFile(env.store.Path(entry.ID)); err != nil || library.Digest(data) != entry.Digest {
+				t.Error("预览失败后原件丢失或被改写")
+			}
+			if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+				t.Error("预览失败仍发布了恢复目标")
+			}
 		})
 	}
 }

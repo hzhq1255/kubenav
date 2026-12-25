@@ -7,6 +7,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/terminal/protocol"
 )
 
 func TestCurrentMachineOutputBytes(t *testing.T) {
@@ -63,11 +64,11 @@ func TestCurrentMachineIndependentReferences(t *testing.T) {
 	for _, cur := range []activation.Current{
 		{Managed: entry}, {Global: global}, {Managed: entry, Global: global},
 	} {
-		got := currentObject(cur)
-		if (got.Entry == nil) != (cur.Managed == nil) || got.Entry != nil && *got.Entry != (entryRef{ID: "id-a", Name: "dev"}) {
+		got := protocol.Current(cur)
+		if (got.Entry == nil) != (cur.Managed == nil) || got.Entry != nil && *got.Entry != (protocol.EntryRef{ID: "id-a", Name: "dev"}) {
 			t.Errorf("entry=%+v managed=%+v", got.Entry, cur.Managed)
 		}
-		if (got.GlobalDefault == nil) != (cur.Global == nil) || got.GlobalDefault != nil && *got.GlobalDefault != (entryRef{ID: "id-b", Name: "prod"}) {
+		if (got.GlobalDefault == nil) != (cur.Global == nil) || got.GlobalDefault != nil && *got.GlobalDefault != (protocol.EntryRef{ID: "id-b", Name: "prod"}) {
 			t.Errorf("globalDefault=%+v global=%+v", got.GlobalDefault, cur.Global)
 		}
 	}

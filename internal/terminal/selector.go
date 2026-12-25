@@ -7,7 +7,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
-	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 	"github.com/rivo/tview"
 )
 
@@ -75,7 +76,7 @@ func (a app) chooseOnScreen(screen tcell.Screen, rows []directory.Item, title st
 	search := tview.NewInputField().SetFieldStyle(tcell.StyleDefault)
 	search.SetBackgroundColor(tcell.ColorDefault)
 	view := &selectorView{
-		Box: tview.NewBox(), search: search, lang: a.lang, title: a.lang.text(title),
+		Box: tview.NewBox(), search: search, lang: a.lang, title: a.lang.Text(title),
 		rows: rows, defaultID: a.environment.DefaultID(),
 	}
 	search.SetChangedFunc(view.filter)
@@ -165,7 +166,7 @@ type selectorView struct {
 	*tview.Box
 	search                        *tview.InputField
 	screen                        tcell.Screen
-	lang                          language
+	lang                          locale.Language
 	title                         string
 	rows                          []directory.Item
 	defaultID                     string
@@ -281,7 +282,7 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 	if width <= 0 || height <= 0 {
 		return
 	}
-	tr := v.lang.text
+	tr := v.lang.Text
 	bottom := y + height
 	line := func(text string) {
 		if y < bottom {
@@ -315,7 +316,7 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 	}
 	if v.searching {
 		hint := tr("Ctrl-U Clear")
-		fieldEnd := width - cellWidth(hint) - 2
+		fieldEnd := width - render.Width(hint) - 2
 		_, labelWidth := tview.Print(screen, tr("Search: "), x, y, width, tview.AlignLeft, tcell.ColorDefault)
 		v.search.SetRect(x+labelWidth, y, fieldEnd-labelWidth, 1)
 		v.search.Draw(screen)
@@ -323,7 +324,7 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 		y++
 	} else {
 		screen.HideCursor()
-		if withSearch := footer + "  " + tr("/ Search"); cellWidth(withSearch) <= width {
+		if withSearch := footer + "  " + tr("/ Search"); render.Width(withSearch) <= width {
 			footer = withSearch
 		}
 	}
@@ -347,7 +348,7 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 	for _, index := range v.visible {
 		if currentMark(v.rows[index].ID, v.defaultID) != "" {
 			legend := tr("* = global default")
-			if cellWidth(info+"  "+legend) <= width {
+			if render.Width(info+"  "+legend) <= width {
 				info += "  " + legend
 			} else {
 				info = legend
@@ -360,160 +361,10 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 	v.drawSummary(screen, x, y+1+end-v.first, width, summaryRows)
 }
 
-type selectorColumn struct {
-	label        string
-	width, share int
-	value        func(directory.Item) string
-}
-
-func selectorServer(item directory.Item) string {
-	return kube.ServerOrigin(item.Server)
-}
-
-func selectorStatus(item directory.Item, lang language) string {
-	if item.ConfigProblem != nil {
-		return lang.text(kube.Invalid)
-	}
-	return ""
-}
-
-const (
-	selectorMarkerX   = 4
-	selectorColumnGap = 2
-	selectorNameX     = selectorMarkerX + 1 + selectorColumnGap
-)
-
-func (v *selectorView) layout(width int) {
-	if width == v.layoutWidth {
-		return
-	}
-	v.layoutWidth = width
-	tr := v.lang.text
-	name := selectorColumn{"Name", 20, 3, func(item directory.Item) string { return item.Name }}
-	context := selectorColumn{"Context", 17, 3, func(item directory.Item) string { return item.Context }}
-	status := selectorColumn{"Status", cellWidth(tr(kube.Invalid)), 0, func(item directory.Item) string {
-		return selectorStatus(item, v.lang)
-	}}
-	hasValue := func(column selectorColumn) bool {
-		for _, index := range v.visible {
-			if strings.TrimSpace(column.value(v.rows[index])) != "" {
-				return true
-			}
-		}
-		return false
-	}
-	showStatus := hasValue(status)
-	budget := width - selectorNameX
-	if showStatus {
-		budget -= status.width + selectorColumnGap
-	}
-	columns := []selectorColumn{name}
-	switch {
-	case width < uiNarrow:
-		columns[0].width = budget
-	case width < uiWide:
-		nameWidth := 14
-		for _, index := range v.visible {
-			nameWidth = max(nameWidth, cellWidth(selectorValue(v.rows[index].Name)))
-		}
-		columns[0].width = min(nameWidth, (budget-selectorColumnGap)/2)
-		context.width = budget - columns[0].width - selectorColumnGap
-		columns = append(columns, context)
-	default:
-		columns = append(columns, selectorColumn{"API Server", 32, 5, selectorServer}, context)
-		remaining := budget + selectorColumnGap
-		for _, col := range columns {
-			remaining -= max(col.width, cellWidth(tr(col.label))) + selectorColumnGap
-		}
-		for _, col := range []selectorColumn{
-			{"Namespace", max(13, cellWidth(tr("default (implicit)"))), 2, func(item directory.Item) string { return selectorNamespace(item, v.lang) }},
-			{"User", 14, 2, func(item directory.Item) string { return item.User }},
-			{"Group", 11, 1, func(item directory.Item) string { return item.Group }},
-			{"Tags", 12, 1, func(item directory.Item) string { return strings.Join(item.Tags, ", ") }},
-		} {
-			col.width = max(col.width, cellWidth(tr(col.label)))
-			if cost := col.width + selectorColumnGap; cost <= remaining && hasValue(col) {
-				columns = append(columns, col)
-				remaining -= cost
-			}
-		}
-		shares := 0
-		for _, col := range columns {
-			shares += col.share
-		}
-		// 按权重分配余量，优先给地址、名称和上下文。
-		allocated, cumulative := 0, 0
-		for i := range columns {
-			cumulative += columns[i].share
-			next := remaining * cumulative / shares
-			columns[i].width += next - allocated
-			allocated = next
-		}
-	}
-	if showStatus {
-		columns = append(columns, status)
-	}
-	v.columns = columns
-	v.cells = make([][]string, len(v.visible))
-	names := make(map[string]int, len(v.rows))
-	for _, item := range v.rows {
-		names[selectorValue(item.Name)]++
-	}
-	for row, index := range v.visible {
-		item := v.rows[index]
-		cells := make([]string, len(columns))
-		for i, col := range columns {
-			value := col.value(item)
-			if col.label != "Status" {
-				value = selectorValue(value)
-			}
-			cells[i] = clipCells(value, col.width, col.label == "API Server", "…")
-		}
-		if names[selectorValue(item.Name)] > 1 {
-			cells[0] = selectorNumberedName(item.Name, columns[0].width, index)
-		}
-		v.cells[row] = cells
-	}
-	// 不把焦点、默认标记或不可见字段当成辨别信息。编号用初始位置，
-	// 对分页稳定；再检查一次到无冲突，处理名称本身形如「环境 #2」的情况。
-	numbered := make([]bool, len(v.visible))
-	for {
-		seen := make(map[string]int, len(v.cells))
-		var changed bool
-		for row, cells := range v.cells {
-			var keyBuilder strings.Builder
-			for _, value := range cells {
-				keyBuilder.WriteString(strings.TrimRight(value, " "))
-				keyBuilder.WriteByte(0) // 值已净化，不含终端控制字符。
-			}
-			key := keyBuilder.String()
-			if first, ok := seen[key]; ok {
-				for _, conflict := range [2]int{first, row} {
-					if !numbered[conflict] {
-						numbered[conflict], changed = true, true
-						index := v.visible[conflict]
-						v.cells[conflict][0] = selectorNumberedName(v.rows[index].Name, columns[0].width, index)
-					}
-				}
-			} else {
-				seen[key] = row
-			}
-		}
-		if !changed {
-			break
-		}
-	}
-}
-
-func selectorNumberedName(name string, width, index int) string {
-	suffix := fmt.Sprintf(" #%d", index+1)
-	return clipCells(selectorValue(name), width-cellWidth(suffix), false, "…") + suffix
-}
-
 func (v *selectorView) drawTable(screen tcell.Screen, x, y, width, end int) {
 	columnX := x + selectorNameX
 	for _, col := range v.columns {
-		printSelectorCell(screen, v.lang.text(col.label), selectorHeaderStyle, columnX, y, col.width)
+		printSelectorCell(screen, v.lang.Text(col.label), selectorHeaderStyle, columnX, y, col.width)
 		columnX += col.width + selectorColumnGap
 	}
 	y++
@@ -547,7 +398,7 @@ func (v *selectorView) drawGutter(screen tcell.Screen, x, y, width, row, end int
 		if width > 2 {
 			printSelectorCell(screen, ">", selectorStyle(uiFocus), x+2, y, 1)
 		}
-		return selectorStyle(uiFocus), selectorStyle(uiHeading)
+		return selectorStyle(uiFocus) + "[::u]", selectorStyle(uiHeading)
 	}
 	return "", ""
 }
@@ -570,18 +421,13 @@ func (v *selectorView) selectedFields() []detailField {
 }
 
 func (v *selectorView) fieldLine(f detailField) string {
-	tr := v.lang.text
+	tr := v.lang.Text
 	return tr(f.label) + tr(":") + tuiCopy(v.lang, " ", "") + selectorValue(f.value)
 }
 
 func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int) {
-	tr := v.lang.text
-	title, hint := tr("Selected context"), tr("Tab Full details")
-	heading := tview.Escape(hint)
-	if cellWidth(title+"  ·  "+hint) <= width-2 {
-		heading = selectorStyle(uiHeading) + tview.Escape(title) + "[::-]  ·  " + heading
-	}
-	printSelectorLine(screen, heading, x+2, y, width-2)
+	tr := v.lang.Text
+	headingY := y
 	for _, f := range v.selectedFields() {
 		if f.value == "" || f.label == "Group" || f.label == "Tags" || f.label == "Status" {
 			continue
@@ -612,11 +458,17 @@ func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int)
 			printSelectorCell(screen, text, "", x+4, y, width-4)
 		}
 	}
+	title, hint := tr("Selected context"), tr("Tab Full details")
+	heading := tview.Escape(hint)
+	if y > headingY && render.Width(title+"  ·  "+hint) <= width-2 {
+		heading = selectorStyle(uiHeading) + tview.Escape(title) + "[::-]  ·  " + heading
+	}
+	printSelectorLine(screen, heading, x+2, headingY, width-2)
 }
 
 func (v *selectorView) drawPanel(screen tcell.Screen, x, y, width, height int) {
 	screen.HideCursor()
-	tr := v.lang.text
+	tr := v.lang.Text
 	var lines []tuiNote
 	add := func(text string, role uiRole) {
 		for _, part := range tuiWrap(text, width-2) {
@@ -685,7 +537,7 @@ func printSelectorCell(screen tcell.Screen, text, style string, x, y, width int)
 	if width <= 0 {
 		return
 	}
-	text = clipCells(text, width, false, "…")
+	text = render.Clip(text, width, false, "…")
 	tview.Print(screen, style+tview.Escape(text), x, y, width, tview.AlignLeft, tcell.ColorDefault)
 }
 

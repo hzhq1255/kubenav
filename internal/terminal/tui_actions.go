@@ -80,7 +80,7 @@ func (u *terminalUI) editSelected() {
 		if changed {
 			fields = append(fields, metadataChanges(l, "—", original.Metadata(), metadata)...)
 		} else {
-			fields = append(fields, field("Changes", l.text("None")))
+			fields = append(fields, field("Changes", l.Text("None")))
 		}
 		doc := tuiDocument{{title: original.Name, fields: fields}}
 		if err := u.confirm("Edit preview", doc, "Save this entry's management info?", tuiCopy(l, "Save", "保存"), ""); err != nil {
@@ -89,7 +89,7 @@ func (u *terminalUI) editSelected() {
 		if err := u.backend.directory.Edit(original.Entry, metadata); err != nil {
 			return tuiOutcome{reload: true}, err
 		}
-		note := tuiNote{l.text("No changes to management info."), uiPlain}
+		note := tuiNote{l.Text("No changes to management info."), uiPlain}
 		if changed {
 			note = u.resultNote("Management info saved", metadata.Name, uiSuccess)
 		}
@@ -204,13 +204,13 @@ func (u *terminalUI) probeDocument(rows []probeRow, total int) tuiDocument {
 	}
 	for _, row := range rows {
 		r := row.result
-		status := l.probeStatusText(r.Status)
+		status := l.ProbeStatusText(r.Status)
 		if status == "" {
-			status = l.text("not checked")
+			status = l.Text("not checked")
 		}
-		identity := l.text(r.Identity)
+		identity := l.Text(r.Identity)
 		if r.Identity == kube.Authentication {
-			identity = l.text("identity authentication failed")
+			identity = l.Text("identity authentication failed")
 		}
 		locals := []detailField{
 			{"Service", status, serviceRole(r.Status)},
@@ -219,7 +219,7 @@ func (u *terminalUI) probeDocument(rows []probeRow, total int) tuiDocument {
 			field("Review API attempts", probeReviewText(r.ReviewAttempts, false)),
 		}
 		if row.err != nil {
-			locals = append(locals, detailField{"Problem", l.localize(row.err).Error(), uiFailure})
+			locals = append(locals, detailField{"Problem", l.Localize(row.err).Error(), uiFailure})
 		}
 		if names[display(row.name)] > 1 {
 			locals = append([]detailField{field("ID", row.id)}, locals...)

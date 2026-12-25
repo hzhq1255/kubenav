@@ -16,6 +16,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 )
 
 type layoutTTY struct {
@@ -46,7 +48,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 		Server: server, Cluster: "edge", Dependencies: []string{"exec authentication program"},
 		ConfigProblem: errors.New("invalid config"),
 	}
-	for _, lang := range []language{english, simplifiedChinese} {
+	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				for _, test := range []struct {
@@ -56,7 +58,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 				}{
 					{"show", func(out *layoutTTY) {
 						newCLIUI(out, lang).detail(entry.Name, entryDetails(lang, entry, id, path)...)
-					}, []string{entry.Name, id, path, server, lang.text("Config problem"), lang.text("exec authentication program"), lang.text("available"), "v1.35.0"}},
+					}, []string{entry.Name, id, path, server, lang.Text("Config problem"), lang.Text("exec authentication program"), lang.Text("available"), "v1.35.0"}},
 					{"current", func(out *layoutTTY) {
 						title, fields := currentDetailFields(lang, activation.Current{
 							Details:       kube.Details{Context: "研发", Cluster: "edge", Server: server, Namespace: "default", NamespaceImplicit: true},
@@ -66,7 +68,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 								Probe: catalog.Probe{Status: kube.Available, Version: "v1.35.0", Time: time.Unix(0, 0).UTC()}},
 						}, id, true)
 						newCLIUI(out, lang).detail(title, fields...)
-					}, []string{id, path, "/fallback", "KUBECONFIG", lang.text("Managed entry"), lang.text("default (implicit)"), lang.text("Cluster from"), lang.text("Last probe"), lang.text("available"), "v1.35.0"}},
+					}, []string{id, path, "/fallback", "KUBECONFIG", lang.Text("Managed entry"), lang.Text("default (implicit)"), lang.Text("Cluster from"), lang.Text("Last probe"), lang.Text("available"), "v1.35.0"}},
 					{"probe", func(out *layoutTTY) {
 						app{out: out, lang: lang}.writeProbeResults([]probeRow{
 							{name: "测试e\u0301", id: "id-01", result: kube.Result{Status: kube.Available,
@@ -75,16 +77,16 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 								}}},
 							{name: "测试e\u0301", id: "id-02", err: errors.New("selected entry no longer exists")},
 						})
-					}, []string{"id-01", "id-02", lang.text("Service"), lang.text("available"), "v1.35.0",
-						lang.text("identity authentication failed"), "v1:404 → v1beta1:401", lang.text("selected entry no longer exists")}},
+					}, []string{"id-01", "id-02", lang.Text("Service"), lang.Text("available"), "v1.35.0",
+						lang.Text("identity authentication failed"), "v1:404 → v1beta1:401", lang.Text("selected entry no longer exists")}},
 					{"kn", func(out *layoutTTY) {
 						if err := (app{out: out, lang: lang}).shortcutEnv([]string{"help"}); err != nil {
 							t.Fatal(err)
 						}
-					}, []string{lang.text("Zsh shortcut only"), "--env", "--unset", "KUBECONFIG"}},
+					}, []string{lang.Text("Zsh shortcut only"), "--env", "--unset", "KUBECONFIG"}},
 					{"help", func(out *layoutTTY) { writeCLIHelp(out, lang, (app{}).cobraRoot()) },
-						[]string{lang.text("Common examples"), lang.text("Switch and inspect"), lang.text("Manage and verify entries"),
-							lang.text("Library and terminal"), "kubenav import [FILE]", "--no-edit", "--get-context", "$XDG_CONFIG_HOME/kswitch/config.json"}},
+						[]string{lang.Text("Common examples"), lang.Text("Switch and inspect"), lang.Text("Manage and verify entries"),
+							lang.Text("Library and terminal"), "kubenav import [FILE]", "--no-edit", "--get-context", "$XDG_CONFIG_HOME/kswitch/config.json"}},
 					{"import", func(out *layoutTTY) {
 						writeCLIImportPreview(newCLIUI(out, lang), importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: path},
 							[]importconfig.ImportItem{{Metadata: entry.Metadata(), Context: entry.Context, Server: server,
@@ -92,15 +94,15 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 								Refresh: importconfig.RefreshDiff{Source: entry.Source, ClearsHistory: true,
 									After: importconfig.RefreshConfig{Server: server, Namespace: "default", NamespaceImplicit: true}}}},
 							[]importconfig.ImportProblem{{Source: "/invalid", Context: "broken", Err: errors.New("invalid config")}})
-					}, []string{path, id, server, lang.text("refresh"), lang.text("Invalid"), lang.text("Refreshing clears the previous probe result."),
-						lang.text("default (implicit)"), lang.text("Namespace before") + lang.text(":") + "—", "broken"}},
+					}, []string{path, id, server, lang.Text("refresh"), lang.Text("Invalid"), lang.Text("Refreshing clears the previous probe result."),
+						lang.Text("default (implicit)"), lang.Text("Namespace before") + lang.Text(":") + "—", "broken"}},
 					{"restore", func(out *layoutTTY) {
 						writeCLIRestorePreview(newCLIUI(out, lang), transfer.RestorePreview{Target: path, Count: 2, Dependencies: map[string]int{"exec authentication program": 2}})
-					}, []string{path, lang.text("Target library"), lang.text("Entries"), lang.text("exec authentication program"), "KUBECONFIG"}},
+					}, []string{path, lang.Text("Target library"), lang.Text("Entries"), lang.Text("exec authentication program"), "KUBECONFIG"}},
 					{"rm", func(out *layoutTTY) {
 						writeCLIRemovalPreview(newCLIUI(out, lang), activation.RemovalPreview{Entry: entry.Entry, Server: server, Path: path,
 							References: []activation.Reference{{Path: "/alias"}, {Path: "/unreadable", Err: errors.New("unreadable")}}}, true)
-					}, []string{id, path, lang.text("Delete entry"), lang.text("Could not check KUBECONFIG path"), "/unreadable", "/alias"}},
+					}, []string{id, path, lang.Text("Delete entry"), lang.Text("Could not check KUBECONFIG path"), "/unreadable", "/alias"}},
 				} {
 					t.Run(test.name, func(t *testing.T) {
 						out := &layoutTTY{width: width}
@@ -111,7 +113,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 							t.Error("彩色终端没有标题或语义样式")
 						}
 						for _, line := range strings.Split(plain, "\n") {
-							if cellWidth(line) > width || strings.HasSuffix(line, " ") || strings.ContainsAny(line, "┌│\t") {
+							if render.Width(line) > width || strings.HasSuffix(line, " ") || strings.ContainsAny(line, "┌│\t") {
 								t.Errorf("行 %q 不符合 %d 字格布局", line, width)
 							}
 						}

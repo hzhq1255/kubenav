@@ -14,6 +14,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 	"github.com/rivo/tview"
 )
 
@@ -93,7 +95,7 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 			Server: "https://" + strings.Repeat("a", 80) + ".invalid:6443", User: "ref\nadmin", Namespace: "开发区"},
 		{Entry: catalog.Entry{ID: "east", Name: "east[red]", Context: "东环境"}},
 	}
-	for locale, lang := range map[string]language{"en": english, "zh-CN": simplifiedChinese} {
+	for locale, lang := range map[string]locale.Language{"en": locale.English, "zh-CN": locale.SimplifiedChinese} {
 		for _, width := range []int{60, 71, 72, 80, 111, 112, 120} {
 			t.Run(fmt.Sprintf("%s/%d", locale, width), func(t *testing.T) {
 				screen := tcell.NewSimulationScreen("UTF-8")
@@ -106,16 +108,16 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 				view.SetRect(0, 0, width, 18)
 				view.filter("")
 				view.Draw(screen)
-				assertPickerText(t, screen, 0, 1, "1–2 / 2  "+lang.text("* = global default"))
-				assertPickerText(t, screen, selectorNameX, 2, lang.text("Name"))
+				assertPickerText(t, screen, 0, 1, "1–2 / 2  "+lang.Text("* = global default"))
+				assertPickerText(t, screen, selectorNameX, 2, lang.Text("Name"))
 				assertPickerText(t, screen, 2, 3, ">")
 				assertPickerText(t, screen, selectorNameX, 3, "E\u0301")
 				assertPickerText(t, screen, selectorMarkerX, 4, "*")
 				assertPickerText(t, screen, selectorNameX, 4, "east[red]")
 				header := pickerText(screen, 0, 2, width)
-				if strings.Contains(header, lang.text("Context")) != (width >= uiNarrow) ||
-					strings.Contains(header, lang.text("API Server")) != (width >= uiWide) ||
-					strings.Contains(header, lang.text("Tags")) {
+				if strings.Contains(header, lang.Text("Context")) != (width >= uiNarrow) ||
+					strings.Contains(header, lang.Text("API Server")) != (width >= uiWide) ||
+					strings.Contains(header, lang.Text("Tags")) {
 					t.Errorf("候选列不符合断点或空列规则: %q", header)
 				}
 				row := pickerText(screen, 0, 3, width)
@@ -128,6 +130,10 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 					_, _, style, _ := screen.GetContent(2, 3)
 					if fg, bg, attr := style.Decompose(); fg != want || bg != tcell.ColorDefault || attr != tcell.AttrBold {
 						t.Errorf("焦点样式得到 %v，期望 %v", style, want)
+					}
+					_, _, style, _ = screen.GetContent(selectorNameX, 3)
+					if style.Underline(false) != tcell.StyleDefault.Foreground(want).Bold(true) || style == style.Underline(false) {
+						t.Errorf("焦点名称应使用焦点色、加粗和下划线: %v", style)
 					}
 				}
 				assertFocus(tcell.ColorAqua)
@@ -142,6 +148,50 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestPickerFitsShortColumnsAndLongTags(t *testing.T) {
+	allowTerminalColor(t)
+	const tags = "研发平台, 华东生产环境, release-candidate"
+	rows := make([]directory.Item, 10)
+	for i := range rows {
+		rows[i] = directory.Item{
+			Entry: catalog.Entry{ID: fmt.Sprint(i), Name: fmt.Sprintf("环境%d", i), Context: "开发",
+				Group: "平台", Tags: strings.Split(tags, ", ")},
+			Server: "https://dev.invalid:6443", Namespace: "研发", User: "ops",
+		}
+	}
+	for _, width := range []int{60, 80, 120, 275} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			screen := tcell.NewSimulationScreen("UTF-8")
+			if err := screen.Init(); err != nil {
+				t.Fatal(err)
+			}
+			defer screen.Fini()
+			screen.SetSize(width, 20)
+			v := selectorView{Box: tview.NewBox(), lang: locale.SimplifiedChinese, rows: rows, defaultID: "1"}
+			v.SetRect(0, 0, width, 20)
+			v.filter("")
+			v.Draw(screen)
+			row := pickerText(screen, 0, 3, width)
+			hint := pickerText(screen, 0, 13, width)
+			if !strings.Contains(hint, v.lang.Text("Tab Full details")) ||
+				strings.Contains(hint, v.lang.Text("Selected context")) != (width < uiWide) {
+				t.Errorf("仅在有补充字段时显示摘要标题: %q", hint)
+			}
+			if width == 275 && (!strings.Contains(row, tags) || render.Width(strings.TrimRight(row, " ")) > 140) {
+				t.Errorf("短列不应挤占标签空间或横跨全屏: %q", row)
+			}
+			t.Setenv("NO_COLOR", "1")
+			v.current = 1
+			screen.Clear()
+			v.Draw(screen)
+			assertPickerText(t, screen, 2, 4, "> *")
+			if got := pickerText(screen, 0, 3, width); got != strings.Replace(row, ">", " ", 1) {
+				t.Errorf("移动焦点及去色后列布局改变: %q / %q", got, row)
+			}
+		})
 	}
 }
 
@@ -210,7 +260,7 @@ func TestPickerDistinguishesClippedRowsAndKeepsInvalidStatus(t *testing.T) {
 			}
 			defer screen.Fini()
 			screen.SetSize(width, 18)
-			v := selectorView{Box: tview.NewBox(), lang: simplifiedChinese, rows: rows, defaultID: "c"}
+			v := selectorView{Box: tview.NewBox(), lang: locale.SimplifiedChinese, rows: rows, defaultID: "c"}
 			v.SetRect(0, 0, width, 18)
 			v.filter("")
 			v.Draw(screen)
@@ -412,7 +462,7 @@ func typedRunes(text string) []tcell.Event {
 
 func assertPickerText(t *testing.T, screen tcell.Screen, x, y int, want string) {
 	t.Helper()
-	if got := pickerText(screen, x, y, cellWidth(want)); got != want {
+	if got := pickerText(screen, x, y, render.Width(want)); got != want {
 		t.Errorf("(%d, %d) 得到 %q，期望 %q", x, y, got, want)
 	}
 }
@@ -483,7 +533,7 @@ func runPicker(t *testing.T, rows []directory.Item, screen *pickerScreen) (direc
 	}
 	done := make(chan result, 1)
 	go func() {
-		item, err := (app{lang: english, environment: pickerEnvironment{}}).chooseOnScreen(screen, rows, "Choose a context")
+		item, err := (app{lang: locale.English, environment: pickerEnvironment{}}).chooseOnScreen(screen, rows, "Choose a context")
 		done <- result{item, err}
 	}()
 	select {

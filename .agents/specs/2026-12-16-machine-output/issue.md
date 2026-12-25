@@ -6,7 +6,7 @@
 
 - `ls` 和 `show` 完全共享受管条目模型。`ls -o json/yaml` 返回数组，`show -o json/yaml` 返回与数组元素相同的单个对象，不额外包装。
 - `current -o json/yaml` 使用独立的生效环境模型。一次查询报告当前进程实际使用的环境，区分全局默认、会话副本及外部配置。保留 `--prompt` 和现有 `--get-*` 的字节语义。
-- `probe` 结构化输出覆盖当前配置、指定名称或 ID、`--all` 三种探测范围。复用[现有探测规则](../../../docs/reference/cli/probe.md)，不改变超时、认证安全边界、历史写入范围和退出码。人读和机器模式共用整体结论及保存逻辑。
+- `probe` 结构化输出覆盖当前配置、指定名称或 ID、`--all` 三种探测范围。复用[现有探测规则](../../../docs/modules/commands/probe/probe.md)，不改变超时、认证安全边界、历史写入范围和退出码。人读和机器模式共用整体结论及保存逻辑。
 - KubeNav 保持命令式 CLI。`--schema` 仅描述所在命令的结构化输出，供脚本、AI Agent 和契约测试使用。不引入 `explain` 子命令或声明式资源模型，也不要求纯文本命令提供 Schema。
 - `-o json/yaml` 仅输出数据，不嵌入字段说明。`--schema` 独立输出标准 JSON Schema，`description` 固定使用英文，解释字段含义、来源和容易误读的边界。Schema 不随界面语言变化；中文解释放在本地化帮助和契约文档中。
 - 机器模式下参数校验或查询失败时，非零退出，stdout 为空，stderr 沿用普通文本诊断。脚本依据退出状态判断成败，不解析错误文案。0.4.0 不引入结构化错误或额外的业务错误码。
@@ -14,7 +14,7 @@
 
 ## 人读界面边界
 
-所有人读输出（含帮助、选择器、警告和机器模式下的文本错误）遵循[终端界面设计规范](../../../docs/design.md)，复用现有组件。机器字段不决定人读布局。`show` 沿用[条目详情](../../../docs/reference/cli/show.md)，`current` 沿用[生效环境详情](../../../docs/reference/cli/current.md)：以实际生效的 context 为标题，保留范围与状态、Kubernetes 引用、来源及历史探测信息。新增会话信息纳入现有分组，明确区分实际生效、全局默认与来源。
+所有人读输出（含帮助、选择器、警告和机器模式下的文本错误）遵循[终端界面设计规范](../../../docs/design.md)，复用现有组件。机器字段不决定人读布局。`show` 沿用[条目详情](../../../docs/modules/commands/directory/show.md)，`current` 沿用[生效环境详情](../../../docs/modules/commands/activation/current.md)：以实际生效的 context 为标题，保留范围与状态、Kubernetes 引用、来源及历史探测信息。新增会话信息纳入现有分组，明确区分实际生效、全局默认与来源。
 
 ## `show` 目标选择
 

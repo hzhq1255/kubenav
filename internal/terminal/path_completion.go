@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/hzhq1255/kubenav/internal/localfs"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 	"github.com/rivo/uniseg"
 )
 
@@ -81,7 +83,7 @@ func (c *pathCompleter) start(parent context.Context, value string, wake func())
 	return pathRequest{result, cancel}
 }
 
-func pathLookupBusy(lang language) tuiNote {
+func pathLookupBusy(lang locale.Language) tuiNote {
 	return tuiNote{tuiCopy(lang, "A directory lookup is still running. Try Tab again.", "仍在读取目录，请稍后再按 Tab。"), uiPlain}
 }
 
@@ -182,7 +184,7 @@ func scanLocalPath(ctx context.Context, value string) pathCompletion {
 	return result
 }
 
-func (c pathCompletion) feedback(lang language, previous string) tuiNote {
+func (c pathCompletion) feedback(lang locale.Language, previous string) tuiNote {
 	switch {
 	case c.unavailable:
 		return tuiNote{tuiCopy(lang, "Cannot list this local directory. Check the path and try Tab again.", "无法列出此本地目录。请检查路径，再按 Tab。"), uiWarning}
@@ -197,7 +199,7 @@ func (c pathCompletion) feedback(lang language, previous string) tuiNote {
 	}
 }
 
-func unsafePathNote(lang language) tuiNote {
+func unsafePathNote(lang locale.Language) tuiNote {
 	return tuiNote{tuiCopy(lang, "That input contains characters this path field cannot accept.", "输入包含此路径字段不接受的字符。"), uiWarning}
 }
 
@@ -206,7 +208,7 @@ func pathCandidateLines(name string, width int) []string {
 	lines := []string{}
 	var line strings.Builder
 	used := 0
-	width = max(2, width-cellWidth(uiIndent))
+	width = max(2, width-render.Width(uiIndent))
 	g := uniseg.NewGraphemes(strconv.Quote(name))
 	for g.Next() {
 		w := g.Width()

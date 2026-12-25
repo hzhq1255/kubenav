@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
@@ -31,7 +32,7 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 	if err := env.store.With(func(tx *library.Session) error { return tx.Apply(changes) }); err != nil {
 		t.Fatal(err)
 	}
-	d, quit := startTestUI(t, testApp(env, simplifiedChinese))
+	d, quit := startTestUI(t, testApp(env, locale.SimplifiedChinese))
 	quitEarly := true
 	defer func() {
 		if quitEarly {

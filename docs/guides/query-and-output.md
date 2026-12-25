@@ -10,7 +10,7 @@
 
 ## 实时检查
 
-用 `kubenav probe --all -o json` 获取已完成的探测，按 `id` 关联条目。先记录退出码，再解析非空 stdout：单项失败时其余结果仍可用。没有结果的目标看 stderr；不能用 `success` 代替权限检查。详见[实时结果](../reference/cli/probe.md#机器协议)。
+用 `kubenav probe --all -o json` 获取已完成的探测，按 `id` 关联条目。先记录退出码，再解析非空 stdout：单项失败时其余结果仍可用。没有结果的目标看 stderr；不能用 `success` 代替权限检查。详见[实时结果](../modules/commands/probe/probe.md#机器协议)。
 
 ## 给多个环境添加同一标签
 
@@ -62,7 +62,7 @@ kubenav ls --schema > entries.schema.json
 kubenav ls --group dev -o json > entries.json
 ```
 
-用支持 Draft 2020-12 的校验器检查 `entries.json`；若选择 YAML，先解码再校验。`show --schema` 描述单个对象，`current --schema` 中两个条目引用允许为 `null`，`probe --schema` 描述数组。导出时不要带目标、筛选或 `-o`。详见[离线 Schema](../reference/cli/help.md#离线-schema)。
+用支持 Draft 2020-12 的校验器检查 `entries.json`；若选择 YAML，先解码再校验。`show --schema` 描述单个对象，`current --schema` 中两个条目引用允许为 `null`，`probe --schema` 描述数组。导出时不要带目标、筛选或 `-o`。详见[离线 Schema](../modules/terminal/help.md#离线-schema)。
 
 ```sh
 kubenav ls -o json
@@ -136,7 +136,7 @@ kubenav ls -o yaml | yq '.[] | select(.status == "available") | .name'
 ## 相关文档
 
 - [探测与排障](probe-troubleshooting.md)：核对服务状态、身份和整体结论
-- [`kubenav ls`](../reference/cli/ls.md)：选项、字段和退出码的完整契约
+- [`kubenav ls`](../modules/commands/directory/ls.md)：选项、字段和退出码的完整契约
 - [切换作用域对照](switch-scope.md)：全局默认与实际生效环境的区别
-- [`current`](../reference/cli/current.md)：读取当前实际生效的字段
+- [`current`](../modules/commands/activation/current.md)：读取当前实际生效的字段
 - [界面设计：列表与响应式布局](../design.md)

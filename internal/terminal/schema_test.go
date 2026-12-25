@@ -9,6 +9,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/protocol"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 )
 
 func TestSchemaOffline(t *testing.T) {
@@ -45,17 +49,17 @@ func TestSchemaHelpWidths(t *testing.T) {
 	t.Setenv("NO_COLOR", "")
 	t.Setenv("TERM", "xterm-256color")
 	root := (app{}).cobraRoot()
-	for _, lang := range []language{english, simplifiedChinese} {
-		for name, spec := range schemaCommands {
+	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+		for name, spec := range protocol.Schemas() {
 			for _, width := range []int{60, 80, 120} {
 				out := &layoutTTY{width: width}
 				writeCommandHelp(out, lang, findCommand(root, name))
 				help := out.String()
-				if strings.Contains(help, "\x1b") || !strings.Contains(withoutWhitespace(help), withoutWhitespace(lang.text(spec.help))) {
+				if strings.Contains(help, "\x1b") || !strings.Contains(withoutWhitespace(help), withoutWhitespace(lang.Text(spec.Help))) {
 					t.Errorf("%s %d: %q", name, width, help)
 				}
 				for _, line := range strings.Split(help, "\n") {
-					if cellWidth(line) > width {
+					if render.Width(line) > width {
 						t.Errorf("%s %d: %q", name, width, line)
 					}
 				}

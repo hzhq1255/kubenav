@@ -13,6 +13,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/terminal/protocol"
 	"sigs.k8s.io/yaml"
 )
 
@@ -87,7 +88,7 @@ func TestListMachineOutput(t *testing.T) {
 	if stderr.Len() != 0 {
 		t.Fatalf("machine output wrote stderr: %q", stderr.String())
 	}
-	var got []catalogMachineEntry
+	var got []protocol.CatalogEntry
 	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +111,7 @@ func TestListMachineOutput(t *testing.T) {
 	}
 
 	yamlOut := invoke(t, "", "ls", "--output", "yaml")
-	var fromYAML []catalogMachineEntry
+	var fromYAML []protocol.CatalogEntry
 	if err := yaml.Unmarshal([]byte(yamlOut), &fromYAML); err != nil {
 		t.Fatal(err)
 	}
@@ -158,10 +159,10 @@ func TestCatalogMachineProbeTimeAndProblem(t *testing.T) {
 		ConfigProblem: fmt.Errorf("broken reference"),
 	}
 	var out bytes.Buffer
-	if err := writeCatalogMachine(&out, []directory.Item{item}, "", func(string) string { return "/tmp/config.yaml" }, catalogOutputJSON); err != nil {
+	if err := protocol.WriteCatalog(&out, []directory.Item{item}, "", func(string) string { return "/tmp/config.yaml" }, protocol.JSON); err != nil {
 		t.Fatal(err)
 	}
-	var got []catalogMachineEntry
+	var got []protocol.CatalogEntry
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}

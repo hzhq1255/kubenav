@@ -6,6 +6,9 @@ import (
 	"io"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/protocol"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -58,8 +61,8 @@ func (a app) cobraRoot() *cobra.Command {
 		a.newRepairCommand(),
 		a.newProbeCommand(), a.newRemoveCommand(), a.newBackupCommand(), a.newRestoreCommand(), a.newTUICommand(),
 	)
-	for name, spec := range schemaCommands {
-		findCommand(root, name).Flags().Bool("schema", false, spec.help)
+	for name, spec := range protocol.Schemas() {
+		findCommand(root, name).Flags().Bool("schema", false, spec.Help)
 	}
 	return root
 }
@@ -90,20 +93,20 @@ func findCommand(root *cobra.Command, name string) *cobra.Command {
 	return nil
 }
 
-func commandDescription(lang language, cmd *cobra.Command) string {
-	description := lang.text(cmd.Short)
+func commandDescription(lang locale.Language, cmd *cobra.Command) string {
+	description := lang.Text(cmd.Short)
 	switch cmd.Name() {
 	case useCommandName:
-		return description + lang.text(". Try full ID, then name, then fuzzy search (including tags). Choose among multiple matches.")
+		return description + lang.Text(". Try full ID, then name, then fuzzy search (including tags). Choose among multiple matches.")
 	case "run", "path":
-		return description + lang.text(". Targets must be a full ID or a unique exact name (case-sensitive).")
+		return description + lang.Text(". Targets must be a full ID or a unique exact name (case-sensitive).")
 	case "show", "probe":
-		return description + lang.text(". Fuzzy search is available except for JSON or YAML, which require a full ID or a unique exact name (case-sensitive).")
+		return description + lang.Text(". Fuzzy search is available except for JSON or YAML, which require a full ID or a unique exact name (case-sensitive).")
 	}
 	return description
 }
 
-func writeCommandHelp(out io.Writer, lang language, cmd *cobra.Command) {
+func writeCommandHelp(out io.Writer, lang locale.Language, cmd *cobra.Command) {
 	u := newCLIUI(out, lang)
 	u.heading("kubenav " + cmd.Use)
 	if cmd.Short != "" {
@@ -113,16 +116,16 @@ func writeCommandHelp(out io.Writer, lang language, cmd *cobra.Command) {
 		if f.Hidden {
 			return
 		}
-		usage := lang.text(f.Usage)
+		usage := lang.Text(f.Usage)
 		if f.Name == "help" {
-			usage = lang.text("Show this help")
+			usage = lang.Text("Show this help")
 		}
 		writeHelpLine(u, uiIndent, strings.Join(flagNames(f), ", "), usage)
 	})
 }
 
-func writeCLIHelp(out io.Writer, lang language, root *cobra.Command) {
-	t := lang.text
+func writeCLIHelp(out io.Writer, lang locale.Language, root *cobra.Command) {
+	t := lang.Text
 	u := newCLIUI(out, lang)
 	u.heading(t("KubeNav manages standalone Kubernetes contexts."))
 	fmt.Fprintln(out)
@@ -163,7 +166,7 @@ func writeCLIHelp(out io.Writer, lang language, root *cobra.Command) {
 }
 
 func writeHelpLine(u cliUI, indent, name, description string) {
-	width := cellWidth(indent + name)
+	width := render.Width(indent + name)
 	descriptionX := 38
 	if u.width < uiWide {
 		descriptionX = 32

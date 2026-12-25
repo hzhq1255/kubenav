@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 	"github.com/rivo/tview"
 )
 
@@ -59,7 +61,7 @@ func TestProbePickerOriginInNumberedStderr(t *testing.T) {
 				t.Error("编号菜单应保留两个条目的 API origin")
 			}
 			for _, line := range strings.Split(stderr.String(), "\n") {
-				if cellWidth(line) > widthOrDefault(width) {
+				if render.Width(line) > widthOrDefault(width) {
 					t.Error("编号菜单超出终端字格预算")
 				}
 			}
@@ -84,7 +86,7 @@ func TestProbePickerOriginOnScreen(t *testing.T) {
 			}
 			defer screen.Fini()
 			screen.SetSize(width, height)
-			view := selectorView{Box: tview.NewBox(), lang: simplifiedChinese, rows: rows}
+			view := selectorView{Box: tview.NewBox(), lang: locale.SimplifiedChinese, rows: rows}
 			view.SetRect(0, 0, width, height)
 			view.filter("")
 			draw := func() string {

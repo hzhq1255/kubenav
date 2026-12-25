@@ -20,6 +20,9 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/protocol"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 )
 
 const (
@@ -239,7 +242,7 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 	preview := importconfig.RepairPreview{Name: repairTestName, ID: strings.Repeat("abcdef", 15), Context: "原上下文",
 		Server: "https://example.invalid:6443", Fault: importconfig.RepairInvalidReferences,
 		BackupPath: "/" + strings.Repeat("研发e\u0301", 20) + "/original.yaml", AffectsShared: true, ClearsProbe: true}
-	for _, lang := range []language{english, simplifiedChinese} {
+	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				draw := func() string {
@@ -259,12 +262,12 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 					t.Fatal("expected existing semantic styles")
 				}
 				for _, line := range strings.Split(plain, "\n") {
-					if cellWidth(line) > width {
+					if render.Width(line) > width {
 						t.Errorf("line exceeds %d columns: %q", width, line)
 					}
 				}
-				for _, want := range []string{preview.Name, preview.ID, preview.BackupPath, preview.Context, lang.text("Invalid kubeconfig references"),
-					lang.text("Namespace") + lang.text(":") + "—", lang.text(repairRescueWarning)} {
+				for _, want := range []string{preview.Name, preview.ID, preview.BackupPath, preview.Context, lang.Text("Invalid kubeconfig references"),
+					lang.Text("Namespace") + lang.Text(":") + "—", lang.Text(repairRescueWarning)} {
 					if !strings.Contains(withoutWhitespace(plain), withoutWhitespace(want)) {
 						t.Errorf("preview lost %q:\n%s", want, plain)
 					}
@@ -278,8 +281,8 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 	}
 	t.Setenv("TERM", "dumb")
 	var buf bytes.Buffer
-	u := newCLIUI(&buf, english)
-	u.fields(uiIndent, repairFields(english, preview)...)
+	u := newCLIUI(&buf, locale.English)
+	u.fields(uiIndent, repairFields(locale.English, preview)...)
 	if !strings.Contains(buf.String(), "Namespace: -") || !strings.Contains(buf.String(), preview.BackupPath) {
 		t.Error("dumb/non-TTY output did not preserve the placeholder and full path")
 	}
@@ -301,7 +304,7 @@ func TestRepairErrorsAreRedacted(t *testing.T) {
 			if !errors.Is(err, secretErr) || !strings.Contains(err.Error(), "cannot "+stage+" repair") {
 				t.Fatal("repair failure did not preserve the cause and safe stage")
 			}
-			assertRepairRedacted(t, diag.String()+err.Error()+simplifiedChinese.localize(err).Error())
+			assertRepairRedacted(t, diag.String()+err.Error()+locale.SimplifiedChinese.Localize(err).Error())
 		})
 	}
 }
@@ -309,7 +312,7 @@ func TestRepairErrorsAreRedacted(t *testing.T) {
 func TestTUIRepairSelectedDamagedEntry(t *testing.T) {
 	env, entry, candidate := repairCLIFixture(t)
 	t.Setenv("NO_COLOR", "")
-	d, quit := startTestUI(t, testApp(env, simplifiedChinese))
+	d, quit := startTestUI(t, testApp(env, locale.SimplifiedChinese))
 	d.expect("配置无效", "F 修复")
 	d.typeText("F")
 	d.expect("修复 · 本地 kubeconfig")
@@ -371,7 +374,7 @@ func TestTUIRepairPreservesTrailingSpaceInCandidatePath(t *testing.T) {
 	chosen := candidate + " "
 	put(t, chosen, config("https://replacement.example.invalid:6443", chosenToken))
 	managed := env.store.Path(entry.ID)
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	d.expect("F Repair")
 	submitPath := func(path string) {
 		d.typeText("F")
@@ -413,7 +416,7 @@ func TestTUIRepairRedactsAPIPathAfterConfirmation(t *testing.T) {
 			env, entry, candidate := repairCLIFixture(t)
 			source := config(server, repairTestToken)
 			put(t, candidate, source)
-			d, quit := startTestUI(t, testApp(env, english))
+			d, quit := startTestUI(t, testApp(env, locale.English))
 			d.resize(width, 32)
 			d.expect("F Repair")
 			d.typeText("F")
@@ -453,7 +456,7 @@ func TestTUIRepairRedactsAPIPathAfterConfirmation(t *testing.T) {
 			if err != nil || parsed.Clusters[details.Cluster].Server != server {
 				t.Fatal("repair changed the API URL stored in the managed file")
 			}
-			var machine catalogMachineEntry
+			var machine protocol.CatalogEntry
 			output := invoke(t, "", "show", entry.ID, "-o", "json")
 			if err := json.Unmarshal([]byte(output), &machine); err != nil || machine.Server != server {
 				t.Fatal("structured show no longer preserves the original API URL")

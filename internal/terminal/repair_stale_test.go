@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 func TestTUIRepairRechecksSelectedIDAfterExternalDamage(t *testing.T) {
@@ -26,7 +27,7 @@ func TestTUIRepairRechecksSelectedIDAfterExternalDamage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d, quit := startTestUI(t, testApp(env, simplifiedChinese))
+	d, quit := startTestUI(t, testApp(env, locale.SimplifiedChinese))
 	d.resize(80, 28)
 	d.expect("alpha [1]", "alpha [2]")
 	d.press(tcell.KeyDown)
@@ -67,7 +68,7 @@ func TestTUIRepairRejectsEntryMadeHealthyAfterOpening(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	d.expect("invalid config", "F Repair")
 	// 不重开界面：磁盘已恢复完好，屏幕仍显示旧的损坏状态。
 	put(t, managed, string(valid))

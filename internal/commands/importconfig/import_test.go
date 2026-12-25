@@ -82,16 +82,29 @@ contexts:
 	}
 	view := concurrent.Items()
 	view[0].Metadata.Tags[0] = "mutated outside the plan"
-	if count, err := concurrent.Commit(); err != nil || count != 1 {
-		t.Fatalf("concurrent import: %d, %v", count, err)
+	if result, err := concurrent.Commit(); err != nil || len(result.IDs) != 1 {
+		t.Fatalf("concurrent import: %d, %v", len(result.IDs), err)
 	}
-	if count, err := stale.Commit(); count != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
-		t.Fatalf("stale import: %d, %v", count, err)
+	if result, err := stale.Commit(); len(result.IDs) != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
+		t.Fatalf("stale import: %d, %v", len(result.IDs), err)
 	}
 	final, err := entries()
 	if err != nil || len(final) != 1 || final[0].Context != "first" || final[0].Name != "confirmed" ||
 		len(final[0].Tags) != 1 || final[0].Tags[0] != "keep" {
 		t.Fatalf("stale preview changed the library: %+v, %v", final, err)
+	}
+	result, err := plan("first", "second").Commit()
+	if err != nil || len(result.IDs) != 1 || result.IDs[0] == final[0].ID {
+		t.Fatalf("重做计划应只返回新增的第二个 context: %v", err)
+	}
+	after, err := entries()
+	if err != nil || len(after) != 2 {
+		t.Fatalf("重新提交后条目数不正确: %v", err)
+	}
+	for _, entry := range after {
+		if entry.Context == "second" && result.IDs[0] != entry.ID {
+			t.Fatal("提交结果没有指向新增条目")
+		}
 	}
 }
 

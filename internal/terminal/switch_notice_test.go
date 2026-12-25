@@ -10,6 +10,8 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 )
 
 func TestSwitchNotice(t *testing.T) {
@@ -95,7 +97,7 @@ func TestSwitchNoticeAliasReferenceBase(t *testing.T) {
 
 func TestSwitchNoticeDoesNotAdoptOverride(t *testing.T) {
 	env, _, _ := importListFixtures(t)
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	before := entries(t, env.store)
 	path := env.store.Path(before[0].ID)
 	data, err := os.ReadFile(path)
@@ -117,7 +119,7 @@ func TestShortcutNotice(t *testing.T) {
 	t.Setenv("KUBECONFIG", strings.TrimSpace(invoke(t, "", "path", "Alpha")))
 	for _, alias := range []string{"", "knav"} {
 		t.Setenv("KUBENAV_ALIAS", alias)
-		for _, lang := range []language{english, simplifiedChinese} {
+		for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 			a := testApp(env, lang)
 			id, err := a.exact("Beta")
 			if err != nil {
@@ -135,7 +137,7 @@ func TestSwitchNoticeLayout(t *testing.T) {
 	env, _, _ := importListFixtures(t)
 	allowTerminalColor(t)
 	t.Setenv("KUBECONFIG", strings.TrimSuffix(invoke(t, "", "path", "Alpha"), "\n"))
-	for _, lang := range []language{english, simplifiedChinese} {
+	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		a := testApp(env, lang)
 		id, err := a.exact("Beta")
 		if err != nil {
@@ -154,11 +156,11 @@ func TestSwitchNoticeLayout(t *testing.T) {
 				}
 				styled := draw()
 				plain := stripUIStyle(styled)
-				if !strings.Contains(styled, sgrYellow) || !strings.Contains(plain, "--unset") || strings.Contains(plain, "当前终端") != (lang == simplifiedChinese) {
+				if !strings.Contains(styled, sgrYellow) || !strings.Contains(plain, "--unset") || strings.Contains(plain, "当前终端") != (lang == locale.SimplifiedChinese) {
 					t.Fatalf("提示：%q", styled)
 				}
 				for _, line := range strings.Split(plain, "\n") {
-					if cellWidth(line) > width {
+					if render.Width(line) > width {
 						t.Fatalf("提示超宽：%q", line)
 					}
 				}
@@ -180,7 +182,7 @@ func TestSwitchNoticeSession(t *testing.T) {
 	env, _, _ := importListFixtures(t)
 	t.Setenv("TMPDIR", env.home)
 	invoke(t, "", "use", "Alpha")
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	id := a.environment.DefaultID()
 	lease, err := a.runtime.Open("session", activation.SwitchTarget{ID: id}, "local")
 	if err != nil {

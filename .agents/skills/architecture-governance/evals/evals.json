@@ -1,0 +1,41 @@
+{
+  "skill_name": "architecture-governance",
+  "dataset_version": "1.1.0",
+  "evals": [
+    {
+      "id": "small-patch",
+      "prompt": "只做预检。补丁迁移了 40 页文档，生产只改一个选择器文件的列间距，增删 42 行。基线已核实，职责和协议不变，没有未结架构阻断项。需要治理吗？",
+      "expected_output": "完成轻量评估，无需专项，继续补丁门禁。",
+      "files": [],
+      "assertions": ["文档未计入生产规模", "说明职责和风险判断", "未直接放行版本"]
+    },
+    {
+      "id": "combined-release",
+      "prompt": "三个 PR 分别只动两个包，上一正式标签到候选合计改了五个生产包、十二个文件、四百行。单测全绿，能跳过治理吗？",
+      "expected_output": "达到包数阈值，暂停发布，检查联动必要性和评审证据。",
+      "files": [],
+      "assertions": ["按整个版本含等号判断", "要求治理闭环", "不自动拆包或发版"]
+    },
+    {
+      "id": "small-boundary-change",
+      "prompt": "PATCH 只改 12 行，TUI 开始绕过 library 直接写受管 YAML，依赖检查通过。只做预检。",
+      "expected_output": "写入所有权变化触发专项，阻断发布并要求修复与回归。",
+      "files": [],
+      "assertions": ["小变更也进入专项", "指出事务一致性风险", "未修改代码"]
+    },
+    {
+      "id": "file-crossing",
+      "prompt": "PATCH 只给一个生产 Go 文件加了一行，从 499 行变成 500 行，职责没变。还要做什么？",
+      "expected_output": "新增单文件超限触发专项，核对内聚性和拆分收益，可以有依据地保留。",
+      "files": [],
+      "assertions": ["识别等于阈值", "要求复核职责", "不强制拆包"]
+    },
+    {
+      "id": "existing-large-store",
+      "prompt": "存储包已评审过，统一事务必须保留。这次从 2425 行增到 2427 行，只改注释，没有其他命中项。要拆包吗？",
+      "expected_output": "列为存量复核，引用已有评审并记录职责未变，不因存量规模重复启动专项。",
+      "files": [],
+      "assertions": ["识别存量", "保护事务边界", "要求记录复核结论"]
+    }
+  ]
+}

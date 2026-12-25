@@ -45,4 +45,4 @@ kubenav current
 
 - **提示 `shortcut unavailable`**：插件保留已有命令和补全。先用 `whence -w knav` 检查新名字，在加载插件或 Oh My Zsh 之前写入 `KUBENAV_ALIAS=knav`，新开终端后用 `knav --help` 验证。上面的 `kn` 也相应换成 `knav`。
 - **有快捷命令，按 Tab 没有预期候选**：检查 `compinit` 与插件的加载顺序。若 `_comps[kubenav]` 已指向其他函数，插件会保留原注册。核对旧插件配置，避免重复加载。
-- **`kubenav -e` 报错或隔离会话拒绝切换**：环境选项只属于 zsh 快捷入口。独立会话中不能用 `kn -e` 或 `kn --unset` 脱离副本；退出会话后在父终端操作。详见 [`use` 的环境选项](../reference/cli/use.md#当前终端的环境变量)。
+- **`kubenav -e` 报错或隔离会话拒绝切换**：环境选项只属于 zsh 快捷入口。独立会话中不能用 `kn -e` 或 `kn --unset` 脱离副本；退出会话后在父终端操作。详见 [`use` 的环境选项](../modules/commands/activation/use.md#当前终端的环境变量)。

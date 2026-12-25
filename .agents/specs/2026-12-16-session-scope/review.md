@@ -36,7 +36,7 @@
 
 ### 阻断项（@general 隔离复现，主审复核实现）
 
-使用临时 HOME、合成条目和从 v0.3.1 标签构建的旧版。以下命令只用于隔离库。依据：[切换与状态](../../../docs/architecture.md#切换与状态)、[活动库迁移与备份适配](../../../docs/architecture.md#活动库迁移与备份适配)、[兼容契约](../../../docs/architecture.md#兼容契约)、[run](../../../docs/reference/cli/run.md) 和 [restore](../../../docs/reference/cli/restore.md)。
+使用临时 HOME、合成条目和从 v0.3.1 标签构建的旧版。以下命令只用于隔离库。依据：[切换与状态](../../../docs/architecture.md#切换与状态)、[活动库迁移与备份适配](../../../docs/architecture.md#活动库迁移与备份适配)、[兼容契约](../../../docs/architecture.md#兼容契约)、[run](../../../docs/modules/commands/activation/run.md) 和 [restore](../../../docs/modules/commands/transfer/restore.md)。
 
 1. **P0 · F02/F03 隔离失效**。`internal/terminal/wiring.go:14–23`、`internal/commands/activation/session.go:47–50`、`switch.go:79–84`。全局为 prod 时，`kubenav run prod -- env -u KUBENAV_SESSION kubenav use dev` 返回 0，父环境默认变成 dev。空标记被拦截，缺失标记却进入全局。统一在写入前核对实际路径是否为已登记副本，缺标记时拒绝写入，既不认领也不影响普通外部配置。回归 CLI、kn、TUI。
 2. **P0 · F01/F03 凭据副本残留**。`internal/library/lease.go:108–140,166–215`、`internal/terminal/process.go:118–125`。子程序对副本追加 YAML 注释并退出 0，`current` 降为 environment，外层退出 1，文件和记录仍在，下次创建也不回收。将身份、内容校验与清理授权分开；核实私有目录及文件身份后仅清理确定归属的文件，拒绝跟随替换路径。补合法写入、恶意替换和退出码测试。

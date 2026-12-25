@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 // 用完成重绘的信号等待可见状态，不靠延时给后台任务让出执行机会。
@@ -68,7 +69,7 @@ func TestTUIBatchEditQueuedInputs(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "--name", name, "--tags", "keep,old", source)
 	before := entries(t, env.store)
 
-	d, quit := startTestUI(t, testApp(env, simplifiedChinese))
+	d, quit := startTestUI(t, testApp(env, locale.SimplifiedChinese))
 	next := watchTUIFrames(d)
 	d.resize(60, 28)
 	requireTUIFrame(t, next, ">   "+name)
@@ -101,7 +102,7 @@ func TestTUIBatchEditQueuedInputs(t *testing.T) {
 }
 
 func TestTUILocalImportWaitsWithoutReadingNotice(t *testing.T) {
-	for _, lang := range []language{english, simplifiedChinese} {
+	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%s/%d", tuiCopy(lang, "en", "zh-CN"), width), func(t *testing.T) {
 				env := isolate(t)
@@ -142,7 +143,7 @@ func TestTUICancelFooterRespectsFocusAndWidth(t *testing.T) {
 	source := filepath.Join(env.home, "original.yaml")
 	put(t, source, config("https://footer.example.invalid", "synthetic"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "Alpha", source)
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	next := watchTUIFrames(d)
 	d.resize(120, 24)
 	requireTUIFrame(t, next, ">   Alpha", "Actions")

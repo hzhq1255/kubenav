@@ -15,8 +15,7 @@
 
 ## 文档
 
-- `docs/` 分层维护：长期约束写在[架构设计](docs/architecture.md)和[编码规则](docs/coding-rules.md)；子命令与模块的行为契约在 `docs/reference/`；面向使用场景的步骤在 `docs/guides/`。入口见 [docs/README.md](docs/README.md)。
-- 命令、选项、退出码、机器协议、副作用或包职责变化时，同步对应契约页和[规格契约索引](docs/reference/README.md)；用户工作流变化时增补场景手册。契约写已验证的行为，计划留在 `.agents/specs/`。
+- 源码包与[知识库模块](docs/modules/README.md)一一对应。按[开发手册](docs/development.md)同步契约、视觉基线和场景手册；计划留在 `.agents/specs/`。
 - 每页维护「核对基准」；不要复制架构规则表，链接过去避免两处漂移。交付前运行 `python3 .agents/skills/docs-maintenance/scripts/check_docs.py`。
 
 ## UI 设计规范
@@ -27,7 +26,7 @@
 
 ## 版本与发布
 
-- 行为变化记入 `CHANGELOG.md` 的 `[Unreleased]`。发版按 [release](.agents/skills/release/SKILL.md) 和[版本策略](docs/release.md#发布策略)执行。未经授权或必检未通过不得发版，已发布的标签和产物不可覆盖。
+- 行为变化记入 `CHANGELOG.md` 的 `[Unreleased]`。每次发版（含补丁）先做[架构治理评估](.agents/skills/architecture-governance/SKILL.md)，按 [release](.agents/skills/release/SKILL.md) 和[版本策略](docs/release.md#发布策略)执行。未经授权或必检未通过不得发版，已发布的标签和产物不可覆盖。
 
 ## 验证与交付
 

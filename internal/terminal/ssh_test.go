@@ -16,6 +16,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 func TestSSHBatchParentTermination(t *testing.T) {
@@ -152,7 +153,7 @@ func TestSSHImportAndRefreshShareControl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if count, err := plan.Commit(); err != nil || count != 1 {
+	if result, err := plan.Commit(); err != nil || len(result.IDs) != 1 {
 		t.Fatal("写入失败", err)
 	}
 	old := entries(t, env.store)[0]
@@ -178,7 +179,7 @@ func TestSSHImportAndRefreshShareControl(t *testing.T) {
 		t.Fatal("刷新失败", err)
 	}
 	checkSSHReads(t, reads)
-	if count, err := plan.Commit(); err != nil || count != 1 {
+	if result, err := plan.Commit(); err != nil || len(result.IDs) != 1 {
 		t.Fatal("刷新写入失败", err)
 	}
 	got := entries(t, env.store)[0]
@@ -213,7 +214,7 @@ func TestSSHSelectionAndOpenFailureReleaseControl(t *testing.T) {
 
 func TestTUISSHCancelDuringContextSelection(t *testing.T) {
 	env, importer, _ := sshSourceFixture(t)
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	a.importer = importer
 	d, quit := startTestUI(t, a)
 	d.expect("The library is empty")
@@ -300,7 +301,7 @@ func TestTUISSHScreenHandoff(t *testing.T) {
 	} {
 		mode := tc.mode
 		t.Run(mode, func(t *testing.T) {
-			u, err := newTerminalUI(testApp(isolate(t), english))
+			u, err := newTerminalUI(testApp(isolate(t), locale.English))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -341,7 +342,7 @@ func TestTUISSHScreenHandoff(t *testing.T) {
 
 func TestTUISSHRestoreFailureStopsAfterCleanup(t *testing.T) {
 	env, _, source := sshSourceFixture(t)
-	u, err := newTerminalUI(testApp(env, english))
+	u, err := newTerminalUI(testApp(env, locale.English))
 	if err != nil {
 		t.Fatal(err)
 	}

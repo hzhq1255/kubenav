@@ -12,6 +12,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 )
 
 func TestCatalogListAtTerminalWidths(t *testing.T) {
@@ -51,18 +53,18 @@ func TestCatalogListAtTerminalWidths(t *testing.T) {
 	}
 	for _, tt := range []struct {
 		name                     string
-		lang                     language
+		lang                     locale.Language
 		header, detailLabels     []string
 		implicit                 string
 		available, last, invalid string
 		legend, window, hint     string
 	}{
-		{"zh-CN", simplifiedChinese,
+		{"zh-CN", locale.SimplifiedChinese,
 			[]string{"名称", "命名空间", "可用性", "分组", "标签", "Kubernetes 版本", "API 地址"},
 			[]string{"命名空间：", "分组：", "标签：", "Kubernetes 版本：", "API 地址："},
 			"default（隐式）", "可用", "上次：可用", "配置无效",
 			"* 表示全局默认", "过去 24 小时内的探测结果", "运行 kubenav probe 名称或ID 查看详情。"},
-		{"en", english,
+		{"en", locale.English,
 			[]string{"NAME", "NAMESPACE", "AVAILABILITY", "GROUP", "TAGS", "KUBERNETES VERSION", "API SERVER"},
 			[]string{"Namespace: ", "Group: ", "Tags: ", "Kubernetes version: ", "API Server: "},
 			"default (implicit)", "available", "last: available", "invalid config",
@@ -75,7 +77,7 @@ func TestCatalogListAtTerminalWidths(t *testing.T) {
 				got := out.String()
 				lines := strings.Split(got, "\n")
 				for _, line := range lines {
-					if cellWidth(line) > width || strings.HasSuffix(line, " ") {
+					if render.Width(line) > width || strings.HasSuffix(line, " ") {
 						t.Errorf("输出超过 %d 个终端字格或含行尾空格：%q", width, line)
 					}
 				}
@@ -95,7 +97,7 @@ func TestCatalogListAtTerminalWidths(t *testing.T) {
 					if index < 0 {
 						t.Fatalf("%q 不在 %q 中\n%s", value, line, got)
 					}
-					return cellWidth(line[:index])
+					return render.Width(line[:index])
 				}
 				entry := func(prefix string) (string, []string) {
 					t.Helper()
@@ -209,7 +211,7 @@ func TestCatalogListPrioritizesAvailabilityAt25Columns(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	const width = 25
 	var out bytes.Buffer
-	writeCatalogList(tableOutput{Writer: &out, width: width}, english, "", []directory.Item{
+	writeCatalogList(tableOutput{Writer: &out, width: width}, locale.English, "", []directory.Item{
 		{
 			Entry:         catalog.Entry{Name: "production-with-a-long-name"},
 			ConfigProblem: errors.New("invalid test configuration"),
@@ -221,7 +223,7 @@ func TestCatalogListPrioritizesAvailabilityAt25Columns(t *testing.T) {
 		t.Fatalf("空间不足时应先保留完整的可用性：\n%s", &out)
 	}
 	for _, line := range lines {
-		if cellWidth(line) > width {
+		if render.Width(line) > width {
 			t.Errorf("输出超过 %d 个终端字格：%q", width, line)
 		}
 	}
@@ -234,7 +236,7 @@ func TestCatalogListWideGroupLimit(t *testing.T) {
 		Entry:     catalog.Entry{Name: "prod", Group: "abcdefghijklmnopqrstuvwxy"},
 		Namespace: "ns", Server: "https://api.invalid:6443",
 	}
-	writeCatalogList(tableOutput{Writer: &out, width: 120}, english, "", []directory.Item{row})
+	writeCatalogList(tableOutput{Writer: &out, width: 120}, locale.English, "", []directory.Item{row})
 	for _, line := range strings.Split(out.String(), "\n") {
 		if strings.Contains(line, "prod") && strings.Contains(line, "abcdefghijklmnopq…") && strings.Contains(line, row.Server) {
 			return
@@ -256,15 +258,15 @@ func TestCatalogListClipsLongValues(t *testing.T) {
 	}
 	for _, tt := range []struct {
 		name string
-		lang language
-	}{{"zh-CN", simplifiedChinese}, {"en", english}} {
+		lang locale.Language
+	}{{"zh-CN", locale.SimplifiedChinese}, {"en", locale.English}} {
 		for _, width := range []int{60, 80, 112, 120} {
 			t.Run(fmt.Sprintf("%s/%d", tt.name, width), func(t *testing.T) {
 				var out bytes.Buffer
 				writeCatalogList(tableOutput{Writer: &out, width: width}, tt.lang, "", []directory.Item{row})
 				got := out.String()
 				for _, line := range strings.Split(got, "\n") {
-					if cellWidth(line) > width {
+					if render.Width(line) > width {
 						t.Errorf("裁剪后仍超过 %d 个终端字格：%q", width, line)
 					}
 				}
@@ -301,7 +303,7 @@ func TestCatalogListHidesUnusedMetadataColumns(t *testing.T) {
 				t.Run(tt.name, func(t *testing.T) {
 					row := directory.Item{Entry: catalog.Entry{Name: "prod", Group: tt.group, Tags: tt.tags}}
 					var out bytes.Buffer
-					writeCatalogList(tableOutput{Writer: &out, width: 120}, english, "", []directory.Item{row})
+					writeCatalogList(tableOutput{Writer: &out, width: 120}, locale.English, "", []directory.Item{row})
 					lines := strings.Split(out.String(), "\n")
 					wantHeader, wantRow := "NAME NAMESPACE AVAILABILITY", "prod "+terminal.blank+" unknown"
 					if tt.group != "" {
@@ -346,16 +348,16 @@ func TestCatalogListTTYKeepsPlainLayout(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			allowTerminalColor(t)
 			var plain bytes.Buffer
-			writeCatalogListAt(tableOutput{Writer: &plain, width: width}, english, "prod", rows, now)
+			writeCatalogListAt(tableOutput{Writer: &plain, width: width}, locale.English, "prod", rows, now)
 			if width == 80 {
 				var pipe bytes.Buffer
-				writeCatalogListAt(&pipe, english, "prod", rows, now)
+				writeCatalogListAt(&pipe, locale.English, "prod", rows, now)
 				if pipe.String() != plain.String() {
 					t.Errorf("非 TTY 无尺寸时应默认使用 80 列：\n%q", pipe.String())
 				}
 			}
 			tty := &catalogListTestTTY{width: width}
-			writeCatalogListAt(tty, english, "prod", rows, now)
+			writeCatalogListAt(tty, locale.English, "prod", rows, now)
 			styled := tty.String()
 			for _, want := range []string{sgrBold + "NAME", sgrBold + "production", sgrGreen + "available", sgrRed + "unavailable", sgrDim + "─"} {
 				if !strings.Contains(styled, want) {
@@ -370,7 +372,7 @@ func TestCatalogListTTYKeepsPlainLayout(t *testing.T) {
 			}
 			t.Setenv("NO_COLOR", "")
 			tty.Reset()
-			writeCatalogListAt(tty, english, "prod", rows, now)
+			writeCatalogListAt(tty, locale.English, "prod", rows, now)
 			if tty.String() != plain.String() || strings.Contains(plain.String(), "\x1b") {
 				t.Errorf("非 TTY 或 NO_COLOR 输出不应带 ANSI 转义：\n%q", tty.String())
 			}
@@ -382,7 +384,7 @@ func TestCatalogListDumbTerminalUsesASCIIDecoration(t *testing.T) {
 	allowTerminalColor(t)
 	t.Setenv("TERM", "dumb")
 	out := &fakeTTY{}
-	writeCatalogList(out, simplifiedChinese, "", []directory.Item{
+	writeCatalogList(out, locale.SimplifiedChinese, "", []directory.Item{
 		{Entry: catalog.Entry{Name: "生产" + strings.Repeat("集群", 30)}},
 	})
 	got := out.String()
@@ -424,11 +426,11 @@ func TestCatalogListStatusDistinguishesCurrentAndHistorical(t *testing.T) {
 	}
 	for _, lang := range []struct {
 		name                                                                                 string
-		lang                                                                                 language
+		lang                                                                                 locale.Language
 		title, available, auth, forbidden, lastOK, lastForbidden, lastAuth, invalid, unknown string
 	}{
-		{"zh-CN", simplifiedChinese, "受管条目", "可用", "认证失败", "权限不足", "上次：可用", "上次：权限不足", "上次：认证失败", "配置无效", "未知"},
-		{"en", english, "Managed entries", "available", "authentication failed", "permission denied", "last: available", "last: permission denied", "last: authentication failed", "invalid config", "unknown"},
+		{"zh-CN", locale.SimplifiedChinese, "受管条目", "可用", "认证失败", "权限不足", "上次：可用", "上次：权限不足", "上次：认证失败", "配置无效", "未知"},
+		{"en", locale.English, "Managed entries", "available", "authentication failed", "permission denied", "last: available", "last: permission denied", "last: authentication failed", "invalid config", "unknown"},
 	} {
 		t.Run(lang.name, func(t *testing.T) {
 			var plain bytes.Buffer
@@ -499,10 +501,10 @@ func TestCatalogListHidesAllEmptyVersionField(t *testing.T) {
 	}
 	for _, lang := range []struct {
 		name, versionLabel, apiLabel, namespaceLabel string
-		lang                                         language
+		lang                                         locale.Language
 	}{
-		{"zh-CN", "Kubernetes 版本", "API 地址", "命名空间", simplifiedChinese},
-		{"en", "Kubernetes version", "API Server", "Namespace", english},
+		{"zh-CN", "Kubernetes 版本", "API 地址", "命名空间", locale.SimplifiedChinese},
+		{"en", "Kubernetes version", "API Server", "Namespace", locale.English},
 	} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%s/%d", lang.name, width), func(t *testing.T) {
@@ -513,7 +515,7 @@ func TestCatalogListHidesAllEmptyVersionField(t *testing.T) {
 					t.Errorf("全空版本不应出现版本列或续行：\n%s", got)
 				}
 				for _, line := range strings.Split(got, "\n") {
-					if cellWidth(line) > width || strings.HasSuffix(line, " ") {
+					if render.Width(line) > width || strings.HasSuffix(line, " ") {
 						t.Errorf("输出超过 %d 列或含行尾空格：%q", width, line)
 					}
 				}
@@ -578,7 +580,7 @@ func TestCatalogListKeepsVersionAlignmentWhenMixed(t *testing.T) {
 			Namespace: "team", Server: "https://without.invalid:6443"},
 	}
 	var wide bytes.Buffer
-	writeCatalogList(tableOutput{Writer: &wide, width: 120}, english, "", rows)
+	writeCatalogList(tableOutput{Writer: &wide, width: 120}, locale.English, "", rows)
 	lines := strings.Split(wide.String(), "\n")
 	if !strings.Contains(lines[1], "KUBERNETES VERSION") {
 		t.Fatalf("混合版本时宽屏应保留版本列：\n%s", &wide)
@@ -593,11 +595,11 @@ func TestCatalogListKeepsVersionAlignmentWhenMixed(t *testing.T) {
 		}
 	}
 	if withLine == "" || withoutLine == "" || strings.Count(withoutLine, "—") != 1 ||
-		cellWidth(withLine[:strings.Index(withLine, "v1.35.0")]) != cellWidth(withoutLine[:strings.Index(withoutLine, "—")]) {
+		render.Width(withLine[:strings.Index(withLine, "v1.35.0")]) != render.Width(withoutLine[:strings.Index(withoutLine, "—")]) {
 		t.Fatalf("宽屏混合版本应对齐并用占位符保留缺值：\n%s", &wide)
 	}
 	var narrow bytes.Buffer
-	writeCatalogList(tableOutput{Writer: &narrow, width: 80}, english, "", rows)
+	writeCatalogList(tableOutput{Writer: &narrow, width: 80}, locale.English, "", rows)
 	got := narrow.String()
 	if !strings.Contains(got, "Kubernetes version: v1.35.0") ||
 		strings.Count(got, "Kubernetes version:") != 1 {
@@ -622,10 +624,10 @@ func TestCatalogListWidePreservesNameAndAPI(t *testing.T) {
 	for _, width := range []int{112, 120} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			var out bytes.Buffer
-			writeCatalogListAt(tableOutput{Writer: &out, width: width}, english, "", rows, now)
+			writeCatalogListAt(tableOutput{Writer: &out, width: width}, locale.English, "", rows, now)
 			got := out.String()
 			for _, line := range strings.Split(got, "\n") {
-				if cellWidth(line) > width {
+				if render.Width(line) > width {
 					t.Errorf("输出超过 %d 列：%q", width, line)
 				}
 			}
@@ -677,14 +679,14 @@ func TestCatalogListWideChineseSampleFitsOneRow(t *testing.T) {
 				Namespace: "production", Server: server,
 			}}
 			var out bytes.Buffer
-			writeCatalogListAt(tableOutput{Writer: &out, width: 120}, simplifiedChinese, "", rows, now)
+			writeCatalogListAt(tableOutput{Writer: &out, width: 120}, locale.SimplifiedChinese, "", rows, now)
 			got := out.String()
 			var row string
 			for _, line := range strings.Split(got, "\n") {
 				if strings.Contains(line, name) {
 					row = line
 				}
-				if cellWidth(line) > 120 {
+				if render.Width(line) > 120 {
 					t.Errorf("输出超过 120 列：%q", line)
 				}
 				if strings.HasPrefix(line, "    分组：") || strings.HasPrefix(line, "    Kubernetes 版本：") {

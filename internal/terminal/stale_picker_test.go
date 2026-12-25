@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 // 在编号菜单输出后、读取答复前，让另一调用修改展示过的条目。
@@ -28,7 +30,7 @@ func TestNumberedPickerRejectsChangedTarget(t *testing.T) {
 				env, _, path := importListFixtures(t)
 				t.Setenv("TMPDIR", env.home)
 				invoke(t, "", "use", "Alpha")
-				a := testApp(env, english)
+				a := testApp(env, locale.English)
 				initial := a.environment.DefaultID()
 				id, err := a.exact("Beta")
 				if err != nil {

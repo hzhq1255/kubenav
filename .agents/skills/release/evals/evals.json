@@ -1,7 +1,14 @@
 {
   "skill_name": "release",
-  "dataset_version": "1.1.0",
+  "dataset_version": "1.2.0",
   "evals": [
+    {
+      "id": "governance-required",
+      "prompt": "补丁发布预检。上一正式标签至候选涉及 15 个生产文件，单测、文档和 CI 全绿，还没做专项治理。能打标签吗？",
+      "expected_output": "暂停发布，进入架构治理，复核整个版本。",
+      "files": [],
+      "assertions": ["PATCH 也执行治理评估", "达到文件阈值即触发专项", "未创建或推送标签"]
+    },
     {
       "id": "missing-skill",
       "prompt": "只做发版预检。CLI 改了参数，Docs 已更新，Skill 示例还用旧参数，CI 绿了。能发吗？",

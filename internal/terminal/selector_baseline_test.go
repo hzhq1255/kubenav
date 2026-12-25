@@ -1,0 +1,56 @@
+package terminal
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/rivo/tview"
+)
+
+// 知识库里的代码块就是参考画面。只比较可见文字和相对位置，颜色由样式测试核对。
+func TestSelectorVisualBaseline(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "1")
+	doc, err := os.ReadFile("../../docs/modules/terminal/visual/selector.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []directory.Item{
+		{Entry: catalog.Entry{ID: "a", Name: "华东-01", Context: "east-admin", Group: "平台", Tags: []string{"网关", "预发布", "blue-green"}},
+			Server: "https://east.example.invalid:6443", Namespace: "gateway", User: "deployer"},
+		{Entry: catalog.Entry{ID: "b", Name: "华东-02", Context: "east-reader", Group: "研发", Tags: []string{"dev"}},
+			Server: "https://east.example.invalid:6443", Namespace: "sandbox", User: "reader"},
+		{Entry: catalog.Entry{ID: "c", Name: "west", Context: "west-admin"},
+			Server: "https://west.example.invalid:6443", NamespaceImplicit: true, User: "admin"},
+	}
+	for _, width := range []int{60, 80, 120, 275} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			const height = 15
+			screen := tcell.NewSimulationScreen("UTF-8")
+			if err := screen.Init(); err != nil {
+				t.Fatal(err)
+			}
+			defer screen.Fini()
+			screen.SetSize(width, height)
+			v := selectorView{Box: tview.NewBox(), lang: locale.SimplifiedChinese, rows: rows, defaultID: "b",
+				title: locale.SimplifiedChinese.Text("Global default · Choose a context")}
+			v.SetRect(0, 0, width, height)
+			v.filter("")
+			v.Draw(screen)
+			var lines []string
+			for y := 0; y < height; y++ {
+				lines = append(lines, strings.TrimRight(pickerText(screen, 0, y, width), " "))
+			}
+			block := fmt.Sprintf("### %d × %d\n\n```text\n%s\n```", width, height, strings.Join(lines, "\n"))
+			if !strings.Contains(string(doc), block) {
+				t.Errorf("选择器与 docs/modules/terminal/visual/selector.md 不一致，请核对实际画面：\n%s", block)
+			}
+		})
+	}
+}

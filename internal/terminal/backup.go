@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 	"github.com/spf13/cobra"
 )
 
@@ -36,8 +37,12 @@ func (a app) newRestoreCommand() *cobra.Command {
 
 func (a app) restoreTo(path, root string) error {
 	target, err := a.transfer.Restore(path, root, func(preview transfer.RestorePreview) error {
-		writeCLIRestorePreview(newCLIUI(a.console.out, a.lang), preview)
-		return a.console.confirm(a.lang.text("Restore to this empty library?"))
+		u, output := newPreviewUI(a.console.out, a.lang)
+		writeCLIRestorePreview(u, preview)
+		if err := output.check(); err != nil {
+			return err
+		}
+		return a.console.confirm(a.lang.Text("Restore to this empty library?"))
 	})
 	if err != nil {
 		return err
@@ -47,17 +52,17 @@ func (a app) restoreTo(path, root string) error {
 }
 
 func writeCLIRestorePreview(u cliUI, preview transfer.RestorePreview) {
-	u.heading(u.lang.text("Restore preview"))
+	u.heading(u.lang.Text("Restore preview"))
 	fields := []detailField{field("Target library", preview.Target), field("Entries", fmt.Sprint(preview.Count))}
 	for _, dependency := range slices.SortedFunc(maps.Keys(preview.Dependencies), cmp.Compare[string]) {
 		fields = append(fields, field(dependency, fmt.Sprint(preview.Dependencies[dependency])))
 	}
 	u.fields(uiIndent, fields...)
-	u.note(u.lang.text("Probe results are historical. Global default and KUBECONFIG will not change."), uiPlain)
+	u.note(u.lang.Text("Probe results are historical. Global default and KUBECONFIG will not change."), uiPlain)
 }
 
-func writeRestorePreview(out io.Writer, lang language, preview transfer.RestorePreview) {
-	tr := lang.text
+func writeRestorePreview(out io.Writer, lang locale.Language, preview transfer.RestorePreview) {
+	tr := lang.Text
 	fmt.Fprintf(out, tr("Restore preview\nEntries: %d\nTarget: %s\n"), preview.Count, display(preview.Target))
 	for _, dependency := range slices.SortedFunc(maps.Keys(preview.Dependencies), cmp.Compare[string]) {
 		fmt.Fprintf(out, "%s: %d\n", tr(dependency), preview.Dependencies[dependency])

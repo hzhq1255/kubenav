@@ -13,8 +13,6 @@ import (
 	"strconv"
 	"time"
 
-	"k8s.io/client-go/rest"
-	"k8s.io/client-go/tools/clientcmd"
 	api "k8s.io/client-go/tools/clientcmd/api"
 )
 
@@ -56,38 +54,14 @@ func ValidateNamespace(name string) error {
 // ListNamespaces 读取集群中的命名空间名称，只做一次带分页的列表请求。
 // 与探测一致：不跟随重定向，不执行配置中的外部认证程序；请求失败只返回分类。
 func ListNamespaces(ctx context.Context, config *api.Config, limit time.Duration) ([]string, error) {
-	if config == nil {
-		return nil, ListError{Status: Invalid}
-	}
-	details, err := Describe(config, config.CurrentContext)
-	if err != nil {
-		return nil, ListError{Status: Invalid}
-	}
-	if auth := config.AuthInfos[details.User]; auth != nil && (auth.Exec != nil || auth.AuthProvider != nil) {
-		return nil, ListError{Status: ExternalAuth}
-	}
-	cfg, err := clientcmd.NewNonInteractiveClientConfig(*config, details.Context, &clientcmd.ConfigOverrides{}, nil).ClientConfig()
-	if err != nil {
-		return nil, ListError{Status: Invalid}
-	}
 	if limit <= 0 {
 		limit = defaultNamespaceList
 	}
-	cfg.Timeout = limit
-	client, err := rest.HTTPClientFor(cfg)
-	if err != nil {
-		if isTLS(err) || len(cfg.CAData) > 0 || cfg.CAFile != "" || len(cfg.CertData) > 0 || cfg.CertFile != "" {
-			return nil, ListError{Status: TLSError}
-		}
-		return nil, ListError{Status: Invalid}
+	client, base, status := apiClient(config, limit)
+	if status != "" {
+		return nil, ListError{Status: status}
 	}
 	defer client.CloseIdleConnections()
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	base, err := url.Parse(cfg.Host)
-	if err != nil {
-		return nil, ListError{Status: Invalid}
-	}
-	base.RawQuery, base.Fragment, base.RawFragment, base.ForceQuery = "", "", "", false
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 

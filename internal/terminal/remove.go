@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 	"github.com/spf13/cobra"
 )
 
@@ -15,9 +16,13 @@ func (a app) remove(query string) error {
 		return err
 	}
 	plan, err := a.environment.PlanRemoval(item.ID, os.Getenv("KUBECONFIG"))
-	tr := a.lang.text
+	tr := a.lang.Text
 	if plan != nil {
-		writeCLIRemovalPreview(newCLIUI(a.console.out, a.lang), plan.Preview(), err == nil)
+		u, output := newPreviewUI(a.console.out, a.lang)
+		writeCLIRemovalPreview(u, plan.Preview(), err == nil)
+		if displayErr := output.check(); displayErr != nil {
+			return displayErr
+		}
 	}
 	if err != nil {
 		return err
@@ -33,7 +38,7 @@ func (a app) remove(query string) error {
 }
 
 func writeCLIRemovalPreview(u cliUI, preview activation.RemovalPreview, includeReferences bool) {
-	tr := u.lang.text
+	tr := u.lang.Text
 	u.heading(tr("Delete entry"))
 	u.fields(uiIndent, field("Name", preview.Entry.Name), field("ID", preview.Entry.ID),
 		field("Config file", preview.Path), field("API Server", preview.Server))
@@ -54,8 +59,8 @@ func writeCLIRemovalPreview(u cliUI, preview activation.RemovalPreview, includeR
 	u.note(tr("Other shells may still reference this config; they cannot be checked here."), uiWarning)
 }
 
-func writeRemovalPreview(out io.Writer, lang language, preview activation.RemovalPreview, includeReferences bool) {
-	tr := lang.text
+func writeRemovalPreview(out io.Writer, lang locale.Language, preview activation.RemovalPreview, includeReferences bool) {
+	tr := lang.Text
 	fmt.Fprintf(out, tr("Delete %s (%s) | API Server: %s\nConfig: %s\n"),
 		display(preview.Entry.Name), preview.Entry.ID, display(preview.Server), display(preview.Path))
 	if !includeReferences {

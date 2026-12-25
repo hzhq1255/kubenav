@@ -15,9 +15,18 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 )
 
 var errCancelled = errors.New("cancelled")
+
+type sessionRuntime interface {
+	Scope() (string, error)
+	Open(string, activation.SwitchTarget, string) (activation.SessionCopy, error)
+	Attach(activation.SessionCopy, int) error
+	Close(activation.SessionCopy) error
+}
 
 type app struct {
 	console     console
@@ -30,8 +39,8 @@ type app struct {
 	observation probe.Observation
 	transfer    transfer.Transfer
 	terminal    bool
-	lang        language
-	runtime     activation.Runtime
+	lang        locale.Language
+	runtime     sessionRuntime
 	lookup      pathLookup
 	local       bool
 	stdin       io.Reader
@@ -40,7 +49,7 @@ type app struct {
 type console struct {
 	in   *bufio.Reader
 	out  io.Writer
-	lang language
+	lang locale.Language
 }
 
 func (a app) fullScreenSelector() bool {
@@ -50,8 +59,8 @@ func (a app) fullScreenSelector() bool {
 func (c console) ask(prompt string) (string, error) {
 	u := newCLIUI(c.out, c.lang)
 	prefix := ""
-	for u.sized && cellWidth(prompt) >= u.width {
-		head, tail := splitCells(prompt, max(2, u.width-cellWidth(prefix)-1))
+	for u.sized && render.Width(prompt) >= u.width {
+		head, tail := render.Split(prompt, max(2, u.width-render.Width(prefix)-1))
 		if _, err := fmt.Fprintln(c.out, prefix+head); err != nil {
 			return "", err
 		}
@@ -71,11 +80,11 @@ func (c console) ask(prompt string) (string, error) {
 }
 
 func (c console) confirm(prompt string) error {
-	answer, err := c.ask(prompt + c.lang.text(" [y/N] "))
+	answer, err := c.ask(prompt + c.lang.Text(" [y/N] "))
 	if err != nil {
 		return err
 	}
-	if !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") && !(c.lang == simplifiedChinese && answer == "是") {
+	if !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") && !(c.lang == locale.SimplifiedChinese && answer == "是") {
 		return errCancelled
 	}
 	return nil
@@ -101,7 +110,7 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 	if errors.As(err, &status) {
 		return int(status)
 	}
-	u := newCLIUI(stderr, english)
+	u := newCLIUI(stderr, locale.English)
 	if errors.Is(err, errCancelled) {
 		u.write("kubenav: ", uiIndent, display(err.Error()), uiPlain, u.sized)
 		return 2

@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-24 / 0.5.0 发布准备
+> 核对基准：2026-12-25 / 工作区终端子包与存储边界
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -22,6 +22,9 @@ KubeNav 的核心域是**受管 context 的生命周期**。条目用稳定 ID �
 flowchart TB
     user["用户 / 脚本"] --> main["cmd/kubenav/main.go"]
     main --> terminal["terminal：CLI / TUI"]
+    terminal --> render["terminal/render：字格排版"]
+    terminal --> locale["terminal/locale：语言与文案"]
+    terminal --> protocol["terminal/protocol：机器输出与 Schema"]
     terminal --> commands["commands：按命令职责组织的用例"]
     commands --> catalog["catalog：纯目录规则"]
     commands --> managed["managed：受管条目读取与校验"]
@@ -49,7 +52,10 @@ flowchart TB
 | 位置 | 负责 | 边界 |
 | --- | --- | --- |
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
-| `internal/terminal` | 组装与注册、命令专属 CLI 参数、TUI 交互、本地化和 zsh 数据输出 | 根只做通用分派和兼容路由；两种界面都调用用例接口 |
+| `internal/terminal` | 组装与注册、命令专属 CLI 参数、TUI 交互和 zsh 数据输出 | 两种界面都调用用例接口；业务包不依赖终端及其子包 |
+| `internal/terminal/render` | 字格宽度、折行和裁剪 | 不依赖项目内其他包 |
+| `internal/terminal/locale` | 语言选择、翻译、诊断与筛选状态映射 | 只引用 `kube` 的状态定义，不参与机器输出 |
+| `internal/terminal/protocol` | 目录、当前配置、探测的机器投影及离线 Schema | 消费结构化结果，不读库、不处理命令行或翻译 |
 | `internal/commands` | 命令用例与结构化结果 | 按下表分组；不解析 shell 参数，不反向依赖终端 |
 | `internal/catalog` | 条目、管理信息、来源、搜索规则和导入冲突判定 | 只依赖标准库；规则由传入的数据决定，无文件、数据库、网络和界面依赖 |
 | `internal/managed` | 按 ID 读条目、核对受管 YAML、接管合法外改 | 复用库事务和 kubeconfig 校验；接管时更新目录摘要、重置探测整体结论，不重写 YAML，没有自己的命令 |
@@ -62,7 +68,7 @@ flowchart TB
 
 | 命令 | 用例包 | 同包原因 |
 | --- | --- | --- |
-| `use`、`shell`、`run`、`current`、`rm` | `commands/activation` | 管理作用域和副本生命周期；删除提交在锁内复核引用。进程标准流与退出状态由终端适配 |
+| `use`、`shell`、`run`、`current`、`rm`、`ns` | `commands/activation` | 管理作用域和副本生命周期；删除提交在锁内复核引用，交互式命名空间切换绑定来源和摘要。进程标准流与退出状态由终端适配 |
 | `path` | `library`、`catalog` | 只读目录，精确定位；无目标直接输出进程配置入口 |
 | `ls`、`show`、`edit` | `commands/directory` | 共享目录读模型、候选筛选和按 ID 的管理信息更新 |
 | `repair`、TUI 损坏条目修复 | `commands/importconfig` | 复用本地来源和 context 校验；`library` 复核原件、保存救援副本并提交事务 |
@@ -78,6 +84,7 @@ flowchart TB
 
 - CLI 与 TUI 可以共享表单规则、选择逻辑和纯渲染函数。导入、刷新、删除和恢复确认直接消费结构化预览；TUI 不构造 CLI 参数，不截取 CLI 输出作为确认正文。按 ID 刷新时，所选条目消失或凭据已变化则拒绝提交。
 - 需要确认的操作按「准备、确认、提交」组织。预览返回条目、计划动作、冲突和依赖等摘要，不返回 kubeconfig 正文。确认前不发布条目、备份恢复结果或切换结果；恢复允许先在私有临时目录解包校验。
+- 用例在组装删除预览时去除 API 路径。CLI 只在完整写出预览后读取确认；遇到输出错误或短写时终止操作。
 - 不持库锁等待用户或远端网络。提交时在相应锁内复核目标、冲突判定和写入条件；例如导入重新计算决策、删除检查全局引用、恢复重查目标库是否为空。对已变化的条件明确报错，要求重新预览。
 - SSH 读取和 API 探测等耗时操作接收 `context.Context`。TUI 支持取消相关读取和请求；取消不写入探测历史，也不截断已进入发布阶段的事务恢复。
 - SSH 导入和刷新由 `importconfig` 管理连接及其释放，`terminal` 只判断交互条件、暂停和恢复终端。认证由 OpenSSH 完成，不经应用转交密码。读取和选择期间不占库锁，写入确认前释放连接。
@@ -126,14 +133,14 @@ flowchart TB
 
 ## 兼容契约
 
-`ls`、`show`、`current` 和 `probe` 的 [`--schema`](reference/cli/help.md#离线-schema) 从终端层实际输出类型生成，描述该程序版本的机器数据，不另设版本号。Schema 与实际 JSON 及解码后的 YAML 对照；不能用生成结果代替旧版输出兼容性验证。
+`ls`、`show`、`current` 和 `probe` 的 [`--schema`](modules/terminal/help.md#离线-schema) 从终端层实际输出类型生成，描述该程序版本的机器数据，不另设版本号。Schema 与实际 JSON 及解码后的 YAML 对照；不能用生成结果代替旧版输出兼容性验证。
 
 活动库使用 Schema v3。v1、v2 先恢复原版本事务，活跃旧会话退出后才能升级。按磁盘内容创建并验证迁前 v1 归档，复核受管文件后将合法的摘要变化与版本升级一并提交。旧记录不根据服务状态推断整体结论。普通备份使用 v2 归档。拒绝未知格式。
 
 | 范围 | 需要保留的行为 | 改动时如何验证 |
 | --- | --- | --- |
 | CLI | 0.4 移除顶层名称、`help` 子命令和 `-e`。退出码 `0` 成功、`1` 错误、`2` 取消；子进程透传状态 | 对照旧版机器数据；旧切换语法应失败且不改默认 |
-| zsh | `kn` 默认转发 `use`；显式 `-e` / `--env`、`--unset` 通过 [__kn_env](reference/cli/help.md#机器协议) 由 Go 选择和校验，成功后由快捷入口导出或清除 `KUBECONFIG` | 用真实 zsh 检查快捷名、冲突、补全、失败保留原值及隔离会话拒绝 |
+| zsh | `kn` 默认转发 `use`；显式 `-e` / `--env`、`--unset` 通过 [__kn_env](modules/terminal/help.md#机器协议) 由 Go 选择和校验，成功后由快捷入口导出或清除 `KUBECONFIG` | 用真实 zsh 检查快捷名、冲突、补全、失败保留原值及隔离会话拒绝 |
 | 路径和 kubeconfig | 保留现有根目录选择、`KUBECONFIG` 路径次序、库外配置、相对引用的来源语义及旧 `config-*` 迁移方式；不能因本地化改变这些值 | 用多文件、软链接、相对引用和旧版文件样例验证实际生效结果；用合成样例验证外部认证标记而不运行认证程序 |
 | 配置偏好 | 保留 `config.json` 和现有语言值；`KUBENAV_HOME` 仅更改库，未设置时接受 `KSWITCH_HOME`；恢复不覆盖偏好 | 用旧 JSON、两个库和隔离的 `XDG_CONFIG_HOME` 验证 |
 | 配置库 | 活动库 Schema v3；旧版通过迁前 v1 归档恢复到其他空目录，不原地降级 | 对照旧版库、ID、摘要和双向恢复，验证失败保留原数据 |
@@ -143,7 +150,7 @@ flowchart TB
 
 `__complete` 输出成对的 ID 和名称；`current --prompt` 依次输出显示名称、context 和 namespace。插件通过 `__command_metadata` 查询命令与选项。`current --get-*` 每次返回一行。保留这些数据的字节语义。
 
-`ls -o json|yaml` 是稳定机器输出：顶层为数组，字段名、类型和空值规则见 [`ls`](reference/cli/ls.md#输出机器)；空库和零匹配都输出 `[]` 并以 `0` 退出，新增字段属于兼容变更。`table` 输出、人读提示和颜色不构成脚本契约。
+`ls -o json|yaml` 是稳定机器输出：顶层为数组，字段名、类型和空值规则见 [`ls`](modules/commands/directory/ls.md#输出机器)；空库和零匹配都输出 `[]` 并以 `0` 退出，新增字段属于兼容变更。`table` 输出、人读提示和颜色不构成脚本契约。
 
 项目改名不迁移默认配置目录、数据库文件名、锁文件或备份包内的文件名。已有条目路径和全局软链继续可用。
 
@@ -153,4 +160,4 @@ flowchart TB
 
 ## 已知实现差距
 
-- [`repair ID --from FILE`](reference/cli/repair.md) 和 TUI 的 `F` 能修复损坏的受管 YAML，不能找回丢失的原件。原件缺失或无法安全保存救援副本时，修复会拒绝替换。
+- [`repair ID --from FILE`](modules/commands/importconfig/repair.md) 和 TUI 的 `F` 能修复损坏的受管 YAML，不能找回丢失的原件。原件缺失或无法安全保存救援副本时，修复会拒绝替换。

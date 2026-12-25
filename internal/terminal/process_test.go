@@ -14,11 +14,13 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 	"sigs.k8s.io/yaml"
 )
 
 type failedAttachment struct {
-	activation.Runtime
+	sessionRuntime
 	failure error
 }
 
@@ -129,7 +131,7 @@ func TestShellFeedback(t *testing.T) {
 	put(t, path, strings.Replace(config("https://dev.invalid", "synthetic"), ", namespace: team", "", 1))
 	invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
 	id := entries(t, env.store)[0].ID
-	for _, lang := range []language{english, simplifiedChinese} {
+	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				a := testApp(env, lang)
@@ -145,7 +147,7 @@ func TestShellFeedback(t *testing.T) {
 				styled := draw()
 				plain := stripUIStyle(styled)
 				want := []string{"Entered isolated shell", name, "Namespace", "default (implicit)", "only this copy", "exit", "Returned to the parent shell."}
-				if lang == simplifiedChinese {
+				if lang == locale.SimplifiedChinese {
 					want = []string{"已进入独立会话", name, "命名空间", "default（隐式）", "只修改当前副本", "exit", "已返回父终端。"}
 				}
 				rest := withoutWhitespace(plain)
@@ -156,7 +158,7 @@ func TestShellFeedback(t *testing.T) {
 					}
 				}
 				for _, line := range strings.Split(plain, "\n") {
-					if cellWidth(line) > width {
+					if render.Width(line) > width {
 						t.Fatalf("提示超宽：%q", line)
 					}
 				}
@@ -180,7 +182,7 @@ func TestShellLaunchLifecycle(t *testing.T) {
 	t.Setenv("TMPDIR", env.home)
 	t.Setenv("NO_COLOR", "1")
 	invoke(t, "", "use", "Alpha")
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	id, err := a.exact("Beta")
 	if err != nil {
 		t.Fatal(err)
@@ -250,7 +252,7 @@ func TestShellReturnBeforeCleanupFailure(t *testing.T) {
 	env, _, _ := importListFixtures(t)
 	t.Setenv("TMPDIR", env.home)
 	t.Setenv("NO_COLOR", "")
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	id, err := a.exact("Alpha")
 	if err != nil {
 		t.Fatal(err)
@@ -279,7 +281,7 @@ func TestShellSwitchInPlace(t *testing.T) {
 	unsetShellMarker(t)
 	env, _, _ := importListFixtures(t)
 	t.Setenv("TMPDIR", env.home)
-	parent := testApp(env, english)
+	parent := testApp(env, locale.English)
 	id, err := parent.exact("Alpha")
 	if err != nil {
 		t.Fatal(err)
@@ -295,7 +297,7 @@ func TestShellSwitchInPlace(t *testing.T) {
 	}()
 	t.Setenv("KUBECONFIG", l.Path)
 	t.Setenv("KUBENAV_SESSION", l.ID)
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	var out, diag bytes.Buffer
 	a.terminal, a.out, a.console.out = true, &out, shellPrompt{&diag, 80}
 	if err := a.launch("session", activation.SwitchTarget{ID: id}, "local", nil); err != nil || out.String() != "Switched session: "+id+"\n" || diag.Len() != 0 {
@@ -310,7 +312,7 @@ func TestChildLaunchFailuresAndCleanup(t *testing.T) {
 	put(t, source, config("https://prod.invalid", "synthetic"))
 	invoke(t, "y\n", "import", "--no-edit", source)
 	id := entries(t, env.store)[0].ID
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	failure := errors.New("owner update failed")
 	a.runtime = failedAttachment{a.runtime, failure}
 	if err := a.launch("run", activation.SwitchTarget{ID: id}, "", []string{"/bin/sleep", "10"}); !errors.Is(err, failure) {

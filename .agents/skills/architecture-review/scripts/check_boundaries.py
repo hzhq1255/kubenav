@@ -70,9 +70,20 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
             if imp.startswith(INTERNAL + "commands/") or imp == MODULE + "/internal/terminal":
                 bad.append(imp)
 
-    # 只有 cmd 可以依赖 terminal。
-    if local != "cmd/kubenav" and hit(MODULE + "/internal/terminal"):
-        bad.append(MODULE + "/internal/terminal")
+    # 入口只依赖终端根包，三个呈现子包由根包组装，彼此独立。
+    terminal = INTERNAL + "terminal"
+    allowed_inputs = {
+        "internal/terminal/render": set(),
+        "internal/terminal/locale": {"kube"},
+        "internal/terminal/protocol": {"catalog", "kube", "commands/directory", "commands/activation", "commands/probe"},
+    }
+    if local.startswith("internal/terminal/"):
+        bad += [imp for imp in imports if imp.startswith(INTERNAL)
+                and imp.removeprefix(INTERNAL) not in allowed_inputs.get(local, set())]
+    elif hit(terminal):
+        allowed = {"cmd/kubenav": {"internal/terminal"}, "internal/terminal": set(allowed_inputs)}
+        bad += [imp for imp in imports if (imp == terminal or imp.startswith(terminal + "/"))
+                and relative(imp) not in allowed.get(local, set())]
 
     # cmd 只做入口组装。
     if local == "cmd/kubenav":

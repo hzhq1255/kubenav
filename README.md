@@ -135,9 +135,9 @@ kubenav probe dev -o json              # 完整 ID 或唯一精确名称
 kubenav rm dev
 ```
 
-自动化使用 [`probe -o json` 或 `-o yaml`](docs/reference/cli/probe.md#机器协议)。单目标也返回数组。退出 `1` 时先检查 stdout 是否为空：已完成的结果仍可读取，未能探测或保存历史的目标看 stderr。`success` 不代表拥有业务权限。
+自动化使用 [`probe -o json` 或 `-o yaml`](docs/modules/commands/probe/probe.md#机器协议)。单目标也返回数组。退出 `1` 时先检查 stdout 是否为空：已完成的结果仍可读取，未能探测或保存历史的目标看 stderr。`success` 不代表拥有业务权限。
 
-`ls`、`show`、`current`、`probe` 可单独使用 [`--schema`](docs/reference/cli/help.md#离线-schema) 导出 JSON Schema Draft 2020-12。例如 `kubenav probe --schema` 不访问集群。不要同时指定目标、筛选或 `-o`。
+`ls`、`show`、`current`、`probe` 可单独使用 [`--schema`](docs/modules/terminal/help.md#离线-schema) 导出 JSON Schema Draft 2020-12。例如 `kubenav probe --schema` 不访问集群。不要同时指定目标、筛选或 `-o`。
 
 人读模式为每个目标输出一条结果，分开显示服务状态、Kubernetes 版本、身份检查和尝试过的检查接口。例如 `v1:404 → v1beta1:201` 表示新版端点不存在、旧版端点成功返回；`—` 表示没有对应结果。
 
@@ -204,7 +204,7 @@ make test
 
 ## 开发指南
 
-[仓库开发约定](AGENTS.md) · [文档索引](docs/README.md) · [架构设计](docs/architecture.md) · [编码规则](docs/coding-rules.md) · [规格契约](docs/reference/README.md)
+[仓库开发约定](AGENTS.md) · [开发手册](docs/development.md) · [文档索引](docs/README.md) · [架构设计](docs/architecture.md) · [编码规则](docs/coding-rules.md) · [规格契约](docs/modules/README.md)
 
 ## MVP 历史记录
 

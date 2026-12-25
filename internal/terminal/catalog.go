@@ -11,11 +11,13 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/protocol"
 	"github.com/spf13/cobra"
 )
 
 func (a app) list(filter directory.Filter, output string) error {
-	format, err := parseCatalogOutput(output)
+	format, err := protocol.ParseFormat(output)
 	if err != nil {
 		return err
 	}
@@ -23,12 +25,12 @@ func (a app) list(filter directory.Filter, output string) error {
 	if err != nil {
 		return err
 	}
-	if format != catalogOutputTable {
-		return writeCatalogMachine(a.out, filter.Apply(rows), a.environment.DefaultID(),
+	if format != protocol.Table {
+		return protocol.WriteCatalog(a.out, filter.Apply(rows), a.environment.DefaultID(),
 			a.directory.ConfigPath, format)
 	}
 	if len(rows) == 0 {
-		newCLIUI(a.out, a.lang).note(a.lang.text("The library is empty. Add an entry with kubenav import."), uiPlain)
+		newCLIUI(a.out, a.lang).note(a.lang.Text("The library is empty. Add an entry with kubenav import."), uiPlain)
 		return nil
 	}
 	writeCatalogList(a.out, a.lang, a.environment.DefaultID(), filter.Apply(rows))
@@ -91,9 +93,9 @@ func (a app) chooseMenu(rows []directory.Item, query, title string) (directory.I
 		}
 	}
 	u := newCLIUI(a.console.out, a.lang)
-	u.heading(a.lang.text(title))
+	u.heading(a.lang.Text(title))
 	if query != "" {
-		u.note(a.lang.text("Ambiguous match; choose a number or enter an ID."), uiPlain)
+		u.note(a.lang.Text("Ambiguous match; choose a number or enter an ID."), uiPlain)
 	}
 	defaultID := a.environment.DefaultID()
 	counts := make(map[string]int, len(rows))
@@ -137,24 +139,24 @@ func (a app) chooseMenu(rows []directory.Item, query, title string) (directory.I
 			}
 		}
 		if count == 0 {
-			u.note(a.lang.text("No matching contexts. Try /keywords, / to clear, or q to cancel."), uiPlain)
+			u.note(a.lang.Text("No matching contexts. Try /keywords, / to clear, or q to cancel."), uiPlain)
 		} else {
-			info := fmt.Sprintf(a.lang.text("Matches: %d"), count)
+			info := fmt.Sprintf(a.lang.Text("Matches: %d"), count)
 			if marked {
-				info += "  ·  " + a.lang.text("* = global default")
+				info += "  ·  " + a.lang.Text("* = global default")
 			}
 			u.note(info, uiPlain)
 		}
 		return count > 0
 	}
 	hasOptions := render("")
-	u.note(a.lang.text("Numbers select shown entries only. A full ID ignores the menu filter."), uiPlain)
+	u.note(a.lang.Text("Numbers select shown entries only. A full ID ignores the menu filter."), uiPlain)
 	for {
 		prompt := "Number or full ID (/ search, q or Enter cancel): "
 		if !hasOptions {
 			prompt = "Full ID (/ search, q or Enter cancel): "
 		}
-		answer, err := a.console.ask(a.lang.text(prompt))
+		answer, err := a.console.ask(a.lang.Text(prompt))
 		if err != nil {
 			return directory.Item{}, err
 		}
@@ -176,11 +178,11 @@ func (a app) chooseMenu(rows []directory.Item, query, title string) (directory.I
 		if !a.terminal {
 			return directory.Item{}, errors.New("invalid selection")
 		}
-		u.note(a.lang.text("Invalid selection. Use a shown number or a full ID."), uiPlain)
+		u.note(a.lang.Text("Invalid selection. Use a shown number or a full ID."), uiPlain)
 	}
 }
 
-func selectorNamespace(item directory.Item, lang language) string {
+func selectorNamespace(item directory.Item, lang locale.Language) string {
 	return namespaceLabel(lang, item.Namespace, item.NamespaceImplicit)
 }
 
@@ -194,7 +196,7 @@ func (a app) show(query string) error {
 	return nil
 }
 
-func entryDetails(lang language, item directory.Item, defaultID, path string) [][]detailField {
+func entryDetails(lang locale.Language, item directory.Item, defaultID, path string) [][]detailField {
 	defaultState := "no"
 	if currentMark(item.ID, defaultID) != "" {
 		defaultState = "yes"
@@ -203,15 +205,15 @@ func entryDetails(lang language, item directory.Item, defaultID, path string) []
 	if item.Source.Path != "" {
 		source += ":" + item.Source.Path
 	}
-	config := []detailField{field("Source type", lang.text(item.Source.Kind)), field("Source", source), field("Config file", path)}
+	config := []detailField{field("Source type", lang.Text(item.Source.Kind)), field("Source", source), field("Config file", path)}
 	if item.ConfigProblem != nil {
-		config = append(config, detailField{"Config problem", lang.localize(item.ConfigProblem).Error(), uiFailure})
+		config = append(config, detailField{"Config problem", lang.Localize(item.ConfigProblem).Error(), uiFailure})
 	}
 	if len(item.Dependencies) > 0 {
-		config = append(config, field("Dependencies", lang.dependencies(item.Dependencies)))
+		config = append(config, field("Dependencies", lang.Dependencies(item.Dependencies)))
 	}
 	return [][]detailField{
-		{field("ID", item.ID), field("Global default", lang.text(defaultState)), field("Group", item.Group),
+		{field("ID", item.ID), field("Global default", lang.Text(defaultState)), field("Group", item.Group),
 			field("Tags", strings.Join(item.Tags, ", ")), field("Description", item.Description)},
 		{field("Context", item.Context), field("User", item.User), field("Cluster", item.Cluster),
 			field("Namespace", selectorNamespace(item, lang)), field("API Server", item.Server)},
@@ -219,12 +221,12 @@ func entryDetails(lang language, item directory.Item, defaultID, path string) []
 	}
 }
 
-func probeHistoryFields(lang language, probe catalog.Probe) []detailField {
+func probeHistoryFields(lang locale.Language, probe catalog.Probe) []detailField {
 	status := probe.Status
 	if status == "" {
 		status = "not probed"
 	}
-	history := []detailField{{"Last probe", lang.text(status), serviceRole(status)}}
+	history := []detailField{{"Last probe", lang.Text(status), serviceRole(status)}}
 	if probe.Version != "" {
 		history = append(history, field("Kubernetes version (last)", probe.Version))
 	}
@@ -236,7 +238,7 @@ func probeHistoryFields(lang language, probe catalog.Probe) []detailField {
 
 // 暂保留原 TUI 详情布局；后续阶段直接接入字段模型。
 func (a app) writeDetails(out io.Writer, item directory.Item) {
-	tr := a.lang.text
+	tr := a.lang.Text
 	source := item.Source.Locator
 	if item.Source.Path != "" {
 		source += ":" + item.Source.Path
@@ -250,7 +252,7 @@ func (a app) writeDetails(out io.Writer, item directory.Item) {
 		fmt.Fprintln(out, tr("Last probed:"), item.Probe.Time.Format("2006-01-02 15:04:05 MST"))
 	}
 	if len(item.Dependencies) > 0 {
-		fmt.Fprintln(out, tr("Dependencies:"), a.lang.dependencies(item.Dependencies))
+		fmt.Fprintln(out, tr("Dependencies:"), a.lang.Dependencies(item.Dependencies))
 	}
 	if a.environment.DefaultID() == item.ID {
 		fmt.Fprintln(out, tr("Global default: yes"))
@@ -278,19 +280,22 @@ func (a app) editItem(item directory.Item) error {
 	if err := a.form(item.Context, &edited, values); err != nil {
 		return err
 	}
-	u := newCLIUI(a.console.out, a.lang)
+	u, output := newPreviewUI(a.console.out, a.lang)
 	original := item.Entry
 	updated := original
 	updated.SetMetadata(edited)
 	changed := !original.SameMetadata(updated)
-	u.heading(a.lang.text("Edit preview"))
+	u.heading(a.lang.Text("Edit preview"))
 	u.fields(uiIndent, field("Name", item.Name), field("ID", item.ID))
 	if changed {
 		u.fields(uiIndent, metadataChanges(a.lang, u.blank(), original.Metadata(), edited)...)
 	} else {
-		u.fields(uiIndent, field("Changes", a.lang.text("None")))
+		u.fields(uiIndent, field("Changes", a.lang.Text("None")))
 	}
-	if err := a.console.confirm(a.lang.text("Save this entry's management info?")); err != nil {
+	if err := output.check(); err != nil {
+		return err
+	}
+	if err := a.console.confirm(a.lang.Text("Save this entry's management info?")); err != nil {
 		return err
 	}
 	if err := a.directory.Edit(item.Entry, edited); err != nil {
@@ -300,7 +305,7 @@ func (a app) editItem(item directory.Item) error {
 	if changed {
 		result.result("Management info saved", edited.Name, uiSuccess)
 	} else {
-		result.note(a.lang.text("No changes to management info."), uiPlain)
+		result.note(a.lang.Text("No changes to management info."), uiPlain)
 	}
 	return nil
 }
@@ -318,7 +323,7 @@ func (a app) newListCommand() *cobra.Command {
 			return a.list(directory.Filter{
 				Query:     strings.Join(args, " "),
 				Group:     *group,
-				Status:    a.lang.canonicalProbeStatus(*probeStatus),
+				Status:    a.lang.CanonicalProbeStatus(*probeStatus),
 				Namespace: *namespace,
 				Context:   *context,
 				Tags:      tags,
@@ -346,8 +351,8 @@ func (a app) newShowCommand() *cobra.Command {
 			return flagSyntax
 		}
 		if cmd.Flags().Changed("output") {
-			format, err := parseCatalogOutput(*output)
-			if err != nil || format == catalogOutputTable || len(args) != 1 {
+			format, err := protocol.ParseFormat(*output)
+			if err != nil || format == protocol.Table || len(args) != 1 {
 				return flagSyntax
 			}
 			id, err := a.exact(args[0])
@@ -358,7 +363,7 @@ func (a app) newShowCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return writeMachine(a.out, catalogObjects([]directory.Item{item}, a.environment.DefaultID(), a.directory.ConfigPath)[0], format)
+			return protocol.Write(a.out, protocol.Catalog([]directory.Item{item}, a.environment.DefaultID(), a.directory.ConfigPath)[0], format)
 		}
 		return a.show(strings.Join(args, ""))
 	}

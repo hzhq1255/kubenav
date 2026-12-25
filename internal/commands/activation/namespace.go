@@ -128,7 +128,7 @@ func (w activation) activeManaged(env string) (kube.Active, NamespaceTarget, err
 	if _, err := w.Scope(); err != nil {
 		return kube.Active{}, NamespaceTarget{}, err
 	}
-	state, err := w.effective(context.Background(), env, false)
+	state, err := w.effective(context.Background(), env, forNamespaceSelection)
 	if err != nil {
 		return kube.Active{}, NamespaceTarget{}, err
 	}

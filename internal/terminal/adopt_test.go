@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 func TestUseWarnsWhenAdoptingExternalChange(t *testing.T) {
@@ -89,7 +90,7 @@ contexts:
 		t.Fatal(err)
 	}
 
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	var output bytes.Buffer
 	a.console.out = &output
 	a.out = &output

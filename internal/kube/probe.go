@@ -14,8 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"k8s.io/client-go/rest"
-	"k8s.io/client-go/tools/clientcmd"
 	api "k8s.io/client-go/tools/clientcmd/api"
 )
 
@@ -70,33 +68,11 @@ func (prober) Probe(parent context.Context, config *api.Config, limit time.Durat
 	if parent.Err() != nil {
 		return Result{}
 	}
-	details, err := Describe(config, config.CurrentContext)
-	if err != nil {
-		return Result{Status: Invalid}
-	}
-	if auth := config.AuthInfos[details.User]; auth != nil && (auth.Exec != nil || auth.AuthProvider != nil) {
-		// 本地凭据前置条件不满足，未发起任何服务请求。
-		return Result{Status: ExternalAuth}
-	}
-	cfg, err := clientcmd.NewNonInteractiveClientConfig(*config, details.Context, &clientcmd.ConfigOverrides{}, nil).ClientConfig()
-	if err != nil {
-		return Result{Status: Invalid}
-	}
-	cfg.Timeout = limit
-	client, err := rest.HTTPClientFor(cfg)
-	if err != nil {
-		if isTLS(err) || len(cfg.CAData) > 0 || cfg.CAFile != "" || len(cfg.CertData) > 0 || cfg.CertFile != "" {
-			return Result{Status: TLSError}
-		}
-		return Result{Status: Invalid}
+	client, base, status := apiClient(config, limit)
+	if status != "" {
+		return Result{Status: status}
 	}
 	defer client.CloseIdleConnections()
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	base, err := url.Parse(cfg.Host)
-	if err != nil {
-		return Result{Status: Invalid}
-	}
-	base.RawQuery, base.Fragment, base.RawFragment, base.ForceQuery = "", "", "", false
 	return probeEndpoints(parent, client, base, limit)
 }
 

@@ -181,9 +181,9 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 					err = fmt.Errorf("Session cleanup failed: %w", e)
 				}
 			} else if interactive {
-				a.writeShellPrompt(func(u cliUI) { u.note(a.lang.text("Session cleanup failed"), uiWarning) })
+				a.writeShellPrompt(func(u cliUI) { u.note(a.lang.Text("Session cleanup failed"), uiWarning) })
 			} else {
-				newCLIUI(a.console.out, a.lang).note(a.lang.text("Session cleanup failed"), uiWarning)
+				newCLIUI(a.console.out, a.lang).note(a.lang.Text("Session cleanup failed"), uiWarning)
 			}
 		}
 	}()
@@ -207,7 +207,7 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 		a.writeShellPrompt(func(u cliUI) {
 			u.result("Entered isolated shell", l.Name, uiSuccess)
 			u.fields(uiIndent, field("Namespace", namespaceLabel(a.lang, l.Namespace, l.Namespace == "")))
-			u.note(a.lang.text("use and ns affect only this copy. Type exit to return."), uiPlain)
+			u.note(a.lang.Text("use and ns affect only this copy. Type exit to return."), uiPlain)
 		})
 	}
 	done := make(chan error, 1)
@@ -218,7 +218,7 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 			_ = cmd.Process.Signal(sig)
 		case err := <-done:
 			if interactive {
-				a.writeShellPrompt(func(u cliUI) { u.note(a.lang.text("Returned to the parent shell."), uiPlain) })
+				a.writeShellPrompt(func(u cliUI) { u.note(a.lang.Text("Returned to the parent shell."), uiPlain) })
 			}
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) {

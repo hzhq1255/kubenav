@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 )
 
 func parseTags(value string) []string {
@@ -34,10 +35,10 @@ func (s *suggestions) add(metadata catalog.Metadata) {
 
 func (a app) form(context string, metadata *catalog.Metadata, values suggestions) error {
 	u := newCLIUI(a.console.out, a.lang)
-	u.heading(a.lang.text("Management info"))
+	u.heading(a.lang.Text("Management info"))
 	u.fields(uiIndent, field("Context", context))
-	u.note(a.lang.text("A name is required."), uiPlain)
-	u.note(a.lang.text("Enter keeps the value, - clears optional fields, /cancel cancels. Use ?text to find groups or tags."), uiPlain)
+	u.note(a.lang.Text("A name is required."), uiPlain)
+	u.note(a.lang.Text("Enter keeps the value, - clears optional fields, /cancel cancels. Use ?text to find groups or tags."), uiPlain)
 	var err error
 	if metadata.Name, err = a.field("Name", metadata.Name, nil); err != nil {
 		return err
@@ -57,7 +58,7 @@ func (a app) form(context string, metadata *catalog.Metadata, values suggestions
 	return err
 }
 
-func metadataChanges(lang language, blank string, before, after catalog.Metadata) []detailField {
+func metadataChanges(lang locale.Language, blank string, before, after catalog.Metadata) []detailField {
 	old := []string{before.Name, before.Group, strings.Join(before.Tags, ", "), before.Description}
 	next := []string{after.Name, after.Group, strings.Join(after.Tags, ", "), after.Description}
 	var fields []detailField
@@ -70,8 +71,8 @@ func metadataChanges(lang language, blank string, before, after catalog.Metadata
 				*value = blank
 			}
 		}
-		fields = append(fields, field(fmt.Sprintf(lang.text("%s (before)"), lang.text(key)), old[i]),
-			field(fmt.Sprintf(lang.text("%s (after)"), lang.text(key)), next[i]))
+		fields = append(fields, field(fmt.Sprintf(lang.Text("%s (before)"), lang.Text(key)), old[i]),
+			field(fmt.Sprintf(lang.Text("%s (after)"), lang.Text(key)), next[i]))
 	}
 	return fields
 }
@@ -79,7 +80,7 @@ func metadataChanges(lang language, blank string, before, after catalog.Metadata
 func (a app) field(label, old string, choices []string) (string, error) {
 	u := newCLIUI(a.console.out, a.lang)
 	for {
-		value, err := a.console.ask(fmt.Sprintf(a.lang.text("%s [%s]: "), a.lang.text(label), u.value(old)))
+		value, err := a.console.ask(fmt.Sprintf(a.lang.Text("%s [%s]: "), a.lang.Text(label), u.value(old)))
 		if err != nil {
 			return "", err
 		}

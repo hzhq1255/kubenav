@@ -9,6 +9,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 )
 
 const (
@@ -71,25 +73,25 @@ type catalogListLayout struct {
 	details bool
 }
 
-func catalogListHeadingText(lang language, col int) string {
-	label := lang.text(catalogListCLISpec(col).label)
-	if lang == english {
+func catalogListHeadingText(lang locale.Language, col int) string {
+	label := lang.Text(catalogListCLISpec(col).label)
+	if lang == locale.English {
 		label = strings.ToUpper(label)
 	}
 	return label
 }
 
-func catalogListColumnsFit(lang language, columns []int, rows []catalogListRow, width int) bool {
+func catalogListColumnsFit(lang locale.Language, columns []int, rows []catalogListRow, width int) bool {
 	budget := width - len(catalogListIndent) - len(catalogListGap)*(len(columns)-1)
 	total := 0
 	for _, col := range columns {
-		valueWidth := cellWidth(catalogListHeadingText(lang, col))
+		valueWidth := render.Width(catalogListHeadingText(lang, col))
 		for _, row := range rows {
 			value := row.values[col]
 			if value == "" {
 				value = "—"
 			}
-			valueWidth = max(valueWidth, cellWidth(value))
+			valueWidth = max(valueWidth, render.Width(value))
 		}
 		spec := catalogListCLISpec(col)
 		requested := min(valueWidth, spec.max)
@@ -102,14 +104,14 @@ func catalogListColumnsFit(lang language, columns []int, rows []catalogListRow, 
 	return total <= budget
 }
 
-func writeCatalogList(out io.Writer, lang language, defaultID string, items []directory.Item) {
+func writeCatalogList(out io.Writer, lang locale.Language, defaultID string, items []directory.Item) {
 	writeCatalogListAt(out, lang, defaultID, items, time.Now())
 }
 
-func writeCatalogListAt(out io.Writer, lang language, defaultID string, items []directory.Item, now time.Time) {
+func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, items []directory.Item, now time.Time) {
 	u := newCLIUI(out, lang)
 	if len(items) == 0 {
-		u.note(lang.text("No matching contexts. Change the query or filters."), uiPlain)
+		u.note(lang.Text("No matching contexts. Change the query or filters."), uiPlain)
 		return
 	}
 	layout := catalogListLayout{cliUI: u, columns: []int{catalogListName, catalogListNamespace, catalogListProbe}}
@@ -169,7 +171,7 @@ func writeCatalogListAt(out io.Writer, lang language, defaultID string, items []
 	for _, col := range layout.columns {
 		heading.values[col] = catalogListHeadingText(lang, col)
 	}
-	u.heading(fmt.Sprintf(lang.text("Managed entries  %d"), len(rows)))
+	u.heading(fmt.Sprintf(lang.Text("Managed entries  %d"), len(rows)))
 	ruleWidth := layout.measure(heading, rows)
 	layout.writeRow(heading, true)
 	rule := "─"
@@ -185,21 +187,21 @@ func writeCatalogListAt(out io.Writer, lang language, defaultID string, items []
 	}
 	fmt.Fprintln(out)
 	if marked {
-		u.note(lang.text("* = global default"), uiPlain)
+		u.note(lang.Text("* = global default"), uiPlain)
 	}
-	u.note(lang.text("Availability is based on probes from the past 24 hours."), uiPlain)
-	u.note(lang.text("Run kubenav probe NAME|ID for details."), uiPlain)
+	u.note(lang.Text("Availability is based on probes from the past 24 hours."), uiPlain)
+	u.note(lang.Text("Run kubenav probe NAME|ID for details."), uiPlain)
 }
 
 // catalogListStatus 以当前可用性为主，同时保留可核对的具体原因。
 // 探测历史存在但当前不可判定时，明确标为「上次」，不把历史当作当前健康。
-func catalogListStatus(item directory.Item, now time.Time, lang language) (string, uiRole) {
+func catalogListStatus(item directory.Item, now time.Time, lang locale.Language) (string, uiRole) {
 	if item.ConfigProblem != nil {
-		return lang.text(kube.Invalid), catalogListStatusRole(kube.Invalid)
+		return lang.Text(kube.Invalid), catalogListStatusRole(kube.Invalid)
 	}
 	switch item.Availability(now) {
 	case catalog.ProbePassed:
-		return lang.text(kube.Available), uiSuccess
+		return lang.Text(kube.Available), uiSuccess
 	case catalog.ProbeFailed:
 		status := item.Probe.Status
 		if status == kube.Available {
@@ -207,9 +209,9 @@ func catalogListStatus(item directory.Item, now time.Time, lang language) (strin
 			status = kube.Authentication
 		}
 		if status != "" && status != "not probed" {
-			return lang.text(status), catalogListStatusRole(status)
+			return lang.Text(status), catalogListStatusRole(status)
 		}
-		return lang.text("unavailable"), uiFailure
+		return lang.Text("unavailable"), uiFailure
 	default:
 		if status := item.Probe.Status; status != "" && status != "not probed" {
 			// 已知整体失败但服务端点曾可用，说明上次失败在身份认证；
@@ -217,9 +219,9 @@ func catalogListStatus(item directory.Item, now time.Time, lang language) (strin
 			if item.Probe.Outcome == catalog.ProbeFailed && status == kube.Available {
 				status = kube.Authentication
 			}
-			return fmt.Sprintf(lang.text("last: %s"), lang.text(status)), catalogListStatusRole(status)
+			return fmt.Sprintf(lang.Text("last: %s"), lang.Text(status)), catalogListStatusRole(status)
 		}
-		return lang.text("unknown"), uiPlain
+		return lang.Text("unknown"), uiPlain
 	}
 }
 
@@ -229,9 +231,9 @@ func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRo
 	remaining := budget
 	var ideal [catalogListCLIColumnCount]int
 	for _, col := range l.columns {
-		width := cellWidth(heading.values[col])
+		width := render.Width(heading.values[col])
 		for _, row := range rows {
-			width = max(width, cellWidth(l.value(row.values[col])))
+			width = max(width, render.Width(l.value(row.values[col])))
 		}
 		spec := catalogListCLISpec(col)
 		ideal[col] = min(width, spec.max)
@@ -289,7 +291,7 @@ func (l catalogListLayout) writeRow(row catalogListRow, header bool) {
 		}
 		line.WriteString(l.paint(value, role))
 		if i < len(l.columns)-1 {
-			line.WriteString(strings.Repeat(" ", width-cellWidth(value)))
+			line.WriteString(strings.Repeat(" ", width-render.Width(value)))
 			line.WriteString(catalogListGap)
 		}
 	}
@@ -345,7 +347,7 @@ func (l catalogListLayout) writeCompactDetailLine(row catalogListRow, cols []int
 			total += len(catalogListGap)
 		}
 		part := l.label(catalogListCLISpec(col).label) + l.labelGap() + l.value(row.values[col])
-		total += cellWidth(part)
+		total += render.Width(part)
 		if total > l.width {
 			return false
 		}
@@ -362,11 +364,11 @@ func (l catalogListLayout) writeDetailLine(row catalogListRow, cols ...int) {
 	indent := catalogListIndent + uiIndent
 	budget := l.width - len(indent)
 	label := func(col int) string { return l.label(catalogListCLISpec(col).label) + l.labelGap() }
-	width := func(col int) int { return cellWidth(label(col) + l.value(row.values[col])) }
+	width := func(col int) int { return render.Width(label(col) + l.value(row.values[col])) }
 	format := func(col, limit int) string {
 		prefix := label(col)
 		return l.clip(prefix, limit, false) +
-			l.clip(l.value(row.values[col]), limit-cellWidth(prefix), col == catalogListAPI)
+			l.clip(l.value(row.values[col]), limit-render.Width(prefix), col == catalogListAPI)
 	}
 	left := cols[0]
 	if len(cols) == 1 {
@@ -401,5 +403,5 @@ func catalogListStatusRole(status string) uiRole {
 
 // 按完整字素裁剪；地址的省略号放在中间，以保留端口。
 func clipCatalogList(value string, width int, middle bool) string {
-	return clipCells(value, width, middle, "…")
+	return render.Clip(value, width, middle, "…")
 }

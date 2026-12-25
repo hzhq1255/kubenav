@@ -135,6 +135,31 @@ func (f refreshFixture) state(t *testing.T) refreshState {
 	return s
 }
 
+type failingImportStore struct {
+	library.Store
+	after error
+}
+
+func (s *failingImportStore) InTransaction(fn func(library.Transaction) error) error {
+	if err := s.Store.InTransaction(fn); err != nil {
+		return err
+	}
+	return s.after
+}
+
+func TestImportResultRequiresSuccessfulTransaction(t *testing.T) {
+	f := newRefreshFixture(t)
+	store := &failingImportStore{Store: f.store}
+	f.importer = importconfig.New(filepath.Dir(f.store.Root), store, f.runtime)
+	batch, _ := f.plans(t)
+	// 即使 Apply 已返回成功，外层事务报错时也不能把计划中的 ID 当成成功结果。
+	store.after = errors.New("transaction completion failed")
+	result, err := batch.Commit()
+	if !errors.Is(err, store.after) || len(result.IDs) != 0 {
+		t.Fatalf("事务失败仍返回成功结果: %d, %v", len(result.IDs), err)
+	}
+}
+
 func TestRefreshDiffLocalNamespace(t *testing.T) {
 	f := newRefreshFixture(t)
 	if _, err := f.runtime.SwitchDefault(activation.SwitchTarget{ID: f.target.ID}); err != nil {
@@ -157,8 +182,8 @@ func TestRefreshDiffLocalNamespace(t *testing.T) {
 	if !reflect.DeepEqual(before, f.state(t)) {
 		t.Fatal("预览改变了库或默认入口")
 	}
-	if n, err := batch.Commit(); n != 1 || err != nil {
-		t.Fatalf("commit: %d, %v", n, err)
+	if result, err := batch.Commit(); len(result.IDs) != 1 || err != nil {
+		t.Fatalf("commit: %d, %v", len(result.IDs), err)
 	}
 	after := f.state(t)
 	if len(after.entries) != 2 || after.global != f.target.ID || after.disk[f.other.ID] != f.other.Digest {
@@ -195,8 +220,8 @@ func TestRefreshSelectedUsesPreviewedCandidate(t *testing.T) {
 	if err := os.Remove(f.target.Source.Locator); err != nil {
 		t.Fatal(err)
 	}
-	if count, err := selected.Commit(); err != nil || count != 1 {
-		t.Fatalf("commit: %d, %v", count, err)
+	if result, err := selected.Commit(); err != nil || len(result.IDs) != 1 {
+		t.Fatalf("commit: %d, %v", len(result.IDs), err)
 	}
 	data, err := os.ReadFile(f.store.Path(f.target.ID))
 	if err != nil {
@@ -244,14 +269,21 @@ func TestRefreshPreviewHidesServerPaths(t *testing.T) {
 			t.Fatal("同主机换路径应仅显示协议、主机、端口和路径变更标记")
 		}
 	}
-	if n, err := batch.Commit(); err != nil || n != 2 {
-		t.Fatalf("混合批次提交失败: %d, %v", n, err)
+	result, err := batch.Commit()
+	if err != nil || len(result.IDs) != 2 {
+		t.Fatalf("混合批次提交失败: %d, %v", len(result.IDs), err)
+	}
+	if result.IDs[0] != f.target.ID {
+		t.Fatal("刷新结果未保留预览目标 ID")
 	}
 	want := map[string]string{f.target.Source.Locator: origin + newPath, addedSource: origin + addedPath}
 	for _, entry := range f.state(t).entries {
 		server, ok := want[entry.Source.Locator]
 		if !ok {
 			continue
+		}
+		if entry.Source.Locator == addedSource && entry.ID != result.IDs[1] {
+			t.Fatal("新增结果与实际落库 ID 不一致")
 		}
 		data, err := os.ReadFile(f.store.Path(entry.ID))
 		if err != nil {
@@ -361,8 +393,8 @@ func TestRefreshRejectsChangedTarget(t *testing.T) {
 			}
 			before := f.state(t)
 			for _, plan := range []importconfig.ImportPlan{batch, selected} {
-				if n, err := plan.Commit(); n != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
-					t.Fatalf("stale commit: %d, %v", n, err)
+				if result, err := plan.Commit(); len(result.IDs) != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
+					t.Fatalf("stale commit: %d, %v", len(result.IDs), err)
 				}
 				if !reflect.DeepEqual(before, f.state(t)) {
 					t.Fatal("拒绝后库或全局默认变化")
@@ -430,15 +462,15 @@ func TestRefreshDefaultDirectoryEntry(t *testing.T) {
 			before := f.state(t)
 			if want {
 				for _, plan := range []importconfig.ImportPlan{batch, selected} {
-					if n, err := plan.Commit(); n != 0 || err == nil {
-						t.Fatalf("切换默认入口后仍提交: %d, %v", n, err)
+					if result, err := plan.Commit(); len(result.IDs) != 0 || err == nil {
+						t.Fatalf("切换默认入口后仍提交: %d, %v", len(result.IDs), err)
 					}
 				}
 				if !reflect.DeepEqual(before, f.state(t)) {
 					t.Fatal("过期计划写入了配置库")
 				}
-			} else if n, err := batch.Commit(); n != 1 || err != nil {
-				t.Fatalf("无关硬链接阻止了刷新: %d, %v", n, err)
+			} else if result, err := batch.Commit(); len(result.IDs) != 1 || err != nil {
+				t.Fatalf("无关硬链接阻止了刷新: %d, %v", len(result.IDs), err)
 			}
 		})
 	}
@@ -458,8 +490,8 @@ func TestRefreshDanglingDefault(t *testing.T) {
 	if batch.Items()[0].Refresh.GlobalDefault {
 		t.Fatal("悬空软链不应引用刷新目标")
 	}
-	if n, err := batch.Commit(); err != nil || n != 1 {
-		t.Fatalf("悬空默认入口阻止了正常刷新: %d, %v", n, err)
+	if result, err := batch.Commit(); err != nil || len(result.IDs) != 1 {
+		t.Fatalf("悬空默认入口阻止了正常刷新: %d, %v", len(result.IDs), err)
 	}
 	if dest, err := os.Readlink(global); err != nil || dest != missing {
 		t.Fatalf("刷新改动了悬空默认入口: %v", err)
@@ -470,8 +502,8 @@ func TestRefreshDanglingDefault(t *testing.T) {
 	}
 	before := f.state(t)
 	for _, plan := range []importconfig.ImportPlan{batch, selected} {
-		if n, err := plan.Commit(); n != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
-			t.Fatalf("悬空默认入口切换到目标后未拒绝旧计划: %d, %v", n, err)
+		if result, err := plan.Commit(); len(result.IDs) != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
+			t.Fatalf("悬空默认入口切换到目标后未拒绝旧计划: %d, %v", len(result.IDs), err)
 		}
 	}
 	if !reflect.DeepEqual(before, f.state(t)) {
@@ -497,8 +529,8 @@ func TestRefreshDefaultResolutionFailure(t *testing.T) {
 		t.Fatal("按 ID 刷新忽略默认入口软链循环")
 	}
 	for _, plan := range []importconfig.ImportPlan{batch, selected} {
-		if n, err := plan.Commit(); n != 0 || err == nil {
-			t.Fatalf("默认入口解析失败仍提交: %d, %v", n, err)
+		if result, err := plan.Commit(); len(result.IDs) != 0 || err == nil {
+			t.Fatalf("默认入口解析失败仍提交: %d, %v", len(result.IDs), err)
 		}
 	}
 	if !reflect.DeepEqual(before, f.state(t)) {
@@ -551,8 +583,8 @@ func TestImportDuplicateAfterExternalEdit(t *testing.T) {
 			if item.Action != catalog.ImportSkip || item.Reason != catalog.ImportIdentical || item.ExistingID != f.other.ID {
 				t.Error("未按另一来源的实际受管摘要跳过重复配置")
 			}
-			if n, err := stale.Commit(); n != 0 || err == nil {
-				t.Fatalf("未拒绝过期新增: %d, %v", n, err)
+			if result, err := stale.Commit(); len(result.IDs) != 0 || err == nil {
+				t.Fatalf("未拒绝过期新增: %d, %v", len(result.IDs), err)
 			}
 			if !reflect.DeepEqual(before, f.state(t)) {
 				t.Fatal("预览或过期提交改变了库")
@@ -561,8 +593,8 @@ func TestImportDuplicateAfterExternalEdit(t *testing.T) {
 			if refresh {
 				want = 1
 			}
-			if n, err := plan.Commit(); n != want || err != nil {
-				t.Fatalf("确认时重复导入或遗漏同来源刷新: %d, %v", n, err)
+			if result, err := plan.Commit(); len(result.IDs) != want || err != nil {
+				t.Fatalf("确认时重复导入或遗漏同来源刷新: %d, %v", len(result.IDs), err)
 			}
 			after := f.state(t)
 			if len(after.entries) != 2 || after.disk[f.other.ID] != library.Digest(canonical) {
@@ -623,8 +655,8 @@ func TestRefreshBatchRetainedDigests(t *testing.T) {
 				if !reflect.DeepEqual(before, f.state(t)) {
 					t.Fatal("预览写入了受管库")
 				}
-				if n, err := plan.Commit(); n != count || err != nil {
-					t.Fatalf("批量提交: %d, %v", n, err)
+				if result, err := plan.Commit(); len(result.IDs) != count || err != nil {
+					t.Fatalf("批量提交: %d, %v", len(result.IDs), err)
 				}
 				after := f.state(t)
 				if len(after.entries) != 1+count || after.disk[f.target.ID] != library.Digest(c) || after.disk[f.other.ID] != before.disk[f.other.ID] {

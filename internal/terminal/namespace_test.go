@@ -15,6 +15,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 	"github.com/rivo/tview"
 )
 
@@ -36,7 +37,7 @@ func TestNumberedNamespaceRejectsStaleCopy(t *testing.T) {
 		invoke(t, "y\n", "import", "--no-edit", path)
 	}
 	invoke(t, "", "use", "alpha")
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	id := a.environment.DefaultID()
 	l, err := a.runtime.Open("run", activation.SwitchTarget{ID: id}, "")
 	if err != nil {
@@ -104,7 +105,7 @@ func TestNamespaceDirectSwitch(t *testing.T) {
 	path := filepath.Join(env.home, "session.yaml")
 	t.Setenv("KUBECONFIG", path)
 	var out, stderr bytes.Buffer
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	a.out = &out
 	a.console = console{in: bufio.NewReader(strings.NewReader("")), out: &stderr}
 	a.namespaces = fakeNamespaces{
@@ -132,34 +133,34 @@ func TestNamespaceNumberedMenu(t *testing.T) {
 		names       []string
 		online      bool
 		reason      string
-		lang        language
+		lang        locale.Language
 		wantOutput  string
 		wantError   string
 		menuParts   []string
 		omit        []string
 	}{
 		{
-			name: "online", input: "1\n", names: []string{"apps"}, online: true, reason: kube.Forbidden, lang: english,
+			name: "online", input: "1\n", names: []string{"apps"}, online: true, reason: kube.Forbidden, lang: locale.English,
 			wantOutput: "Updated namespace: apps (work)\n",
 			menuParts:  []string{"Choose a namespace\n", "1.   apps\n", "q or Enter to cancel"},
 			omit:       []string{"team", "Server namespaces unavailable"},
 		},
 		{
-			name: "offline zh-CN", input: "1\n", names: []string{"apps", "team"}, reason: kube.Forbidden, lang: simplifiedChinese,
+			name: "offline zh-CN", input: "1\n", names: []string{"apps", "team"}, reason: kube.Forbidden, lang: locale.SimplifiedChinese,
 			wantOutput: "已更新命名空间：apps（work）\n",
 			menuParts:  []string{"在线命名空间不可用（权限不足），仅显示本地候选。\n", "1.   apps\n", "2. * team\n", "q 或直接回车取消"},
 		},
 		{
-			name: "offline en", input: "1\n", names: []string{"apps"}, reason: kube.Timeout, lang: english,
+			name: "offline en", input: "1\n", names: []string{"apps"}, reason: kube.Timeout, lang: locale.English,
 			wantOutput: "Updated namespace: apps (work)\n",
 			menuParts:  []string{"Server namespaces unavailable (timeout); showing local candidates.\n"},
 		},
 		{
-			name: "offline without reason", input: "q\n", names: []string{"team"}, lang: english,
+			name: "offline without reason", input: "q\n", names: []string{"team"}, lang: locale.English,
 			omit: []string{"Server namespaces unavailable", "showing local candidates"},
 		},
 		{
-			name: "empty server list", input: "1\n", online: true, lang: english,
+			name: "empty server list", input: "1\n", online: true, lang: locale.English,
 			wantError: "No matching namespaces",
 			omit:      []string{"team", "Server namespaces unavailable", "Choose a namespace"},
 		},
@@ -217,7 +218,7 @@ func TestNamespaceNumberedMenu(t *testing.T) {
 				}
 			}
 			if !queried || !strings.HasPrefix(out.String(), tc.wantOutput) ||
-				tc.wantOutput != "" && !strings.Contains(out.String(), tc.lang.text("This updates the shared managed entry for all terminals that use it.")) ||
+				tc.wantOutput != "" && !strings.Contains(out.String(), tc.lang.Text("This updates the shared managed entry for all terminals that use it.")) ||
 				tc.wantOutput == "" && out.Len() != 0 {
 				t.Errorf("queried %v, stdout %q; want stdout %q", queried, &out, tc.wantOutput)
 			}
@@ -257,7 +258,7 @@ func TestNamespacePickerSearchAndCancel(t *testing.T) {
 			}
 			done := make(chan result, 1)
 			go func() {
-				got, err := (app{lang: english}).chooseNamespaceOnScreen(screen, []string{"devops", "team"}, "team", nil)
+				got, err := (app{lang: locale.English}).chooseNamespaceOnScreen(screen, []string{"devops", "team"}, "team", nil)
 				done <- result{got, err}
 			}()
 			select {
@@ -286,7 +287,7 @@ func TestNamespacePickerStylesAndAlignment(t *testing.T) {
 	defer screen.Fini()
 	screen.SetSize(100, 12)
 
-	view := namespacePicker{Box: tview.NewBox(), search: tview.NewInputField(), lang: simplifiedChinese,
+	view := namespacePicker{Box: tview.NewBox(), search: tview.NewInputField(), lang: locale.SimplifiedChinese,
 		names: []string{"apps", "team"}, active: "team", hint: "在线命名空间不可用（权限不足），仅显示本地候选。", warning: true,
 	}
 	view.SetRect(0, 0, 100, 12)
@@ -311,7 +312,7 @@ func TestNamespacePickerStylesAndAlignment(t *testing.T) {
 	assertStyle(7, 3, tcell.ColorAqua, tcell.AttrBold)
 	assertStyle(7, 4, tcell.ColorDefault, tcell.AttrNone)
 
-	view.lang, view.hint = english, ""
+	view.lang, view.hint = locale.English, ""
 	view.names = []string{"apps"}
 	view.filter("")
 	screen.Clear()
@@ -367,7 +368,7 @@ func (p namespaceSimulation) press(t *testing.T, key tcell.Key) {
 func TestNamespacePickerRefreshDoesNotBlockOrResetSelection(t *testing.T) {
 	const env = "/local/config"
 	const loading = "Loading namespaces from the server…"
-	a := app{lang: english, namespaces: fakeNamespaces{
+	a := app{lang: locale.English, namespaces: fakeNamespaces{
 		localCandidates: func(got string) (activation.NamespaceCandidates, error) {
 			if got != env {
 				t.Errorf("LocalCandidates(%q), want %q", got, env)
@@ -444,7 +445,7 @@ func TestNamespacePickerCancelDuringRefresh(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			started := make(chan struct{})
 			cancelled := make(chan struct{})
-			a := app{lang: english, namespaces: fakeNamespaces{
+			a := app{lang: locale.English, namespaces: fakeNamespaces{
 				localCandidates: func(string) (activation.NamespaceCandidates, error) {
 					return activation.NamespaceCandidates{Names: []string{"local"}}, nil
 				},
@@ -487,7 +488,7 @@ func TestNamespacePickerCancelDuringRefresh(t *testing.T) {
 }
 
 func TestNamespacePickerOfflineRefreshKeepsLocalResults(t *testing.T) {
-	a := app{lang: simplifiedChinese, namespaces: fakeNamespaces{
+	a := app{lang: locale.SimplifiedChinese, namespaces: fakeNamespaces{
 		localCandidates: func(string) (activation.NamespaceCandidates, error) {
 			return activation.NamespaceCandidates{Names: []string{"local-only"}}, nil
 		},

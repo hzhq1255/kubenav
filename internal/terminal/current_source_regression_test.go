@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
+	"github.com/hzhq1255/kubenav/internal/terminal/render"
 )
 
 func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
@@ -30,7 +32,7 @@ func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "--name", name, input)
 	id := entries(t, env.store)[0].ID
 	invoke(t, "", "use", id)
-	owner := testApp(env, english).runtime
+	owner := testApp(env, locale.English).runtime
 	session, err := owner.Open("session", activation.SwitchTarget{ID: id}, namespace)
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +45,7 @@ func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
 	t.Setenv("KUBECONFIG", session.Path)
 	t.Setenv("KUBENAV_SESSION", session.ID)
 
-	for _, lang := range []language{english, simplifiedChinese} {
+	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		code := tuiCopy(lang, "en", "zh-CN")
 		put(t, env.settingsPath, fmt.Sprintf(`{"language":%q}`, code))
 		for _, width := range []int{60, 80, 120} {
@@ -68,7 +70,7 @@ func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
 
 				lines := strings.Split(strings.TrimSuffix(plain, "\n"), "\n")
 				for _, line := range lines {
-					if cellWidth(line) > width {
+					if render.Width(line) > width {
 						t.Errorf("输出超过 %d 字格：%q", width, line)
 					}
 				}
@@ -149,7 +151,7 @@ func TestCurrentNarrowSourceFoldPreservesSpaces(t *testing.T) {
 			valueIndent := label[strings.LastIndex(label, "\n")+1:]
 			stem := strings.Repeat("研发e\u0301", 4)
 			// 首行最后一格和下一行的第一格都属于文件名，不是排版空格。
-			edge := stem + strings.Repeat("x", width-cellWidth(valueIndent+stem)-1) + " "
+			edge := stem + strings.Repeat("x", width-render.Width(valueIndent+stem)-1) + " "
 			const nextLine = " 续段e\u0301.yaml"
 			left, right := strings.Repeat("a", 30), strings.Repeat("b", 12)
 			paths := []string{left + "  " + right, left + " " + right, edge + nextLine}

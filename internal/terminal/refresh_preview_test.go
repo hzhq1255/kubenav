@@ -13,6 +13,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/terminal/locale"
 	"github.com/rivo/tview"
 )
 
@@ -48,17 +49,17 @@ func TestRefreshPreviewIdentifiesManagedTarget(t *testing.T) {
 				}
 			}
 			if mode == "TUI" {
-				u := terminalUI{backend: testApp(env, english), theme: tuiTheme{plain: true}}
+				u := terminalUI{backend: testApp(env, locale.English), theme: tuiTheme{plain: true}}
 				plan, problems, err := u.backend.importer.PlanRefresh(t.Context(), target.ID)
 				if err != nil || len(problems) != 0 {
 					t.Fatalf("刷新计划失败：%v，问题数 %d", err, len(problems))
 				}
-				doc := importDocument(english, importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: path}, plan.Items(), problems)
+				doc := importDocument(locale.English, importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: path}, plan.Items(), problems)
 				for _, width := range []int{56, 76, 82} {
 					check(u.documentText(doc, width))
 				}
-				if count, err := plan.Commit(); err != nil || count != 1 {
-					t.Fatalf("刷新提交：%d, %v", count, err)
+				if result, err := plan.Commit(); err != nil || len(result.IDs) != 1 || result.IDs[0] != target.ID {
+					t.Fatalf("刷新提交：%d, %v", len(result.IDs), err)
 				}
 			} else {
 				args := []string{"import", "--refresh", "--no-edit", "--context", target.Context, path}
@@ -106,7 +107,7 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	copy, err := a.runtime.Open("session", activation.SwitchTarget{ID: before.ID}, "local-only")
 	if err != nil {
 		t.Fatal(err)
@@ -174,12 +175,21 @@ func TestImportFocusWithHiddenAPIPath(t *testing.T) {
 	path := filepath.Join(env.home, "focus.yaml")
 	const origin = "https://same.invalid"
 	put(t, path, config(origin+"/private", "test"))
-	invoke(t, "y\n", "import", "--no-edit", path)
-	entry := entries(t, env.store)[0]
-	u := terminalUI{backend: testApp(env, english)}
-	item := importconfig.ImportItem{Action: catalog.ImportAdd, Context: entry.Context, Metadata: entry.Metadata(), Server: origin}
-	ids := u.committedImportIDs(importconfig.LocalFile, []string{path}, []importconfig.ImportItem{item}, nil, nil)
-	if len(ids) != 1 || ids[0] != entry.ID {
+	a := testApp(env, locale.English)
+	source := importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: env.home + "/./focus.yaml"}
+	draft, problems, err := collectImport(t.Context(), a.importer, source, catalog.Metadata{}, importSelection{all: true})
+	if err != nil || len(problems) != 0 {
+		t.Fatalf("导入来源读取失败: %v，问题数 %d", err, len(problems))
+	}
+	plan, _, err := a.importer.PlanImport(draft, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if items := plan.Items(); len(items) != 1 || items[0].Server != origin {
+		t.Fatal("预览应隐藏 API 路径")
+	}
+	result, err := plan.Commit()
+	if err != nil || len(result.IDs) != 1 || result.IDs[0] != entries(t, env.store)[0].ID {
 		t.Fatal("隐藏 API 路径后未能定位新增条目")
 	}
 }
@@ -223,13 +233,13 @@ func TestTUIRefreshPreviewResponsive(t *testing.T) {
 		},
 	}
 	for _, tc := range []struct {
-		lang language
+		lang locale.Language
 		want []string
 	}{
-		{english, []string{"refresh:", "API Server before: —", "Namespace before: —", "Namespace after: default (implicit)",
+		{locale.English, []string{"refresh:", "API Server before: —", "Namespace before: —", "Namespace after: default (implicit)",
 			"Global default: Does not reference this file", "Terminals that directly reference this file", "Existing shell and run copies stay unchanged.",
 			"Refreshing clears the previous probe result.", "The API Server path will change."}},
-		{simplifiedChinese, []string{"刷新：", "原 API 地址：—", "原命名空间：—", "新命名空间：default（隐式）",
+		{locale.SimplifiedChinese, []string{"刷新：", "原 API 地址：—", "原命名空间：—", "新命名空间：default（隐式）",
 			"全局默认：不引用此文件", "直接引用此文件的终端将使用更新后的配置。", "已有的 shell 和 run 配置副本不变。", "刷新会清除上次探测结果。", "API 地址的路径将改变。"}},
 	} {
 		for _, width := range []int{60, 80, 120} {
