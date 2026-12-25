@@ -227,6 +227,22 @@ func TestCatalogListPrioritizesAvailabilityAt25Columns(t *testing.T) {
 	}
 }
 
+func TestCatalogListWideGroupLimit(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	var out bytes.Buffer
+	row := directory.Item{
+		Entry:     catalog.Entry{Name: "prod", Group: "abcdefghijklmnopqrstuvwxy"},
+		Namespace: "ns", Server: "https://api.invalid:6443",
+	}
+	writeCatalogList(tableOutput{Writer: &out, width: 120}, english, "", []directory.Item{row})
+	for _, line := range strings.Split(out.String(), "\n") {
+		if strings.Contains(line, "prod") && strings.Contains(line, "abcdefghijklmnopq…") && strings.Contains(line, row.Server) {
+			return
+		}
+	}
+	t.Fatalf("宽屏同排时分组应限制为 18 格：\n%s", out.String())
+}
+
 func TestCatalogListClipsLongValues(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	row := directory.Item{

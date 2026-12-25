@@ -12,3 +12,7 @@
 - 首轮发现的过期认证失败误显、TUI 状态语义变化和英文端口截断已复验关闭。宽屏密度复验见[验收记录](task.md)。
 
 本次评审覆盖本地工作区。远端平台矩阵、安全扫描、PR 复审与正式发布产物不在本次验收范围。
+
+## 2026-12-25 PR #38 补充评审
+
+[独立代理审阅](https://github.com/hzhq1255/kubenav/pull/38#pullrequestreview-6503005888)指出两处 P2：`tui.go:297` 的组内序号可能随碰撞切换为目录序号，`catalog_list.go:95` 的同排预算受列宽上限约束。保留已验收的显示逻辑，修正设计与契约，补充 30→14→30 格名称和 120 列长分组回归。`go test ./internal/terminal -run 'TestCatalog(DisplayNames|List)' -count=1` 通过。无生产代码、数据或协议变化，P0/P1 为零。原审阅人复核见 PR 讨论。

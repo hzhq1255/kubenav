@@ -106,6 +106,25 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 	quitEarly = false
 }
 
+func TestCatalogDisplayNamesSwitchNumberingOnCollision(t *testing.T) {
+	var rows []directory.Item
+	for i, suffix := range []string{"A", "A", "B", "B"} {
+		rows = append(rows, directory.Item{Entry: catalog.Entry{
+			ID: fmt.Sprint(i + 1), Name: "abcdefghijklmnop-" + suffix,
+		}})
+	}
+	wide := catalogDisplayNames(rows, 30)
+	narrow := catalogDisplayNames(rows, 14)
+	restored := catalogDisplayNames(rows, 30)
+	for i, row := range rows {
+		id := row.ID
+		if wide[id] != fmt.Sprintf("%s [%d]", row.Name, i%2+1) ||
+			!strings.HasSuffix(narrow[id], " #"+id) || restored[id] != wide[id] {
+			t.Fatalf("ID %s 缩放前后标记不符：%q → %q → %q", id, wide[id], narrow[id], restored[id])
+		}
+	}
+}
+
 func TestCatalogDisplayNamesStableAndUnique(t *testing.T) {
 	prefix := "01234567890123456789012345" // 26 格，刚好是宽度 30 加 [1] 后缀后剩余的可见前缀。
 	rows := []directory.Item{
