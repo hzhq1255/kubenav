@@ -271,6 +271,65 @@ func (u *terminalUI) selected() (directory.Item, bool) {
 	return directory.Item{}, false
 }
 
+// catalogDisplayNames 只改显示名称：原名重复沿用出现顺序的 [n]，
+// 截断冲突使用目录初始位置的 #n；最终再校验，避免不同组加后缀后再次撞名。
+func catalogDisplayNames(rows []directory.Item, width int) map[string]string {
+	names := make(map[string]string, len(rows))
+	if width <= 0 {
+		return names
+	}
+	counts := make(map[string]int, len(rows))
+	numbers := make(map[string]int, len(rows))
+	positions := make(map[string]int, len(rows))
+	for i, item := range rows {
+		name := display(item.Name)
+		counts[name]++
+		numbers[item.ID] = counts[name]
+		positions[item.ID] = i + 1
+	}
+	global := make(map[string]bool, len(rows))
+	var render func(directory.Item) string
+	render = func(item directory.Item) string {
+		name := display(item.Name)
+		tag := ""
+		switch {
+		case global[item.ID]:
+			tag = fmt.Sprintf(" #%d", positions[item.ID])
+		case counts[name] > 1:
+			tag = fmt.Sprintf(" [%d]", numbers[item.ID])
+		}
+		if tag == "" {
+			return clipCells(name, width, false, "…")
+		}
+		return clipCells(name, width-cellWidth(tag), false, "…") + tag
+	}
+	for {
+		groups := make(map[string][]string, len(rows))
+		for _, item := range rows {
+			name := render(item)
+			groups[name] = append(groups[name], item.ID)
+		}
+		changed := false
+		for _, ids := range groups {
+			if len(ids) < 2 {
+				continue
+			}
+			for _, id := range ids {
+				if !global[id] {
+					global[id], changed = true, true
+				}
+			}
+		}
+		if !changed {
+			break
+		}
+	}
+	for _, item := range rows {
+		names[item.ID] = render(item)
+	}
+	return names
+}
+
 func (u *terminalUI) renderRows(prefer []string) {
 	previous, _ := u.selected()
 	offset, _ := u.table.GetOffset()
@@ -320,24 +379,16 @@ func (u *terminalUI) renderRows(prefer []string) {
 		heading[i] = tr(col.label)
 	}
 	u.table.SetCell(0, 0, tuiCell("    "+u.catalogLine(heading, widths, columns, uiPlain, true, "   ")).SetSelectable(false))
-	counts := make(map[string]int, len(u.visible))
-	numbers := make(map[string]int, len(u.rows))
-	for _, item := range u.rows {
-		name := display(item.Name)
-		counts[name]++
-		numbers[item.ID] = counts[name]
-	}
+	names := catalogDisplayNames(u.rows, widths[catalogListName])
 	var marked bool
 	byID := make(map[string]int, len(u.visible))
 	row := 1
 	for i, item := range u.visible {
-		name := display(item.Name)
-		if counts[name] > 1 {
-			tag := fmt.Sprintf(" [%d]", numbers[item.ID])
-			name = clipCells(name, widths[catalogListName]-cellWidth(tag), false, "…") + tag
-		}
 		status := item.Status()
-		values := catalogListValues{name, selectorNamespace(item, u.backend.lang), tr(status), kube.ServerOrigin(item.Server), item.Group, strings.Join(item.Tags, ", ")}
+		values := catalogListValues{
+			names[item.ID], selectorNamespace(item, u.backend.lang), tr(status),
+			kube.ServerOrigin(item.Server), item.Group, strings.Join(item.Tags, ", "),
+		}
 		mark := currentMark(item.ID, u.globalID)
 		marked = marked || mark != ""
 		if mark == "" {
@@ -413,8 +464,13 @@ func (u *terminalUI) catalogColumns(width int) (widths [catalogListColumnCount]i
 		// 小于常用屏宽时，不截断错误状态，改到续行。
 		return [catalogListColumnCount]int{catalogListName: width - marks}, []int{catalogListName}
 	}
-	widths[catalogListName], widths[catalogListProbe] = 12, statusWidth
-	remaining -= 12 + statusWidth
+	nameIdeal := max(12, cellWidth(lang.text("Name")))
+	for _, item := range u.visible {
+		nameIdeal = max(nameIdeal, cellWidth(display(item.Name)))
+	}
+	nameWidth := min(nameIdeal, 30, remaining-statusWidth)
+	widths[catalogListName], widths[catalogListProbe] = nameWidth, statusWidth
+	remaining -= nameWidth + statusWidth
 	add := func(col, minWidth, maxWidth int, value func(directory.Item) string) {
 		ideal := 0
 		for _, item := range u.visible {

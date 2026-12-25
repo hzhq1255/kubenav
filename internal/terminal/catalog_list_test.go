@@ -50,22 +50,22 @@ func TestCatalogListAtTerminalWidths(t *testing.T) {
 		},
 	}
 	for _, tt := range []struct {
-		name                            string
-		lang                            language
-		header, detailLabels            []string
-		implicit                        string
-		available, unavailable, unknown string
-		legend, window, hint            string
+		name                     string
+		lang                     language
+		header, detailLabels     []string
+		implicit                 string
+		available, last, invalid string
+		legend, window, hint     string
 	}{
 		{"zh-CN", simplifiedChinese,
 			[]string{"名称", "命名空间", "可用性", "分组", "标签", "Kubernetes 版本", "API 地址"},
 			[]string{"命名空间：", "分组：", "标签：", "Kubernetes 版本：", "API 地址："},
-			"default（隐式）", "可用", "不可用", "未知",
+			"default（隐式）", "可用", "上次：可用", "配置无效",
 			"* 表示全局默认", "过去 24 小时内的探测结果", "运行 kubenav probe 名称或ID 查看详情。"},
 		{"en", english,
 			[]string{"NAME", "NAMESPACE", "AVAILABILITY", "GROUP", "TAGS", "KUBERNETES VERSION", "API SERVER"},
 			[]string{"Namespace: ", "Group: ", "Tags: ", "Kubernetes version: ", "API Server: "},
-			"default (implicit)", "available", "unavailable", "unknown",
+			"default (implicit)", "available", "last: available", "invalid config",
 			"* = global default", "probes from the past 24 hours", "Run kubenav probe NAME|ID for details."},
 	} {
 		for _, width := range []int{60, 80, 112, 120} {
@@ -115,24 +115,51 @@ func TestCatalogListAtTerminalWidths(t *testing.T) {
 				prod, prodDetails := entry("* 生产集群")
 				staging, stagingDetails := entry("  staging")
 				rejected, rejectedDetails := entry("  rejected")
+				namespaceLabel, groupLabel, tagsLabel := tt.detailLabels[0], tt.detailLabels[1], tt.detailLabels[2]
+				versionLabel, apiLabel := tt.detailLabels[3], tt.detailLabels[4]
 				if width >= 112 {
-					values := []string{"生产集群", namespace, tt.available, group, tags, version, origin}
+					coreLabels := []string{tt.header[0], tt.header[1], tt.header[2], tt.header[6]}
+					coreValues := []string{"生产集群", namespace, tt.available, origin}
 					last := -1
-					for i, label := range tt.header {
+					for i, label := range coreLabels {
 						col := column(heading, label)
-						if col <= last || col != column(prod, values[i]) {
-							t.Fatalf("宽版列顺序或对齐不正确：\n%s", got)
+						if col <= last || col != column(prod, coreValues[i]) {
+							t.Fatalf("宽版核心列顺序或对齐不正确：\n%s", got)
 						}
 						last = col
 					}
-					if len(prodDetails)+len(stagingDetails)+len(rejectedDetails) != 0 ||
-						strings.Count(staging, "—") != 3 || strings.Count(rejected, "—") != 5 ||
-						column(heading, tt.header[1]) != column(staging, tt.implicit) {
-						t.Fatalf("宽版每条应为一行并保留缺值占位：\n%s", got)
+					optionalFit := true
+					for _, label := range tt.header[3:6] {
+						optionalFit = optionalFit && strings.Contains(heading, label)
+					}
+					if optionalFit {
+						values := []string{"生产集群", namespace, tt.available, group, tags, version, origin}
+						last = -1
+						for i, label := range tt.header {
+							col := column(heading, label)
+							if col <= last || col != column(prod, values[i]) {
+								t.Fatalf("宽版次列同排时顺序或对齐不正确：\n%s", got)
+							}
+							last = col
+						}
+						if len(prodDetails)+len(stagingDetails)+len(rejectedDetails) != 0 ||
+							strings.Count(staging, "—") != 3 || strings.Count(rejected, "—") != 5 {
+							t.Fatalf("宽版次列同排时不应另起续行：\n%s", got)
+						}
+					} else {
+						for _, label := range tt.header[3:6] {
+							if strings.Contains(heading, label) {
+								t.Fatalf("宽版次列放不下时应全部移到续行：\n%s", got)
+							}
+						}
+						if column(heading, tt.header[1]) != column(staging, tt.implicit) ||
+							strings.Count(staging, "—") != 1 || strings.Count(rejected, "—") != 2 ||
+							strings.Join(prodDetails, "\n") != "    "+groupLabel+group+"  "+tagsLabel+tags+"  "+versionLabel+version ||
+							strings.Join(stagingDetails, "\n") != "    "+versionLabel+"v1.34.0" || len(rejectedDetails) != 0 {
+							t.Fatalf("宽版核心同排、次列紧凑续行不正确：\n%s", got)
+						}
 					}
 				} else {
-					namespaceLabel, groupLabel, tagsLabel := tt.detailLabels[0], tt.detailLabels[1], tt.detailLabels[2]
-					versionLabel, apiLabel := tt.detailLabels[3], tt.detailLabels[4]
 					if width == 60 {
 						if len(prodDetails) == 0 || prodDetails[0] != "    "+namespaceLabel+namespace ||
 							len(stagingDetails) == 0 || stagingDetails[0] != "    "+namespaceLabel+tt.implicit ||
@@ -162,12 +189,12 @@ func TestCatalogListAtTerminalWidths(t *testing.T) {
 					want += apiLabel + origin
 					if strings.Join(prodDetails, "\n") != want ||
 						strings.Join(stagingDetails, "\n") != "    "+versionLabel+"v1.34.0  "+apiLabel+"—" ||
-						strings.Join(rejectedDetails, "\n") != "    "+versionLabel+"—  "+apiLabel+"—" {
+						strings.Join(rejectedDetails, "\n") != "    "+apiLabel+"—" {
 						t.Fatalf("中窄版应后置版本、地址，不补写空的分组与标签：\n%s", got)
 					}
 				}
 				if col := column(heading, tt.header[2]); col != column(prod, tt.available) ||
-					col != column(staging, tt.unknown) || col != column(rejected, tt.unavailable) {
+					col != column(staging, tt.last) || col != column(rejected, tt.invalid) {
 					t.Errorf("可用性应左对齐：\n%s", got)
 				}
 				if strings.Count(got, "* ") != 2 {
@@ -189,7 +216,8 @@ func TestCatalogListPrioritizesAvailabilityAt25Columns(t *testing.T) {
 		},
 	})
 	lines := strings.Split(out.String(), "\n")
-	if len(lines) < 4 || strings.Join(strings.Fields(lines[3]), " ") != "productio… unavailable" {
+	if len(lines) < 4 || !strings.HasSuffix(strings.Join(strings.Fields(lines[3]), " "), " invalid config") ||
+		!strings.Contains(lines[3], "…") {
 		t.Fatalf("空间不足时应先保留完整的可用性：\n%s", &out)
 	}
 	for _, line := range lines {
@@ -268,11 +296,11 @@ func TestCatalogListHidesUnusedMetadataColumns(t *testing.T) {
 						wantHeader += " TAGS"
 						wantRow += " " + strings.Join(tt.tags, ", ")
 					}
-					wantHeader += " KUBERNETES VERSION API SERVER"
-					wantRow += " " + terminal.blank + " " + terminal.blank
+					wantHeader += " API SERVER"
+					wantRow += " " + terminal.blank
 					if len(lines) < 4 || strings.Join(strings.Fields(lines[1]), " ") != wantHeader ||
 						strings.Join(strings.Fields(lines[3]), " ") != wantRow {
-						t.Fatalf("应仅隐藏完全没有值的可选列，并在末尾保留版本和地址的占位：\n%s", &out)
+						t.Fatalf("应隐藏完全没有值的可选列和版本列：\n%s", &out)
 					}
 				})
 			}
@@ -354,5 +382,313 @@ func TestClipCatalogListKeepsWholeGraphemes(t *testing.T) {
 	}
 	if got := clipCatalogList("e\u0301quipe", 2, false); got != "e\u0301…" {
 		t.Errorf("不应拆开组合字符：%q", got)
+	}
+}
+
+func TestCatalogListStatusDistinguishesCurrentAndHistorical(t *testing.T) {
+	allowTerminalColor(t)
+	t.Setenv("TERM", "xterm-256color")
+	now := time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
+	rows := []directory.Item{
+		{Entry: catalog.Entry{Name: "cur-ok", Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Available,
+			Version: "v1.35.0", Outcome: catalog.ProbePassed}}, Server: "https://ok.invalid:6443"},
+		{Entry: catalog.Entry{Name: "cur-auth", Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Authentication, Outcome: catalog.ProbeFailed}}},
+		{Entry: catalog.Entry{Name: "cur-identity", Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Available, Outcome: catalog.ProbeFailed}}},
+		{Entry: catalog.Entry{Name: "cur-forbidden", Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Forbidden, Outcome: catalog.ProbeFailed}}},
+		{Entry: catalog.Entry{Name: "migrated", Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Available,
+			Version: "v1.34.0", Outcome: catalog.ProbeUnknown}}},
+		{Entry: catalog.Entry{Name: "expired-forbidden", Probe: catalog.Probe{Time: now.Add(-25 * time.Hour), Status: kube.Forbidden, Outcome: catalog.ProbeFailed}}},
+		{Entry: catalog.Entry{Name: "expired-auth", Probe: catalog.Probe{Time: now.Add(-25 * time.Hour), Status: kube.Available, Outcome: catalog.ProbeFailed}}},
+		{Entry: catalog.Entry{ID: "digest-auth", Name: "digest-auth",
+			Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Available, Outcome: catalog.ProbeFailed}},
+			ViewedDigest: "changed"},
+		{Entry: catalog.Entry{Name: "never"}},
+		{Entry: catalog.Entry{Name: "broken", Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Available, Outcome: catalog.ProbePassed}},
+			ConfigProblem: errors.New("hidden-config-error")},
+	}
+	for _, lang := range []struct {
+		name                                                                                 string
+		lang                                                                                 language
+		title, available, auth, forbidden, lastOK, lastForbidden, lastAuth, invalid, unknown string
+	}{
+		{"zh-CN", simplifiedChinese, "受管条目", "可用", "认证失败", "权限不足", "上次：可用", "上次：权限不足", "上次：认证失败", "配置无效", "未知"},
+		{"en", english, "Managed entries", "available", "authentication failed", "permission denied", "last: available", "last: permission denied", "last: authentication failed", "invalid config", "unknown"},
+	} {
+		t.Run(lang.name, func(t *testing.T) {
+			var plain bytes.Buffer
+			writeCatalogListAt(tableOutput{Writer: &plain, width: 120}, lang.lang, "", rows, now)
+			tty := &catalogListTestTTY{width: 120}
+			writeCatalogListAt(tty, lang.lang, "", rows, now)
+			styled := tty.String()
+			sgr := regexp.MustCompile(`\x1b\[[0-9;]*m`)
+			if got := sgr.ReplaceAllString(styled, ""); got != plain.String() {
+				t.Errorf("去色后布局应与纯文本一致：\n%s\n期望：\n%s", got, &plain)
+			}
+			if !strings.HasPrefix(styled, sgrBold+lang.title) {
+				t.Errorf("标题应加粗：\n%q", styled)
+			}
+			line := func(name string) string {
+				t.Helper()
+				for _, candidate := range strings.Split(styled, "\n") {
+					if strings.Contains(candidate, name) {
+						return candidate
+					}
+				}
+				t.Fatalf("缺少条目 %q：\n%s", name, styled)
+				return ""
+			}
+			for _, tc := range []struct {
+				name, label, style, forbiddenText string
+			}{
+				{"cur-ok", lang.available, sgrGreen, ""},
+				{"cur-auth", lang.auth, sgrRed, ""},
+				{"cur-identity", lang.auth, sgrRed, ""},
+				{"cur-forbidden", lang.forbidden, sgrYellow, ""},
+				{"migrated", lang.lastOK, sgrGreen, ""},
+				{"expired-forbidden", lang.lastForbidden, sgrYellow, ""},
+				{"expired-auth", lang.lastAuth, sgrRed, ""},
+				{"digest-auth", lang.lastAuth, sgrRed, ""},
+				{"broken", lang.invalid, sgrRed, lang.lastOK},
+			} {
+				got := line(tc.name)
+				if !strings.Contains(got, sgrBold+tc.name) || !strings.Contains(got, tc.style+tc.label) {
+					t.Errorf("%s 缺少名称加粗或状态样式 %q：%q", tc.name, tc.style+tc.label, got)
+				}
+				if tc.forbiddenText != "" && strings.Contains(got, tc.forbiddenText) {
+					t.Errorf("%s 不应被历史状态掩盖：%q", tc.name, got)
+				}
+			}
+			plainStyle := regexp.MustCompile(`\x1b\[[0-9;]*m` + regexp.QuoteMeta(lang.unknown))
+			never := line("never")
+			if !strings.Contains(never, lang.unknown) || plainStyle.MatchString(never) {
+				t.Errorf("无历史未知状态应保持中性：%q", never)
+			}
+			for _, version := range []string{"v1.35.0", "v1.34.0"} {
+				if !strings.Contains(styled, version) || regexp.MustCompile(`\x1b\[[0-9;]*m`+regexp.QuoteMeta(version)).MatchString(styled) {
+					t.Errorf("版本 %s 不应带状态颜色：%q", version, styled)
+				}
+			}
+		})
+	}
+}
+
+func TestCatalogListHidesAllEmptyVersionField(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	now := time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
+	rows := []directory.Item{
+		{Entry: catalog.Entry{Name: "上海生产集群-01", Probe: catalog.Probe{Time: now, Status: kube.Available, Outcome: catalog.ProbePassed}},
+			Namespace: "production", Server: "https://api-prod-shanghai-01.example.invalid:6443"},
+		{Entry: catalog.Entry{Name: "上海生产集群-02", Probe: catalog.Probe{Time: now, Status: kube.Available, Outcome: catalog.ProbePassed}},
+			Namespace: "payments", Server: "https://api-prod-shanghai-02.example.invalid:6443"},
+	}
+	for _, lang := range []struct {
+		name, versionLabel, apiLabel, namespaceLabel string
+		lang                                         language
+	}{
+		{"zh-CN", "Kubernetes 版本", "API 地址", "命名空间", simplifiedChinese},
+		{"en", "Kubernetes version", "API Server", "Namespace", english},
+	} {
+		for _, width := range []int{60, 80, 120} {
+			t.Run(fmt.Sprintf("%s/%d", lang.name, width), func(t *testing.T) {
+				var out bytes.Buffer
+				writeCatalogListAt(tableOutput{Writer: &out, width: width}, lang.lang, "", rows, now)
+				got := out.String()
+				if strings.Contains(got, lang.versionLabel) {
+					t.Errorf("全空版本不应出现版本列或续行：\n%s", got)
+				}
+				for _, line := range strings.Split(got, "\n") {
+					if cellWidth(line) > width || strings.HasSuffix(line, " ") {
+						t.Errorf("输出超过 %d 列或含行尾空格：%q", width, line)
+					}
+				}
+				details := func(name string) []string {
+					t.Helper()
+					lines := strings.Split(got, "\n")
+					for i, line := range lines {
+						if !strings.Contains(line, name) {
+							continue
+						}
+						var rows []string
+						for _, next := range lines[i+1:] {
+							if !strings.HasPrefix(next, "    ") {
+								break
+							}
+							rows = append(rows, next)
+						}
+						return rows
+					}
+					t.Fatalf("缺少条目 %q：\n%s", name, got)
+					return nil
+				}
+				switch width {
+				case 60:
+					for _, tc := range []struct{ name, namespace string }{
+						{"上海生产集群-01", "production"}, {"上海生产集群-02", "payments"},
+					} {
+						lines := details(tc.name)
+						if len(lines) != 2 || !strings.Contains(lines[0], lang.namespaceLabel+"："+tc.namespace) &&
+							!strings.Contains(lines[0], lang.namespaceLabel+": "+tc.namespace) ||
+							!strings.Contains(lines[1], lang.apiLabel) || !strings.Contains(lines[1], ":6443") ||
+							!strings.Contains(lines[1], "…") {
+							t.Errorf("%s 窄屏续行应省略空版本并保留端口：%q", tc.name, lines)
+						}
+					}
+				case 80:
+					for _, tc := range []struct{ name string }{{"上海生产集群-01"}, {"上海生产集群-02"}} {
+						lines := details(tc.name)
+						if len(lines) != 1 || !strings.Contains(lines[0], lang.apiLabel) || !strings.Contains(lines[0], ":6443") {
+							t.Errorf("%s 中屏续行应只保留地址：%q", tc.name, lines)
+						}
+					}
+				case 120:
+					for _, server := range []string{"https://api-prod-shanghai-01.example.invalid:6443", "https://api-prod-shanghai-02.example.invalid:6443"} {
+						if !strings.Contains(got, server) {
+							t.Errorf("宽屏无版本时应完整显示地址 %q：\n%s", server, got)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestCatalogListKeepsVersionAlignmentWhenMixed(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	now := time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
+	rows := []directory.Item{
+		{Entry: catalog.Entry{Name: "with-version", Probe: catalog.Probe{Time: now, Status: kube.Available, Version: "v1.35.0", Outcome: catalog.ProbePassed}},
+			Namespace: "team", Server: "https://with.invalid:6443"},
+		{Entry: catalog.Entry{Name: "without-version", Probe: catalog.Probe{Time: now, Status: kube.Available, Outcome: catalog.ProbePassed}},
+			Namespace: "team", Server: "https://without.invalid:6443"},
+	}
+	var wide bytes.Buffer
+	writeCatalogList(tableOutput{Writer: &wide, width: 120}, english, "", rows)
+	lines := strings.Split(wide.String(), "\n")
+	if !strings.Contains(lines[1], "KUBERNETES VERSION") {
+		t.Fatalf("混合版本时宽屏应保留版本列：\n%s", &wide)
+	}
+	var withLine, withoutLine string
+	for _, line := range lines {
+		if strings.Contains(line, "with-version") && !strings.Contains(line, "without-version") {
+			withLine = line
+		}
+		if strings.Contains(line, "without-version") {
+			withoutLine = line
+		}
+	}
+	if withLine == "" || withoutLine == "" || strings.Count(withoutLine, "—") != 1 ||
+		cellWidth(withLine[:strings.Index(withLine, "v1.35.0")]) != cellWidth(withoutLine[:strings.Index(withoutLine, "—")]) {
+		t.Fatalf("宽屏混合版本应对齐并用占位符保留缺值：\n%s", &wide)
+	}
+	var narrow bytes.Buffer
+	writeCatalogList(tableOutput{Writer: &narrow, width: 80}, english, "", rows)
+	got := narrow.String()
+	if !strings.Contains(got, "Kubernetes version: v1.35.0") ||
+		strings.Count(got, "Kubernetes version:") != 1 {
+		t.Fatalf("窄屏只为有版本的条目显示版本续行：\n%s", got)
+	}
+}
+
+func TestCatalogListWidePreservesNameAndAPI(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	now := time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
+	const (
+		name    = "sample/上海生产集群-01"
+		server  = "https://api-shanghai-01.example.invalid:6443"
+		version = "v1.32.1"
+	)
+	rows := []directory.Item{{
+		Entry: catalog.Entry{Name: name, Group: "platform", Tags: []string{"core", "prod"},
+			Probe: catalog.Probe{Time: now.Add(-25 * time.Hour), Status: kube.Authentication,
+				Version: version, Outcome: catalog.ProbeFailed}},
+		Namespace: "production", Server: server,
+	}}
+	for _, width := range []int{112, 120} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			var out bytes.Buffer
+			writeCatalogListAt(tableOutput{Writer: &out, width: width}, english, "", rows, now)
+			got := out.String()
+			for _, line := range strings.Split(got, "\n") {
+				if cellWidth(line) > width {
+					t.Errorf("输出超过 %d 列：%q", width, line)
+				}
+			}
+			for _, want := range []string{name, "last: authentication failed", "https://", ":6443", version} {
+				if !strings.Contains(got, want) {
+					t.Errorf("width=%d 缺少 %q：\n%s", width, want, got)
+				}
+			}
+			if width == 120 && !strings.Contains(got, server) {
+				t.Errorf("120 列应完整显示地址：\n%s", got)
+			}
+			var continuation string
+			for _, line := range strings.Split(got, "\n") {
+				if strings.Contains(line, "Group: platform") {
+					continuation = line
+				}
+			}
+			if !strings.Contains(continuation, "Tags: core, prod") || !strings.Contains(continuation, "Kubernetes version: "+version) {
+				t.Errorf("宽版次列应共用一条紧凑续行：\n%s", got)
+			}
+			if strings.Contains(got, "https:/…443") {
+				t.Errorf("地址截断丢失协议或端口：\n%s", got)
+			}
+		})
+	}
+}
+
+func TestCatalogListWideChineseSampleFitsOneRow(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	now := time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
+	const (
+		name   = "sample/上海生产集群-01"
+		server = "https://api-shanghai-01.example.invalid:6443"
+	)
+	for _, tc := range []struct {
+		name       string
+		version    string
+		fullAPI    bool
+		withDetail bool
+	}{
+		{name: "with version", version: "v1.32.1"},
+		{name: "without version", fullAPI: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := []directory.Item{{
+				Entry: catalog.Entry{Name: name, Group: "platform", Tags: []string{"core", "prod"},
+					Probe: catalog.Probe{Time: now.Add(-25 * time.Hour), Status: kube.Authentication,
+						Version: tc.version, Outcome: catalog.ProbeFailed}},
+				Namespace: "production", Server: server,
+			}}
+			var out bytes.Buffer
+			writeCatalogListAt(tableOutput{Writer: &out, width: 120}, simplifiedChinese, "", rows, now)
+			got := out.String()
+			var row string
+			for _, line := range strings.Split(got, "\n") {
+				if strings.Contains(line, name) {
+					row = line
+				}
+				if cellWidth(line) > 120 {
+					t.Errorf("输出超过 120 列：%q", line)
+				}
+				if strings.HasPrefix(line, "    分组：") || strings.HasPrefix(line, "    Kubernetes 版本：") {
+					t.Errorf("可同排时不应另起次列续行：%q", line)
+				}
+			}
+			for _, want := range []string{name, "production", "上次：认证失败", "platform", "core, prod", "https://", ":6443"} {
+				if !strings.Contains(row, want) {
+					t.Errorf("120 列样例缺少同排字段 %q：%q", want, row)
+				}
+			}
+			if tc.version != "" && !strings.Contains(row, tc.version) {
+				t.Errorf("版本应同排显示：%q", row)
+			}
+			if tc.fullAPI && !strings.Contains(row, server) {
+				t.Errorf("无版本样例应完整显示地址：%q", row)
+			}
+			if !tc.fullAPI && strings.Contains(row, server) {
+				t.Errorf("版本样例应中截地址以保持同排：%q", row)
+			}
+		})
 	}
 }

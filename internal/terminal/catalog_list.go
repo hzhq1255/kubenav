@@ -48,7 +48,7 @@ var catalogListColumns = [catalogListColumnCount]catalogListColumnSpec{
 func catalogListCLISpec(col int) catalogListColumnSpec {
 	switch col {
 	case catalogListProbe:
-		return catalogListColumnSpec{"Availability", 12, 36}
+		return catalogListColumnSpec{"Availability", 12, 44}
 	case catalogListVersion:
 		return catalogListColumnSpec{"Kubernetes version", 18, 28}
 	default:
@@ -68,6 +68,38 @@ type catalogListLayout struct {
 	cliUI
 	columns []int
 	widths  [catalogListCLIColumnCount]int
+	details bool
+}
+
+func catalogListHeadingText(lang language, col int) string {
+	label := lang.text(catalogListCLISpec(col).label)
+	if lang == english {
+		label = strings.ToUpper(label)
+	}
+	return label
+}
+
+func catalogListColumnsFit(lang language, columns []int, rows []catalogListRow, width int) bool {
+	budget := width - len(catalogListIndent) - len(catalogListGap)*(len(columns)-1)
+	total := 0
+	for _, col := range columns {
+		valueWidth := cellWidth(catalogListHeadingText(lang, col))
+		for _, row := range rows {
+			value := row.values[col]
+			if value == "" {
+				value = "—"
+			}
+			valueWidth = max(valueWidth, cellWidth(value))
+		}
+		spec := catalogListCLISpec(col)
+		requested := min(valueWidth, spec.max)
+		if col == catalogListAPI {
+			// 宽屏可中截地址，只需预留最小预算；名称和其他列仍按完整宽度判断。
+			requested = min(requested, spec.min)
+		}
+		total += requested
+	}
+	return total <= budget
 }
 
 func writeCatalogList(out io.Writer, lang language, defaultID string, items []directory.Item) {
@@ -85,14 +117,14 @@ func writeCatalogListAt(out io.Writer, lang language, defaultID string, items []
 		layout.columns = []int{catalogListName, catalogListProbe}
 	}
 	rows := make([]catalogListRow, 0, len(items))
-	var marked, hasGroup, hasTags bool
+	var marked, hasGroup, hasTags, hasVersion bool
 	for _, item := range items {
-		label, role := catalogListAvailability(item.Availability(now))
+		label, role := catalogListStatus(item, now, lang)
 		row := catalogListRow{
 			values: [catalogListCLIColumnCount]string{
 				catalogListName:      item.Name,
 				catalogListNamespace: selectorNamespace(item, lang),
-				catalogListProbe:     lang.text(label),
+				catalogListProbe:     label,
 				catalogListGroup:     item.Group,
 				catalogListTags:      strings.Join(item.Tags, ", "),
 				catalogListVersion:   item.Probe.Version,
@@ -106,25 +138,36 @@ func writeCatalogListAt(out io.Writer, lang language, defaultID string, items []
 		marked = marked || row.mark != ""
 		hasGroup = hasGroup || row.values[catalogListGroup] != ""
 		hasTags = hasTags || row.values[catalogListTags] != ""
+		hasVersion = hasVersion || row.values[catalogListVersion] != ""
 		rows = append(rows, row)
 	}
 	wide := u.width >= uiWide
+	layout.details = !wide
 	if wide {
+		base := []int{catalogListName, catalogListNamespace, catalogListProbe}
+		var optional []int
 		if hasGroup {
-			layout.columns = append(layout.columns, catalogListGroup)
+			optional = append(optional, catalogListGroup)
 		}
 		if hasTags {
-			layout.columns = append(layout.columns, catalogListTags)
+			optional = append(optional, catalogListTags)
 		}
-		layout.columns = append(layout.columns, catalogListVersion, catalogListAPI)
+		if hasVersion {
+			optional = append(optional, catalogListVersion)
+		}
+		columns := append(append([]int{}, base...), optional...)
+		columns = append(columns, catalogListAPI)
+		if len(optional) > 0 && !catalogListColumnsFit(lang, columns, rows, u.width) {
+			// 次列不能完整同排时移到续行，优先保留名称和地址。
+			layout.columns = append(base, catalogListAPI)
+			layout.details = true
+		} else {
+			layout.columns = columns
+		}
 	}
 	var heading catalogListRow
 	for _, col := range layout.columns {
-		label := lang.text(catalogListCLISpec(col).label)
-		if lang == english {
-			label = strings.ToUpper(label)
-		}
-		heading.values[col] = label
+		heading.values[col] = catalogListHeadingText(lang, col)
 	}
 	u.heading(fmt.Sprintf(lang.text("Managed entries  %d"), len(rows)))
 	ruleWidth := layout.measure(heading, rows)
@@ -136,7 +179,7 @@ func writeCatalogListAt(out io.Writer, lang language, defaultID string, items []
 	fmt.Fprintln(out, catalogListIndent+u.paint(strings.Repeat(rule, ruleWidth), uiDecoration))
 	for _, row := range rows {
 		layout.writeRow(row, false)
-		if !wide {
+		if layout.details {
 			layout.writeDetails(row)
 		}
 	}
@@ -148,14 +191,35 @@ func writeCatalogListAt(out io.Writer, lang language, defaultID string, items []
 	u.note(lang.text("Run kubenav probe NAME|ID for details."), uiPlain)
 }
 
-func catalogListAvailability(outcome catalog.ProbeOutcome) (string, uiRole) {
-	switch outcome {
+// catalogListStatus 以当前可用性为主，同时保留可核对的具体原因。
+// 探测历史存在但当前不可判定时，明确标为「上次」，不把历史当作当前健康。
+func catalogListStatus(item directory.Item, now time.Time, lang language) (string, uiRole) {
+	if item.ConfigProblem != nil {
+		return lang.text(kube.Invalid), catalogListStatusRole(kube.Invalid)
+	}
+	switch item.Availability(now) {
 	case catalog.ProbePassed:
-		return "available", uiSuccess
+		return lang.text(kube.Available), uiSuccess
 	case catalog.ProbeFailed:
-		return "unavailable", uiFailure
+		status := item.Probe.Status
+		if status == kube.Available {
+			// 整体失败而服务端点可用时，失败原因是身份认证。
+			status = kube.Authentication
+		}
+		if status != "" && status != "not probed" {
+			return lang.text(status), catalogListStatusRole(status)
+		}
+		return lang.text("unavailable"), uiFailure
 	default:
-		return "unknown", uiPlain
+		if status := item.Probe.Status; status != "" && status != "not probed" {
+			// 已知整体失败但服务端点曾可用，说明上次失败在身份认证；
+			// 旧库没有整体结论时才直接沿用历史服务状态。
+			if item.Probe.Outcome == catalog.ProbeFailed && status == kube.Available {
+				status = kube.Authentication
+			}
+			return fmt.Sprintf(lang.text("last: %s"), lang.text(status)), catalogListStatusRole(status)
+		}
+		return lang.text("unknown"), uiPlain
 	}
 }
 
@@ -178,15 +242,22 @@ func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRo
 		remaining -= l.widths[col]
 	}
 	if remaining < 0 {
+		// 空间不足时先保留完整可用性短词，再分配其他列。
 		remaining = budget
 		for _, col := range l.columns {
-			l.widths[col] = min(l.widths[col], budget/len(l.columns))
-			remaining -= l.widths[col]
+			l.widths[col] = 0
 		}
-		// 均分可能压缩可用性列，先用余量恢复它。
-		extra := min(ideal[catalogListProbe]-l.widths[catalogListProbe], remaining)
-		l.widths[catalogListProbe] += extra
-		remaining -= extra
+		probeWidth := min(ideal[catalogListProbe], remaining)
+		l.widths[catalogListProbe] = probeWidth
+		remaining -= probeWidth
+		for _, col := range l.columns {
+			if col == catalogListProbe {
+				continue
+			}
+			width := min(ideal[col], catalogListCLISpec(col).min, remaining)
+			l.widths[col] = width
+			remaining -= width
+		}
 	}
 	// 其余余量按列顺序分配。
 	for _, col := range l.columns {
@@ -226,17 +297,62 @@ func (l catalogListLayout) writeRow(row catalogListRow, header bool) {
 }
 
 func (l catalogListLayout) writeDetails(row catalogListRow) {
-	if l.width < uiNarrow {
+	main := make(map[int]bool, len(l.columns))
+	for _, col := range l.columns {
+		main[col] = true
+	}
+	if !main[catalogListNamespace] {
 		l.writeDetailLine(row, catalogListNamespace)
+	}
+	// 宽屏把次列移到续行时，优先合并为一条紧凑续行。
+	if main[catalogListAPI] {
+		var compact []int
+		for _, col := range []int{catalogListGroup, catalogListTags, catalogListVersion} {
+			if !main[col] && row.values[col] != "" {
+				compact = append(compact, col)
+			}
+		}
+		if l.writeCompactDetailLine(row, compact) {
+			return
+		}
 	}
 	var metadata []int
 	for _, col := range []int{catalogListGroup, catalogListTags} {
-		if row.values[col] != "" {
+		if !main[col] && row.values[col] != "" {
 			metadata = append(metadata, col)
 		}
 	}
 	l.writeDetailLine(row, metadata...)
-	l.writeDetailLine(row, catalogListVersion, catalogListAPI)
+	var last []int
+	if !main[catalogListVersion] && row.values[catalogListVersion] != "" {
+		last = append(last, catalogListVersion)
+	}
+	if !main[catalogListAPI] {
+		last = append(last, catalogListAPI)
+	}
+	l.writeDetailLine(row, last...)
+}
+
+func (l catalogListLayout) writeCompactDetailLine(row catalogListRow, cols []int) bool {
+	if len(cols) == 0 {
+		return true
+	}
+	indent := catalogListIndent + uiIndent
+	parts := make([]string, 0, len(cols))
+	total := len(indent)
+	for i, col := range cols {
+		if i > 0 {
+			total += len(catalogListGap)
+		}
+		part := l.label(catalogListCLISpec(col).label) + l.labelGap() + l.value(row.values[col])
+		total += cellWidth(part)
+		if total > l.width {
+			return false
+		}
+		parts = append(parts, part)
+	}
+	fmt.Fprintln(l.out, indent+strings.Join(parts, catalogListGap))
+	return true
 }
 
 func (l catalogListLayout) writeDetailLine(row catalogListRow, cols ...int) {
