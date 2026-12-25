@@ -5,7 +5,7 @@ description: KubeNav 仓库发版流程。准备版本、检查能否发版、�
 
 # KubeNav 发布
 
-先读[版本与发布](../../../docs/release.md)。预检默认只读；分别确认提交、推送和发布的授权范围。推送标签会触发正式发布。
+先按[版本判定与发布策略](../../../docs/release.md#发布策略)选择流程。预检默认只读；分别确认提交、推送和发布的授权范围。推送标签会触发正式发布。
 
 ## 锁定范围
 
@@ -28,11 +28,10 @@ git diff --check "$prev".."$candidate"
 
 ## 逐项放行
 
-1. 按 [docs-maintenance](../docs-maintenance/SKILL.md) 和[知识库同步门禁](../../../docs/release.md#知识库同步门禁)核对契约、索引和工作流，执行文档校验。
-2. 按 [Skill 同步门禁](../../../docs/release.md#skill-同步门禁)逐项核对正文、引用和评测场景，执行[评测流程](../../../skills/kubenav/TESTING.md)中适用的检查。分别记录 Docs 和 Skill 的更新路径或无需修改的原因。
-3. 按 [quality-engineering](../quality-engineering/SKILL.md) 汇总证据，对照[测试规范](../../../docs/testing.md)核对平台矩阵、完整 E2E、兼容性、扫描结果及覆盖率告警。查阅工作项的[架构评审](../architecture-review/SKILL.md)和复审结论，确认 P0/P1 清零。
-4. 核对本地干净的 `main`、远端 `main` 和成功的 main CI 指向同一候选 SHA。确认本地和远端均无目标标签。候选发生变化时重新核对差异与检查证据。
-5. 执行 [PR 审阅门禁](../../../docs/release.md#pr-审阅门禁)。逐个列出发布范围内关联 PR 的本地证据、审阅提交、复核结论和未解决讨论数。过时但未解决的讨论也阻断；无法完整核对时停止。
+1. 所有版本核对候选的单测和[文档核验](../docs-maintenance/SKILL.md)证据：`make test`、`python3 .agents/skills/docs-maintenance/scripts/check_docs.py`，并对照差异说明文档更新或无需修改的依据。
+2. 所有 PATCH 按[补丁追加检查](../../../docs/testing.md#补丁追加检查)列出命中项及原因，逐项核验。无需默认等待整套 CI 或新建 PR。高风险、影响不明的补丁与 MINOR、MAJOR 均执行[严格流程](../../../docs/release.md#发布策略)。
+3. 按所选范围调用 [quality-engineering](../quality-engineering/SKILL.md)，核对适用的[架构评审](../architecture-review/SKILL.md)、[Skill 同步](../../../docs/release.md#skill-同步门禁)与[PR 审阅](../../../docs/release.md#pr-审阅门禁)。严格流程核对全部门禁。逐个报告关联 PR 的审阅提交、复核结论及未解决讨论数。
+4. 核对本地干净的 `main` 和远端 `main` 指向候选 SHA，本地及远端均无目标标签。需要 CI 时验证对应提交和必需作业。候选变化后重新核对差异与证据。
 
 先报告「可发布 / 阻断」、版本、范围、各项证据和缺口。任一必检项失败或未验证就停止；仅预检时到此结束。
 

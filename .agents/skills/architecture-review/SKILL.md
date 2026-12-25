@@ -1,6 +1,6 @@
 ---
 name: architecture-review
-description: Strict maintainer/architect review of a KubeNav change before it is committed or merged. Use after implementing any feature, fix or refactor, and whenever asked to review a diff, branch, PR or working tree for architectural drift, layer violations, duplicated use cases, unstable write paths, compatibility breaks or garbage code. Also use when deciding whether a change is safe to merge, or when a change feels patchy and likely to rot. Produces a graded report with blocking P0/P1 findings.
+description: KubeNav 维护者视角的架构评审。用户要求审阅 diff、分支、PR 或工作区，或严格发布及涉及跨模块职责、写入路径、存储和兼容边界的补丁时使用。按 P0/P1 分级报告阻断问题。
 ---
 
 # 架构评审
@@ -9,7 +9,7 @@ description: Strict maintainer/architect review of a KubeNav change before it is
 
 ## 什么时候必须做
 
-- 功能、修复或重构完成，准备提交或创建 PR 之前。
+- 严格流程及[需要架构评审的补丁](../../../docs/testing.md#补丁追加检查)，准备提交或创建 PR 之前。
 - 用户要求评审某个 diff、分支、PR 或工作区。
 - 改动跨包、改写入路径、改协议/格式，或自己感觉“先这样能跑”。
 

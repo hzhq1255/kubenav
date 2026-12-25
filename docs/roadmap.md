@@ -1,11 +1,11 @@
 # KubeNav 路线图
 
-> 核对基准：2026-12-25 / v0.5.0 已发布，0.5.1 发布准备。本文是版本计划，已发布行为以[规格契约](reference/README.md)为准。
+> 核对基准：2026-12-25 / 0.5.1 后的发布策略。本文是版本计划，已发布行为以[规格契约](reference/README.md)为准。
 
 ## 当前位置
 
 - `0.4.1` 已交付 Skill 使用文档和终端集成说明。
-- [v0.5.0](https://github.com/hzhq1255/kubenav/releases/tag/v0.5.0) 已于 2026-12-24 发布。下一补丁优先修复升级后的状态辨识和列表布局。
+- [v0.5.1](https://github.com/hzhq1255/kubenav/releases/tag/v0.5.1) 已于 2026-12-25 发布，修复升级后的状态辨识和列表布局。
 - 质量基线：Go 普通/竞态测试、zsh、tmux E2E、文档索引和依赖方向检查均可作为发布门禁。
 - 主要空白：
   - TUI 仍保留部分旧 CLI 文本适配，后续修改存在双路径漂移风险。
@@ -15,7 +15,7 @@
 ## 版本策略
 
 - 仍处于 `0.x`：兼容功能提升 `MINOR`，兼容修复提升 `PATCH`，不兼容变更按兼容契约提升 `MINOR`。
-- 每个版本按「规格 → 实现 → 测试 → 架构评审 → 文档 → CI → 附注标签 → Release」推进。
+- 按[发布策略](release.md#发布策略)选择流程，补丁按影响范围补充规格和验证。
 - 每版以 8–10 项独立交付为宜，最多 10 项，不为凑数增加需求。候选转正时若已满额，先移出等量需求或顺延。已定交付逐项链接对应 Spec；初步想法只进候选池，不计入版本承诺。验证、文档和发布门禁随功能交付，不单独计数。
 - 不在没有迁移、回退和旧样例验证的情况下修改库格式、备份 v1 或机器协议。
 - 日期是排期目标，不是发布承诺；P0/P1、真实环境验证或跨版本兼容未过时，推迟发布而不是降低门禁。
@@ -138,7 +138,7 @@ CI 统一使用 Ubuntu amd64。继续交叉编译四个平台的归档并检查�
 
 ## 0.5.1 — 恢复列表高亮与目标辨识（PATCH）
 
-2026-12-25 [本地验收](../.agents/specs/2026-12-24-v051-terminal/task.md)通过，待 PR 审阅和主线 CI。
+2026-12-25 已发布。[本地验收](../.agents/specs/2026-12-24-v051-terminal/task.md)、[PR #38](https://github.com/hzhq1255/kubenav/pull/38)、[主线 CI](https://github.com/hzhq1255/kubenav/actions/runs/51705705237) 和[发布工作流](https://github.com/hzhq1255/kubenav/actions/runs/51706831207)均已完成。
 
 依据 [0.4.5 与 0.5.0 终端对照](../.agents/specs/2026-12-24-v050-terminal-comparison/review.md)，按[技术方案与验收表](../.agents/specs/2026-12-24-v051-terminal/plan.md)推进：
 
@@ -158,11 +158,7 @@ CI 统一使用 Ubuntu amd64。继续交叉编译四个平台的归档并检查�
 
 ## 共同质量门禁
 
-- `gofmt`、`go vet ./...`、`go test ./...`、`go test -race ./...`。
-- `zsh -f tests/shell.zsh <binary>`；tmux E2E 全量通过。
-- `check_docs.py`、`check_boundaries.py`；架构评审 P0/P1 清零。
-- 影响机器协议、库格式或备份时，使用旧版本二进制和旧样例做跨版本验证。
-- 发布前 `main` CI 通过、工作区干净；标签只在 `main` 上以附注形式创建。
+见[版本与发布](release.md#发布策略)和[测试规范](testing.md#补丁追加检查)。
 
 ## 相关文档
 

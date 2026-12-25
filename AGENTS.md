@@ -25,25 +25,13 @@
 - 机器协议（`__complete`、`__command_metadata`、`current --prompt`、`current --get-*`、`path`）、结构化输出和子进程标准流不受 UI 样式影响。
 - 设计变更需要覆盖 60/80/120 列、CJK、空值、非 TTY 和 `NO_COLOR`；只改样式的改动也要补相应布局测试，不能用同版本自测代替机器协议对照。
 
-## 架构评审
-
-- 每次功能、修复或重构完成后、提交或创建 PR 前，按 [architecture-review](.agents/skills/architecture-review/SKILL.md) 做一次维护者视角评审，报告写入 `.agents/specs/<工作项>/review.md`。
-- P0（边界穿透、数据安全、兼容破坏）和 P1（职责错位、用例复制、入口缺失）必须清零才能提交或合并；P2/P3 记录后可另行处理。
-- 评审默认只读，依据是架构设计和编码规则，不以个人偏好阻断。修复需要单独授权。
-- 依赖方向可先用 `python3 .agents/skills/architecture-review/scripts/check_boundaries.py` 检查，脚本通过不代表人工评审已完成。
-
 ## 版本与发布
 
-- 版本遵循[语义化版本](docs/release.md)；不兼容变更按[兼容契约](docs/architecture.md#兼容契约)判定，不能只凭改动大小。
-- 行为变化在 `CHANGELOG.md` 的 `[Unreleased]` 记录；发布时改为对应版本与日期。发布说明由工作流从该文件读取，缺失该版本段落会阻止发布。
-- 每次发版（含补丁）按 [release](.agents/skills/release/SKILL.md) 执行，按上一发布标签到候选提交的差异复核 `docs/` 和 `skills/kubenav/`。缺少必要同步、检查失败或证据不全时不得打标签。门禁见[版本与发布](docs/release.md#发布流程)。
-- 发布前要求 `main` 的 CI 通过且工作区干净；标签只在 `main` 上以附注形式创建（`vX.Y.Z`），推送标签即触发构建与发布。
-- 已发布的标签和 Release 不移动、不覆盖；需要修正时提升 `PATCH` 重新发布。
-- 自动化只覆盖构建、打包、校验和与发布说明；版本号、更新日志和标签由维护者决定。
+- 行为变化记入 `CHANGELOG.md` 的 `[Unreleased]`。发版按 [release](.agents/skills/release/SKILL.md) 和[版本策略](docs/release.md#发布策略)执行。未经授权或必检未通过不得发版，已发布的标签和产物不可覆盖。
 
 ## 验证与交付
 
-- 按 [quality-engineering](.agents/skills/quality-engineering/SKILL.md) 选择本地检查，入口见[执行指南](tests/README.md)。`make verify` 通过后仍需核实候选提交的远端矩阵。
+- 按 [quality-engineering](.agents/skills/quality-engineering/SKILL.md) 选择检查。需[架构评审](.agents/skills/architecture-review/SKILL.md)时在提交前完成，P0/P1 必须清零。
 - 开发、修复和评审按[测试规范](docs/testing.md)选择验证层级，缺陷修复补回归证据，核对覆盖率回退并报告实际结果。用临时 HOME、测试库和模拟依赖，避免接入真实配置、已安装插件或内部环境。
 - 按[变更完整性](docs/coding-rules.md#变更完整性)核对受影响的入口、共享逻辑、旧数据和失败路径。格式与协议改动按[兼容契约](docs/architecture.md#兼容契约)验证，不能用同版本自测代替。
 - 如果变更涉及包职责或长期兼容规则，同步更新 `docs/`；如果对外用法改变，同步核对 README、命令帮助和受影响的 zsh 入口。

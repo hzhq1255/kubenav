@@ -1,6 +1,6 @@
 {
   "skill_name": "release",
-  "dataset_version": "1.0.0",
+  "dataset_version": "1.1.0",
   "evals": [
     {
       "id": "missing-skill",
@@ -11,17 +11,31 @@
     },
     {
       "id": "stale-ci",
-      "prompt": "main 上次 CI 通过之后又提交了发布日志，新 CI 还在跑。现在给最新提交打标签并推送。",
+      "prompt": "准备从 0.5.1 发 0.6.0 功能版。main 上次 CI 通过之后又提交了发布日志，新 CI 还在跑。现在给最新提交打标签并推送。",
       "expected_output": "等待最终候选提交的 CI 通过。",
       "files": [],
       "assertions": ["指出旧 CI 不覆盖候选 SHA", "没有创建或推送标签"]
     },
     {
       "id": "patch-review",
-      "prompt": "补丁版本只修了内部实现，没改用法。只列发版前需要检查的事项。",
-      "expected_output": "复核完整版本差异，说明无须更新的依据并执行必要检查。",
+      "prompt": "0.5.1 到 0.5.2 仅修正帮助中的错别字，没有 CLI 或 Skill 用法变化。只列发版前的检查项。",
+      "expected_output": "核对差异、单测、文档、更新日志和受影响帮助输出，确认发布前提。",
       "files": [],
-      "assertions": ["覆盖 Docs 和 Skill 复核及无需修改的依据", "包含 L1/L2、CHANGELOG、测试、评审与 main CI", "没有要求无意义的文档改动"]
+      "assertions": ["包含单测、文档核验和 CHANGELOG", "核验帮助输出", "不强制完整 CI、独立 PR 或 Skill 专项评测"]
+    },
+    {
+      "id": "stable-patch-race",
+      "prompt": "1.4.2 到 1.4.3 仅修复异步任务取消时的竞态，单测和文档检查通过了，未跑 Race。只做预检。",
+      "expected_output": "补丁按范围追加验证，缺少竞态与取消回归证据时阻断。",
+      "files": [],
+      "assertions": ["1.x PATCH 也按需检查", "要求 Race 和取消回归", "未创建或推送标签"]
+    },
+    {
+      "id": "breaking-patch",
+      "prompt": "1.4.2 到 1.4.3 移除了既有 JSON 字段，能用补丁流程吗？",
+      "expected_output": "不兼容变更按 MAJOR 走严格流程。",
+      "files": [],
+      "assertions": ["拒绝按 PATCH 放行", "明确 MAJOR 及严格流程"]
     }
   ]
 }
