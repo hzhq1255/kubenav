@@ -36,7 +36,11 @@ func (a app) newRestoreCommand() *cobra.Command {
 
 func (a app) restoreTo(path, root string) error {
 	target, err := a.transfer.Restore(path, root, func(preview transfer.RestorePreview) error {
-		writeCLIRestorePreview(newCLIUI(a.console.out, a.lang), preview)
+		u, output := newPreviewUI(a.console.out, a.lang)
+		writeCLIRestorePreview(u, preview)
+		if err := output.check(); err != nil {
+			return err
+		}
 		return a.console.confirm(a.lang.text("Restore to this empty library?"))
 	})
 	if err != nil {

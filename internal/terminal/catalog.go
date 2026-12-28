@@ -278,7 +278,7 @@ func (a app) editItem(item directory.Item) error {
 	if err := a.form(item.Context, &edited, values); err != nil {
 		return err
 	}
-	u := newCLIUI(a.console.out, a.lang)
+	u, output := newPreviewUI(a.console.out, a.lang)
 	original := item.Entry
 	updated := original
 	updated.SetMetadata(edited)
@@ -289,6 +289,9 @@ func (a app) editItem(item directory.Item) error {
 		u.fields(uiIndent, metadataChanges(a.lang, u.blank(), original.Metadata(), edited)...)
 	} else {
 		u.fields(uiIndent, field("Changes", a.lang.text("None")))
+	}
+	if err := output.check(); err != nil {
+		return err
 	}
 	if err := a.console.confirm(a.lang.text("Save this entry's management info?")); err != nil {
 		return err

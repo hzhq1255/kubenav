@@ -48,7 +48,7 @@ kubenav tui                  # 全屏管理界面
 
 在独立会话内只改副本。普通终端会写入共享受管 YAML，影响所有直接使用该条目的终端。
 
-前提：生效配置必须是受管条目（不能是库外 kubeconfig）。如果 YAML 被 `kubens`、`kubectx` 等工具改过，KubeNav 会以磁盘当前文件为准，结构有效时自动接管并更新摘要；`ns` 随后覆盖当前 context 的 namespace。只有文件无法解析或 context 不匹配时才失败。`kubenav ns NAME` 可离线使用，只校验名称是否符合 DNS-1123，不确认命名空间是否真实存在，拼写错误也会写入。
+前提：生效配置必须是受管条目（不能是库外 kubeconfig）。如果 YAML 被 `kubens`、`kubectx` 等工具改过，KubeNav 会以磁盘当前文件为准，结构有效时自动接管并更新摘要。若生成候选或确认时提示目标已变化，重新执行 `kubenav ns` 并核对目标，不沿用旧编号。`kubenav ns NAME` 可离线使用，只校验名称是否符合 DNS-1123，不确认命名空间是否真实存在，拼写错误也会写入。
 
 ## zsh 集成
 

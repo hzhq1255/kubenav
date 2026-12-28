@@ -84,15 +84,13 @@ func (a app) runImport(request importRequest) error {
 		return err
 	}
 	tr := a.lang.text
-	u := newCLIUI(a.console.out, a.lang)
 	if !request.noEdit {
 		if err := editImport(plan, existing, a.form); err != nil {
 			return err
 		}
 	}
 	items := plan.Items()
-	output := &previewWriter{out: u.out}
-	u.out = output
+	u, output := newPreviewUI(a.console.out, a.lang)
 	writeCLIImportPreview(u, request.source, items, problems)
 	if output.err != nil {
 		return errors.New("cannot display import preview")

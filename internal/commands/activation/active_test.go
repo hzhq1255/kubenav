@@ -175,6 +175,70 @@ func (l afterLoad) CurrentBound(path, env string, targets map[string]string) (ku
 	return active, l.change()
 }
 
+type beforeDigestReadStore struct {
+	activationStore
+	change func() error
+}
+
+func (s beforeDigestReadStore) InTransaction(run func(library.Transaction) error) error {
+	return s.activationStore.InTransaction(func(tx library.Transaction) error {
+		return run(beforeDigestReadTx{tx, s.change})
+	})
+}
+
+type beforeDigestReadTx struct {
+	library.Transaction
+	change func() error
+}
+
+func (tx beforeDigestReadTx) Read(entry catalog.Entry) ([]byte, error) {
+	if err := tx.change(); err != nil {
+		return nil, err
+	}
+	return tx.Transaction.Read(entry)
+}
+
+func TestNamespaceRejectsChangedDigestOnReread(t *testing.T) {
+	w, store, id, _ := activeFixture(t)
+	changed := strings.Replace(activeYAML, "example.invalid", "changed.invalid", 1)
+	// 接管校验已结束，外部编辑器恰好在按摘要读取原件前写入。
+	w.store = beforeDigestReadStore{w.store, func() error {
+		return os.WriteFile(store.Path(id), []byte(changed), 0600)
+	}}
+	got, err := w.Candidates("", time.Second)
+	if err == nil || !strings.Contains(err.Error(), "managed config digest mismatch") ||
+		len(got.Names) != 0 || got.Online || got.Target != (NamespaceTarget{}) {
+		t.Fatalf("原件已变化，候选应在查询前被拒绝: %v", err)
+	}
+	if data, err := os.ReadFile(store.Path(id)); err != nil || string(data) != changed {
+		t.Fatal("读取失败后不得覆盖外部修改")
+	}
+}
+
+func TestNamespaceRejectsMixedSnapshot(t *testing.T) {
+	for _, mode := range []string{"local", "online"} {
+		t.Run(mode, func(t *testing.T) {
+			w, store, id, _ := activeFixture(t)
+			changed := strings.Replace(activeYAML, "example.invalid", "changed.invalid", 1)
+			w.loader = afterLoad{w.loader, func() error {
+				return os.WriteFile(store.Path(id), []byte(changed), 0600)
+			}}
+			var err error
+			if mode == "local" {
+				_, err = w.LocalCandidates("")
+			} else {
+				_, err = w.Candidates("", time.Second)
+			}
+			if !errors.Is(err, errNamespaceChanged) {
+				t.Errorf("候选绑定了不同版本的配置: %v", err)
+			}
+			if data, err := os.ReadFile(store.Path(id)); err != nil || string(data) != changed {
+				t.Fatal("拒绝候选时不得覆盖外部修改")
+			}
+		})
+	}
+}
+
 func TestReadActiveRejectsRetargetedOrigin(t *testing.T) {
 	for _, mode := range []string{"default", "multi", "different-credentials"} {
 		t.Run(mode, func(t *testing.T) {

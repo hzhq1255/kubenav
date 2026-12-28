@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-24 / 0.5.1 终端显示修复
+> 核对基准：2026-12-28 / 0.5.2 安全修复
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -17,7 +17,7 @@
 | `ns` | `commands/activation` | ✅ [ns：候选与提交复核](cli/ns.md) |
 | `probe` | `commands/probe` | ✅ [实时探测与机器输出](cli/probe.md) |
 | `restore` | `commands/transfer` | ✅ [restore](cli/restore.md) |
-| `rm` | `commands/activation` | ✅ [rm](cli/rm.md) |
+| `rm` | `commands/activation` | ✅ [rm：删除预览脱敏与确认](cli/rm.md) |
 | `show` | `commands/directory` | ✅ [show](cli/show.md) |
 | `tui` | `internal/terminal` | ✅ [全屏管理、批量编辑与目标失效提示](cli/tui.md) |
 | `use`、裸 `kubenav`、zsh `kn` | `commands/activation` | ✅ [切换作用域、过期选择与终端覆盖提示](cli/use.md) |

@@ -30,9 +30,7 @@ func (a app) repair(id, from string) error {
 		return repairPreviewError(err)
 	}
 	preview := plan.Preview()
-	u := newCLIUI(a.console.out, a.lang)
-	output := &previewWriter{out: u.out}
-	u.out = output
+	u, output := newPreviewUI(a.console.out, a.lang)
 	u.heading(a.lang.text("Repair preview"))
 	u.fields(uiIndent, repairFields(a.lang, preview)...)
 	for _, note := range repairNotes(preview) {
