@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 D2d 修复命令
+> 核对基准：2026-12-28 / 0.6.0 D2e 导入与刷新命令
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -12,7 +12,7 @@
 | `current` | `commands/current`、`activation` | ✅ [current：实际配置与探测历史](cli/current.md) |
 | `edit` | `commands/edit`、`environment` | ✅ [edit](cli/edit.md) |
 | `repair` | `commands/repair`、`importing` | ✅ [修复损坏条目](cli/repair.md) |
-| `import` | `importing` | ✅ [本地路径补全、导入与刷新差异](cli/import.md) |
+| `import` | `commands/import`、`importing` | ✅ [本地路径补全、导入与刷新差异](cli/import.md) |
 | `ls` | `commands/ls`、`environment` | ✅ [列表字段、离线可用性、筛选与机器输出](cli/ls.md) |
 | `ns` | `activation` | ✅ [ns：候选与提交复核](cli/ns.md) |
 | `probe` | `probe` | ✅ [实时探测与机器输出](cli/probe.md) |
@@ -42,6 +42,7 @@
 | `internal/commands/backup` | 归档路径与备份结果 | ✅ [backup](cli/backup.md) |
 | `internal/commands/restore` | 恢复目标与预览确认 | ✅ [restore](cli/restore.md) |
 | `internal/commands/repair` | 修复计划、预览确认与错误分类 | ✅ [repair](cli/repair.md) |
+| `internal/commands/import` | 来源参数、导入与刷新预览确认和结果计数 | ✅ [import](cli/import.md) |
 | `internal/cli` | 通用命令声明、语法错误和格式解析 | ✅ [cli](modules/cli.md) |
 | `internal/protocol` | 机器字段、JSON/YAML 编码与离线 Schema | ✅ [protocol](modules/protocol.md) |
 | `internal/tui` | 全屏状态、交互与任务 | ✅ [tui](modules/tui.md) |

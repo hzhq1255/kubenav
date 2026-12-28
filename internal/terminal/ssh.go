@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"golang.org/x/sys/unix"
@@ -27,9 +28,9 @@ func canAuthenticateSSH(input io.Reader, output io.Writer) bool {
 	return err == nil && group == unix.Getpgrp()
 }
 
-func (a app) collectCLIImport(request importRequest) (importing.ImportDraft, []importing.ImportProblem, error) {
+func (a app) collectCLIImport(source importing.ImportSource, metadata model.Metadata, names []string, all bool) (importing.ImportDraft, []importing.ImportProblem, error) {
 	ctx := context.Background()
-	if request.source.Kind == importing.SSHHost {
+	if source.Kind == importing.SSHHost {
 		// 批量读取也会创建独立会话；只向 CLI 发信号时必须通过上下文回收 SSH。
 		var stop context.CancelFunc
 		ctx, stop = interaction.SSHContext(ctx)
@@ -42,8 +43,8 @@ func (a app) collectCLIImport(request importRequest) (importing.ImportDraft, []i
 			a.console.in = bufio.NewReader(sshChoiceReader{ctx, a.console.in, int(in.Fd())})
 		}
 	}
-	return interaction.CollectImport(ctx, a.importer, request.source, request.metadata,
-		interaction.ImportSelection{Names: request.contexts, All: request.all, Choose: a.chooseContexts})
+	return interaction.CollectImport(ctx, a.importer, source, metadata,
+		interaction.ImportSelection{Names: names, All: all, Choose: a.chooseContexts})
 }
 
 type sshChoiceReader struct {

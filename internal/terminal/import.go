@@ -1,125 +1,32 @@
 package terminal
 
 import (
-	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/commands/import"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
-	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
-	"github.com/spf13/cobra"
 )
 
-type names []string
-
-func (n *names) String() string { return strings.Join(*n, ", ") }
-
-func (n *names) Set(value string) error {
-	*n = append(*n, value)
-	return nil
-}
-
-type importRequest struct {
-	source      importing.ImportSource
-	metadata    model.Metadata
-	contexts    names
-	all, noEdit bool
-	refresh     bool
-}
-
-func (a app) newImportCommand() *cobra.Command {
-	return cli.FlagCommand("import [FILE]", "Select contexts, edit, preview, confirm", func(fs *flag.FlagSet) func([]string) error {
-		var request importRequest
-		legacy := fs.Bool("legacy", false, "Read old ~/.kube/config-* files")
-		host := fs.String("ssh", "", "OpenSSH handles host trust and authentication; prompts require a TTY")
-		fs.StringVar(&request.source.Path, "remote-path", "", "Remote kubeconfig path (requires --ssh)")
-		fs.BoolVar(&request.refresh, "refresh", false, "Refresh matching source and context in place")
-		fs.BoolVar(&request.all, "all-contexts", false, "Import all contexts")
-		fs.BoolVar(&request.noEdit, "no-edit", false, "Use initial metadata without editing; still confirm")
-		fs.Var(&request.contexts, "context", "Select a context by name (repeatable)")
-		fs.StringVar(&request.metadata.Name, "name", "", "Initial display name")
-		fs.StringVar(&request.metadata.Group, "group", "", "Initial group")
-		tags := fs.String("tags", "", "Comma-separated initial tags")
-		fs.StringVar(&request.metadata.Description, "description", "", "Initial description")
-		return func(args []string) error {
-			if len(args) > 1 || (*legacy && (*host != "" || len(args) > 0)) ||
-				(*host != "" && len(args) > 0) || (request.source.Path != "" && *host == "") ||
-				(request.all && len(request.contexts) > 0) {
-				return cli.ErrSyntax
-			}
-			switch {
-			case *legacy:
-				request.source.Kind = importing.LegacyFiles
-			case *host != "":
-				request.source.Kind, request.source.Locator = importing.SSHHost, *host
-			case len(args) > 0 && args[0] != "":
-				request.source.Kind, request.source.Locator = importing.LocalFile, args[0]
-			}
-			request.metadata.Tags = interaction.ParseTags(*tags)
-			return a.runImport(request)
-		}
-	})
-}
-
-func (a app) runImport(request importRequest) error {
-	if request.source.Kind == "" {
-		source, err := a.sourcePrompt()
-		if err != nil {
-			return err
-		}
-		request.source = source
+func (a app) importOptions() importcmd.Options {
+	var u cliUI
+	return importcmd.Options{
+		Planner: a.importer, Lang: a.lang, Source: a.sourcePrompt,
+		Collect: a.collectCLIImport, Form: a.form, Confirm: a.console.confirm,
+		Preview: func(source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) error {
+			var output *previewWriter
+			u, output = newPreviewUI(a.console.out, a.lang)
+			writeCLIImportPreview(u, source, items, problems)
+			return output.check()
+		},
+		Note: func(text string, role presentation.Role) error { return u.note(text, role) },
 	}
-	draft, problems, err := a.collectCLIImport(request)
-	if errors.Is(err, context.Canceled) {
-		return interaction.ErrCancelled
-	}
-	if err != nil {
-		return err
-	}
-	plan, existing, err := a.importer.PlanImport(draft, request.refresh)
-	if err != nil {
-		return err
-	}
-	tr := a.lang.Text
-	if !request.noEdit {
-		if err := interaction.EditImport(plan, existing, a.form); err != nil {
-			return err
-		}
-	}
-	items := plan.Items()
-	u, output := newPreviewUI(a.console.out, a.lang)
-	writeCLIImportPreview(u, request.source, items, problems)
-	if output.err != nil {
-		return errors.New("cannot display import preview")
-	}
-	if !plan.HasChanges() {
-		if len(problems) > 0 {
-			return errors.New("no valid changes to import")
-		}
-		u.note(tr("No changes to write."), presentation.Plain)
-		return nil
-	}
-	if err := a.console.confirm(tr("Write the previewed changes?")); err != nil {
-		return err
-	}
-	committed, err := plan.Commit()
-	if err == nil {
-		count := len(committed.IDs)
-		if skipped := len(items) + len(problems) - count; skipped > 0 {
-			u.note(fmt.Sprintf(tr("Saved %d entries; %d not written (see preview)."), count, skipped), presentation.Warning)
-		} else {
-			u.note(strings.TrimSuffix(fmt.Sprintf(tr("Saved %d entries.\n"), count), "\n"), presentation.Success)
-		}
-	}
-	return err
 }
 
 func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) {
