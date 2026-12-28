@@ -265,3 +265,5 @@ P2 为缺少 SSH 交接资格动态变化的回归。`TestTUIRechecksSSHForegrou
 `v0.5.2` 双语各 57 组对照通过。另核对双语各 18 组 `ls/show` 人读、筛选、重复标签、JSON/YAML、非法选项、缺少目标、额外目标和 `--` 后字面参数，标准输出、标准错误和退出码一致。
 
 `COVERAGE_BASE=62947e1 make test race coverage` 通过。批次 `batch-20261228T110650Z-5ckq88gw` 基于 `62947e1` 加工作区差异，覆盖率差异文件与候选代码逐字节一致。E2E 15/15，跳过 0。综合 91.51%、Go 90.07%、存储 87.14%、变更块 97.50%。`cli`、`commands` 和 `commands/ls` 综合均为 100%，`commands/show` 为 95.7%。未匹配自动基线；总体综合与 D1a 持平，E2E 语句 72.53%，低于 75% 目标。
+
+独立评审 `62947e1..a3ce1fc`：无 P0/P1。P2 指出精确查找后读取条目失败的分支未命中。新增 `TestMachineShowStopsAtItemReadFailure`，JSON 和 YAML 均检查解析后的 ID、原错误身份、无输出且不回退到选择器。定向 Race 两轮和 `make check` 通过，`show` 包单测覆盖文件确认 `command.go:45.18,47.5` 已命中。未重采全仓覆盖率。两项 P3：E1 前迁移列表排版和布局测试，继续跟踪 E2E 覆盖率。
