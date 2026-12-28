@@ -8,7 +8,6 @@ import (
 	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/commands"
-	"github.com/hzhq1255/kubenav/internal/commands/current"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/settings"
@@ -30,7 +29,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 		return err
 	}
 	lang := locale.English
-	if !shellDataCommand(args) && !(len(args) > 0 && args[0] == "path") {
+	if !commands.SkipLanguage(args) {
 		lang, err = settings.LoadLanguage(configRoot)
 		if err != nil {
 			return err
@@ -54,11 +53,4 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 	a.lang = lang
 	a.stdin = in
 	return a.executeCobra(args)
-}
-
-func shellDataCommand(args []string) bool {
-	if len(args) == 2 && args[0] == current.Name {
-		return current.IsShellField(args[1])
-	}
-	return len(args) == 1 && args[0] == "__complete"
 }

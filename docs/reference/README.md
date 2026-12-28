@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 E1v 配置目录与活动库路径
+> 核对基准：2026-12-29 / 0.6.0 E1w 命令分派
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -24,16 +24,16 @@
 | `shell` | `commands/shell`、`activation` | ✅ [独立会话提示、编号选择与输入继承](cli/shell.md) |
 | `run` | `commands/run`、`activation` | ✅ [run：目标与命令分隔](cli/run.md) |
 | `path` | `commands/path`、`environment`、`storage` | ✅ [path](cli/path.md) |
-| `--help`、`--schema`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [帮助、离线 Schema 和补全](cli/help.md) |
+| `--help`、`--schema`、`__complete`、`__command_metadata` | `internal/commands`、`internal/commands/zsh` | ✅ [帮助、离线 Schema 和补全](cli/help.md) |
 
 ## 模块
 
 | 包 | 职责摘要 | 契约页 |
 | --- | --- | --- |
 | `cmd/kubenav` | 进程入口，只做参数传递和退出码 | ✅ [cmd](modules/cmd.md) |
-| `internal/terminal` | CLI 参数、输出分派与全屏依赖组装 | ✅ [terminal](modules/terminal.md) |
+| `internal/terminal` | 进程入口、退出码、命令与全屏依赖组装 | ✅ [terminal](modules/terminal.md) |
 | `internal/settings` | 解析配置目录和活动库路径，读取和初始化语言偏好 | ✅ [settings](modules/settings.md) |
-| `internal/commands` | 根注册、可见命令查找、离线 Schema 请求识别、帮助与补全元数据 | ✅ [commands](modules/commands.md) |
+| `internal/commands` | 根注册与分派、语言加载例外、离线 Schema 请求识别、帮助与补全元数据 | ✅ [commands](modules/commands.md) |
 | `internal/commands/ls` | 列表查询、人读排版与机器输出分派 | ✅ [ls](cli/ls.md) |
 | `internal/commands/show` | 条目选择、详情排版与精确查询 | ✅ [show](cli/show.md) |
 | `internal/commands/current` | 生效配置详情排版、单字段、提示符与机器输出 | ✅ [current](cli/current.md) |

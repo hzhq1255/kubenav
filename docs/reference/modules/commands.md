@@ -1,12 +1,16 @@
 # `internal/commands`
 
-> 核对基准：2026-12-28 / 0.6.0 E1t SSH 交接
+> 核对基准：2026-12-29 / 0.6.0 E1w 命令分派
 
 ## 职责
 
 `root.go` 创建命令树。`NewRoot` 按 `Options` 中各命令的依赖注册全部 16 个公开子命令。`Find` 按完整名称查找可见命令。各子包对应的命令契约见[索引](../README.md)。
 
-`commands/zsh` 处理插件内部的 [环境操作和条目补全](../cli/help.md#机器协议)。终端直接分派这两个入口，它们不出现在公开命令列表中。
+`Dispatcher.Execute` 将裸调用转给 `use`，执行前检查完整命令名。未知命令和选项解析错误返回 `cli.ErrSyntax`，子命令帮助使用 `WriteCommandHelp`。
+
+`commands/zsh` 处理插件内部的[环境操作和条目补全](../cli/help.md#机器协议)。`Dispatcher` 在构造命令树前将 `__kn_env` 后的参数传给快捷入口，在构造命令树后调用 `__complete` 回调。两者均不出现在公开命令列表中。
+
+`SkipLanguage` 按原始参数判断是否跳过语言偏好：`path`、单独的 `__complete`、`current` 加一个受支持的 Shell 字段。`__complete` 带尾随参数时仍执行补全，但会先加载偏好。
 
 `commands/import` 的 Go 包名为 `importcmd`。导入和刷新共用该命令，来源、初始元数据、上下文名称和全选标记分别传给 `Collector.Collect`。`Menu.Source` 处理来源选择，仅本地文件使用路径编辑器。`Menu.ChooseContexts` 显示来源的上下文并解析编号。命令参数结构留在子包内。
 

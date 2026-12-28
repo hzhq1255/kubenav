@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 E1v 配置目录与活动库路径
+> 核对基准：2026-12-29 / 0.6.0 E1w 命令分派
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -14,9 +14,9 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 | 负责 | 不负责 |
 | --- | --- |
-| 解析路径、决定是否加载语言偏好，分派 `__kn_env` 请求，组装 `storage.Store` 与各用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
-| 组装命令依赖、分派入口、绑定标准流和映射退出码 | 判定导入冲突、摘要接管或删除引用 |
-| CLI 参数适配、交互菜单、预览/确认和结果输出 | 解析 kubeconfig、探测集群或生成备份归档 |
+| 调用 `settings` 解析路径，按 `commands.SkipLanguage` 加载偏好，组装 `storage.Store` 与各用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
+| 组装命令依赖、绑定标准流和映射退出码 | 判定导入冲突、摘要接管或删除引用 |
+| 注入交互菜单、表单和确认回调 | 解析 kubeconfig、探测集群或生成备份归档 |
 | 全屏启动检查、选择器组装与命令回调绑定 | 作为公开 Go SDK 或让界面各自实现写入 |
 | 人读本地化和机器协议写出 | 决定持久化格式、退出条件或业务状态 |
 
@@ -42,7 +42,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 - `__command_metadata commands|flags` 在读取路径和打开库之前返回；命令和选项来自 Cobra 注册，逐行输出、保持顺序，不初始化配置库。
 - `__complete` 输出成对的 ID 和名称，每项两行；允许尾随参数，但只有不带参数时才跳过语言偏好加载。`current --prompt` 固定三行：显示名称（可认领时为条目名称，否则为 context）、context、namespace；省略命名空间时按 Kubernetes 规则输出 `default`。
-- `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace` 各输出一行；用户为空时为空行，缺省 namespace 输出 `default`。`shellDataCommand` 按 `current.IsShellField` 识别原始单参数请求，跳过语言偏好加载。裸 `path` 在路径初始化前调用 `path.WriteEffective`。
+- `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace` 各输出一行；用户为空时为空行，缺省 namespace 输出 `default`。`commands.SkipLanguage` 按 `current.IsShellField` 识别原始单参数请求，跳过语言偏好加载。裸 `path` 在路径初始化前调用 `path.WriteEffective`。
 - **`ls -o json|yaml` 投影。** `protocol.WriteEntries` 输出数组；空库和零匹配都写成 `[]`，不混入人读提示。输出格式由 [cli.ParseOutput](cli.md) 解析。字段顺序不构成契约。
 - 机器模式直接写原流，不经过列表、宽度、颜色、折行或本地化组件；不探测终端宽度。字段顺序、换行、空行和转义属于兼容契约。
 - **进程适配。** `shell`、`run` 在取得副本后启动进程、等待退出并清理，子进程标准流原样透传。新建交互式 `shell` 仅在 `Start` 和 `Attach` 成功后向 stderr 输出副本信息，`Wait` 后提示返回，清理失败另报。`path` 仅输出路径。`show` 与 `ls` 共享条目模型，`current` 单独报告作用域。
@@ -67,7 +67,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 - [view.UI](cli-view.md) 排版 `interaction.DetailField` 的标签、值和 `presentation.Role`；业务状态来自用例字段，界面只映射颜色和强调。
 - `interaction.EntryDetails` 把 `environment.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`interaction.CurrentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段。
 - `cobraRoot` 为 [ls](../cli/ls.md) 注入目录、默认条目查询、输出流和语言。列表和空库提示由命令包绘制。
-- `cobra.go` 将空参数转到 `use.Name`，为 `commands/zsh` 注入环境操作和补全能力。`catalog.go` 通过 `interaction.SwitchNotice` 提供覆盖提示文本。[use](../cli/use.md) 排版外改提示、切换结果和覆盖提示。
+- `cobra.go` 为 [commands.Dispatcher](commands.md) 注入命令树、环境操作和补全回调。`catalog.go` 通过 `interaction.SwitchNotice` 提供覆盖提示文本。[use](../cli/use.md) 排版外改提示、切换结果和覆盖提示。
 - `catalog.go` 的 `picker` 组装环境和命名空间选择器。`cobra.go` 为 [ns](../cli/ns.md) 注入 `Picker.Namespace`，返回所选名称和对应的 `NamespaceTarget`。命令负责排版切换结果。
 - `process.go` 的 `chooseShellTarget` 限制菜单预读。`launcher` 为 `commands/shell` 和 `commands/run` 组装[子进程适配器](cli-process.md)，`Execute` 将 `process.Status` 转换为退出码。
 - `tui.go` 向 `commands/tui` 提供启动函数，在检查交互终端条件后调用 [tui.Run](tui.md)。
@@ -79,7 +79,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 | 接口 | 用途 |
 | --- | --- |
 | `Execute(args, in, out, stderr) int` | 进程入口；执行分派并映射退出码 |
-| `run`、`executeCobra` | 调用 [settings.ResolvePaths](settings.md) 取得目录，按入口加载语言和组装活动库，处理帮助旁路、Cobra 分派和裸调用简写 |
+| `run`、`executeCobra` | 调用 [settings.ResolvePaths](settings.md) 取得目录，按入口加载语言和组装活动库，处理帮助旁路，调用命令分派器 |
 | `newApp`、`app` | 按能力组装用例；CLI 与 TUI 共用 |
 | `console.Console` | 从 `cli/console` 注入提问与确认能力；终端组装缓冲输入、stderr 和语言，按 shell 与 SSH 交接需要限制预读 |
 | `view.New`、`view.NewPreview` | CLI 字段、角色、折行、裁剪、颜色和预览完整性检查 |
@@ -91,7 +91,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 | `cobraRoot` 中的备份与恢复组装 | 提供用例、语言和输出流；[恢复命令](../cli/restore.md) 完成预览写入检查后调用 `console.confirm` |
 | `app.tui`、`selector.Choose`、`selector.ChooseNamespace` | 全屏入口与内联选择器 |
 | `run`、`executeCobra` | 读取设置前调用 `commands.WriteMetadata`，按语言调用全局或子命令帮助；`__complete` 调用 `zsh.Complete` |
-| `run`、`shellDataCommand` | 按原始参数判断是否跳过偏好；需要时调用 [settings.LoadLanguage](settings.md) |
+| `run`、`commands.SkipLanguage` | 按原始参数判断是否跳过偏好；需要时调用 [settings.LoadLanguage](settings.md) |
 | [render](render.md) | 人读文本的字格、折行和裁剪，调用方提供列预算和省略符 |
 
 ## 常见改动

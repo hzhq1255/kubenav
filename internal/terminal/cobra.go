@@ -1,7 +1,6 @@
 package terminal
 
 import (
-	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/commands"
 	backupcmd "github.com/hzhq1255/kubenav/internal/commands/backup"
 	"github.com/hzhq1255/kubenav/internal/commands/current"
@@ -23,27 +22,20 @@ import (
 )
 
 func (a app) executeCobra(args []string) error {
-	if len(args) > 0 && args[0] == "__kn_env" {
-		o := zsh.Options{
-			Scope: a.runtime.Scope, Choose: a.picker().Target, ConfigPath: a.directory.ConfigPath,
-			PrepareSwitch: a.environment.PrepareSwitch, Lang: a.lang, Out: a.out,
-		}
-		return o.Shortcut(args[1:])
+	d := commands.Dispatcher{
+		Root: a.cobraRoot, Out: a.out, Lang: a.lang,
+		Shortcut: a.shortcut,
+		Complete: func() error { return zsh.Complete(a.out, a.directory.Entries) },
 	}
-	root := a.cobraRoot()
-	if len(args) > 0 && args[0] == "__complete" {
-		return zsh.Complete(a.out, a.directory.Entries)
+	return d.Execute(args)
+}
+
+func (a app) shortcut(args []string) error {
+	o := zsh.Options{
+		Scope: a.runtime.Scope, Choose: a.picker().Target, ConfigPath: a.directory.ConfigPath,
+		PrepareSwitch: a.environment.PrepareSwitch, Lang: a.lang, Out: a.out,
 	}
-	if len(args) == 0 {
-		args = []string{use.Name}
-	}
-	if commands.Find(root, args[0]) == nil {
-		return cli.ErrSyntax
-	}
-	root.SetHelpFunc(func(cmd *cobra.Command, _ []string) { commands.WriteCommandHelp(a.out, a.lang, cmd) })
-	root.SetFlagErrorFunc(func(*cobra.Command, error) error { return cli.ErrSyntax })
-	root.SetArgs(args)
-	return root.Execute()
+	return o.Shortcut(args)
 }
 
 func (a app) cobraRoot() *cobra.Command {
