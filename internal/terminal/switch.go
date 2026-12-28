@@ -3,7 +3,6 @@ package terminal
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
@@ -88,26 +87,4 @@ func (a app) switched(entry activation.SwitchResult) {
 
 func (a app) switchNotice(id string, relative kube.RelativeReferences) string {
 	return interaction.SwitchNotice(a.lang, a.local, a.directory, a.environment, id, relative)
-}
-
-func (a app) writeCurrentDetails(active activation.Current) {
-	title, groups := interaction.CurrentDetailFields(a.lang, active, active.GlobalID(), os.Getenv("KUBECONFIG") != "")
-	ui := view.New(a.out, a.lang)
-	if ui.Sized && ui.Width < presentation.Narrow {
-		scope, refs, sources := groups[0], groups[1], groups[2]
-		// 按加载优先级完整列出路径，实际各引用仍标明它来自哪一项。
-		paths, origins := sources[:len(active.Sources)], sources[len(active.Sources):]
-		for i, origin := range origins {
-			for _, path := range paths {
-				if path.Value != "" && origin.Value == path.Value {
-					origins[i].Value = path.Label
-					break
-				}
-			}
-		}
-		// 标题仍显示实际 context；长路径之后保留当前条目、作用域和命名空间。
-		ui.DetailWithLeadingVerbatimValues(title, len(paths), sources, scope, refs)
-		return
-	}
-	ui.Detail(title, groups...)
 }

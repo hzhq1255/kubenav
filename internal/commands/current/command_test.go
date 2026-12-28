@@ -2,12 +2,47 @@ package current
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
+
+type narrowOutput struct{ bytes.Buffer }
+
+func (*narrowOutput) TerminalWidth() int { return 60 }
+
+type detailReader struct{ effectiveOnly }
+
+func (*detailReader) Current(string) (activation.Current, error) {
+	return activation.Current{
+		Details:       kube.Details{Context: "demo", Cluster: "cluster"},
+		Sources:       []string{"/first  file", "/second"},
+		ContextSource: "/second", ClusterSource: "/first  file",
+	}, nil
+}
+
+func TestNarrowDetailsPreserveSourceOrderAndReferences(t *testing.T) {
+	t.Setenv("KUBECONFIG", "/first  file:/second")
+	var out narrowOutput
+	cmd := New(Options{Reader: &detailReader{}, Out: &out, Lang: locale.English})
+	cmd.SetArgs([]string{})
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	for _, part := range []string{"Config source 1: /first  file", "Config source 2: /second",
+		"Effective context from:\n    Config source 2", "Cluster from: Config source 1", "Activation: KUBECONFIG"} {
+		_, rest, ok := strings.Cut(text, part)
+		if !ok {
+			t.Fatalf("缺少或顺序错误 %q：%q", part, out.String())
+		}
+		text = rest
+	}
+}
 
 func TestDisabledFieldDoesNotFallBackToDetails(t *testing.T) {
 	for _, flag := range []string{"--prompt=false", "--get-context=false"} {

@@ -1,8 +1,8 @@
 # `kubenav current`
 
-> 核对基准：2026-12-28 / 0.6.0 D2a 生效配置和路径查询
+> 核对基准：2026-12-28 / 0.6.0 E1c 详情排版
 
-`internal/commands/current/command.go` 通过 `Effective` 读取提示符和单字段，通过 `Current` 读取人读详情和 JSON/YAML 所需的完整结果。人读详情由[终端层](../modules/terminal.md)按可用宽度排版。
+`internal/commands/current/command.go` 通过 `Effective` 读取提示符和单字段，通过 `Current` 读取人读详情和 JSON/YAML 所需的完整结果。命令使用 [CLI 共用排版](../modules/cli-view.md) 展示详情。测得宽度小于 72 列时，先按加载顺序列出来源路径，匹配到路径的引用改用对应的来源标签。
 
 显示当前进程实际生效的 kubeconfig 环境：可能是受管条目，也可能是库外文件或多文件合并结果。无选项时输出键值详情；`--prompt` 和 `--get-*` 是独立的机器输出模式。
 

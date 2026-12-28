@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 E1b 列表排版
+> 核对基准：2026-12-28 / 0.6.0 E1c 详情排版
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -34,8 +34,8 @@
 | `internal/terminal` | CLI 参数、输出分派与全屏依赖组装 | ✅ [terminal](modules/terminal.md) · [环境选择器视觉基线](modules/terminal/visual/selector.md) |
 | `internal/commands` | 根注册、可见命令查找 | ✅ [commands](modules/commands.md) |
 | `internal/commands/ls` | 列表查询、人读排版与机器输出分派 | ✅ [ls](cli/ls.md) |
-| `internal/commands/show` | 详情选择与精确查询 | ✅ [show](cli/show.md) |
-| `internal/commands/current` | 生效配置、单字段、提示符与机器输出 | ✅ [current](cli/current.md) |
+| `internal/commands/show` | 条目选择、详情排版与精确查询 | ✅ [show](cli/show.md) |
+| `internal/commands/current` | 生效配置详情排版、单字段、提示符与机器输出 | ✅ [current](cli/current.md) |
 | `internal/commands/path` | 默认入口和只读路径查找 | ✅ [path](cli/path.md) |
 | `internal/commands/edit` | 元数据编辑、差异预览与确认 | ✅ [edit](cli/edit.md) |
 | `internal/commands/rm` | 引用检查、删除预览与确认 | ✅ [rm](cli/rm.md) |

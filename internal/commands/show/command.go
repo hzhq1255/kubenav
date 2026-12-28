@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -22,7 +23,6 @@ type Options struct {
 	Lang     locale.Language
 	Exact    func(string) (string, error)
 	Choose   func(string) (environment.Item, error)
-	Detail   func(string, ...[]interaction.DetailField)
 }
 
 func New(o Options) *cobra.Command {
@@ -52,7 +52,7 @@ func New(o Options) *cobra.Command {
 			return err
 		}
 		groups := interaction.EntryDetails(o.Lang, item, o.Defaults.DefaultID(), o.Directory.ConfigPath(item.ID))
-		o.Detail(item.Name, groups...)
+		view.New(o.Out, o.Lang).Detail(item.Name, groups...)
 		return nil
 	}
 	return cmd

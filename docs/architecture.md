@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 E1b 列表排版
+> 核对基准：2026-12-28 / 0.6.0 E1c 详情排版
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -86,6 +86,9 @@ flowchart TB
     terminal --> currentCommand
     terminal --> pathCommand
     currentCommand --> activation
+    currentCommand --> cliView
+    currentCommand --> interaction
+    currentCommand --> locale
     currentCommand --> presentation
     currentCommand --> protocol
     currentCommand --> cli
@@ -194,8 +197,8 @@ flowchart TB
 | `internal/commands/probe` | 区分当前配置、指定目标与全部条目，协调结果输出、逐项诊断和退出判断 | 探测与历史保存交给 `probe`，机器字段投影与编码交给 `protocol` |
 | `internal/commands/import` | 解析来源、上下文与元数据选项，协调导入和刷新预览、确认，按实际提交的 ID 计数 | SSH 前台交接由终端负责，匹配、去重与提交由 `importing` 负责 |
 | `internal/commands/edit`、`internal/commands/rm` | 选择目标、收集编辑内容、展示预览、确认后调用编辑或删除用例 | 预览不完整或操作被阻断时不确认；锁内复核和写入由用例负责 |
-| `internal/commands/current`、`internal/commands/path` | 查询当前配置、提示符、单字段和路径 | 裸 `path` 先于配置库初始化；提示符与单字段只读生效配置 |
-| `internal/commands/ls`、`internal/commands/show` | 声明选项、查询目录、分派人读和机器输出；`ls` 自行排版列表 | 不依赖根包、兄弟命令、终端组装或存储 |
+| `internal/commands/current`、`internal/commands/path` | 查询当前配置、提示符、单字段和路径；`current` 排版配置详情 | 裸 `path` 先于配置库初始化；提示符与单字段只读生效配置 |
+| `internal/commands/ls`、`internal/commands/show` | 声明选项、查询目录、排版列表和条目详情、分派机器输出 | 不依赖根包、兄弟命令、终端组装或存储 |
 | `internal/cli` | 复用命令声明、语法错误和输出格式解析 | 不引用具体命令和业务包 |
 | `internal/cli/view` | CLI 人读字段、颜色、宽度、折行与完整预览写入检查 | 只消费展示字段和呈现规则，不做业务决策，不处理机器协议或全屏绘制 |
 | `internal/tui` | 全屏事件循环、目录与焦点、输入与确认、任务取消、SSH 屏幕交接 | 通过 `Backend` 接收业务能力；不解析 CLI 参数或机器输出，不依赖存储 |

@@ -3,10 +3,37 @@ package show
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
+
+type detailDirectory struct{ unreadableDirectory }
+
+func (detailDirectory) ConfigPath(id string) string { return "/managed/" + id }
+func (detailDirectory) DefaultID() string           { return "selected" }
+
+func TestShowRendersChosenEntry(t *testing.T) {
+	var out bytes.Buffer
+	dir := &detailDirectory{}
+	cmd := New(Options{
+		Directory: dir, Defaults: dir, Lang: locale.English, Out: &out,
+		Choose: func(query string) (environment.Item, error) {
+			if query != "dev" {
+				t.Fatalf("query=%q", query)
+			}
+			return environment.Item{Entry: model.Entry{ID: "selected", Name: "dev-team"}}, nil
+		},
+	})
+	cmd.SetArgs([]string{"dev"})
+	if err := cmd.Execute(); err != nil || !strings.HasPrefix(out.String(), "dev-team\n") ||
+		!strings.Contains(out.String(), "Config file: /managed/selected") {
+		t.Fatalf("详情=%q err=%v", out.String(), err)
+	}
+}
 
 type unreadableDirectory struct {
 	id  string

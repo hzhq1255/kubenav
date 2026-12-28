@@ -22,7 +22,6 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/use"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
-	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -62,7 +61,7 @@ func (a app) cobraRoot() *cobra.Command {
 		Shell:   shell.Options{Runtime: a.runtime, Choose: a.chooseShellTarget, Launch: a.launch},
 		Run:     runcmd.Options{Exact: a.exact, Launch: a.launch},
 		Path:    path.Options{Lookup: a.lookup, Directory: a.directory, Out: a.out},
-		Current: current.Options{Reader: a.environment, Out: a.out, Detail: a.writeCurrentDetails},
+		Current: current.Options{Reader: a.environment, Out: a.out, Lang: a.lang},
 		Edit: edit.Options{
 			Directory: a.directory, Lang: a.lang, Choose: a.chooseWithTitle, Form: a.form,
 			Preview: a.previewEdit, Confirm: a.console.confirm, Saved: a.editSaved,
@@ -85,9 +84,6 @@ func (a app) cobraRoot() *cobra.Command {
 		Show: show.Options{
 			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
 			Exact: a.exact, Choose: a.choose,
-			Detail: func(name string, groups ...[]interaction.DetailField) {
-				view.New(a.out, a.lang).Detail(name, groups...)
-			},
 		},
 	})
 	root.SetIn(a.console.in)
