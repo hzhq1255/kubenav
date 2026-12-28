@@ -134,6 +134,30 @@ func TestRepairCLIRequiresExactIDAndConfirmation(t *testing.T) {
 	}
 }
 
+func TestRepairResultWriteFailureKeepsCommittedRepair(t *testing.T) {
+	env, entry, candidate := repairCLIFixture(t)
+	out := &failPreviewAt{label: "Repaired entry"}
+	var diag bytes.Buffer
+	code := Execute([]string{"repair", entry.ID, "--from", candidate}, strings.NewReader("yes\n"), out, &diag)
+	if code != 1 || !out.failed {
+		t.Fatalf("结果写入失败：code=%d failed=%v", code, out.failed)
+	}
+	assertRepairRedacted(t, diag.String())
+	after := entries(t, env.store)[0]
+	if after.ID != entry.ID || after.Digest == entry.Digest || after.Probe != (model.Probe{}) {
+		t.Fatal("输出失败后应保留已提交的修复")
+	}
+	data, err := os.ReadFile(env.store.Path(entry.ID))
+	if err != nil || !bytes.Contains(data, []byte("replacement.example.invalid")) {
+		t.Fatalf("受管文件未保留替换配置：%v", err)
+	}
+	copies, err := filepath.Glob(filepath.Join(env.store.Root, "backups", "repair-*.yaml"))
+	if err != nil || len(copies) != 1 {
+		t.Fatalf("救援副本数=%d err=%v", len(copies), err)
+	}
+	assertRepairTestFile(t, copies[0], repairTestBroken)
+}
+
 func assertRepairRedacted(t *testing.T, output string) {
 	t.Helper()
 	for _, secret := range []string{"synthetic-original-secret", repairTestToken, "synthetic-path-secret",
