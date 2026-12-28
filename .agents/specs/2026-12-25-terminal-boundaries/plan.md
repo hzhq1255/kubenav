@@ -44,6 +44,8 @@ internal/
 │   ├── import/  repair/  probe/  backup/  restore/
 │   └── tui/                        TTY 检查与全屏启动入口
 ├── cli/                            CLI 命令声明、语法错误、输出格式解析
+├── settings/                       配置目录、活动库路径和语言偏好
+├── wiring/                         构造存储和用例，命令根包只绑定所需能力
 ├── tui/                            全屏事件、视图、任务与状态
 ├── interaction/                    两端共用的业务字段、诊断和交互回调
 ├── presentation/                   CLI 与全屏共用的呈现规则和路径补全
@@ -100,6 +102,7 @@ internal/
 
 ```text
 cmd/kubenav → commands 根入口 → commands/<命令>
+commands 根入口 → settings、wiring → 各自所需的存储和用例
 commands/tui → tui
 commands/<命令>、tui → 所需业务用例与共享呈现能力
 commands/<命令> → cli → protocol

@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-29 / 0.6.0 E1y 退出码与诊断
+> 核对基准：2026-12-29 / 0.6.0 E1z 用例组装
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -199,7 +199,14 @@ flowchart TB
     activation --> environment
     activation --> storage
     activation --> kube
-    terminal --> storage["storage：库锁与事务"]
+    terminal --> wiring["wiring：用例组装"]
+    wiring --> storage["storage：库锁与事务"]
+    wiring --> activation
+    wiring --> environment
+    wiring --> model
+    wiring --> importing
+    wiring --> probe
+    wiring --> backup
     terminal --> kube["kube：配置解析与探测"]
     terminal --> backup["backup：备份、恢复与版本化归档"]
     backup --> environment
@@ -251,7 +258,8 @@ flowchart TB
 | 位置 | 负责 | 边界 |
 | --- | --- | --- |
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
-| `internal/terminal` | 进程入口、用例与全屏依赖组装、本地化与 zsh 回调 | 注入命令依赖和呈现回调；离线注册不访问配置库 |
+| `internal/terminal` | 进程入口、命令与全屏依赖绑定、本地化与 zsh 回调 | 通过 `wiring` 取得业务能力，不直接依赖存储；离线注册不访问配置库 |
+| `internal/wiring` | 构造活动库、设置迁移备份回调、按进程环境组装各用例 | 仅依赖存储、业务模块和实体；不注册命令、处理标准流或执行业务写入 |
 | `internal/settings` | 解析配置目录与活动库路径，读取和初始化语言偏好，调用 `locale` 选择语言 | 解析路径时不创建目录；初始化偏好时复用 `storage` 的目录锁与设置文件名，终端决定何时加载 |
 | `internal/commands` | 注册和分派公开命令，识别隐藏入口及语言加载例外，生成帮助与补全元数据，输出诊断并映射退出码 | 复用各命令的选项集识别离线请求，交给 `protocol` 生成 Schema，不访问存储 |
 | `internal/commands/shell`、`internal/commands/run` | 校验副本命名空间、解析目标和子进程参数，调用共用启动函数 | 会话生命周期由 `activation` 管理，进程适配由 `cli/process` 负责 |
@@ -299,7 +307,7 @@ flowchart TB
 | `probe` | `probe` | 负责读取配置、执行探测、取消和历史结果保存 |
 | `backup`、`restore` | `backup` | 共享整库快照、归档和恢复确认边界 |
 
-`tui`、帮助和 `__complete` 是终端入口，不另建业务包。`terminal/wiring.go` 按能力组装接口，不再有一个合并全部业务的 `workspace`。探测通过自己定义的生效配置读取接口复用 `activation`，两个包不直接互相 import。导入草稿、写入计划和存储会话也通过接口使用；数据和纯规则不为此再套接口。
+`tui`、帮助和 `__complete` 是终端入口，不另建业务包。`wiring` 构造用例，入口把各项能力分别传给消费者。探测通过自己定义的生效配置读取接口复用 `activation`，两个包不直接互相 import。导入草稿、写入计划和存储会话也通过接口使用；数据和纯规则不为此再套接口。
 
 `environment`、`storage` 和 `kube` 都有独立职责或多个调用方，不需要造同名命令。仅给导入使用的 SSH 读取则和导入实现放在一起。
 

@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-29 / 0.6.0 E1y 退出码与诊断
+> 核对基准：2026-12-29 / 0.6.0 E1z 用例组装
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -32,6 +32,7 @@
 | --- | --- | --- |
 | `cmd/kubenav` | 进程入口，只做参数传递和退出码 | ✅ [cmd](modules/cmd.md) |
 | `internal/terminal` | 进程入口、命令与全屏依赖组装 | ✅ [terminal](modules/terminal.md) |
+| `internal/wiring` | 活动库、迁移备份回调与业务用例组装 | ✅ [wiring](modules/wiring.md) |
 | `internal/settings` | 解析配置目录和活动库路径，读取和初始化语言偏好 | ✅ [settings](modules/settings.md) |
 | `internal/commands` | 根注册与分派、语言加载例外、离线 Schema 请求识别、帮助与补全元数据、诊断和退出码 | ✅ [commands](modules/commands.md) |
 | `internal/commands/ls` | 列表查询、人读排版与机器输出分派 | ✅ [ls](cli/ls.md) |

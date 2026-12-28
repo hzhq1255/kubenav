@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-29 / 0.6.0 E1y 退出码与诊断
+> 核对基准：2026-12-29 / 0.6.0 E1z 用例组装
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -14,7 +14,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 | 负责 | 不负责 |
 | --- | --- |
-| 调用 `settings` 解析路径，按 `commands.SkipLanguage` 加载偏好，组装 `storage.Store` 与各用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
+| 调用 `settings` 解析路径，按 `commands.SkipLanguage` 加载偏好，通过 `wiring` 取得用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
 | 组装命令依赖、绑定标准流并传递执行结果 | 判定导入冲突、摘要接管或删除引用 |
 | 注入交互菜单、表单和确认回调 | 解析 kubeconfig、探测集群或生成备份归档 |
 | 全屏依赖、选择器组装与命令回调绑定 | 作为公开 Go SDK 或让界面各自实现写入 |
@@ -28,7 +28,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 - `__kn_env` 复用 `Scope`、条目选择器和 `PrepareSwitch`；不调用 `SwitchDefault`。只有 zsh 快捷入口负责导出或清除父 Shell 的变量。见[机器协议](../cli/help.md#机器协议)。
 
-- `app` 持有 `activation.Environment`、`activation.Namespace`、`environment.Directory`、`importing.Importer`、`probe.Observation` 和 `backup.Transfer`，由 `wiring.go` 按能力组装。
+- `bindApp` 将 [wiring.New](wiring.md) 返回的能力绑定到 `app`，环境切换和命名空间操作共用同一运行时。
 - `app.tuiBackend()` 给全屏界面传入目录、激活、导入、修复、探测、备份恢复能力和语言、作用域信息。全屏只查询会话作用域，只探测受管条目。SSH 交接前通过回调检查输入、输出与前台进程组。`terminalUI` 不持有完整 `app`、CLI 控制台或命令注册表。
 - CLI 和 TUI 调用同一用例方法；界面只决定输入方式、字段顺序、预览排版和结果呈现。TUI 不构造 CLI 参数，也不截取 CLI 输出作为业务判断依据。
 - 导入/刷新、删除和恢复直接消费 `ImportItem`、`ImportProblem`、`RemovalPreview`、`RestorePreview`；CLI 预览和 `tui/preview.go` 各自排版。编辑、切换、`current` 和探测在 TUI 中也使用结构化字段或文档。
@@ -80,7 +80,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 | --- | --- |
 | `Execute(args, in, out, stderr) int` | 进程入口；将执行结果交给 `commands.ExitCode` |
 | `run`、`executeCobra` | 调用 [settings.ResolvePaths](settings.md) 取得目录，按入口加载语言和组装活动库，处理帮助旁路，调用命令分派器 |
-| `newApp`、`app` | 按能力组装用例；CLI 与 TUI 共用 |
+| `bindApp`、`app` | 按能力绑定用例；CLI 与 TUI 共用 |
 | `console.Console` | 从 `cli/console` 注入提问与确认能力；终端组装缓冲输入、stderr 和语言，按 shell 与 SSH 交接需要限制预读 |
 | `view.New`、`view.NewPreview` | CLI 字段、角色、折行、裁剪、颜色和预览完整性检查 |
 | `interaction.EntryDetails`、`interaction.CurrentDetailFields` | 条目与当前配置详情字段模型 |

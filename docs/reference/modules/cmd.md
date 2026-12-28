@@ -1,6 +1,6 @@
 # `cmd/kubenav`
 
-> 核对基准：2026-12-17 / 0.4.0 工作区
+> 核对基准：2026-12-29 / 0.6.0 E1z 用例组装
 
 进程入口：把参数和三条标准流交给 `terminal.Execute`，用返回码退出。本包没有业务逻辑、配置读取或界面。
 
@@ -12,14 +12,14 @@
 | 用 `terminal.Execute` 的返回值调用 `os.Exit` | 打开配置库、读取 kubeconfig、选择条目 |
 | 保持包内只有 `main.go` | 捕获信号、常驻进程或自己运行 TUI 主循环 |
 
-退出码由 `terminal.Execute` 映射：`0` 成功、`1` 错误、`2` 显式取消。取消和失败文案由终端层写 stderr。
+`terminal.Execute` 调用 [commands.ExitCode](commands.md) 映射退出码：`0` 成功、`1` 错误、`2` 显式取消。取消和失败文案写 stderr，子进程状态原样返回。
 
 ## 边界与不变量
 
-- 不在这里加初始化、日志、环境变量读取或兼容分支；路径、语言和库组装属于 `internal/terminal`。
+- 路径和语言偏好由 [settings](settings.md) 处理，活动库与用例由 [wiring](wiring.md) 组装。
 - 标准流原样传给终端层，供交互判断、管道、重定向及子进程继承。
 - `os.Exit` 是唯一副作用。退出时不会执行 `defer`，因此本包不承担清理。
-- 不读取或改写 `KUBECONFIG`、`KUBENAV_HOME`、`KSWITCH_HOME` 等配置；这些值只在终端层解析。
+- 不读取或改写 `KUBECONFIG`、`KUBENAV_HOME`、`KSWITCH_HOME` 等配置。
 - 不把 `main` 变成第二个用例入口；CLI 与 TUI 的行为必须继续经 `terminal` 调用同一批用例。
 
 ## 接口
@@ -35,7 +35,7 @@
 | 改动 | 约束 |
 | --- | --- |
 | 新增全局初始化 | 放进 `terminal` 的组装路径，不放在 `main` |
-| 调整退出码或错误分流 | 先改 `terminal.Execute`，再同步契约页；`main` 保持只转发 |
+| 调整退出码或错误分流 | 核对 `commands.ExitCode` 并同步契约页；`main` 保持只转发 |
 | 接入另一种界面 | 在 `internal` 内实现并复用现有流，入口仍只调用 `Execute` |
 | 增加构建标记或平台差异 | 只在确有平台行为差异时处理，并说明两平台验证方式 |
 
