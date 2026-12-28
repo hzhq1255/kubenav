@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 D2b 编辑与删除
+> 核对基准：2026-12-28 / 0.6.0 D2c 备份与恢复命令
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -82,7 +82,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 | `cliUI`、`newCLIUI` | CLI 字段、角色、折行、裁剪和颜色能力 |
 | `writeCatalogList`、`interaction.EntryDetails`、`interaction.CurrentDetailFields` | 列表与详情字段模型 |
 | `cli.ParseOutput`、`protocol.WriteEntries` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
-| `previewEdit`、`writeCLIImportPreview`、`writeCLIRemovalPreview`、`writeCLIRestorePreview` | 消费用例预览数据的 CLI 排版；编辑与删除通过回调向子命令返回预览写入错误 |
+| `previewEdit`、`writeCLIImportPreview`、`writeCLIRemovalPreview`、`writeCLIRestorePreview` | 消费用例预览数据的 CLI 排版；编辑、删除和恢复通过回调向子命令返回预览写入错误 |
 | `app.tui`、`chooseOnScreen`、`chooseNamespaceOnScreen` | 全屏入口与内联选择器 |
 | `writeCLIHelp`、`writeCommandMetadata`、`completeCommand` | 帮助与机器输出 |
 | `loadLanguage` | 读取偏好并通过 [locale](locale.md) 选择语言；不用于机器字段 |

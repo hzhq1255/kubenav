@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 D2b 编辑与删除
+> 核对基准：2026-12-28 / 0.6.0 D2c 备份与恢复命令
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -8,7 +8,7 @@
 
 | 命令 | 用例包 | 契约页 |
 | --- | --- | --- |
-| `backup` | `backup` | ✅ [backup](cli/backup.md) |
+| `backup` | `commands/backup`、`backup` | ✅ [backup](cli/backup.md) |
 | `current` | `commands/current`、`activation` | ✅ [current：实际配置与探测历史](cli/current.md) |
 | `edit` | `commands/edit`、`environment` | ✅ [edit](cli/edit.md) |
 | `repair` | `importing` | ✅ [修复损坏条目](cli/repair.md) |
@@ -16,7 +16,7 @@
 | `ls` | `commands/ls`、`environment` | ✅ [列表字段、离线可用性、筛选与机器输出](cli/ls.md) |
 | `ns` | `activation` | ✅ [ns：候选与提交复核](cli/ns.md) |
 | `probe` | `probe` | ✅ [实时探测与机器输出](cli/probe.md) |
-| `restore` | `backup` | ✅ [restore](cli/restore.md) |
+| `restore` | `commands/restore`、`backup` | ✅ [restore](cli/restore.md) |
 | `rm` | `commands/rm`、`activation` | ✅ [rm：删除预览脱敏与确认](cli/rm.md) |
 | `show` | `commands/show`、`environment` | ✅ [show](cli/show.md) |
 | `tui` | `internal/terminal`、`internal/tui` | ✅ [全屏管理、批量编辑与目标失效提示](cli/tui.md) |
@@ -39,6 +39,8 @@
 | `internal/commands/path` | 默认入口和只读路径查找 | ✅ [path](cli/path.md) |
 | `internal/commands/edit` | 元数据编辑、差异预览与确认 | ✅ [edit](cli/edit.md) |
 | `internal/commands/rm` | 引用检查、删除预览与确认 | ✅ [rm](cli/rm.md) |
+| `internal/commands/backup` | 归档路径与备份结果 | ✅ [backup](cli/backup.md) |
+| `internal/commands/restore` | 恢复目标与预览确认 | ✅ [restore](cli/restore.md) |
 | `internal/cli` | 通用命令声明、语法错误和格式解析 | ✅ [cli](modules/cli.md) |
 | `internal/protocol` | 机器字段、JSON/YAML 编码与离线 Schema | ✅ [protocol](modules/protocol.md) |
 | `internal/tui` | 全屏状态、交互与任务 | ✅ [tui](modules/tui.md) |

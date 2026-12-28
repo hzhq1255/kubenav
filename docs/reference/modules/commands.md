@@ -1,10 +1,10 @@
 # `internal/commands`
 
-> 核对基准：2026-12-28 / 0.6.0 D2b 编辑与删除
+> 核对基准：2026-12-28 / 0.6.0 D2c 备份与恢复命令
 
 ## 职责
 
-`root.go` 创建命令树。`NewRoot` 按 `Options` 中每个命令的依赖注册 [ls](../cli/ls.md)、[show](../cli/show.md)、[current](../cli/current.md)、[path](../cli/path.md)、[edit](../cli/edit.md) 和 [rm](../cli/rm.md)，再注册[终端层](terminal.md)传入的其他命令。`Find` 按完整名称查找可见命令。
+`root.go` 创建命令树。`NewRoot` 按 `Options` 中每个命令的依赖注册查询、编辑、删除、[备份](../cli/backup.md)和[恢复](../cli/restore.md)命令，再注册[终端层](terminal.md)传入的其他命令。`Find` 按完整名称查找可见命令。各子包对应的命令契约见[索引](../README.md)。
 
 ## 接口与边界
 
@@ -16,4 +16,4 @@
 
 ## 验证
 
-`go test ./internal/commands/... ./internal/terminal -run 'List|Show|Catalog|Current|Path|Shell|Edit|Remov|Preview|Cobra|Schema|Help|Command|Machine' -count=1`。注册变更还需对照旧版帮助、标志元数据、补全、诊断与退出码。
+`go test ./internal/commands/... ./internal/terminal -count=1`。注册变更还需对照旧版帮助、标志元数据、补全、诊断与退出码。

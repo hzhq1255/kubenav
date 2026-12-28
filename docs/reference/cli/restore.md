@@ -1,8 +1,10 @@
 # `kubenav restore`
 
-> 核对基准：2026-12-28 / 0.5.2 安全修复
+> 核对基准：2026-12-28 / 0.6.0 D2c 备份与恢复命令
 
 校验一个 KubeNav 备份，预览目标和条目数量，确认后恢复到一个空配置库。恢复不切换全局默认，也不修改 `KUBECONFIG`。
+
+`internal/commands/restore/command.go` 将归档和 `--to` 交给 [backup.Restore](../modules/backup.md)。确认回调先检查预览写入结果，失败时不读取确认输入。只有用例成功返回后才显示恢复目标。
 
 ## 语法
 
