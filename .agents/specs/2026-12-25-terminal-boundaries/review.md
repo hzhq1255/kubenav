@@ -127,3 +127,9 @@
 独立 general 代理只读复核 `b7389d8..3286abe`，P0/P1 为 0。独立复跑四包定向 Race、依赖和文档检查，核对 `probe-loopback` 产物。P3 延续 E2E 覆盖率跟踪；P2 指出父上下文在批次最后一项到期时会丢失批次错误。
 
 `TestBatchDeadlineDuringLastEntry` 先复现 `calls=[b c] err=<nil>`。批次改为匹配调用方 `ctx.Err()`，不把单项网络超时等同于调用方终止。覆盖最后一项请求未完成及已完成等待保存两种情况。`go test ./internal/probe -cover -count=3`、探测和终端定向 Race 及 `make check` 通过。覆盖率复验再次触发 B4 假 SSH 超时，测试夹具单独处理。
+
+### B4 假 SSH 超时复查与两项修复验收
+
+在覆盖率插桩下重复运行 `TestTUISSHImportCancellationStopsRead`，临时标记显示失败时界面已进入读取状态，目录和来源两个标记均未生成。Go 调用栈停在 `sshRun` 等待进程，子进程 `sh` 已运行 3 秒。未确定系统层阻塞原因。移除临时诊断，改由临时 `ssh` 软链调用测试程序模拟目录、来源与阻塞引用读取。保留真实子进程、原 3 秒时限、Esc 取消和空库断言，不改生产 SSH 实现。
+
+新夹具带 `-coverpkg=./...` 连续运行 180 次通过，与父进程终止用例一起定向 Race 两轮通过。`3351e64` 与夹具改动在同一候选上通过 `make check`、`COVERAGE_BASE=3286abe make test race coverage`。批次 `batch-20261228T091049Z-1q1h5yxx`，E2E 15/15，跳过 0，差异文件与两项修复合计一致。综合 91.36%、Go 89.92%、存储 87.14%、变更块 100%，E2E 语句 72.45% 仍低于 75% 目标。工具未匹配自动回退基线。

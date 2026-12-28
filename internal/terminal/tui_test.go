@@ -950,20 +950,20 @@ func TestTUISSHImportCancellationStopsRead(t *testing.T) {
 		`token: "test-remote"`, `tokenFile: token.txt`, 1))
 	bin := filepath.Join(env.home, "bin")
 	ssh := filepath.Join(bin, "ssh")
-	put(t, ssh, `#!/bin/sh
-case "$*" in
-  *'cd -P '*) printf '%s\n' /root/.kube ;;
-  *token.txt*) : > "$SSH_STARTED"; exec /bin/sleep 30 ;;
-  *) exec /bin/cat "$SSH_SOURCE" ;;
-esac
-`)
-	if err := os.Chmod(ssh, 0700); err != nil {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(exe, ssh); err != nil {
 		t.Fatal(err)
 	}
 	started := filepath.Join(env.home, "ssh-started")
 	t.Setenv("PATH", bin)
-	t.Setenv("SSH_SOURCE", source)
-	t.Setenv("SSH_STARTED", started)
+	t.Setenv("KN_TEST_SSH_SOURCE", source)
+	t.Setenv("KN_TEST_SSH_STARTED", started)
 
 	d, quit := startTestUI(t, testApp(env, english))
 	d.expect("The library is empty")
