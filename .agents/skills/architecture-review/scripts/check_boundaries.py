@@ -64,8 +64,11 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp != model]
 
     # 命令包之间不互相 import，也不反向依赖终端层。
-    if (local == "internal/commands" or local.startswith("internal/commands/")) and hit(INTERNAL + "storage"):
-        bad.append(INTERNAL + "storage")
+    if local == "internal/commands" or local.startswith("internal/commands/"):
+        if hit(INTERNAL + "storage"):
+            bad.append(INTERNAL + "storage")
+        if local != "internal/commands/tui" and hit(INTERNAL + "tui"):
+            bad.append(INTERNAL + "tui")
     if local.startswith("internal/commands/"):
         for imp in imports:
             if imp == INTERNAL + "commands":

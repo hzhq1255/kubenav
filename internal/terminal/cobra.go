@@ -16,6 +16,7 @@ import (
 	runcmd "github.com/hzhq1255/kubenav/internal/commands/run"
 	"github.com/hzhq1255/kubenav/internal/commands/shell"
 	"github.com/hzhq1255/kubenav/internal/commands/show"
+	tuicmd "github.com/hzhq1255/kubenav/internal/commands/tui"
 	"github.com/hzhq1255/kubenav/internal/commands/use"
 	"github.com/hzhq1255/kubenav/internal/commands/zsh"
 	"github.com/spf13/cobra"
@@ -51,7 +52,9 @@ func (a app) cobraRoot() *cobra.Command {
 			Runtime: a.runtime, Switcher: a.namespaces,
 			Choose: picker.Namespace, Local: a.local, Lang: a.lang, Out: a.out,
 		},
-		TUI:     a.tui,
+		TUI: tuicmd.Options{
+			Backend: a.tuiBackend(), Terminal: a.terminal, Out: a.out, ErrOut: a.console.Out,
+		}.Start,
 		Shell:   shell.Options{Runtime: a.runtime, Choose: a.chooseShellTarget, Launch: launch},
 		Run:     runcmd.Options{Exact: a.exact, Launch: launch},
 		Path:    path.Options{Lookup: a.lookup, Directory: a.directory, Out: a.out},

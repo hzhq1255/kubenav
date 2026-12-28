@@ -1,8 +1,8 @@
 # `kubenav tui`
 
-> 核对基准：2026-12-28 / 0.6.0 D3a 默认切换与全屏入口
+> 核对基准：2026-12-29 / 0.6.0 E1x 全屏启动
 
-`internal/commands/tui` 拒绝多余参数，校验通过后调用[终端层](../modules/terminal.md)提供的启动函数。帮助和补全注册不会启动全屏。
+`internal/commands/tui` 拒绝多余参数。`Options.Start` 要求 stdin 和 stdout 都是真实终端且 `TERM` 不是 `dumb`。条件不满足时向 stderr 提示 `kubenav ls` 和 `kubenav --help`，退出码为 1。条件满足时将[终端层](../modules/terminal.md)组装的 `Backend` 和终端属性恢复回调传给 [tui.Run](../modules/tui.md)。帮助和补全注册不会启动全屏。
 
 打开全屏的配置库导航台：浏览、搜索、查看详情，以及导入、刷新、编辑、切换全局默认、探测、删除、备份和恢复。界面与 CLI 调用同一批用例和写入事务，不另建业务流程。
 

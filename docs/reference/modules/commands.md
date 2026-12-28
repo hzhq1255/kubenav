@@ -1,6 +1,6 @@
 # `internal/commands`
 
-> 核对基准：2026-12-29 / 0.6.0 E1w 命令分派
+> 核对基准：2026-12-29 / 0.6.0 E1x 全屏启动
 
 ## 职责
 
@@ -16,7 +16,7 @@
 
 `commands/probe` 使用 `probe.Observation` 探测当前配置或受管目标。机器模式按目标顺序返回 `Diagnostics`，每项保留独立的脱敏消息。人读结果由命令使用 [CLI 共用排版](cli-view.md) 绘制。
 
-`commands/use` 提供裸命令与显式切换共用的名称和执行流程。`commands/tui` 只接收启动函数，终端检查与全屏依赖组装留在终端层。
+`commands/use` 提供裸命令与显式切换共用的名称和执行流程。`commands/tui` 检查交互条件并启动[全屏界面](tui.md)，`terminal` 组装 `Backend`。
 
 `commands/ns` 分别调用直接切换和带目标复核的切换接口，成功后将实际变更交给终端，并返回结果输出错误。
 

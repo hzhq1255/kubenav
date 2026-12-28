@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-29 / 0.6.0 E1w 命令分派
+> 核对基准：2026-12-29 / 0.6.0 E1x 全屏启动
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -65,6 +65,10 @@ flowchart TB
     processCommands --> kube
     commands --> tuiCommand["commands/tui"]
     tuiCommand --> cli
+    tuiCommand --> cliView
+    tuiCommand --> console
+    tuiCommand --> presentation
+    tuiCommand --> tui
     commands --> probeCommand["commands/probe"]
     terminal --> probeCommand
     probeCommand --> cli
@@ -245,7 +249,7 @@ flowchart TB
 | 位置 | 负责 | 边界 |
 | --- | --- | --- |
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
-| `internal/terminal` | 进程入口、用例组装、全屏启动条件、本地化、zsh 回调与退出码映射 | 注入命令依赖和呈现回调；离线注册不访问配置库 |
+| `internal/terminal` | 进程入口、用例与全屏依赖组装、本地化、zsh 回调与退出码映射 | 注入命令依赖和呈现回调；离线注册不访问配置库 |
 | `internal/settings` | 解析配置目录与活动库路径，读取和初始化语言偏好，调用 `locale` 选择语言 | 解析路径时不创建目录；初始化偏好时复用 `storage` 的目录锁与设置文件名，终端决定何时加载 |
 | `internal/commands` | 注册和分派公开命令，识别隐藏入口及语言加载例外，生成帮助与补全元数据 | 复用各命令的选项集识别离线请求，交给 `protocol` 生成 Schema，不访问存储 |
 | `internal/commands/shell`、`internal/commands/run` | 校验副本命名空间、解析目标和子进程参数，调用共用启动函数 | 会话生命周期由 `activation` 管理，进程适配由 `cli/process` 负责 |
@@ -255,7 +259,7 @@ flowchart TB
 | `internal/commands/use` | 按作用域选择目标，向准备与切换步骤传递同一份快照，排版结果和警告 | 写入与过期复核归 `activation`，终端选择交互方式，覆盖提示由 `interaction` 生成 |
 | `internal/commands/zsh` | 处理 `__kn_env` 的参数、作用域和路径检查，输出 `__complete` 条目 | 只调用 `PrepareSwitch` 复核选择，父 Shell 的变量由插件设置；不注册公开命令 |
 | `internal/commands/ns` | 检查作用域，区分直接指定和菜单选择，传递选择时的目标快照，排版结果及影响范围 | 终端获取并展示候选，`activation` 复核目标后写入 |
-| `internal/commands/tui` | 校验无位置参数后调用启动函数 | 不持有屏幕或全屏交互状态 |
+| `internal/commands/tui` | 校验参数和终端条件，传入终端属性恢复回调并调用 `tui.Run` | 命令中仅此包可直接依赖 `tui`，不持有屏幕或全屏交互状态 |
 | `internal/commands/probe` | 区分当前配置、指定目标与全部条目，排版人读结果，处理逐项诊断和退出判断 | 探测与历史保存交给 `probe`，机器字段投影与编码交给 `protocol` |
 | `internal/commands/import` | 解析来源、上下文与元数据选项，组织来源采集和菜单，排版预览并检查完整性后请求确认，按实际提交的 ID 计数 | CLI 的 SSH 前台交接由 `cli/console` 负责，匹配、去重与提交由 `importing` 负责 |
 | `internal/commands/edit`、`internal/commands/rm` | 调用选择器和表单，排版预览与结果，确认后调用编辑或删除用例 | 预览不完整或操作被阻断时不确认；锁内复核和写入由用例负责 |
@@ -303,7 +307,7 @@ flowchart TB
 - 需要确认的操作按「准备、确认、提交」组织。预览返回条目、计划动作、冲突和依赖等摘要，不返回 kubeconfig 正文。确认前不发布条目、备份恢复结果或切换结果；恢复允许先在私有临时目录解包校验。
 - 不持库锁等待用户或远端网络。提交时在相应锁内复核目标、冲突判定和写入条件；例如导入重新计算决策、删除检查全局引用、恢复重查目标库是否为空。对已变化的条件明确报错，要求重新预览。
 - SSH 读取和 API 探测等耗时操作接收 `context.Context`。TUI 支持取消相关读取和请求；取消不写入探测历史，也不截断已进入发布阶段的事务恢复。
-- SSH 导入和刷新由 `importing` 管理连接及其释放。`cli/console` 检查前台交互条件并恢复控制终端属性。`terminal` 为全屏入口组装检查与恢复回调，`tui` 在事件循环中暂停和恢复屏幕。认证由 OpenSSH 完成，不经应用转交密码。读取和选择期间不占库锁，写入确认前释放连接。
+- SSH 导入和刷新由 `importing` 管理连接及其释放。`cli/console` 检查前台交互条件并恢复控制终端属性。`terminal` 为全屏入口组装前台检查回调，`commands/tui` 传入恢复回调，`tui` 在事件循环中暂停和恢复屏幕。认证由 OpenSSH 完成，不经应用转交密码。读取和选择期间不占库锁，写入确认前释放连接。
 
 ## 扩展路径
 

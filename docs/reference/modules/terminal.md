@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-29 / 0.6.0 E1w 命令分派
+> 核对基准：2026-12-29 / 0.6.0 E1x 全屏启动
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -8,7 +8,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 
 ## 职责
 
-SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入、输出和前台进程组，仅在满足交互条件时交出控制终端。`terminal` 为[全屏界面](tui.md)组装前台检查和终端属性恢复回调，`tui` 在事件循环中暂停和恢复屏幕。连接生命周期由 [importing](importing.md) 管理。
+SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入、输出和前台进程组，仅在满足交互条件时交出控制终端。`terminal` 为[全屏界面](tui.md)组装前台检查回调，`commands/tui` 传入终端属性恢复回调，`tui` 在事件循环中暂停和恢复屏幕。连接生命周期由 [importing](importing.md) 管理。
 
 [CLI 控制台](cli-console.md)和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()](presentation.md)。控制台只在前台交互终端临时切换输入模式，退出字段时恢复；TUI 使用现有输入弹窗。两者仍通过导入用例读取已提交的路径。
 
@@ -17,7 +17,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 | 调用 `settings` 解析路径，按 `commands.SkipLanguage` 加载偏好，组装 `storage.Store` 与各用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
 | 组装命令依赖、绑定标准流和映射退出码 | 判定导入冲突、摘要接管或删除引用 |
 | 注入交互菜单、表单和确认回调 | 解析 kubeconfig、探测集群或生成备份归档 |
-| 全屏启动检查、选择器组装与命令回调绑定 | 作为公开 Go SDK 或让界面各自实现写入 |
+| 全屏依赖、选择器组装与命令回调绑定 | 作为公开 Go SDK 或让界面各自实现写入 |
 | 人读本地化和机器协议写出 | 决定持久化格式、退出条件或业务状态 |
 
 ## 边界与不变量
@@ -70,7 +70,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 - `cobra.go` 为 [commands.Dispatcher](commands.md) 注入命令树、环境操作和补全回调。`catalog.go` 通过 `interaction.SwitchNotice` 提供覆盖提示文本。[use](../cli/use.md) 排版外改提示、切换结果和覆盖提示。
 - `catalog.go` 的 `picker` 组装环境和命名空间选择器。`cobra.go` 为 [ns](../cli/ns.md) 注入 `Picker.Namespace`，返回所选名称和对应的 `NamespaceTarget`。命令负责排版切换结果。
 - `process.go` 的 `chooseShellTarget` 限制菜单预读。`launcher` 为 `commands/shell` 和 `commands/run` 组装[子进程适配器](cli-process.md)，`Execute` 将 `process.Status` 转换为退出码。
-- `tui.go` 向 `commands/tui` 提供启动函数，在检查交互终端条件后调用 [tui.Run](tui.md)。
+- `cobra.go` 将 `tuiBackend()` 和标准流绑定到 [commands/tui](../cli/tui.md) 的 `Options.Start`。
 - 导入与刷新成功后按 `ImportResult.IDs` 定位，不再根据名称、来源或脱敏后的 API 地址推断条目。
 - 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。
 
@@ -89,7 +89,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 | `cobraRoot` 中的修复组装 | 提供修复用例、语言、输出流和确认函数；[修复命令](../cli/repair.md) 检查预览完整性并输出提交结果 |
 | `cobraRoot` 中的表单与确认组装 | [编辑](../cli/edit.md)和[导入](../cli/import.md)复用[控制台](cli-console.md)的 `MetadataForm`。两者与[删除](../cli/rm.md)共用 `Confirm`，各命令自行排版预览和结果 |
 | `cobraRoot` 中的备份与恢复组装 | 提供用例、语言和输出流；[恢复命令](../cli/restore.md) 完成预览写入检查后调用 `console.confirm` |
-| `app.tui`、`selector.Choose`、`selector.ChooseNamespace` | 全屏入口与内联选择器 |
+| `app.tuiBackend`、`app.picker` | 全屏依赖与内联选择器组装 |
 | `run`、`executeCobra` | 读取设置前调用 `commands.WriteMetadata`，按语言调用全局或子命令帮助；`__complete` 调用 `zsh.Complete` |
 | `run`、`commands.SkipLanguage` | 按原始参数判断是否跳过偏好；需要时调用 [settings.LoadLanguage](settings.md) |
 | [render](render.md) | 人读文本的字格、折行和裁剪，调用方提供列预算和省略符 |

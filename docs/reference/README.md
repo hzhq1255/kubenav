@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-29 / 0.6.0 E1w 命令分派
+> 核对基准：2026-12-29 / 0.6.0 E1x 全屏启动
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -50,7 +50,7 @@
 | `internal/commands/ns` | 命名空间直接切换、菜单选择和结果提示 | ✅ [ns](cli/ns.md) |
 | `internal/commands/shell` | 会话作用域、目标选择和交互程序 | ✅ [shell](cli/shell.md) |
 | `internal/commands/run` | 精确目标与子进程参数分隔 | ✅ [run](cli/run.md) |
-| `internal/commands/tui` | 全屏命令参数与启动 | ✅ [tui](cli/tui.md) |
+| `internal/commands/tui` | 全屏命令参数、交互终端检查与启动 | ✅ [tui](cli/tui.md) |
 | `internal/cli` | 通用命令声明、语法错误和格式解析 | ✅ [cli](modules/cli.md) |
 | `internal/cli/view` | CLI 人读排版与预览写入检查 | ✅ [CLI 排版](modules/cli-view.md) |
 | `internal/cli/console` | 行式提问、确认、管理信息表单、限制预读、本地路径编辑与 SSH 终端交接 | ✅ [CLI 控制台](modules/cli-console.md) |
