@@ -24,4 +24,6 @@
 
 `COVERAGE_BASE=v0.5.1 make check test race coverage` 通过，E2E 15/15，批次 `results/batch-20261228T022150Z-71zhaahl`。Go 89.75%，综合 91.20%，存储 87.14%，变更块 98.31%。缺少同条件基线，综合回退幅度未知。
 
-E2E 语句覆盖率 72.47%，低于 75% 目标。变更中 E2E 未触发的预览写入失败和快照不一致已通过 Go 故障注入覆盖；`switch.go:325–327` 二次读取失败直接返回错误的分支仍未命中。安全扫描、Skill L3 和远端 CI 未验证。
+该批次在提交前运行，E2E 语句覆盖率 72.47%，低于 75% 目标。变更中 E2E 未触发的预览写入失败和快照不一致已通过 Go 故障注入覆盖。Skill L3 未运行，安全扫描和完整 CI 按最终提交另行核验。
+
+[独立代理审阅](https://github.com/hzhq1255/kubenav/pull/39#pullrequestreview-6525296422)指出两个测试缺口。补充 `TestNamespaceRejectsChangedDigestOnReread`，在二次读取前修改原件，验证摘要错误、空候选及外部修改保留；`TestWriteRequiresCompletePreview` 增加无显式错误的短写，复用退出码、确认输入和数据状态断言。两项定向回归通过。

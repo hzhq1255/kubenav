@@ -15,11 +15,15 @@ import (
 type failPreviewAt struct {
 	label  string
 	failed bool
+	short  bool
 }
 
 func (w *failPreviewAt) Write(p []byte) (int, error) {
 	if !w.failed && bytes.Contains(p, []byte(w.label)) {
 		w.failed = true
+		if w.short {
+			return len(p) - 1, nil
+		}
 		return 0, io.ErrClosedPipe
 	}
 	return len(p), nil
@@ -78,10 +82,18 @@ func TestRemovalPreviewOmitsServerPath(t *testing.T) {
 }
 
 func TestWriteRequiresCompletePreview(t *testing.T) {
-	for _, tc := range []struct{ command, label string }{
-		{"rm", "API Server"}, {"edit", "Changed"}, {"restore", "Target library"},
+	for _, tc := range []struct {
+		command, label string
+		short          bool
+	}{
+		{"rm", "API Server", false}, {"edit", "Changed", false}, {"restore", "Target library", false},
+		{"rm", "API Server", true},
 	} {
-		t.Run(tc.command, func(t *testing.T) {
+		name := tc.command
+		if tc.short {
+			name += "/short-write"
+		}
+		t.Run(name, func(t *testing.T) {
 			env := isolate(t)
 			path := filepath.Join(env.home, "demo")
 			put(t, path, config("https://demo.example.invalid", "test-token"))
@@ -100,7 +112,7 @@ func TestWriteRequiresCompletePreview(t *testing.T) {
 			}
 			// 表单与确认分开读取，避免缓冲区预读确认字符。
 			answer := strings.NewReader("y\n")
-			w := &failPreviewAt{label: tc.label}
+			w := &failPreviewAt{label: tc.label, short: tc.short}
 			code := Execute(args, io.MultiReader(strings.NewReader(form), answer), io.Discard, w)
 			if !w.failed || code != 1 || answer.Len() != 2 {
 				t.Errorf("failed=%v exit=%d unread=%d", w.failed, code, answer.Len())
