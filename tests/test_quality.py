@@ -83,6 +83,13 @@ class QualityTests(unittest.TestCase):
         for pkg, dep, status in [
             ("environment", prefix + "storage", 0),
             ("common/localfs", prefix + "storage", 1),
+            ("settings", prefix + "storage", 0),
+            ("settings", prefix + "common/locale", 0),
+            ("settings", prefix + "common/localfs", 0),
+            ("settings", prefix + "commands", 1),
+            ("settings", prefix + "activation", 1),
+            ("terminal", prefix + "settings", 0),
+            ("commands", prefix + "settings", 1),
             ("common/render", prefix + "kube", 1),
             ("common/locale", prefix + "kube", 0),
             ("common/locale", prefix + "probe", 1),

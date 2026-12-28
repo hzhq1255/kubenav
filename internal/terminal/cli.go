@@ -11,6 +11,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/current"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/settings"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -30,7 +31,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 	}
 	lang := locale.English
 	if !shellDataCommand(args) && !(len(args) > 0 && args[0] == "path") {
-		lang, err = loadLanguage(configRoot)
+		lang, err = settings.LoadLanguage(configRoot)
 		if err != nil {
 			return err
 		}

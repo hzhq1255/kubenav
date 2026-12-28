@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/settings"
 )
 
 func testApp(env sandbox, lang locale.Language) app {
@@ -20,7 +21,7 @@ func testApp(env sandbox, lang locale.Language) app {
 func TestTUIBackendUsesTerminalSettingsAndStreams(t *testing.T) {
 	env := isolate(t)
 	put(t, env.settingsPath, defaultSettings)
-	lang, err := loadLanguage(filepath.Dir(env.settingsPath))
+	lang, err := settings.LoadLanguage(filepath.Dir(env.settingsPath))
 	if err != nil {
 		t.Fatal(err)
 	}

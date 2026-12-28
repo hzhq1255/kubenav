@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 E1q zsh 入口
+> 核对基准：2026-12-28 / 0.6.0 E1r 语言偏好
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -194,7 +194,10 @@ flowchart TB
     backup --> localfs["common/localfs：文件系统操作"]
     importing --> localfs
     activation --> localfs
-    terminal --> localfs
+    terminal --> preferences["settings：语言偏好"]
+    preferences --> storage
+    preferences --> locale
+    preferences --> localfs
     terminal --> locale["common/locale：语言与翻译"]
     locale --> kube
     render["common/render：字格与折行"]
@@ -223,7 +226,7 @@ flowchart TB
 
     sources["本地及旧版 kubeconfig / SSH"] -. 导入 .-> importing
     storage -. 一致性读写 .-> store["SQLite 与私有 YAML"]
-    terminal -. 读写语言偏好 .-> settings["config.json：不随库备份"]
+    preferences -. 读取和首次初始化 .-> settings["config.json：不随库备份"]
     backup -. 归档读写 .-> archive["备份文件"]
     kube -. 探测 .-> api["Kubernetes API"]
     activation -. 全局切换 .-> defaultConfig["全局默认软链"]
@@ -237,6 +240,7 @@ flowchart TB
 | --- | --- | --- |
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
 | `internal/terminal` | 进程入口、用例组装、全屏启动条件、本地化、zsh 请求分派与子进程管理 | 注入命令依赖和呈现回调；离线注册不访问配置库 |
+| `internal/settings` | 读取和初始化配置目录中的语言偏好，调用 `locale` 选择语言 | 复用 `storage` 的目录锁与设置文件名，不读写条目或备份；终端决定何时加载 |
 | `internal/commands` | 注册公开命令和离线 Schema 选项，查找可见命令，生成帮助与补全元数据 | 复用各命令的选项集识别离线请求，交给 `protocol` 生成 Schema，不访问存储 |
 | `internal/commands/shell`、`internal/commands/run` | 校验副本命名空间、解析目标和子进程参数，调用共用启动函数 | 会话生命周期由 `activation` 管理，标准流、信号转发和退出状态留在终端层 |
 | `internal/commands/backup`、`internal/commands/restore` | 解析归档路径和恢复目标，排版结果与恢复预览，检查预览完整性后调用确认函数 | 分别使用 `backup.Backup`、`backup.Restore`，不直接读写归档或发布配置库 |

@@ -55,6 +55,11 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
         bad += [imp for imp in imports if imp.startswith(INTERNAL)]
     if local == "internal/common/locale":
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp != INTERNAL + "kube"]
+    if local == "internal/settings":
+        allowed = ("common/locale", "common/localfs", "storage")
+        bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
+    if local != "internal/terminal" and hit(INTERNAL + "settings"):
+        bad.append(INTERNAL + "settings")
     if local == "internal/storage":
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp != model]
 

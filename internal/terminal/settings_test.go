@@ -9,8 +9,11 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/settings"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
+
+const defaultSettings = "{\n  \"language\": \"zh-CN\"\n}\n"
 
 func TestLibraryRootKeepsExistingPaths(t *testing.T) {
 	home := t.TempDir()
@@ -49,7 +52,7 @@ func TestConcurrentSettingsInitialization(t *testing.T) {
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Go(func() {
-			lang, err := loadLanguage(root)
+			lang, err := settings.LoadLanguage(root)
 			if err != nil || lang != locale.SimplifiedChinese {
 				t.Errorf("loadLanguage = %v, %v", lang, err)
 			}
@@ -125,7 +128,7 @@ func TestSettingsDoNotFollowSymlink(t *testing.T) {
 	if err := os.Symlink(target, filepath.Join(root, storage.SettingsFilename)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadLanguage(root); err == nil {
+	if _, err := settings.LoadLanguage(root); err == nil {
 		t.Fatal("settings loader followed a symbolic link")
 	}
 	if data, err := os.ReadFile(target); err != nil || string(data) != `{"language":"en"}` {

@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 E1q zsh 入口
+> 核对基准：2026-12-28 / 0.6.0 E1r 语言偏好
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -32,6 +32,7 @@
 | --- | --- | --- |
 | `cmd/kubenav` | 进程入口，只做参数传递和退出码 | ✅ [cmd](modules/cmd.md) |
 | `internal/terminal` | CLI 参数、输出分派与全屏依赖组装 | ✅ [terminal](modules/terminal.md) |
+| `internal/settings` | 读取和初始化语言偏好 | ✅ [settings](modules/settings.md) |
 | `internal/commands` | 根注册、可见命令查找、离线 Schema 请求识别、帮助与补全元数据 | ✅ [commands](modules/commands.md) |
 | `internal/commands/ls` | 列表查询、人读排版与机器输出分派 | ✅ [ls](cli/ls.md) |
 | `internal/commands/show` | 条目选择、详情排版与精确查询 | ✅ [show](cli/show.md) |

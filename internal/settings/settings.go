@@ -1,4 +1,4 @@
-package terminal
+package settings
 
 import (
 	"encoding/json"
@@ -16,11 +16,12 @@ import (
 
 const defaultSettings = "{\n  \"language\": \"zh-CN\"\n}\n"
 
-type settings struct {
+type preferences struct {
 	Language string `json:"language"`
 }
 
-func loadLanguage(root string) (locale.Language, error) {
+// LoadLanguage 从配置目录读取语言偏好，首次使用时在目录锁内发布默认文件。
+func LoadLanguage(root string) (locale.Language, error) {
 	store, err := storage.New(root)
 	if err != nil {
 		return locale.English, err
@@ -33,7 +34,7 @@ func loadLanguage(root string) (locale.Language, error) {
 	if err != nil {
 		return locale.English, fmt.Errorf("读取配置 / read settings %q: %w", path, err)
 	}
-	prefs := &settings{Language: "zh-CN"}
+	prefs := &preferences{Language: "zh-CN"}
 	if err := json.Unmarshal(data, &prefs); err != nil {
 		return locale.English, fmt.Errorf("配置 JSON 无效 / invalid settings JSON %q: %w", path, err)
 	}
