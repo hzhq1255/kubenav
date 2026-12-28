@@ -1,6 +1,7 @@
 #!/usr/bin/env zsh
 set -eu
 binary=${1:A}
+coverage_prefix=${2-}
 plugin=${0:A:h:h}/kubenav.plugin.zsh
 sandbox=$(mktemp -d "${TMPDIR:-/tmp}/kubenav-shell.XXXXXXXX")
 trap 'rm -rf -- "$sandbox"' EXIT
@@ -170,8 +171,11 @@ for old in -e --env; do
     if kubenav "$old" alpha || kubenav use "$old" alpha; then exit 1; fi
 done
 [[ $(readlink "$HOME/.kube/config") == "$initial" ]]
+# 两个并发会话分别采集，避免同时写入同名覆盖率临时文件。
+coverage_env=()
 for name in alpha beta; do
-    kubenav run "$name" -- zsh -fc '
+    if [[ -n $coverage_prefix ]]; then coverage_env=(env "GOCOVERDIR=$coverage_prefix-$name"); fi
+    "${coverage_env[@]}" kubenav run "$name" -- zsh -fc '
         set -eu
         source "$1"
         [[ $(kubenav current --get-config-name) == "$2" ]]

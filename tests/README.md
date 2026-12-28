@@ -86,6 +86,8 @@ make e2e
 
 ## 覆盖率复核
 
+`make coverage` 为独立 zsh 脚本及其 `alpha`、`beta` 两个并发会话分别设置采集目录，再用 `go tool covdata textfmt` 合并为 `zsh.out`。如果脚本日志出现 Go 覆盖率元数据或计数写入失败，采集返回非零。单独执行 `zsh -f tests/shell.zsh <二进制>` 时无需指定采集目录。
+
 `COVERAGE_BASE=v0.4.1 make coverage` 比较基准到工作区的已跟踪变更。`COVERAGE_BASELINE` 指定另存的 `summary.json`，`COVERAGE_STRICT=1` 启用参考下限。采集步骤见 [CI 的 `e2e` 作业](../.github/workflows/ci.yml)，口径见[测试规范](../docs/testing.md#覆盖率与回退)。将本次 CI 产物（含 `toolchain.json`）解压到 `cov/` 后可重算：
 
 ```sh

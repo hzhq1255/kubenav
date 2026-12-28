@@ -29,7 +29,7 @@ cov="$tmp/coverage"
 mode=$1
 set --
 if [[ $mode == coverage ]]; then
-  mkdir -p "$cov/raw" "$cov/shell"
+  mkdir -p "$cov/raw" "$cov/shell" "$cov/shell-alpha" "$cov/shell-beta"
   "$go" test -mod=readonly -count=1 -covermode=set -coverpkg=./... -coverprofile="$cov/unit.out" ./...
   set -- -cover -covermode=set -coverpkg=./...
   export GOCOVERDIR="$cov/raw"
@@ -40,9 +40,13 @@ if [[ $mode != coverage ]]; then
   zsh -f tests/shell.zsh "$tmp/kubenav"
   exit 0
 fi
-GOCOVERDIR="$cov/shell" zsh -f tests/shell.zsh "$tmp/kubenav"
+GOCOVERDIR="$cov/shell" zsh -f tests/shell.zsh "$tmp/kubenav" "$cov/shell" 2>&1 | tee "$cov/shell.log"
+if grep -Eq 'coverage (meta-data|counter data) emit failed' "$cov/shell.log"; then
+  echo "zsh 覆盖率写入失败" >&2
+  exit 1
+fi
 "$go" tool covdata textfmt -i="$cov/raw" -o="$cov/e2e.out"
-"$go" tool covdata textfmt -i="$cov/shell" -o="$cov/zsh.out"
+"$go" tool covdata textfmt -i="$cov/shell,$cov/shell-alpha,$cov/shell-beta" -o="$cov/zsh.out"
 out=${COVERAGE_DIR:-results/coverage}
 mkdir -p "$out"
 cp "$cov"/*.out "$out/"

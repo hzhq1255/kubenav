@@ -561,3 +561,7 @@ P2 为缺少 SSH 交接资格动态变化的回归。`TestTUIRechecksSSHForegrou
 定向 Race 两轮、真实 `zsh -f tests/shell.zsh`、39 包依赖检查通过。终端降至 864 行、13 个生产文件，工作区规模检查退出 2，仍有翻译、存储、全屏三项存量复审。对照 `v0.5.2` 常规双语 114 组、快捷入口及补全 24 组通过，含损坏语言配置下无参和带参补全的差异。
 
 `COVERAGE_BASE=654fc85 make test race coverage`、`make check` 和 56 页文档检查通过。E2E 15/15，跳过 0。综合 92.80%、Go 91.54%、存储 87.14%，变更块和 `commands/zsh` 均为 100%。较 E1p，语句数 7,836 → 7,837，未覆盖 566 → 564。E2E 语句覆盖率 72.94%，低于 75% 目标，未匹配自动基线。本机 `results/batch-20261228T150312Z-litkh31z/coverage/changes.diff` 与候选 Go 差异逐字节一致。
+
+独立评审 `654fc85..915ae2d` 无 P0/P1。P2：首轮 `quality.log:252,259,263` 出现三次 `coverage meta-data emit failed`，原脚本仍退出 0。单独跑带覆盖率的 zsh 测试复现三次临时文件重命名失败。Go 1.26.12 本机源码 `internal/coverage/cfile/emit.go:355` 以时间戳拼接临时名，两个并发会话共享目录存在碰撞风险。P3：评审使用含重复分隔符的临时目录时 `source_paths_test.go:208–215` 失败，基准同样复现，使用物理路径后通过，未修改该测试。
+
+保留并发，主脚本、`alpha` 和 `beta` 分目录采集并合并。新增日志检查可拒绝首轮异常日志。普通 zsh 测试通过；采集专项连续四轮均生成 73、13、13 份计数文件，无写入错误。`make check`、`COVERAGE_BASE=654fc85 make coverage` 通过，重采 `results/batch-20261228T151052Z-fbef6x07/coverage/` 无写入错误，`zsh.out`、`combined.out` 和 `changes.diff` 与原批次逐字节一致。E2E 15/15，跳过 0，语句覆盖率 72.92%，仍有目标及自动基线告警。仅调整测试采集和记录，未重跑 Race。
