@@ -1,8 +1,8 @@
 # `kubenav backup`
 
-> 核对基准：2026-12-28 / 0.6.0 D2c 备份与恢复命令
+> 核对基准：2026-12-28 / 0.6.0 E1d 备份结果与恢复预览
 
-`internal/commands/backup/command.go` 接收一个归档路径，调用 [backup.Backup](../modules/backup.md)。成功后显示用例返回的实际保存路径，提醒归档含未加密的凭据。
+`internal/commands/backup/command.go` 接收一个归档路径，调用 [backup.Backup](../modules/backup.md)。成功后使用 [CLI 共用排版](../modules/cli-view.md) 将实际保存路径和未加密凭据提醒写到 stdout。
 
 活动库为 v3，普通备份生成 v2 归档。SQLite 快照由逻辑条目重建，排除会话表、临时副本和历史备份。0.3 和 0.4 不能恢复该格式，回退须使用[迁前 v1 归档](../../guides/backup-restore.md)。
 

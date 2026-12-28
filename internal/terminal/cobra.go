@@ -73,10 +73,10 @@ func (a app) cobraRoot() *cobra.Command {
 			Repairer: a.repairer, Lang: a.lang, Preview: a.previewRepair,
 			Confirm: a.console.confirm, Repaired: a.repairSaved,
 		},
-		Backup: backupcmd.Options{Exporter: a.transfer, Saved: a.backupSaved},
+		Backup: backupcmd.Options{Exporter: a.transfer, Out: a.out, Lang: a.lang},
 		Restore: restore.Options{
-			Restorer: a.transfer, Lang: a.lang, Preview: a.previewRestore,
-			Confirm: a.console.confirm, Restored: a.libraryRestored,
+			Restorer: a.transfer, Lang: a.lang, Out: a.out, ErrOut: a.console.out,
+			Confirm: a.console.confirm,
 		},
 		List: ls.Options{
 			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,

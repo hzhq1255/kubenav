@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 E1c 详情排版
+> 核对基准：2026-12-28 / 0.6.0 E1d 备份结果与恢复预览
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -39,8 +39,8 @@
 | `internal/commands/path` | 默认入口和只读路径查找 | ✅ [path](cli/path.md) |
 | `internal/commands/edit` | 元数据编辑、差异预览与确认 | ✅ [edit](cli/edit.md) |
 | `internal/commands/rm` | 引用检查、删除预览与确认 | ✅ [rm](cli/rm.md) |
-| `internal/commands/backup` | 归档路径与备份结果 | ✅ [backup](cli/backup.md) |
-| `internal/commands/restore` | 恢复目标与预览确认 | ✅ [restore](cli/restore.md) |
+| `internal/commands/backup` | 归档路径与备份结果排版 | ✅ [backup](cli/backup.md) |
+| `internal/commands/restore` | 恢复目标、预览排版与确认、结果提示 | ✅ [restore](cli/restore.md) |
 | `internal/commands/repair` | 修复计划、预览确认与错误分类 | ✅ [repair](cli/repair.md) |
 | `internal/commands/import` | 来源参数、导入与刷新预览确认和结果计数 | ✅ [import](cli/import.md) |
 | `internal/commands/probe` | 探测目标选择、结果输出与逐项目标诊断 | ✅ [probe](cli/probe.md) |

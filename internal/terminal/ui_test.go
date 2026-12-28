@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/commands/restore"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
@@ -21,6 +23,12 @@ import (
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
+
+type layoutRestore struct{ preview backup.RestorePreview }
+
+func (r layoutRestore) Restore(_, _ string, confirm func(backup.RestorePreview) error) (string, error) {
+	return r.preview.Target, confirm(r.preview)
+}
 
 type layoutTTY struct {
 	fakeTTY
@@ -99,7 +107,14 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 					}, []string{path, id, server, lang.Text("refresh"), lang.Text("Invalid"), lang.Text("Refreshing clears the previous probe result."),
 						lang.Text("default (implicit)"), lang.Text("Namespace before") + lang.Text(":") + "—", "broken"}},
 					{"restore", func(out *layoutTTY) {
-						writeCLIRestorePreview(view.New(out, lang), backup.RestorePreview{Target: path, Count: 2, Dependencies: map[string]int{"exec authentication program": 2}})
+						cmd := restore.New(restore.Options{
+							Restorer: layoutRestore{backup.RestorePreview{Target: path, Count: 2, Dependencies: map[string]int{"exec authentication program": 2}}},
+							Lang:     lang, ErrOut: out, Out: io.Discard, Confirm: func(string) error { return nil },
+						})
+						cmd.SetArgs([]string{"archive"})
+						if err := cmd.Execute(); err != nil {
+							t.Error(err)
+						}
 					}, []string{path, lang.Text("Target library"), lang.Text("Entries"), lang.Text("exec authentication program"), "KUBECONFIG"}},
 					{"rm", func(out *layoutTTY) {
 						writeCLIRemovalPreview(view.New(out, lang), activation.RemovalPreview{Entry: entry.Entry, Server: server, Path: path,

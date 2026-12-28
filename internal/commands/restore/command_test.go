@@ -1,10 +1,13 @@
 package restore
 
 import (
+	"bytes"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 )
 
@@ -16,30 +19,42 @@ func (f restoreFunc) Restore(path, root string, confirm func(backup.RestorePrevi
 
 func TestRestoreReportsPublishedTargetOnce(t *testing.T) {
 	const target = "/resolved/new library"
-	var reported []string
+	var reported, preview bytes.Buffer
 	cmd := New(Options{
 		Restorer: restoreFunc(func(path, root string, confirm func(backup.RestorePreview) error) (string, error) {
 			if path != "source" || root != "./new library" {
 				t.Fatalf("path=%q root=%q", path, root)
 			}
-			if err := confirm(backup.RestorePreview{Target: target}); err != nil {
+			if err := confirm(backup.RestorePreview{Target: target, Count: 3, Dependencies: map[string]int{"z": 2, "a": 1}}); err != nil {
 				return "", err
 			}
 			return target, nil
 		}),
-		Preview: func(p backup.RestorePreview) error {
-			if p.Target != target {
-				t.Fatalf("预览目标 %q", p.Target)
+		Out: &reported, ErrOut: &preview, Lang: locale.English,
+		Confirm: func(prompt string) error {
+			want := "Restore preview\n  Target library: " + target + "\n  Entries: 3\n  a: 1\n  z: 2\nProbe results are historical. Global default and KUBECONFIG will not change.\n"
+			if prompt != "Restore to this empty library?" || preview.String() != want || reported.Len() != 0 {
+				t.Fatalf("确认前 prompt=%q preview=%q reported=%q", prompt, preview.String(), reported.String())
 			}
 			return nil
 		},
-		Confirm:  func(string) error { return nil },
-		Restored: func(path string) { reported = append(reported, path) },
 	})
 	cmd.SetArgs([]string{"--to", "./new library", "source"})
-	if err := cmd.Execute(); err != nil || len(reported) != 1 || reported[0] != target {
-		t.Fatalf("err=%v reported=%q", err, reported)
+	if err := cmd.Execute(); err != nil || reported.String() != "Restored library: "+target+"\n" {
+		t.Fatalf("err=%v reported=%q", err, reported.String())
 	}
+}
+
+type previewOutput struct {
+	buf   bytes.Buffer
+	short bool
+}
+
+func (w *previewOutput) Write(p []byte) (int, error) {
+	if w.short && strings.Contains(string(p), "Probe results") {
+		return w.buf.Write(p[:len(p)-1])
+	}
+	return w.buf.Write(p)
 }
 
 func TestRestoreStopsBeforeSuccess(t *testing.T) {
@@ -47,18 +62,27 @@ func TestRestoreStopsBeforeSuccess(t *testing.T) {
 		name    string
 		failure error
 	}{
-		{"preview", errors.New("incomplete preview")},
+		{"preview", nil},
 		{"cancel", interaction.ErrCancelled},
 		{"publish", errors.New("target changed")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			previewed, confirmed := false, false
+			var reported bytes.Buffer
+			preview := previewOutput{short: tc.name == "preview"}
+			confirmed := false
+			failure := tc.failure
 			cmd := New(Options{
 				Restorer: restoreFunc(func(path, root string, confirm func(backup.RestorePreview) error) (string, error) {
 					if path != "source" || root != "new library" {
 						t.Fatalf("path=%q root=%q", path, root)
 					}
 					if err := confirm(backup.RestorePreview{Target: root}); err != nil {
+						if tc.name == "preview" {
+							if err.Error() != "cannot display complete preview" {
+								t.Fatal(err)
+							}
+							failure = err
+						}
 						return "", err
 					}
 					if tc.name != "publish" {
@@ -66,13 +90,7 @@ func TestRestoreStopsBeforeSuccess(t *testing.T) {
 					}
 					return root, tc.failure
 				}),
-				Preview: func(p backup.RestorePreview) error {
-					previewed = p.Target == "new library"
-					if tc.name == "preview" {
-						return tc.failure
-					}
-					return nil
-				},
+				Out: &reported, ErrOut: &preview, Lang: locale.English,
 				Confirm: func(string) error {
 					confirmed = true
 					if tc.name == "cancel" {
@@ -80,11 +98,12 @@ func TestRestoreStopsBeforeSuccess(t *testing.T) {
 					}
 					return nil
 				},
-				Restored: func(string) { t.Fatal("失败后不应报告恢复成功") },
 			})
 			cmd.SilenceErrors, cmd.SilenceUsage = true, true
 			cmd.SetArgs([]string{"source", "--to", "new library"})
-			if err := cmd.Execute(); err != tc.failure || !previewed || confirmed != (tc.name != "preview") {
+			err := cmd.Execute()
+			previewed := strings.Contains(preview.buf.String(), "Target library: new library\n")
+			if err == nil || err != failure || !previewed || confirmed != (tc.name != "preview") || reported.Len() != 0 {
 				t.Fatalf("err=%v previewed=%v confirmed=%v", err, previewed, confirmed)
 			}
 		})
