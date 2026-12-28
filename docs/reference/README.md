@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 B5 探测与连接
+> 核对基准：2026-12-28 / 0.6.0 B6 备份与恢复
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -8,7 +8,7 @@
 
 | 命令 | 用例包 | 契约页 |
 | --- | --- | --- |
-| `backup` | `commands/transfer` | ✅ [backup](cli/backup.md) |
+| `backup` | `backup` | ✅ [backup](cli/backup.md) |
 | `current` | `activation` | ✅ [current：实际配置与探测历史](cli/current.md) |
 | `edit` | `environment` | ✅ [edit](cli/edit.md) |
 | `repair` | `importing` | ✅ [修复损坏条目](cli/repair.md) |
@@ -16,7 +16,7 @@
 | `ls` | `environment` | ✅ [列表字段、离线可用性、筛选与机器输出](cli/ls.md) |
 | `ns` | `activation` | ✅ [ns：候选与提交复核](cli/ns.md) |
 | `probe` | `probe` | ✅ [实时探测与机器输出](cli/probe.md) |
-| `restore` | `commands/transfer` | ✅ [restore](cli/restore.md) |
+| `restore` | `backup` | ✅ [restore](cli/restore.md) |
 | `rm` | `activation` | ✅ [rm：删除预览脱敏与确认](cli/rm.md) |
 | `show` | `environment` | ✅ [show](cli/show.md) |
 | `tui` | `internal/terminal` | ✅ [全屏管理、批量编辑与目标失效提示](cli/tui.md) |
@@ -36,11 +36,10 @@
 | `internal/environment` | 目录、搜索、编辑、校验与接管 | ✅ [environment](modules/environment.md) |
 | `internal/importing` | 来源读取、去重、刷新、修复与提交 | ✅ [importing](modules/importing.md) |
 | `internal/probe` | 探测判定、取消与历史保存 | ✅ [probe](modules/probe.md) |
-| `internal/commands/transfer` | 整库备份、校验与恢复 | ✅ [transfer](modules/transfer.md) |
 | `internal/storage` | SQLite 迁移、私有 YAML、会话归属与回收、锁、摘要、事务恢复 | ✅ [storage](modules/storage.md) |
 | `internal/environment/model` | 环境实体、元数据及状态转换 | ✅ [model](modules/model.md) |
 | `internal/kube` | kubeconfig 解析、合并、引用校验、API 探测 | ✅ [kube](modules/kube.md) |
-| `internal/backup` | v1、v2 归档格式与校验 | ✅ [backup](modules/backup.md) |
+| `internal/backup` | 整库备份、恢复与 v1、v2 归档校验 | ✅ [backup](modules/backup.md) |
 | `internal/localfs` | 文件系统基础操作 | ✅ [localfs](modules/localfs.md) |
 
 ## 补写一页

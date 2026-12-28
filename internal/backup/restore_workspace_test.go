@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/backup"
-	"github.com/hzhq1255/kubenav/internal/commands/transfer"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -25,13 +24,13 @@ func TestRestoreRechecksDestinationAfterConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	const input = "~/archive.tar.gz"
-	if path, err := transfer.New(dir, source).Backup(input); err != nil || path != filepath.Join(dir, "archive.tar.gz") {
+	if path, err := backup.NewTransfer(dir, source).Backup(input); err != nil || path != filepath.Join(dir, "archive.tar.gz") {
 		t.Fatalf("备份未解析到传入的 home 目录: %q, %v", path, err)
 	}
 	duringPrompt := filepath.Join(target.Root, "user-file")
 	written := make(chan error, 1)
 	timedOut := false
-	_, err = transfer.New(dir, target).Restore(input, "", func(transfer.RestorePreview) error {
+	_, err = backup.NewTransfer(dir, target).Restore(input, "", func(backup.RestorePreview) error {
 		// 模拟另一个使用同一库锁的写入方，确认回调不能阻塞它。
 		go func() {
 			written <- target.WithLock(func() error {
@@ -87,7 +86,7 @@ func TestRestorePreservesPreferencesCreatedDuringConfirmation(t *testing.T) {
 	}
 	path := filepath.Join(target.Root, storage.SettingsFilename)
 	const preferences = "{\"language\":\"en\",\"custom\":true}\n"
-	if _, err := transfer.New(dir, target).Restore(input, "", func(transfer.RestorePreview) error {
+	if _, err := backup.NewTransfer(dir, target).Restore(input, "", func(backup.RestorePreview) error {
 		if err := os.Mkdir(target.Root, 0700); err != nil {
 			return err
 		}

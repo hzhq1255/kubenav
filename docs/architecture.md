@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 B5 探测与连接
+> 核对基准：2026-12-28 / 0.6.0 B6 备份与恢复
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -22,10 +22,8 @@ KubeNav 的核心域是**受管 context 的生命周期**。条目用稳定 ID �
 flowchart TB
     user["用户 / 脚本"] --> main["cmd/kubenav/main.go"]
     main --> terminal["terminal：CLI / TUI"]
-    terminal --> commands["commands：按命令职责组织的用例"]
     terminal --> importing["importing：来源、导入、刷新与修复"]
-    commands --> environment["environment：目录、编辑和接管"]
-    terminal --> environment
+    terminal --> environment["environment：目录、编辑和接管"]
     terminal --> activation["activation：切换、删除与会话"]
     terminal --> probe["probe：单项与批量探测"]
     probe --> environment
@@ -34,10 +32,11 @@ flowchart TB
     activation --> environment
     activation --> storage
     activation --> kube
-    commands --> storage["storage：库锁与事务"]
-    commands --> kube["kube：配置解析与探测"]
-    commands --> backup["backup：版本化归档"]
-    commands --> localfs["localfs：文件系统操作"]
+    terminal --> storage["storage：库锁与事务"]
+    terminal --> kube["kube：配置解析与探测"]
+    terminal --> backup["backup：备份、恢复与版本化归档"]
+    backup --> environment
+    backup --> localfs["localfs：文件系统操作"]
     environment --> kube
     environment --> storage
     storage --> model["environment/model：环境实体和状态转换"]
@@ -49,12 +48,12 @@ flowchart TB
     backup --> storage
     backup --> kube
 
-    sources["本地及旧版 kubeconfig / SSH"] -. 导入 .-> commands
+    sources["本地及旧版 kubeconfig / SSH"] -. 导入 .-> importing
     storage -. 一致性读写 .-> store["SQLite 与私有 YAML"]
     terminal -. 读写语言偏好 .-> settings["config.json：不随库备份"]
     backup -. 归档读写 .-> archive["备份文件"]
     kube -. 探测 .-> api["Kubernetes API"]
-    commands -. 全局切换 .-> defaultConfig["全局默认软链"]
+    activation -. 全局切换 .-> defaultConfig["全局默认软链"]
 ```
 
 全局默认软链指向受管 YAML，`shell` 和 `run` 使用库外副本。`current` 按进程环境读取生效配置。配置库、备份和语言偏好是不同的持久化边界。默认语言偏好路径为 `~/.config/kswitch/config.json`；设置 `XDG_CONFIG_HOME` 时，从其 `kswitch` 子目录读取。
@@ -65,7 +64,6 @@ flowchart TB
 | --- | --- | --- |
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
 | `internal/terminal` | 组装与注册、命令专属 CLI 参数、TUI 交互、本地化和 zsh 数据输出 | 根只做通用分派和兼容路由；两种界面都调用用例接口 |
-| `internal/commands` | 命令用例与结构化结果 | 按下表分组；不解析 shell 参数，不反向依赖终端 |
 | `internal/activation` | 默认入口、生效配置、切换、命名空间、隔离会话和删除复核 | 复用环境读取和存储事务，先默认锁再库锁；不依赖命令或终端层 |
 | `internal/environment/model` | 条目、管理信息、来源、探测历史和配置状态转换 | 只依赖标准库，不读文件或调用业务用例 |
 | `internal/environment` | 目录、筛选、精确定位、元数据编辑、受管文件校验与外改接管 | 查询只读，接管复用调用方事务和 kubeconfig 校验；更新目录摘要、重置探测整体结论，不重写 YAML |
@@ -73,7 +71,7 @@ flowchart TB
 | `internal/probe` | 单项与批量探测、取消、整体判定和历史保存 | 通过接口读取生效配置；网络请求在库锁外执行，保存前复核摘要。界面决定展示与退出码 |
 | `internal/storage` | SQLite、私有 YAML、库锁、摘要校验、快照清单及事务恢复 | 活动库布局和发布由这里独占；恢复提交在锁内复核目标并保留共存的偏好文件 |
 | `internal/kube` | kubeconfig 解析、拆分、合并、引用校验和 Kubernetes API 探测 | 集中处理 Kubernetes 格式和探测协议；不感知配置库 |
-| `internal/backup` | 版本化归档格式、归档成员及校验 | 定义 v1、v2 归档成员名和限额，消费库快照、准备恢复内容；不决定活动库布局和安装方式 |
+| `internal/backup` | 备份与恢复编排、版本化归档和成员校验 | 定义 v1、v2 归档成员名和限额，消费库快照、准备恢复内容；不决定活动库布局和安装方式 |
 | `internal/localfs` | 文件系统基础操作，例如目录同步 | 不依赖任何业务包 |
 
 ### 命令归属
@@ -86,7 +84,7 @@ flowchart TB
 | `repair`、TUI 损坏条目修复 | `importing` | 复用本地来源和 context 校验；`storage` 复核原件、保存救援副本并提交事务 |
 | `import`、TUI 来源刷新 | `importing` | 共享来源读取、转换和提交；刷新按稳定 ID 绑定目标 |
 | `probe` | `probe` | 负责读取配置、执行探测、取消和历史结果保存 |
-| `backup`、`restore` | `commands/transfer` | 共享整库快照、归档和恢复确认边界 |
+| `backup`、`restore` | `backup` | 共享整库快照、归档和恢复确认边界 |
 
 `tui`、帮助和 `__complete` 是终端入口，不另建业务包。`terminal/wiring.go` 按能力组装接口，不再有一个合并全部业务的 `workspace`。探测通过自己定义的生效配置读取接口复用 `activation`，两个包不直接互相 import。导入草稿、写入计划和存储会话也通过接口使用；数据和纯规则不为此再套接口。
 

@@ -1,7 +1,6 @@
-package transfer
+package backup
 
 import (
-	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/localfs"
 	"github.com/hzhq1255/kubenav/internal/storage"
@@ -21,7 +20,7 @@ type Transfer interface {
 }
 
 type recoveryStore interface {
-	backup.SnapshotSource
+	SnapshotSource
 	InTransaction(func(storage.Transaction) error) error
 	CheckRestoreTarget() error
 	NewRestoreStage() (storage.RestoreStage, error)
@@ -31,11 +30,11 @@ type recoveryStore interface {
 type useCase struct {
 	home    string
 	store   recoveryStore
-	archive backup.Archive
+	archive Archive
 }
 
-func New(home string, store recoveryStore) Transfer {
-	return useCase{home: home, store: store, archive: backup.New()}
+func NewTransfer(home string, store recoveryStore) Transfer {
+	return useCase{home: home, store: store, archive: New()}
 }
 
 func (u useCase) Backup(path string) (string, error) {
@@ -82,7 +81,7 @@ func (u useCase) Restore(path, root string, confirm func(RestorePreview) error) 
 		if err != nil {
 			return "", err
 		}
-		destination.MigrationBackup = backup.MigrationBackup
+		destination.MigrationBackup = MigrationBackup
 		store = destination
 	}
 	stage, err := store.NewRestoreStage()

@@ -1,6 +1,6 @@
 # `internal/storage`
 
-> 核对基准：2026-12-28 / 0.6.0 B2 环境模型与目录
+> 核对基准：2026-12-28 / 0.6.0 B6 备份与恢复
 
 `kswitch.db` 使用 `modernc.org/sqlite` 单连接。活动库 v1、v2 在库锁内先恢复事务。v2 仍有活跃会话时拒绝升级。通过 `MigrationBackup` 生成并回读迁前 v1 归档，复核文件后在同一事务中依次升级到 v3。旧记录的 `probe_success` 为 NULL，失败和通过分别为 0、1。
 
@@ -80,7 +80,7 @@
 | 修改接管 | 保持“先校验结构、后比较磁盘摘要、只更新目录”的顺序；同步 `environment`、`activation` 和 `adopt_test.go` |
 | 新增文件类型 | 明确权限、大小上限和摘要规则；不要放进 `configs/` 之外的可执行路径 |
 | 修改锁或恢复 | 用旧版遗留的中断状态验证两个方向；同版本自测不能替代旧样例 |
-| 修改恢复发布 | 保持空目标复核、偏好文件保留和锁内重判；同步 `internal/backup` 与 `transfer` 的预览语义 |
+| 修改恢复发布 | 保持空目标复核、偏好文件保留和锁内重判；同步 `internal/backup` 的预览语义 |
 
 ## 验证
 
@@ -95,4 +95,3 @@
 - [架构设计：兼容契约](../../architecture.md#兼容契约)
 - [`internal/environment`](environment.md)
 - [`internal/backup`](backup.md)
-- [`internal/commands/transfer`](transfer.md)

@@ -17,7 +17,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -713,7 +713,7 @@ func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 	}, []importing.ImportProblem{{Source: path, Context: "broken", Err: errors.New("invalid fixture")}})
 	deleteDoc := removalDocument(english, activation.RemovalPreview{Entry: model.Entry{ID: id, Name: "Target"}, Path: path, Copies: 1,
 		References: []activation.Reference{{Path: "/known-reference"}, {Path: "/unknown-reference", Err: errors.New("check failed")}}}, true)
-	restoreDoc := restoreDocument(english, transfer.RestorePreview{Target: path, Count: 7, Dependencies: map[string]int{"configured proxy": 2}})
+	restoreDoc := restoreDocument(english, backup.RestorePreview{Target: path, Count: 7, Dependencies: map[string]int{"configured proxy": 2}})
 
 	for _, tc := range []struct {
 		doc  tuiDocument

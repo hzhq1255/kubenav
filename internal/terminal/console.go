@@ -11,7 +11,7 @@ import (
 	"unicode"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/probe"
@@ -28,7 +28,7 @@ type app struct {
 	importer    importing.Importer
 	repairer    importing.Repairer
 	observation probe.Observation
-	transfer    transfer.Transfer
+	transfer    backup.Transfer
 	terminal    bool
 	lang        language
 	runtime     activation.Runtime

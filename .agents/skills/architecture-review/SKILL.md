@@ -47,13 +47,13 @@ git diff --name-only <base>...HEAD
 python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 ```
 
-脚本用 `go list` 检查依赖方向：`environment/model` 只依赖标准库，`storage` 的内部依赖仅限该模型，`localfs` 不依赖业务包，命令包不互相 import、不反向依赖 `terminal`，仅 `storage` 可直接导入 SQL 和 SQLite 驱动。`activation`、`importing` 和 `probe` 可以调用 `environment`，不得反向依赖。导入与探测分别通过接口使用默认锁和生效配置，不依赖 `activation` 或彼此。领域包和 `kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
+脚本用 `go list` 检查依赖方向：`environment/model` 只依赖标准库，`storage` 的内部依赖仅限该模型，`localfs` 不依赖业务包，仅 `storage` 可直接导入 SQL 和 SQLite 驱动。`activation`、`importing`、`probe`、`backup` 可调用 `environment`，不得反向依赖或互相导入。导入与探测分别通过接口使用默认锁和生效配置。领域包和 `kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
 
 ### 4. 按视角逐项检查
 
 | 视角 | 要回答的问题 | 典型违规 |
 | --- | --- | --- |
-| 依赖方向 | 调用是否只朝 `terminal → commands → 领域包` 单向流动 | 命令包 import 另一个命令包；业务包 import `terminal`；`importing/decision.go` 引入文件/网络依赖 |
+| 依赖方向 | 终端是否通过业务用例操作环境 | 业务包 import `terminal`；`importing/decision.go` 引入文件/网络依赖 |
 | 职责归属 | 代码是否放在架构表指定的包；有没有为单个命令造新包 | 把目录规则塞进 `terminal`；把库写入放进命令包 |
 | 用例复用 | CLI 与 TUI 是否走同一用例；是否复制了一套逻辑 | TUI 自己拼 `FlagSet`；两边各写一份校验 |
 | 写入路径 | 是否经 `storage` 事务；是否在锁内复核；锁顺序是否正确 | 直接写 `configs/*.yaml`；持库锁等网络；先写文件后校验 |

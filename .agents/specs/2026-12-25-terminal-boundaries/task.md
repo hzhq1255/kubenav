@@ -61,13 +61,13 @@
 | `rm`、TUI 删除 | [删除计划](../../../internal/activation/remove.go)在默认锁、库事务内按顺序复核身份、摘要、引用和默认指向 | 确认后新增副本或目标变为全局默认时拒绝删除，保留原件 |
 | `import/repair`、TUI 刷新 | [导入计划](../../../internal/importing/plan.go)重算决策；[刷新](../../../internal/importing/refresh.go)先取默认锁再取库锁；修复由存储保全原件 | 来源读取或预览失败不提交；过期计划不能覆盖外改；事务报错不返回成功 ID |
 | `probe`、TUI 批量探测 | [探测用例](../../../internal/probe/probe.go)在库锁外请求，保存前复核摘要；[批次循环](../../../internal/probe/batch.go)由 CLI 和 TUI 共用 | 请求取消不虚构响应；完成后保存失败保留响应，旧结果不覆盖新配置 |
-| `backup/restore`、TUI 恢复 | [编排](../../../internal/commands/transfer/transfer.go)调用[归档实现](../../../internal/backup/archive.go)，存储负责快照与恢复发布 | 取消或目标库变化时不覆盖；旧快照仍可读；恢复保留用户偏好 |
+| `backup/restore`、TUI 恢复 | [编排](../../../internal/backup/transfer.go)调用[归档实现](../../../internal/backup/archive.go)，存储负责快照与恢复发布 | 取消或目标库变化时不覆盖；旧快照仍可读；恢复保留用户偏好 |
 
 ### 首轮依赖决策
 
 1. [A3/A4 核对记录](baseline.md)列出本次决策和验证依据。B1 保留 `catalog` 和 `managed`，B2 分别迁入 `environment/model` 和 `environment`。`storage` 只依赖纯模型，保持接管协调与存储分离。
 2. `activation` 暂留删除协调与会话，不为目录对称拆开默认锁与库事务。`importing` 通过已有默认引用接口协作。`probe` 通过生效配置读取接口获取当前环境。
-3. 先迁出现有 `commands/probe`，再创建同名 CLI 包。`commands/transfer` 合入现有 `backup` 时先核对接口与构造函数重名。迁移期间每个入口只注册一次。
+3. 先迁出现有 `commands/probe`，再创建同名 CLI 包。`backup.NewTransfer` 组装用例，`backup.New` 保留归档能力。迁移期间每个入口只注册一次。
 4. `commands` 顶层只保留根入口与真实子命令。A4 需列出 CLI 专用 Schema、输出与选择器的调用方，明确共享代码位置。禁止新增占位目录、复制协议类型或让子命令回引根包。
 
 ## B–E · 实施顺序与验收
@@ -81,7 +81,7 @@
 | [x] | B3 迁出 `activation`，保留会话与命名空间 | B2 | `TestNamespaceRejectsMixedSnapshot`、`TestRemovalRechecksSessionCountAndIdentity`、`namespace-switch`、`session-failures` |
 | [x] | B4 迁出 `importing`，归拢去重和刷新决策 | B3 | 新增、跳过、刷新、修复与假 SSH 取消；`TestImportResultRequiresSuccessfulTransaction` |
 | [x] | B5 迁出 `probe`，将批次执行与取消规则移出终端 | B3 | CLI/TUI 同一批次的结果顺序、部分结果和取消语义一致；`probe-loopback` |
-| [ ] | B6 将 `transfer` 合入 `backup`，保留归档兼容 | B2 | `TestSnapshotFormatsAndRestore`、`TestBackupWaitsForConcurrentRefresh`、`backup-restore` |
+| [x] | B6 将 `transfer` 合入 `backup`，保留归档兼容 | B2 | `TestSnapshotFormatsAndRestore`、`TestBackupWaitsForConcurrentRefresh`、`backup-restore` |
 | [ ] | C1 迁移确有共享需求的技术能力，独立 `internal/tui` | B4–B6 | 移除 `terminalUI.backend app` 依赖；焦点、确认、取消、SSH 交接、非 TTY 与 Race 通过 |
 | [ ] | D1 用 `ls/show` 试点根注册与最小子命令结构 | C1 | 每个命令默认只含 `command.go` 和测试；帮助、筛选、表格、Schema、JSON/YAML 对照通过 |
 | [ ] | D2 迁移 `path/current`，再迁 `edit/rm/import/repair/probe/backup/restore` | D1 | 路径与提示符逐字节对照；预览写失败、拒绝、过期、脱敏和退出码回归通过 |

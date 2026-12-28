@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 )
@@ -266,7 +266,7 @@ func (u *terminalUI) removeSelected() {
 	})
 }
 
-func restoreDocument(l language, preview transfer.RestorePreview) tuiDocument {
+func restoreDocument(l language, preview backup.RestorePreview) tuiDocument {
 	fields := []detailField{field("Target library", preview.Target), field("Entries", fmt.Sprint(preview.Count))}
 	for _, dependency := range slices.Sorted(maps.Keys(preview.Dependencies)) {
 		fields = append(fields, field(dependency, fmt.Sprint(preview.Dependencies[dependency])))
@@ -285,7 +285,7 @@ func (u *terminalUI) restore() {
 		if err != nil {
 			return tuiOutcome{}, err
 		}
-		target, err := u.backend.transfer.Restore(path, root, func(preview transfer.RestorePreview) error {
+		target, err := u.backend.transfer.Restore(path, root, func(preview backup.RestorePreview) error {
 			return u.confirm("Restore preview", restoreDocument(l, preview), "Restore to this empty library?", "Restore", "")
 		})
 		if err != nil {

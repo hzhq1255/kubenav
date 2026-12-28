@@ -8,7 +8,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/spf13/cobra"
 )
 
@@ -35,7 +35,7 @@ func (a app) newRestoreCommand() *cobra.Command {
 }
 
 func (a app) restoreTo(path, root string) error {
-	target, err := a.transfer.Restore(path, root, func(preview transfer.RestorePreview) error {
+	target, err := a.transfer.Restore(path, root, func(preview backup.RestorePreview) error {
 		u, output := newPreviewUI(a.console.out, a.lang)
 		writeCLIRestorePreview(u, preview)
 		if err := output.check(); err != nil {
@@ -50,7 +50,7 @@ func (a app) restoreTo(path, root string) error {
 	return nil
 }
 
-func writeCLIRestorePreview(u cliUI, preview transfer.RestorePreview) {
+func writeCLIRestorePreview(u cliUI, preview backup.RestorePreview) {
 	u.heading(u.lang.text("Restore preview"))
 	fields := []detailField{field("Target library", preview.Target), field("Entries", fmt.Sprint(preview.Count))}
 	for _, dependency := range slices.SortedFunc(maps.Keys(preview.Dependencies), cmp.Compare[string]) {
@@ -60,7 +60,7 @@ func writeCLIRestorePreview(u cliUI, preview transfer.RestorePreview) {
 	u.note(u.lang.text("Probe results are historical. Global default and KUBECONFIG will not change."), uiPlain)
 }
 
-func writeRestorePreview(out io.Writer, lang language, preview transfer.RestorePreview) {
+func writeRestorePreview(out io.Writer, lang language, preview backup.RestorePreview) {
 	tr := lang.text
 	fmt.Fprintf(out, tr("Restore preview\nEntries: %d\nTarget: %s\n"), preview.Count, display(preview.Target))
 	for _, dependency := range slices.SortedFunc(maps.Keys(preview.Dependencies), cmp.Compare[string]) {

@@ -11,7 +11,7 @@ import (
 	"unicode"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
@@ -95,7 +95,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 					}, []string{path, id, server, lang.text("refresh"), lang.text("Invalid"), lang.text("Refreshing clears the previous probe result."),
 						lang.text("default (implicit)"), lang.text("Namespace before") + lang.text(":") + "—", "broken"}},
 					{"restore", func(out *layoutTTY) {
-						writeCLIRestorePreview(newCLIUI(out, lang), transfer.RestorePreview{Target: path, Count: 2, Dependencies: map[string]int{"exec authentication program": 2}})
+						writeCLIRestorePreview(newCLIUI(out, lang), backup.RestorePreview{Target: path, Count: 2, Dependencies: map[string]int{"exec authentication program": 2}})
 					}, []string{path, lang.text("Target library"), lang.text("Entries"), lang.text("exec authentication program"), "KUBECONFIG"}},
 					{"rm", func(out *layoutTTY) {
 						writeCLIRemovalPreview(newCLIUI(out, lang), activation.RemovalPreview{Entry: entry.Entry, Server: server, Path: path,

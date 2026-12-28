@@ -2,7 +2,7 @@ package terminal
 
 import (
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/probe"
@@ -26,6 +26,6 @@ func newApp(home string, store storage.Store) app {
 		importer:    importing.New(home, store, runtime),
 		repairer:    importing.NewRepairer(home, store),
 		observation: probe.New(store, runtime),
-		transfer:    transfer.New(home, store),
+		transfer:    backup.NewTransfer(home, store),
 	}
 }
