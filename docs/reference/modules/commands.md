@@ -1,6 +1,6 @@
 # `internal/commands`
 
-> 核对基准：2026-12-28 / 0.6.0 E1q zsh 入口
+> 核对基准：2026-12-28 / 0.6.0 E1t SSH 交接
 
 ## 职责
 
@@ -8,7 +8,7 @@
 
 `commands/zsh` 处理插件内部的 [环境操作和条目补全](../cli/help.md#机器协议)。终端直接分派这两个入口，它们不出现在公开命令列表中。
 
-`commands/import` 的 Go 包名为 `importcmd`。导入和刷新共用该命令，来源、初始元数据、上下文名称和全选标记分别传给终端采集函数。`Menu.Source` 处理来源选择，仅本地文件使用路径编辑器。`Menu.ChooseContexts` 显示来源的上下文并解析编号。命令参数结构留在子包内。
+`commands/import` 的 Go 包名为 `importcmd`。导入和刷新共用该命令，来源、初始元数据、上下文名称和全选标记分别传给 `Collector.Collect`。`Menu.Source` 处理来源选择，仅本地文件使用路径编辑器。`Menu.ChooseContexts` 显示来源的上下文并解析编号。命令参数结构留在子包内。
 
 `commands/probe` 使用 `probe.Observation` 探测当前配置或受管目标。机器模式按目标顺序返回 `Diagnostics`，每项保留独立的脱敏消息。人读结果由命令使用 [CLI 共用排版](cli-view.md) 绘制。
 

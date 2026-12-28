@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/tui"
@@ -17,5 +18,5 @@ func (a app) tui() error {
 		fmt.Fprintln(a.console.Out, hint)
 		return errors.New(a.lang.Text("tui requires an interactive terminal"))
 	}
-	return tui.Run(a.tuiBackend(), hint, restoreSSHState)
+	return tui.Run(a.tuiBackend(), hint, console.RestoreSSHState)
 }

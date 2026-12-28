@@ -1317,6 +1317,40 @@ def fake_ssh(s):
     expected = Counter([("fixture-host", path) for path in (directory, *paths)] * 3 +
                        [("fixture-broken", "/root/.kube/")])
     s.check(seen == expected, "模拟 ssh 核对非交互参数、远端路径转义及读取次数")
+    foreground_ssh(s, ssh)
+    s.check(s.config_files() == files and s.default.readlink() == Path(anchor.name),
+            "前台 SSH 取消导入后保留受管配置和默认入口")
+
+
+def foreground_ssh(s, ssh):
+    fixture(s.home / "foreground.yaml", "foreground")
+    # 只有模拟主连接能改动回显。读取必须复用其控制路径，不允许回退到直连。
+    ssh.write_text("""#!/bin/sh
+set -eu
+case "$1" in
+  -oForkAfterAuthentication=no) [ "$2" = -V ];;
+  -M)
+    /bin/stty -echo </dev/tty
+    echo "$5" > "$HOME/control-path"
+    : > "$5"
+    exec /bin/sleep 30;;
+  -F)
+    [ "$3" = -S ] && [ "$4" = "$(/bin/cat "$HOME/control-path")" ] && [ -e "$4" ] || exit 10
+    if [ "$7" = -O ]; then [ "$8" = check ]; exit; fi
+    [ "$7" = -T ] && [ "$9" = fixture-host ] && [ "${10}" = "cat < '/foreground'" ] || exit 11
+    exec /bin/cat "$HOME/foreground.yaml";;
+  *) exit 12;;
+esac
+""", encoding="utf-8")
+    serial = s.start("saved_tty=$(/bin/stty -g); kubenav import --no-edit --ssh fixture-host "
+                     "--remote-path /foreground; result=$?; "
+                     '[[ "$(/bin/stty -g)" == "$saved_tty" ]] && (exit "$result")')
+    s.wait("main", IMPORT, command=serial)
+    # 只有确认前已恢复回显，才能从终端看到这行拒绝输入。
+    s.input("main", "decline-ssh-write")
+    s.finish(serial, code=2, expected=("foreground", "decline-ssh-write"), absent=(SECRET,))
+    s.check(not Path((s.home / "control-path").read_text().strip()).exists(),
+            "前台 SSH 退出后已恢复终端状态并释放控制路径")
 
 
 @scenario

@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/tui"
 )
 
@@ -11,6 +12,6 @@ func (a app) tuiBackend() tui.Backend {
 		Environment: a.environment, Directory: a.directory, Importer: a.importer,
 		Repairer: a.repairer, Observation: a.observation, Transfer: a.transfer,
 		Runtime: a.runtime, Lang: a.lang, Local: a.local,
-		CanAuthenticateSSH: func() bool { return canAuthenticateSSH(in, out) },
+		CanAuthenticateSSH: func() bool { return console.CanAuthenticateSSH(in, out) },
 	}
 }

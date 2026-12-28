@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/settings"
 )
@@ -31,7 +32,7 @@ func TestTUIBackendUsesTerminalSettingsAndStreams(t *testing.T) {
 	if b.Lang != locale.SimplifiedChinese || b.CanAuthenticateSSH == nil {
 		t.Fatal("全屏入口未传递默认中文设置或 SSH 前台检查")
 	}
-	if b.CanAuthenticateSSH() != canAuthenticateSSH(os.Stdin, os.Stdout) {
+	if b.CanAuthenticateSSH() != console.CanAuthenticateSSH(os.Stdin, os.Stdout) {
 		t.Fatal("全屏 SSH 资格与进程终端不一致")
 	}
 	a.lang = locale.English

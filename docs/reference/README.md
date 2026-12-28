@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 E1s 子进程适配
+> 核对基准：2026-12-28 / 0.6.0 E1t SSH 交接
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -53,7 +53,7 @@
 | `internal/commands/tui` | 全屏命令参数与启动 | ✅ [tui](cli/tui.md) |
 | `internal/cli` | 通用命令声明、语法错误和格式解析 | ✅ [cli](modules/cli.md) |
 | `internal/cli/view` | CLI 人读排版与预览写入检查 | ✅ [CLI 排版](modules/cli-view.md) |
-| `internal/cli/console` | 行式提问、确认、管理信息表单、限制预读和本地路径编辑 | ✅ [CLI 控制台](modules/cli-console.md) |
+| `internal/cli/console` | 行式提问、确认、管理信息表单、限制预读、本地路径编辑与 SSH 终端交接 | ✅ [CLI 控制台](modules/cli-console.md) |
 | `internal/cli/process` | 隔离子进程、信号、会话提示与退出状态 | ✅ [CLI 子进程](modules/cli-process.md) |
 | `internal/cli/selector` | 环境和命名空间的屏幕选择器、编号菜单与候选刷新 | ✅ [CLI 选择器](modules/cli-selector.md) · [环境选择器视觉基线](modules/cli-selector/visual/selector.md) |
 | `internal/protocol` | 机器字段、JSON/YAML 编码与离线 Schema | ✅ [protocol](modules/protocol.md) |

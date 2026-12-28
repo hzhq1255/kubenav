@@ -48,6 +48,7 @@ func (a app) executeCobra(args []string) error {
 
 func (a app) cobraRoot() *cobra.Command {
 	launch := a.launcher().Launch
+	collector := importcmd.Collector{Menu: a.importMenu(), Input: a.stdin, Importer: a.importer}
 	root := commands.NewRoot(commands.Options{
 		Use: use.Options{
 			Runtime: a.runtime, Switcher: a.environment, Choose: a.chooseTarget,
@@ -71,8 +72,8 @@ func (a app) cobraRoot() *cobra.Command {
 			Out: a.out, ErrOut: a.console.Out, Confirm: a.console.Confirm,
 		},
 		Import: importcmd.Options{
-			Planner: a.importer, Lang: a.lang, Source: a.importMenu().Source,
-			Collect: a.collectCLIImport, Form: a.console.MetadataForm, Confirm: a.console.Confirm, ErrOut: a.console.Out,
+			Planner: a.importer, Lang: a.lang, Source: collector.Menu.Source,
+			Collect: collector.Collect, Form: a.console.MetadataForm, Confirm: a.console.Confirm, ErrOut: a.console.Out,
 		},
 		Probe: a.probeOptions(),
 		Repair: repair.Options{

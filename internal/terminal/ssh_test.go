@@ -308,33 +308,3 @@ exec /bin/cat "$HOME/config"
 		})
 	}
 }
-
-func TestSSHChoiceCancellation(t *testing.T) {
-	in, out, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer in.Close()
-	if canAuthenticateSSH(in, out) {
-		t.Fatal("管道允许交互")
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	reader := sshChoiceReader{ctx, bufio.NewReader(in), int(in.Fd())}
-	if _, err := out.WriteString("1\ny\n"); err != nil {
-		t.Fatal(err)
-	}
-	if line, err := bufio.NewReader(reader).ReadString('\n'); err != nil || line != "1\n" {
-		t.Fatal("选择输入读取失败")
-	}
-	if err := out.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if line, err := reader.in.ReadString('\n'); err != nil || line != "y\n" {
-		t.Fatal("写入确认内容发生变化")
-	}
-	cancel()
-	if _, err := reader.Read(make([]byte, 1)); !errors.Is(err, context.Canceled) {
-		t.Fatal("取消未中止编号选择")
-	}
-}
