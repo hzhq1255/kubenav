@@ -48,7 +48,7 @@ func (w activation) PlanRemoval(id, env string) (RemovalPlan, error) {
 		if err == nil {
 			var details kube.Details
 			entry, details, _, err = managed.Reconcile(tx, entry)
-			server = details.Server
+			server = kube.ServerOrigin(details.Server)
 			if err == nil {
 				copies, err = tx.CopyReferences(id)
 			}

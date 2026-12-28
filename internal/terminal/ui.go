@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -70,6 +71,21 @@ type cliUI struct {
 type previewWriter struct {
 	out io.Writer
 	err error
+}
+
+func newPreviewUI(out io.Writer, lang language) (cliUI, *previewWriter) {
+	// 包装前读取原终端的宽度和颜色能力。
+	u := newCLIUI(out, lang)
+	output := &previewWriter{out: out}
+	u.out = output
+	return u, output
+}
+
+func (w *previewWriter) check() error {
+	if w.err != nil {
+		return errors.New("cannot display complete preview")
+	}
+	return nil
 }
 
 func (w *previewWriter) Write(p []byte) (int, error) {

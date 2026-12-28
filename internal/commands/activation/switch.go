@@ -272,7 +272,7 @@ func (w activation) DefaultReferences(id string) (bool, error) {
 // 在同一个快照中读取实际生效的配置并识别所属条目。
 // 全局锁防止软链接切换，库锁保证 client-go 读取受管路径前完成事务恢复。
 func (w activation) ReadActive(ctx context.Context, env string) (active kube.Active, managed *catalog.Entry, err error) {
-	state, err := w.effective(ctx, env, false)
+	state, err := w.effective(ctx, env, effectiveOnly)
 	// 副本可能早于来源的最近一次刷新，不能将副本探测结果写回新凭据。
 	if state.Scope == "session" || state.Scope == "run" {
 		state.Managed = nil
@@ -289,7 +289,15 @@ type effectiveState struct {
 	Managed, Global *catalog.Entry
 }
 
-func (w activation) effective(ctx context.Context, env string, includeGlobal bool) (state effectiveState, err error) {
+type effectiveMode uint8
+
+const (
+	effectiveOnly effectiveMode = iota
+	withGlobal
+	forNamespaceSelection
+)
+
+func (w activation) effective(ctx context.Context, env string, mode effectiveMode) (state effectiveState, err error) {
 	state.Scope = "global"
 	if env != "" {
 		state.Scope = "environment"
@@ -299,7 +307,7 @@ func (w activation) effective(ctx context.Context, env string, includeGlobal boo
 			return err
 		}
 		var globalID string
-		if includeGlobal {
+		if mode == withGlobal {
 			globalID = w.DefaultID()
 		}
 		origins := w.managedOrigins(env)
@@ -311,6 +319,16 @@ func (w activation) effective(ctx context.Context, env string, includeGlobal boo
 			if copyID == "" {
 				// 实际配置可读但不能认领时，current 仍展示该配置。
 				state.Managed, state.entryErr = w.activeEntry(ctx, tx, state.active, origins)
+				if mode == forNamespaceSelection && state.entryErr == nil {
+					// 外部编辑器不受库锁约束。用目标摘要读取原件，确保查询与提交绑定同一配置。
+					data, err := tx.Read(*state.Managed)
+					if err != nil {
+						return err
+					}
+					if !state.active.MatchesManaged(data) {
+						return errNamespaceChanged
+					}
+				}
 			}
 			if globalID == "" && copyID == "" {
 				return nil
@@ -426,7 +444,11 @@ func (w activation) Effective(env string) (Current, error) {
 }
 
 func (w activation) current(env string, includeGlobal bool) (Current, error) {
-	state, err := w.effective(context.Background(), env, includeGlobal)
+	mode := effectiveOnly
+	if includeGlobal {
+		mode = withGlobal
+	}
+	state, err := w.effective(context.Background(), env, mode)
 	if err != nil {
 		return Current{}, err
 	}

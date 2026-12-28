@@ -80,6 +80,7 @@ var zhCN = map[string]string{
 	"managed kubeconfig is valid; repair is unnecessary": "受管 kubeconfig 有效，无需修复。",
 	"cannot preview repair; check the full ID and use a readable local kubeconfig with the original context": "无法预览修复，请核对完整 ID，并提供可读取且包含原上下文的本地 kubeconfig。",
 	"cannot display repair preview":       "无法显示修复预览。",
+	"cannot display complete preview":     "无法完整显示预览，已取消操作。",
 	"cannot complete repair confirmation": "无法完成修复确认。",
 	"cannot commit repair; the entry or file may have changed, or the rescue copy or replacement could not be saved": "无法提交修复：条目或文件可能已变更，或者救援副本或替换配置未能保存。",
 

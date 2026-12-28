@@ -17,7 +17,11 @@ func (a app) remove(query string) error {
 	plan, err := a.environment.PlanRemoval(item.ID, os.Getenv("KUBECONFIG"))
 	tr := a.lang.text
 	if plan != nil {
-		writeCLIRemovalPreview(newCLIUI(a.console.out, a.lang), plan.Preview(), err == nil)
+		u, output := newPreviewUI(a.console.out, a.lang)
+		writeCLIRemovalPreview(u, plan.Preview(), err == nil)
+		if err := output.check(); err != nil {
+			return err
+		}
 	}
 	if err != nil {
 		return err
