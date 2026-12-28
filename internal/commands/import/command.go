@@ -5,9 +5,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
@@ -41,9 +43,8 @@ type Options struct {
 	Source  func() (importing.ImportSource, error)
 	Collect func(importing.ImportSource, model.Metadata, []string, bool) (importing.ImportDraft, []importing.ImportProblem, error)
 	Form    func(string, *model.Metadata, interaction.Suggestions) error
-	Preview func(importing.ImportSource, []importing.ImportItem, []importing.ImportProblem) error
+	ErrOut  io.Writer
 	Confirm func(string) error
-	Note    func(string, presentation.Role) error
 }
 
 func New(o Options) *cobra.Command {
@@ -106,14 +107,16 @@ func (o Options) runImport(request importRequest) error {
 		}
 	}
 	items := plan.Items()
-	if err := o.Preview(request.source, items, problems); err != nil {
+	u, output := view.NewPreview(o.ErrOut, o.Lang)
+	writePreview(u, request.source, items, problems)
+	if err := output.Check(); err != nil {
 		return errors.New("cannot display import preview")
 	}
 	if !plan.HasChanges() {
 		if len(problems) > 0 {
 			return errors.New("no valid changes to import")
 		}
-		o.Note(tr("No changes to write."), presentation.Plain)
+		u.Note(tr("No changes to write."), presentation.Plain)
 		return nil
 	}
 	if err := o.Confirm(tr("Write the previewed changes?")); err != nil {
@@ -123,10 +126,81 @@ func (o Options) runImport(request importRequest) error {
 	if err == nil {
 		count := len(committed.IDs)
 		if skipped := len(items) + len(problems) - count; skipped > 0 {
-			o.Note(fmt.Sprintf(tr("Saved %d entries; %d not written (see preview)."), count, skipped), presentation.Warning)
+			u.Note(fmt.Sprintf(tr("Saved %d entries; %d not written (see preview)."), count, skipped), presentation.Warning)
 		} else {
-			o.Note(strings.TrimSuffix(fmt.Sprintf(tr("Saved %d entries.\n"), count), "\n"), presentation.Success)
+			u.Note(strings.TrimSuffix(fmt.Sprintf(tr("Saved %d entries.\n"), count), "\n"), presentation.Success)
 		}
 	}
 	return err
+}
+
+func writePreview(u view.UI, source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) {
+	tr := u.Lang.Text
+	title := "Import preview"
+	if interaction.OnlyRefreshItems(items) {
+		title = "Refresh preview"
+		source = importing.ImportSource{}
+	}
+	u.Heading(tr(title))
+	u.Fields(presentation.Indent, interaction.Field("Target", tr("Active library")))
+	switch source.Kind {
+	case importing.LocalFile:
+		u.Fields(presentation.Indent, interaction.Field("Local kubeconfig file", source.Locator))
+	case importing.LegacyFiles:
+		u.Note(tr("Legacy ~/.kube/config-* files"), presentation.Plain)
+	case importing.SSHHost:
+		path := source.Path
+		if path == "" {
+			path = importing.DefaultRemotePath
+		}
+		u.Fields(presentation.Indent, interaction.Field("SSH host", source.Locator), interaction.Field("Source path", path))
+	}
+	writeItem := func(item importing.ImportItem) {
+		role := presentation.Plain
+		if item.Action == importing.ImportAdd || item.Action == importing.ImportRefresh {
+			role = presentation.Focus
+		}
+		u.Result(interaction.ImportActionLabel(item.Action), item.Metadata.Name, role)
+		if item.Action == importing.ImportRefresh {
+			fields, notes := interaction.RefreshPreview(u.Lang, item)
+			u.Fields(presentation.Indent, fields...)
+			for _, note := range notes {
+				u.Note(note, presentation.Plain)
+			}
+			return
+		}
+		reason := tr(interaction.ImportReasonLabel(item.Reason))
+		if item.ExistingID != "" {
+			reason += " " + item.ExistingID
+		}
+		fields := []interaction.DetailField{interaction.Field("Context", item.Context), interaction.Field("API Server", item.Server), interaction.Field("Reason", reason)}
+		if item.Action == importing.ImportAdd {
+			for _, f := range []interaction.DetailField{interaction.Field("Group", item.Metadata.Group), interaction.Field("Tags", strings.Join(item.Metadata.Tags, ", ")),
+				interaction.Field("Description", item.Metadata.Description)} {
+				if f.Value != "" {
+					fields = append(fields, f)
+				}
+			}
+		}
+		if len(item.Dependencies) > 0 {
+			fields = append(fields, interaction.Field("Dependencies", u.Lang.Dependencies(item.Dependencies)))
+		}
+		u.Fields(presentation.Indent, fields...)
+		if item.Action == importing.ImportAdd && item.ExistingServer {
+			u.Note(tr("API Server also used by an existing entry"), presentation.Warning)
+		}
+	}
+	fmt.Fprintln(u.Out)
+	for _, item := range items {
+		writeItem(item)
+	}
+	for _, problem := range problems {
+		u.Result("Invalid", problem.Source, presentation.Warning)
+		var fields []interaction.DetailField
+		if problem.Context != "" {
+			fields = append(fields, interaction.Field("Context", problem.Context))
+		}
+		fields = append(fields, interaction.Field("Reason", u.Lang.Localize(problem.Err).Error()))
+		u.Fields(presentation.Indent, fields...)
+	}
 }

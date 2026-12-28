@@ -14,6 +14,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/commands/import"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
 	"github.com/hzhq1255/kubenav/internal/commands/rm"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
@@ -24,6 +25,16 @@ import (
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
+
+type layoutImport struct{ items []importing.ImportItem }
+
+func (p layoutImport) PlanImport(importing.ImportDraft, bool) (importing.ImportPlan, []model.Metadata, error) {
+	return p, nil, nil
+}
+func (p layoutImport) Items() []importing.ImportItem         { return p.items }
+func (layoutImport) HasChanges() bool                        { return true }
+func (layoutImport) EditNew(int, model.Metadata) error       { panic("布局测试不应编辑") }
+func (layoutImport) Commit() (importing.ImportResult, error) { panic("取消后不应提交") }
 
 type layoutRemoval struct{ preview activation.RemovalPreview }
 
@@ -105,12 +116,22 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						[]string{lang.Text("Common examples"), lang.Text("Switch and inspect"), lang.Text("Manage and verify entries"),
 							lang.Text("Library and terminal"), "kubenav import [FILE]", "--no-edit", "--get-context", "$XDG_CONFIG_HOME/kswitch/config.json"}},
 					{"import", func(out *layoutTTY) {
-						writeCLIImportPreview(view.New(out, lang), importing.ImportSource{Kind: importing.LocalFile, Locator: path},
-							[]importing.ImportItem{{Metadata: entry.Metadata(), Context: entry.Context, Server: server,
-								Action: importing.ImportRefresh, Reason: importing.ImportKeepMetadata, ExistingID: id, Dependencies: entry.Dependencies,
-								Refresh: importing.RefreshDiff{Source: entry.Source, ClearsHistory: true,
-									After: importing.RefreshConfig{Server: server, Namespace: "default", NamespaceImplicit: true}}}},
-							[]importing.ImportProblem{{Source: "/invalid", Context: "broken", Err: errors.New("invalid config")}})
+						items := []importing.ImportItem{{Metadata: entry.Metadata(), Context: entry.Context, Server: server,
+							Action: importing.ImportRefresh, Reason: importing.ImportKeepMetadata, ExistingID: id, Dependencies: entry.Dependencies,
+							Refresh: importing.RefreshDiff{Source: entry.Source, ClearsHistory: true,
+								After: importing.RefreshConfig{Server: server, Namespace: "default", NamespaceImplicit: true}}}}
+						cmd := importcmd.New(importcmd.Options{
+							Planner: layoutImport{items}, Lang: lang, ErrOut: out,
+							Collect: func(importing.ImportSource, model.Metadata, []string, bool) (importing.ImportDraft, []importing.ImportProblem, error) {
+								return nil, []importing.ImportProblem{{Source: "/invalid", Context: "broken", Err: errors.New("invalid config")}}, nil
+							},
+							Confirm: func(string) error { return interaction.ErrCancelled },
+						})
+						cmd.SilenceErrors, cmd.SilenceUsage = true, true
+						cmd.SetArgs([]string{"--refresh", "--no-edit", path})
+						if err := cmd.Execute(); err != interaction.ErrCancelled {
+							t.Errorf("预览后取消：%v", err)
+						}
 					}, []string{path, id, server, lang.Text("refresh"), lang.Text("Invalid"), lang.Text("Refreshing clears the previous probe result."),
 						lang.Text("default (implicit)"), lang.Text("Namespace before") + lang.Text(":") + "—", "broken"}},
 					{"restore", func(out *layoutTTY) {

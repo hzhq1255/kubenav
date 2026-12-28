@@ -11,6 +11,7 @@ import (
 	backupcmd "github.com/hzhq1255/kubenav/internal/commands/backup"
 	"github.com/hzhq1255/kubenav/internal/commands/current"
 	"github.com/hzhq1255/kubenav/internal/commands/edit"
+	"github.com/hzhq1255/kubenav/internal/commands/import"
 	"github.com/hzhq1255/kubenav/internal/commands/ls"
 	"github.com/hzhq1255/kubenav/internal/commands/ns"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
@@ -71,8 +72,11 @@ func (a app) cobraRoot() *cobra.Command {
 			Lang: a.lang, Choose: a.choose, Planner: a.environment,
 			Out: a.out, ErrOut: a.console.out, Confirm: a.console.confirm,
 		},
-		Import: a.importOptions(),
-		Probe:  a.probeOptions(),
+		Import: importcmd.Options{
+			Planner: a.importer, Lang: a.lang, Source: a.sourcePrompt,
+			Collect: a.collectCLIImport, Form: a.form, Confirm: a.console.confirm, ErrOut: a.console.out,
+		},
+		Probe: a.probeOptions(),
 		Repair: repair.Options{
 			Repairer: a.repairer, Lang: a.lang, Out: a.out, ErrOut: a.console.out,
 			Confirm: a.console.confirm,
