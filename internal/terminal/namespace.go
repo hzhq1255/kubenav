@@ -5,43 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strconv"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
-	"github.com/spf13/cobra"
 )
 
-func (a app) newNamespaceCommand() *cobra.Command {
-	return cli.ExactCommand("ns [NAMESPACE]", "Switch the effective namespace", func(args []string) error {
-		env := os.Getenv("KUBECONFIG")
-		if _, err := a.runtime.Scope(); err != nil {
-			return err
-		}
-		switch len(args) {
-		case 0:
-			namespace, target, err := a.chooseNamespace(env)
-			if err != nil {
-				return err
-			}
-			return a.namespaceResult(a.namespaces.SwitchSelected(env, namespace, target))
-		case 1:
-			return a.namespaceResult(a.namespaces.Switch(env, args[0]))
-		default:
-			return cli.ErrSyntax
-		}
-	})
-}
-
-func (a app) namespaceResult(change activation.NamespaceChange, err error) error {
-	if err != nil {
-		return err
-	}
+func (a app) namespaceResult(change activation.NamespaceChange) error {
 	u := newCLIUI(a.out, a.lang)
 	if err := u.result("Updated namespace", fmt.Sprintf(a.lang.Text("%s (%s)"), change.Namespace, change.Name), presentation.Success); err != nil {
 		return err

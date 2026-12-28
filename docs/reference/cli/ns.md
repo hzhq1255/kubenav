@@ -1,8 +1,10 @@
 # `kubenav ns`
 
-> 核对基准：2026-12-28 / 0.5.2 安全修复
+> 核对基准：2026-12-28 / 0.6.0 D3b 命名空间切换
 
 切换当前 context 的命名空间。普通终端更新共享受管 YAML；`shell` 和 `run` 内只改副本，即使来源已删除也可继续。会话标记与实际配置冲突时拒绝写入。下文的共享文件写入、接管和摘要规则仅适用于普通终端。
+
+`internal/commands/ns` 读取一次 `KUBECONFIG`，检查会话作用域后再判断位置参数数量。直接指定时调用 `Switch`；通过菜单选择时，将原始环境值、名称和选择时的目标快照交给 [activation](../modules/activation.md) 的 `SwitchSelected` 复核。
 
 ## 语法
 

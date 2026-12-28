@@ -11,6 +11,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/current"
 	"github.com/hzhq1255/kubenav/internal/commands/edit"
 	"github.com/hzhq1255/kubenav/internal/commands/ls"
+	"github.com/hzhq1255/kubenav/internal/commands/ns"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
 	"github.com/hzhq1255/kubenav/internal/commands/repair"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
@@ -50,6 +51,10 @@ func (a app) cobraRoot() *cobra.Command {
 			Runtime: a.runtime, Switcher: a.environment, Choose: a.chooseTarget,
 			Adopted: a.warnAdopted, Switched: a.switched,
 		},
+		NS: ns.Options{
+			Runtime: a.runtime, Switcher: a.namespaces,
+			Choose: a.chooseNamespace, Updated: a.namespaceResult,
+		},
 		TUI:     a.tui,
 		Path:    path.Options{Lookup: a.lookup, Directory: a.directory, Out: a.out},
 		Current: current.Options{Reader: a.environment, Out: a.out, Detail: a.writeCurrentDetails},
@@ -83,7 +88,6 @@ func (a app) cobraRoot() *cobra.Command {
 		},
 	},
 		a.processCommand(false), a.processCommand(true),
-		a.newNamespaceCommand(),
 	)
 	root.SetIn(a.console.in)
 	root.SetOut(a.out)

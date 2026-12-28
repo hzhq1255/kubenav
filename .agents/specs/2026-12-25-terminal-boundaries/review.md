@@ -345,3 +345,13 @@ P2 为缺少 SSH 交接资格动态变化的回归。`TestTUIRechecksSSHForegrou
 `COVERAGE_BASE=de4303e make test race coverage` 和 `make check` 通过。批次 `batch-20261228T120347Z-3e5mqjce` 基于 `de4303e` 加工作区差异，覆盖率差异与候选代码逐字节一致。E2E 15/15，跳过 0。综合 91.71%、Go 90.31%、存储 87.14%、变更块 97.78%，`commands/use` 综合 95.5%、`commands/tui` 100%。未匹配自动基线；综合与 D2 持平，E2E 语句 72.58%，低于 75% 目标。
 
 独立评审 `de4303e..6597887` 无 P0/P1。针对 P2，新增 `TestUseRejectsExtraArgsBeforeScopeAndSelection`，不注入运行时或选择器，验证多余参数直接返回 `cli.ErrSyntax`。针对 P3，将 `TestSwitchDefaultReportsAdoptionForTUI` 更名为 `TestUseByFullIDReportsAdoption`，修正失败文案，原提示断言不变。定向 Race 两轮和 `make check` 通过，定向覆盖确认参数拒绝分支命中两次。仅改测试与记录，未重采全仓覆盖率。
+
+原代理复核 `6597887..d6f5b0f`，P2、P3 均已关闭。
+
+## D3b：命名空间切换
+
+起点 `d6f5b0f`。旧入口命名空间和注册测试通过。新增命令测试先因缺少 `New`、`Options` 编译失败，迁移后定向通过。保留作用域错误优先级、选择前读取的环境值、`SwitchSelected` 复核路径及结果输出错误。选择器、编号菜单、摘要复核和写入用例不变。回退同步恢复命令、注册、终端适配与测试。
+
+生产范围 3 包、4 个文件，新增 57 行、删除 30 行。33 包依赖检查通过，工作区规模检查退出 2，终端降至 4,048 行、30 个文件。与 `v0.5.2` 双语各 57 组常规对照及各 7 组专项对照通过，共 128 组。专项核对空输入、参数错误、无效名称、帮助、直接切换、当前命名空间与重复切换。拒绝后原件不变，成功后标准流、退出码及受管 YAML 一致。
+
+`COVERAGE_BASE=d6f5b0f make test race coverage` 和 `make check` 通过。批次 `batch-20261228T121237Z-7uw023_e` 基于 `d6f5b0f` 加工作区差异，覆盖率差异与候选代码逐字节一致。E2E 15/15，跳过 0。综合 91.73%、Go 90.35%、存储 87.14%，变更块与 `commands/ns` 综合均为 100%。未匹配自动基线；综合较 D3a 提高 0.02 个百分点，E2E 语句 72.59%，低于 75% 目标。

@@ -6,6 +6,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/edit"
 	"github.com/hzhq1255/kubenav/internal/commands/import"
 	"github.com/hzhq1255/kubenav/internal/commands/ls"
+	"github.com/hzhq1255/kubenav/internal/commands/ns"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/repair"
@@ -30,6 +31,7 @@ type Options struct {
 	Import  importcmd.Options
 	Probe   probe.Options
 	Use     use.Options
+	NS      ns.Options
 	TUI     func() error
 }
 
@@ -46,7 +48,7 @@ func NewRoot(o Options, others ...*cobra.Command) *cobra.Command {
 	root.AddCommand(backup.New(o.Backup), restore.New(o.Restore))
 	root.AddCommand(importcmd.New(o.Import), repair.New(o.Repair))
 	root.AddCommand(probe.New(o.Probe))
-	root.AddCommand(use.New(o.Use), tui.New(o.TUI))
+	root.AddCommand(use.New(o.Use), ns.New(o.NS), tui.New(o.TUI))
 	root.AddCommand(others...)
 	return root
 }
