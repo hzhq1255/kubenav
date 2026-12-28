@@ -8,6 +8,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/commands/current"
+	"github.com/hzhq1255/kubenav/internal/commands/edit"
 	"github.com/hzhq1255/kubenav/internal/commands/ls"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
 	"github.com/hzhq1255/kubenav/internal/commands/show"
@@ -51,6 +52,11 @@ func (a app) cobraRoot() *cobra.Command {
 	root := commands.NewRoot(commands.Options{
 		Path:    path.Options{Lookup: a.lookup, Directory: a.directory, Out: a.out},
 		Current: current.Options{Reader: a.environment, Out: a.out, Detail: a.writeCurrentDetails},
+		Edit: edit.Options{
+			Directory: a.directory, Lang: a.lang, Choose: a.chooseWithTitle, Form: a.form,
+			Preview: a.previewEdit, Confirm: a.console.confirm, Saved: a.editSaved,
+		},
+		Remove: a.removalOptions(),
 		List: ls.Options{
 			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
 			Empty: func(text string) { newCLIUI(a.out, a.lang).note(text, presentation.Plain) },
@@ -66,9 +72,9 @@ func (a app) cobraRoot() *cobra.Command {
 	},
 		a.processCommand(false), a.processCommand(true),
 		use, a.newNamespaceCommand(),
-		a.newEditCommand(), a.newImportCommand(),
+		a.newImportCommand(),
 		a.newRepairCommand(),
-		a.newProbeCommand(), a.newRemoveCommand(), a.newBackupCommand(), a.newRestoreCommand(), a.newTUICommand(),
+		a.newProbeCommand(), a.newBackupCommand(), a.newRestoreCommand(), a.newTUICommand(),
 	)
 	root.SetIn(a.console.in)
 	root.SetOut(a.out)

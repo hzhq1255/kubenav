@@ -8,11 +8,10 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
-	"github.com/spf13/cobra"
 )
 
 func (a app) choose(query string) (environment.Item, error) {
@@ -183,62 +182,23 @@ func (a app) writeDetails(out io.Writer, item environment.Item) {
 	}
 }
 
-func (a app) edit(query string) error {
-	item, err := a.chooseWithTitle(query, "Choose a context to edit")
-	if err != nil {
-		return err
-	}
-	return a.editItem(item)
-}
-
-func (a app) editItem(item environment.Item) error {
-	entries, err := a.directory.Entries()
-	if err != nil {
-		return err
-	}
-	var values interaction.Suggestions
-	for _, entry := range entries {
-		values.Add(entry.Metadata())
-	}
-	edited := item.Entry.Metadata()
-	if err := a.form(item.Context, &edited, values); err != nil {
-		return err
-	}
+func (a app) previewEdit(original model.Entry, edited model.Metadata, changed bool) error {
 	u, output := newPreviewUI(a.console.out, a.lang)
-	original := item.Entry
-	updated := original
-	updated.SetMetadata(edited)
-	changed := !original.SameMetadata(updated)
 	u.heading(a.lang.Text("Edit preview"))
-	u.fields(presentation.Indent, interaction.Field("Name", item.Name), interaction.Field("ID", item.ID))
+	u.fields(presentation.Indent, interaction.Field("Name", original.Name), interaction.Field("ID", original.ID))
 	if changed {
 		u.fields(presentation.Indent, interaction.MetadataChanges(a.lang, u.blank(), original.Metadata(), edited)...)
 	} else {
 		u.fields(presentation.Indent, interaction.Field("Changes", a.lang.Text("None")))
 	}
-	if err := output.check(); err != nil {
-		return err
-	}
-	if err := a.console.confirm(a.lang.Text("Save this entry's management info?")); err != nil {
-		return err
-	}
-	if err := a.directory.Edit(item.Entry, edited); err != nil {
-		return err
-	}
+	return output.check()
+}
+
+func (a app) editSaved(name string, changed bool) {
 	result := newCLIUI(a.out, a.lang)
 	if changed {
-		result.result("Management info saved", edited.Name, presentation.Success)
+		result.result("Management info saved", name, presentation.Success)
 	} else {
 		result.note(a.lang.Text("No changes to management info."), presentation.Plain)
 	}
-	return nil
-}
-
-func (a app) newEditCommand() *cobra.Command {
-	return cli.ExactCommand("edit [NAME|ID]", "Edit management info", func(args []string) error {
-		if len(args) > 1 {
-			return cli.ErrSyntax
-		}
-		return a.edit(strings.Join(args, ""))
-	})
 }
