@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 C1 全屏管理
+> 核对基准：2026-12-28 / 0.6.0 D1a 机器输出与 Schema
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -22,7 +22,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 
 ## 边界与不变量
 
-- `schema.go` 为四个查询命令登记实际输出类型，按命令自己的选项集解析 `--schema`，在读取设置和创建库之前返回。仅该路径通过 `invopop/jsonschema` 反射生成 Draft 2020-12。字段说明、枚举及可空标记放在输出结构上，不写入领域模型。YAML 数据仍用 `sigs.k8s.io/yaml` 序列化。
+- `schema.go` 为四个查询命令登记实际输出类型，按命令自己的选项集解析 `--schema`，在读取设置和创建库之前调用 [protocol.WriteSchema](protocol.md) 返回结果。
 
 ### 共享用例
 
@@ -37,13 +37,13 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 
 ### 机器协议
 
-- `probe_output.go` 只投影已完成的探测，始终使用数组和稳定枚举。整体结论取 `probe.FailureReason`，不从本地化文本或 HTTP 状态码推断。未能读取的目标只写脱敏诊断，历史保存失败不丢失结果。
+- `probe_output.go` 只将已完成的探测交给 `protocol.ProjectProbe`，按数组输出。未能读取的目标只写脱敏诊断，历史保存失败不丢失结果。
 - CLI 和 TUI 通过 [interaction](interaction.md) 调用 `probe.Batch`。`NewProbeRow` 通过 `errors.Is` 识别 `activation.ErrSourceChanged` 和 `probe.ErrConfigChanged`，只翻译固定诊断，不展示包装详情或按同名文本匹配。
 
 - `__command_metadata commands|flags` 在读取路径和打开库之前返回；命令和选项来自 Cobra 注册，逐行输出、保持顺序，不初始化配置库。
 - `__complete` 输出成对的 ID 和名称，每项两行；允许尾随参数，但只有不带参数时才跳过语言偏好加载。`current --prompt` 固定三行：显示名称（可认领时为条目名称，否则为 context）、context、namespace；省略命名空间时按 Kubernetes 规则输出 `default`。
 - `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace` 各输出一行；用户为空时为空行，缺省 namespace 输出 `default`。这些模式不加载语言偏好。
-- **`ls -o json|yaml` 投影。** `catalog_output.go` 把 `[]environment.Item` 投影为固定 camelCase 字段的 `catalogMachineEntry`，顶层始终是数组；空标签和空依赖经 `nonNilStrings` 输出 `[]`，探测时间按 UTC RFC3339Nano 输出，从未探测为空串。JSON 使用 `SetEscapeHTML(false)` 和两空格缩进，YAML 输出等价序列；空库和零匹配都写成 `[]`，不混入人读提示。`parseCatalogOutput` 接受大小写和首尾空白不敏感的 `table`、`json`、`yaml`，其他值返回参数错误。字段顺序不构成契约。
+- **`ls -o json|yaml` 投影。** `protocol.WriteEntries` 输出数组；空库和零匹配都写成 `[]`，不混入人读提示。`parseCatalogOutput` 接受大小写和首尾空白不敏感的 `table`、`json`、`yaml`，其他值返回参数错误。字段顺序不构成契约。
 - 机器模式直接写原流，不经过列表、宽度、颜色、折行或本地化组件；不探测终端宽度。字段顺序、换行、空行和转义属于兼容契约。
 - **进程适配。** `shell`、`run` 在取得副本后启动进程、等待退出并清理，子进程标准流原样透传。新建交互式 `shell` 仅在 `Start` 和 `Attach` 成功后向 stderr 输出副本信息，`Wait` 后提示返回，清理失败另报。`path` 仅输出路径。`show` 与 `ls` 共享条目模型，`current` 单独报告作用域。
 - 退出码由 `Execute` 统一映射：成功 `0`、错误 `1`、显式取消 `2`。错误和取消写 stderr；取消是中性结果，不写成成功。
@@ -66,7 +66,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 
 - `ui.go` 定义 `cliUI` 和字段布局。`interaction.DetailField` 包含标签、值和 `presentation.Role`；业务状态来自用例字段，界面只映射颜色和强调。
 - `interaction.EntryDetails` 把 `environment.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`interaction.CurrentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段。
-- `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行；`catalog_output.go` 负责 `-o json|yaml` 的机器投影和字段顺序。`catalog.go` 的 `newListCommand` 注册 `--group`/`--tag`/`--namespace`/`--context`/`--status` 和 `-o/--output`，`tagList` 与 `parseTags` 处理可重复、逗号分隔的标签；`table.go` 的盒框表格仍用于旧探测 TUI 适配，不再是普通 CLI 列表的默认样式。
+- `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行；`catalog_output.go` 解析输出格式。`catalog.go` 的 `newListCommand` 注册 `--group`/`--tag`/`--namespace`/`--context`/`--status` 和 `-o/--output`，`tagList` 与 `parseTags` 处理可重复、逗号分隔的标签；`table.go` 的盒框表格仍用于旧探测 TUI 适配，不再是普通 CLI 列表的默认样式。
 - `tui.go` 检查交互终端条件后调用 [tui.Run](tui.md)。`selector.go` 和 `namespace_picker.go` 是 CLI 内联选择器。
 - 导入与刷新成功后按 `ImportResult.IDs` 定位，不再根据名称、来源或脱敏后的 API 地址推断条目。
 - 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。
@@ -81,7 +81,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 | `console` | 读取输入、交互提示、确认和表单回调；默认写 stderr |
 | `cliUI`、`newCLIUI` | CLI 字段、角色、折行、裁剪和颜色能力 |
 | `writeCatalogList`、`interaction.EntryDetails`、`interaction.CurrentDetailFields` | 列表与详情字段模型 |
-| `parseCatalogOutput`、`writeCatalogMachine` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
+| `parseCatalogOutput`、`protocol.WriteEntries` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
 | `writeCLIImportPreview`、`writeCLIRemovalPreview`、`writeCLIRestorePreview` | 消费用例预览数据的 CLI 排版 |
 | `app.tui`、`chooseOnScreen`、`chooseNamespaceOnScreen` | 全屏入口与内联选择器 |
 | `writeCLIHelp`、`writeCommandMetadata`、`completeCommand` | 帮助与机器输出 |

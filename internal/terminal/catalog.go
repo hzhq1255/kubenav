@@ -12,6 +12,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/internal/protocol"
 	"github.com/spf13/cobra"
 )
 
@@ -25,7 +26,7 @@ func (a app) list(filter environment.Filter, output string) error {
 		return err
 	}
 	if format != catalogOutputTable {
-		return writeCatalogMachine(a.out, filter.Apply(rows), a.environment.DefaultID(),
+		return protocol.WriteEntries(a.out, filter.Apply(rows), a.environment.DefaultID(),
 			a.directory.ConfigPath, format)
 	}
 	if len(rows) == 0 {
@@ -318,7 +319,7 @@ func (a app) newShowCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return writeMachine(a.out, catalogObjects([]environment.Item{item}, a.environment.DefaultID(), a.directory.ConfigPath)[0], format)
+			return protocol.Write(a.out, protocol.Entries([]environment.Item{item}, a.environment.DefaultID(), a.directory.ConfigPath)[0], format)
 		}
 		return a.show(strings.Join(args, ""))
 	}

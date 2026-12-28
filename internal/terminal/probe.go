@@ -14,6 +14,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/probe"
+	"github.com/hzhq1255/kubenav/internal/protocol"
 	"github.com/spf13/cobra"
 )
 
@@ -74,7 +75,7 @@ func (a app) newProbeCommand() *cobra.Command {
 	return cmd
 }
 
-func (a app) probeEntries(ctx context.Context, targets []model.Entry, timeout time.Duration, format catalogOutputFormat) error {
+func (a app) probeEntries(ctx context.Context, targets []model.Entry, timeout time.Duration, format protocol.Format) error {
 	rows, err := interaction.CollectProbes(ctx, a.lang, a.observation, targets, timeout)
 	if len(rows) == 0 {
 		return err
@@ -82,7 +83,7 @@ func (a app) probeEntries(ctx context.Context, targets []model.Entry, timeout ti
 	return a.finishProbes(rows, format, len(targets) > 1)
 }
 
-func (a app) finishProbes(rows []interaction.ProbeRow, format catalogOutputFormat, batch bool) error {
+func (a app) finishProbes(rows []interaction.ProbeRow, format protocol.Format, batch bool) error {
 	if format != catalogOutputTable {
 		return a.writeMachineProbes(rows, format)
 	}

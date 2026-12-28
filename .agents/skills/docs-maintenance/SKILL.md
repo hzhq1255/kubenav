@@ -40,6 +40,7 @@ description: Keep KubeNav's specification docs in sync with the implementation. 
 | 新增包或拆分命令包 | `docs/reference/README.md` 的模块/命令表；`architecture.md` 的包职责与命令归属 |
 | 用户工作流变化（旧做法不再正确） | 更新或新增 `docs/guides/` 页面，并登记到 `docs/guides/README.md` |
 | 机器协议、持久化格式、备份格式变化 | 契约页 + `architecture.md` 兼容契约 + `CHANGELOG.md` |
+| `internal/protocol` 的字段投影与 Schema | `docs/reference/modules/protocol.md` 和对应的 CLI 契约 |
 | 纯修复，行为不变 | 只需 `CHANGELOG.md`；除非原文档描述有误 |
 
 不确定是否算“行为变化”时，按用户可观察的输出、退出码、文件状态和兼容性判断。

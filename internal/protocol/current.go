@@ -1,9 +1,12 @@
-package terminal
+package protocol
 
 import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
+
+type Current = currentMachineOutput
+type EntryRef = entryRef
 
 // 字段按 v0.4.5 的 JSON 键顺序声明，两个条目引用为空时仍输出 null。
 type currentMachineOutput struct {
@@ -28,7 +31,7 @@ type entryRef struct {
 	Name string `json:"name" yaml:"name" jsonschema_description:"Display name of the managed entry. Names may be shared by multiple entries."`
 }
 
-func currentObject(cur activation.Current) currentMachineOutput {
+func ProjectCurrent(cur activation.Current) currentMachineOutput {
 	ref := func(entry *model.Entry) *entryRef {
 		if entry == nil {
 			return nil

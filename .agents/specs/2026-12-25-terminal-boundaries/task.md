@@ -88,7 +88,8 @@
 | [x] | C1d 分离共享呈现与本地路径补全 | C1c | 两端共享扫描限制；保留迟到结果丢弃、控制字符和字格规则 |
 | [x] | C1e 迁出两端共用的交互步骤与字段 | C1d | 来源选择、详情与预览、探测及错误身份保留，不引入命令或屏幕依赖 |
 | [x] | C1 独立 `internal/tui` 与状态测试 | C1e | 焦点、确认、取消、SSH 交接、非 TTY 与 Race 通过 |
-| [ ] | D1 用 `ls/show` 试点根注册与最小子命令结构 | C1 | 每个命令默认只含 `command.go` 和测试；帮助、筛选、表格、Schema、JSON/YAML 对照通过 |
+| [x] | D1a 独立 `internal/protocol` | C1 | 四份 Schema、JSON/YAML、空值、枚举和写入错误对照 |
+| [ ] | D1 用 `ls/show` 试点根注册与最小子命令结构 | D1a | 每个命令默认只含 `command.go` 和测试；帮助、筛选、表格、Schema、JSON/YAML 对照通过 |
 | [ ] | D2 迁移 `path/current`，再迁 `edit/rm/import/repair/probe/backup/restore` | D1 | 路径与提示符逐字节对照；预览写失败、拒绝、过期、脱敏和退出码回归通过 |
 | [ ] | D3 迁移 `use/ns/shell/run/tui` 及默认入口 | D2 | 裸命令、选择器、进程标准流、信号、会话、真实 zsh、补全及命令元数据通过 |
 | [ ] | E1 核对调用方并移除旧 `terminal` 根包 | D3 | 无旧入口或遗留依赖；逐包文档和视觉基线归位；完整候选重新评审与验证 |

@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 C1 全屏管理
+> 核对基准：2026-12-28 / 0.6.0 D1a 机器输出与 Schema
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -22,6 +22,11 @@ KubeNav 的核心域是**受管 context 的生命周期**。条目用稳定 ID �
 flowchart TB
     user["用户 / 脚本"] --> main["cmd/kubenav/main.go"]
     main --> terminal["terminal：CLI 与依赖组装"]
+    terminal --> protocol["protocol：机器输出与 Schema"]
+    protocol --> environment
+    protocol --> activation
+    protocol --> probe
+    protocol --> kube
     terminal --> tui["tui：全屏管理"]
     tui --> interaction
     tui --> presentation
@@ -94,6 +99,7 @@ flowchart TB
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
 | `internal/terminal` | 组装与注册、命令专属 CLI 参数、全屏启动条件、本地化和 zsh 数据输出 | 根只做通用分派和兼容路由；两种界面都调用用例接口 |
 | `internal/tui` | 全屏事件循环、目录与焦点、输入与确认、任务取消、SSH 屏幕交接 | 通过 `Backend` 接收业务能力；不解析 CLI 参数或机器输出，不依赖存储 |
+| `internal/protocol` | 将目录、当前配置和探测结果投影为机器字段，编码 JSON/YAML、生成 Schema | 不解析命令、不处理本地化与诊断、不访问存储；业务包不引用协议类型 |
 | `internal/presentation` | CLI 和全屏共用的提示、样式角色、显示文本处理、路径候选与扫描请求 | 不操作屏幕和标准流，不调用命令或读写受管库；目录扫描只服务于输入补全 |
 | `internal/interaction` | 从业务数据生成两端共用的详情、预览与诊断；通过回调收集来源、上下文和元数据 | 不依赖具体命令、屏幕、存储或机器协议；导入决策、批次执行、事务和写入仍归业务用例 |
 | `internal/activation` | 默认入口、生效配置、切换、命名空间、隔离会话和删除复核 | 复用环境读取和存储事务，先默认锁再库锁；不依赖命令或终端层 |
@@ -176,7 +182,7 @@ flowchart TB
 
 ## 兼容契约
 
-`ls`、`show`、`current` 和 `probe` 的 [`--schema`](reference/cli/help.md#离线-schema) 从终端层实际输出类型生成，描述该程序版本的机器数据，不另设版本号。Schema 与实际 JSON 及解码后的 YAML 对照；不能用生成结果代替旧版输出兼容性验证。
+`ls`、`show`、`current` 和 `probe` 的 [`--schema`](reference/cli/help.md#离线-schema) 从 [protocol](reference/modules/protocol.md) 实际输出类型生成，描述该程序版本的机器数据，不另设版本号。Schema 与实际 JSON 及解码后的 YAML 对照；不能用生成结果代替旧版输出兼容性验证。
 
 活动库使用 Schema v3。v1、v2 先恢复原版本事务，活跃旧会话退出后才能升级。按磁盘内容创建并验证迁前 v1 归档，复核受管文件后将合法的摘要变化与版本升级一并提交。旧记录不根据服务状态推断整体结论。普通备份使用 v2 归档。拒绝未知格式。
 

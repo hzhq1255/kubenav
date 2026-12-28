@@ -18,6 +18,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/probe"
+	"github.com/hzhq1255/kubenav/internal/protocol"
 )
 
 func TestProbeDiagnosticUsesErrorIdentity(t *testing.T) {
@@ -62,12 +63,12 @@ func TestProbeMachineKeepsResultOnSaveFailure(t *testing.T) {
 	var out bytes.Buffer
 	a := app{observation: lateCancelProbe{cancel: cancel, err: errors.New("private-db-detail")}, out: &out, lang: locale.English}
 	id := strings.Repeat("c", 32)
-	err := a.probeEntries(ctx, []model.Entry{{ID: id, Name: "first"}}, time.Second, catalogOutputJSON)
+	err := a.probeEntries(ctx, []model.Entry{{ID: id, Name: "first"}}, time.Second, protocol.JSON)
 	if err == nil || !strings.Contains(err.Error(), id) || !strings.Contains(err.Error(), "save probe history") ||
 		strings.Contains(err.Error()+out.String(), "private-db-detail") {
 		t.Fatal("保存错误必须按目标脱敏，且不能吞掉失败")
 	}
-	var rows []machineProbe
+	var rows []protocol.Probe
 	if err := json.Unmarshal(out.Bytes(), &rows); err != nil || len(rows) != 1 || !rows[0].Success ||
 		rows[0].ID == nil || *rows[0].ID != id || rows[0].Service.Status != "available" {
 		t.Fatal("历史保存失败不应丢失或改变探测结论")
@@ -135,7 +136,7 @@ func TestProbeMachineStatusCodes(t *testing.T) {
 		kube.Invalid: "invalidConfig", kube.TLSError: "tlsError", kube.Timeout: "timeout",
 		kube.Network: "networkUnavailable", kube.ExternalAuth: "externalAuthenticationRequired",
 	} {
-		item := probeObject(interaction.ProbeRow{Result: kube.Result{Status: status}})
+		item := protocol.ProjectProbe("", "", kube.Result{Status: status})
 		services = append(services, item.Service.Status)
 		if item.Service.Status != code || item.Success != (status == kube.Available) {
 			t.Errorf("服务状态 %q: %+v", status, item)
@@ -148,7 +149,7 @@ func TestProbeMachineStatusCodes(t *testing.T) {
 		kube.InvalidReviewResponse: "invalidReviewResponse", kube.ReviewServerError: "reviewServerError",
 		kube.UnexpectedReviewStatus: "unexpectedReviewStatus",
 	} {
-		item := probeObject(interaction.ProbeRow{Result: kube.Result{Status: kube.Available, Identity: status}})
+		item := protocol.ProjectProbe("", "", kube.Result{Status: kube.Available, Identity: status})
 		identities = append(identities, item.Authentication.Status)
 		if item.Authentication.Status != code || item.Success != (status != kube.Authentication) {
 			t.Errorf("认证状态 %q: %+v", status, item)
@@ -166,7 +167,7 @@ func (p lateCancelProbe) ProbeEntry(context.Context, string, time.Duration) (kub
 }
 
 func TestProbeCancellationBeforeSaveKeepsResponse(t *testing.T) {
-	for _, format := range []catalogOutputFormat{catalogOutputTable, catalogOutputJSON} {
+	for _, format := range []protocol.Format{catalogOutputTable, protocol.JSON} {
 		ctx, cancel := context.WithCancel(t.Context())
 		var out bytes.Buffer
 		a := app{observation: lateCancelProbe{cancel: cancel, err: context.Canceled}, out: &out, lang: locale.English}

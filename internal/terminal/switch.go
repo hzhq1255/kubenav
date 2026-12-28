@@ -10,6 +10,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/internal/protocol"
 	"github.com/spf13/cobra"
 )
 
@@ -187,13 +188,13 @@ func (a app) newCurrentCommand() *cobra.Command {
 	return cmd
 }
 
-func (a app) currentMachine(format catalogOutputFormat) error {
+func (a app) currentMachine(format protocol.Format) error {
 	env := os.Getenv("KUBECONFIG")
 	cur, err := a.environment.Current(env)
 	if err != nil {
 		return err
 	}
-	return writeMachine(a.out, currentObject(cur), format)
+	return protocol.Write(a.out, protocol.ProjectCurrent(cur), format)
 }
 
 func (a app) current(mode currentOutput) error {

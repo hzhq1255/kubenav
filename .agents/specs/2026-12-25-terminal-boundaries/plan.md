@@ -78,7 +78,7 @@ internal/
 | 环境实体、元数据、来源与上次探测记录 | [environment/model/entry.go](../../../internal/environment/model/entry.go) | `environment/model` | 维护身份、校验和状态转换；只依赖标准库。`Source` 表示来源事实，匹配与去重由导入规则解释 |
 | 操作参数、候选、计划和结果 | `SwitchTarget`、`ImportPlan`、`ImportResult`、`RemovalPreview` 等 | 各自的业务包 | 面向用例，明确哪些字段可展示、哪些只用于复核。计划内部的句柄、回调、事务不可序列化 |
 | 数据库行、快照、归档记录 | [records.go](../../../internal/storage/records.go)、[archive.go](../../../internal/backup/archive.go) | `storage`、`backup` | 依现有版本规则读取旧数据。模型字段变化必须分别核对数据库与归档，禁止直接持久化对外响应 |
-| 机器输出、请求与响应 | [目录输出模型](../../../internal/terminal/catalog_output.go) | 建议 `protocol` | 显式选择字段、单位、枚举和空值。领域增加字段不自动改变 CLI 或未来远程可见内容 |
+| 机器输出、请求与响应 | [目录输出模型](../../../internal/protocol/catalog.go) | `protocol` | 显式选择字段、单位、枚举和空值。领域增加字段不自动改变 CLI 或未来远程可见内容 |
 
 `activation` 的作用域和切换目标、`importing` 的候选与决策、`probe` 的单次请求结果均留在所属包。`model.Probe` 只表达已保存的历史摘要。没有跨包依赖需求时，类型与使用它的业务代码放在同一包。TUI 的焦点、勾选、任务进度与弹窗状态仅在 `tui` 保存。
 
