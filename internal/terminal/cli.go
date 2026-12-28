@@ -4,9 +4,10 @@ import (
 	"bufio"
 	"io"
 	"os"
-	"path/filepath"
 
 	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/commands/current"
+	"github.com/hzhq1255/kubenav/internal/commands/path"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"golang.org/x/term"
@@ -28,19 +29,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 		return nil
 	}
 	if len(args) == 1 && args[0] == "path" {
-		path := os.Getenv("KUBECONFIG")
-		if path == "" {
-			home, e := os.UserHomeDir()
-			if e != nil {
-				return e
-			}
-			path, err = filepath.Abs(filepath.Join(home, ".kube", "config"))
-			if err != nil {
-				return err
-			}
-		}
-		_, err = io.WriteString(out, path+"\n")
-		return err
+		return path.WriteEffective(out)
 	}
 	home, configRoot, root, err := paths()
 	if err != nil {
@@ -75,9 +64,8 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 }
 
 func shellDataCommand(args []string) bool {
-	if len(args) == 2 && args[0] == currentCommandName {
-		_, valid := currentMode(args[1:])
-		return valid
+	if len(args) == 2 && args[0] == current.Name {
+		return current.IsShellField(args[1])
 	}
 	return len(args) == 1 && args[0] == "__complete"
 }

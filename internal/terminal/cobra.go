@@ -7,7 +7,9 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/commands"
+	"github.com/hzhq1255/kubenav/internal/commands/current"
 	"github.com/hzhq1255/kubenav/internal/commands/ls"
+	"github.com/hzhq1255/kubenav/internal/commands/path"
 	"github.com/hzhq1255/kubenav/internal/commands/show"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
@@ -17,10 +19,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-const (
-	useCommandName     = "use"
-	currentCommandName = "current"
-)
+const useCommandName = "use"
 
 func (a app) executeCobra(args []string) error {
 	if len(args) > 0 && args[0] == "__kn_env" {
@@ -49,21 +48,24 @@ func (a app) cobraRoot() *cobra.Command {
 		}
 		return a.use(strings.Join(args, ""))
 	})
-	root := commands.NewRoot(
-		ls.Options{
+	root := commands.NewRoot(commands.Options{
+		Path:    path.Options{Lookup: a.lookup, Directory: a.directory, Out: a.out},
+		Current: current.Options{Reader: a.environment, Out: a.out, Detail: a.writeCurrentDetails},
+		List: ls.Options{
 			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
 			Empty: func(text string) { newCLIUI(a.out, a.lang).note(text, presentation.Plain) },
 			List:  writeCatalogList,
 		},
-		show.Options{
+		Show: show.Options{
 			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
 			Exact: a.exact, Choose: a.choose,
 			Detail: func(name string, groups ...[]interaction.DetailField) {
 				newCLIUI(a.out, a.lang).detail(name, groups...)
 			},
 		},
-		a.processCommand(false), a.processCommand(true), a.pathCommand(),
-		use, a.newCurrentCommand(), a.newNamespaceCommand(),
+	},
+		a.processCommand(false), a.processCommand(true),
+		use, a.newNamespaceCommand(),
 		a.newEditCommand(), a.newImportCommand(),
 		a.newRepairCommand(),
 		a.newProbeCommand(), a.newRemoveCommand(), a.newBackupCommand(), a.newRestoreCommand(), a.newTUICommand(),

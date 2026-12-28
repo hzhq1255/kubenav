@@ -15,7 +15,6 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/environment"
-	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -23,34 +22,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type pathLookup interface {
-	LookupEntries() ([]model.Entry, error)
-}
-
 func (a app) exact(query string) (string, error) {
 	entries, err := a.directory.Entries()
 	if err != nil {
 		return "", err
 	}
 	return environment.ExactID(entries, query)
-}
-
-func (a app) pathCommand() *cobra.Command {
-	return cli.ExactCommand("path [NAME|ID]", "Print the effective or managed config path", func(args []string) error {
-		if len(args) != 1 {
-			return cli.ErrSyntax
-		}
-		entries, err := a.lookup.LookupEntries()
-		if err != nil {
-			return err
-		}
-		id, err := environment.ExactID(entries, args[0])
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintln(a.out, a.directory.ConfigPath(id))
-		return err
-	})
 }
 
 // 菜单与子进程共用 stdin，不能让菜单预读选择行之后的内容。

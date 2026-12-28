@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 D1b 根注册与目录命令
+> 核对基准：2026-12-28 / 0.6.0 D2a 生效配置和路径查询
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -25,6 +25,16 @@ flowchart TB
     terminal --> commands["commands：根注册"]
     terminal --> cli["cli：命令声明与格式解析"]
     commands --> catalogCommands["commands/ls、commands/show"]
+    commands --> currentCommand["commands/current"]
+    commands --> pathCommand["commands/path"]
+    terminal --> currentCommand
+    terminal --> pathCommand
+    currentCommand --> activation
+    currentCommand --> presentation
+    currentCommand --> protocol
+    currentCommand --> cli
+    pathCommand --> environment
+    pathCommand --> cli
     terminal --> catalogCommands
     catalogCommands --> cli
     catalogCommands --> environment
@@ -107,8 +117,9 @@ flowchart TB
 | 位置 | 负责 | 边界 |
 | --- | --- | --- |
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
-| `internal/terminal` | 进程入口、用例组装、全屏启动条件、本地化、zsh 数据输出及尚未迁出的命令 | 给 `ls/show` 注入只读能力和呈现回调；离线注册不访问配置库 |
-| `internal/commands` | 创建根命令，注册 `ls/show` 和入口传入的其他命令，查找可见命令 | 不维护另一份参数清单 |
+| `internal/terminal` | 进程入口、用例组装、全屏启动条件、本地化、zsh 数据输出及尚未迁出的命令 | 注入命令依赖和呈现回调；离线注册不访问配置库 |
+| `internal/commands` | 创建根命令，注册 `ls/show/current/path` 和入口传入的其他命令，查找可见命令 | 不维护另一份参数清单 |
+| `internal/commands/current`、`internal/commands/path` | 查询当前配置、提示符、单字段和路径 | 裸 `path` 先于配置库初始化；提示符与单字段只读生效配置 |
 | `internal/commands/ls`、`internal/commands/show` | 声明选项、查询目录、分派人读和机器输出 | 不依赖根包、兄弟命令、终端组装或存储 |
 | `internal/cli` | 复用命令声明、语法错误和输出格式解析 | 不引用具体命令和业务包 |
 | `internal/tui` | 全屏事件循环、目录与焦点、输入与确认、任务取消、SSH 屏幕交接 | 通过 `Backend` 接收业务能力；不解析 CLI 参数或机器输出，不依赖存储 |

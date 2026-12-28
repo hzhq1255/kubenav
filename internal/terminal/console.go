@@ -11,6 +11,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/commands/path"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
@@ -33,7 +34,7 @@ type app struct {
 	terminal    bool
 	lang        locale.Language
 	runtime     activation.Runtime
-	lookup      pathLookup
+	lookup      path.Lookup
 	local       bool
 	stdin       io.Reader
 }

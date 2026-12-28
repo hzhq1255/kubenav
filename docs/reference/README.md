@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 D1b 根注册与目录命令
+> 核对基准：2026-12-28 / 0.6.0 D2a 生效配置和路径查询
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -9,7 +9,7 @@
 | 命令 | 用例包 | 契约页 |
 | --- | --- | --- |
 | `backup` | `backup` | ✅ [backup](cli/backup.md) |
-| `current` | `activation` | ✅ [current：实际配置与探测历史](cli/current.md) |
+| `current` | `commands/current`、`activation` | ✅ [current：实际配置与探测历史](cli/current.md) |
 | `edit` | `environment` | ✅ [edit](cli/edit.md) |
 | `repair` | `importing` | ✅ [修复损坏条目](cli/repair.md) |
 | `import` | `importing` | ✅ [本地路径补全、导入与刷新差异](cli/import.md) |
@@ -23,7 +23,7 @@
 | `use`、裸 `kubenav`、zsh `kn` | `activation` | ✅ [切换作用域、过期选择与终端覆盖提示](cli/use.md) |
 | `shell` | `activation` | ✅ [独立会话提示、编号选择与输入继承](cli/shell.md) |
 | `run` | `activation` | ✅ [run：目标与命令分隔](cli/run.md) |
-| `path` | `environment`、`storage` | ✅ [path](cli/path.md) |
+| `path` | `commands/path`、`environment`、`storage` | ✅ [path](cli/path.md) |
 | `--help`、`--schema`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [帮助、离线 Schema 和补全](cli/help.md) |
 
 ## 模块
@@ -35,6 +35,8 @@
 | `internal/commands` | 根注册、可见命令查找 | ✅ [commands](modules/commands.md) |
 | `internal/commands/ls` | 列表查询与输出分派 | ✅ [ls](cli/ls.md) |
 | `internal/commands/show` | 详情选择与精确查询 | ✅ [show](cli/show.md) |
+| `internal/commands/current` | 生效配置、单字段、提示符与机器输出 | ✅ [current](cli/current.md) |
+| `internal/commands/path` | 默认入口和只读路径查找 | ✅ [path](cli/path.md) |
 | `internal/cli` | 通用命令声明、语法错误和格式解析 | ✅ [cli](modules/cli.md) |
 | `internal/protocol` | 机器字段、JSON/YAML 编码与离线 Schema | ✅ [protocol](modules/protocol.md) |
 | `internal/tui` | 全屏状态、交互与任务 | ✅ [tui](modules/tui.md) |
