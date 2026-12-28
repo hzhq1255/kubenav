@@ -156,7 +156,7 @@ func TestCLIEmptyListAndFlowRouting(t *testing.T) {
 	confirmOut := &layoutTTY{width: 60}
 	out.Reset()
 	if code := Execute([]string{"import", "--no-edit", path}, strings.NewReader(""), &out, confirmOut); code != 2 ||
-		out.Len() != 0 || !strings.Contains(confirmOut.String(), view.SGRBold) ||
+		out.Len() != 0 || !strings.Contains(confirmOut.String(), "\x1b[1m") ||
 		!strings.Contains(confirmOut.String(), "[y/N]") || !strings.Contains(confirmOut.String(), "cancelled") ||
 		strings.Contains(confirmOut.String(), "fixture-secret") || len(entries(t, env.store)) != 0 {
 		t.Fatalf("确认须分流，EOF 取消且无写入：%d %q %q", code, &out, confirmOut)

@@ -14,8 +14,8 @@ import (
 )
 
 var cliStyles = [...]string{
-	presentation.Heading: SGRBold, presentation.Focus: "\x1b[36m", presentation.Success: SGRGreen,
-	presentation.Warning: SGRYellow, presentation.Failure: SGRRed, presentation.Decoration: SGRDim,
+	presentation.Heading: sgrBold, presentation.Focus: "\x1b[36m", presentation.Success: sgrGreen,
+	presentation.Warning: sgrYellow, presentation.Failure: sgrRed, presentation.Decoration: sgrDim,
 }
 
 type UI struct {

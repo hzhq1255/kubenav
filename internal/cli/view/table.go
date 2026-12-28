@@ -38,9 +38,9 @@ func ColorEnabled(out io.Writer) bool {
 
 const (
 	sgrReset  = "\x1b[0m"
-	SGRBold   = "\x1b[1m"
-	SGRDim    = "\x1b[2m"
-	SGRRed    = "\x1b[31m"
-	SGRGreen  = "\x1b[32m"
-	SGRYellow = "\x1b[33m"
+	sgrBold   = "\x1b[1m"
+	sgrDim    = "\x1b[2m"
+	sgrRed    = "\x1b[31m"
+	sgrGreen  = "\x1b[32m"
+	sgrYellow = "\x1b[33m"
 )
