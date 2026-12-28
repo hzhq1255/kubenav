@@ -14,6 +14,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/selector"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
@@ -189,7 +190,7 @@ func TestNamespaceDirectSwitch(t *testing.T) {
 	var out, stderr bytes.Buffer
 	a := testApp(env, locale.English)
 	a.out = &out
-	a.console = console{in: bufio.NewReader(strings.NewReader("")), out: &stderr}
+	a.console = console.Console{In: bufio.NewReader(strings.NewReader("")), Out: &stderr}
 	a.namespaces = fakeNamespaces{
 		switchTo: func(env, namespace string) (activation.NamespaceChange, error) {
 			if env != path || namespace != "team-a" {
@@ -266,7 +267,7 @@ func TestNamespaceNumberedMenu(t *testing.T) {
 			a := testApp(env, tc.lang)
 			a.out = &out
 			a.terminal = view.IsTerminal(in)
-			a.console = console{in: bufio.NewReader(in), out: &stderr, lang: tc.lang}
+			a.console = console.Console{In: bufio.NewReader(in), Out: &stderr, Lang: tc.lang}
 			queried, switched := false, false
 			a.namespaces = fakeNamespaces{
 				candidates: func(env string, timeout time.Duration) (activation.NamespaceCandidates, error) {

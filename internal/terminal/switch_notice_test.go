@@ -147,7 +147,7 @@ func TestSwitchNoticeLayout(t *testing.T) {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				stderr := &layoutTTY{width: width}
-				a.out, a.console.out = &bytes.Buffer{}, stderr
+				a.out, a.console.Out = &bytes.Buffer{}, stderr
 				draw := func() string {
 					stderr.Reset()
 					if err := a.executeCobra([]string{"use", id}); err != nil {

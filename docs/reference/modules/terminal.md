@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 E1j CLI 选择器
+> 核对基准：2026-12-28 / 0.6.0 E1k CLI 控制台
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -10,7 +10,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 
 SSH 导入和刷新由终端层检查前台进程组、输入及提示流。仅在满足交互条件时交出控制终端；TUI 在事件循环暂停和恢复屏幕。连接生命周期由 [importing](importing.md) 管理。
 
-CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()](presentation.md)。CLI 只在前台交互终端临时切换输入模式，退出字段时恢复；TUI 使用现有输入弹窗。两者仍通过导入用例读取已提交的路径。
+[CLI 控制台](cli-console.md)和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()](presentation.md)。控制台只在前台交互终端临时切换输入模式，退出字段时恢复；TUI 使用现有输入弹窗。两者仍通过导入用例读取已提交的路径。
 
 | 负责 | 不负责 |
 | --- | --- |
@@ -81,7 +81,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 | `Execute(args, in, out, stderr) int` | 进程入口；执行分派并映射退出码 |
 | `run`、`paths`、`executeCobra` | 路径/语言/库组装、帮助旁路、Cobra 分派和裸调用简写 |
 | `newApp`、`app` | 按能力组装用例；CLI 与 TUI 共用 |
-| `console` | 读取输入、交互提示、确认和表单回调；默认写 stderr |
+| `console.Console` | 从 `cli/console` 注入提问与确认能力；终端组装缓冲输入、stderr 和语言，按 shell 与 SSH 交接需要限制预读 |
 | `view.New`、`view.NewPreview` | CLI 字段、角色、折行、裁剪、颜色和预览完整性检查 |
 | `interaction.EntryDetails`、`interaction.CurrentDetailFields` | 条目与当前配置详情字段模型 |
 | `cli.ParseOutput`、`protocol.WriteEntries` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |

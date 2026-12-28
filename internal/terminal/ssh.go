@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
@@ -36,12 +37,12 @@ func (a app) collectCLIImport(source importing.ImportSource, metadata model.Meta
 		var stop context.CancelFunc
 		ctx, stop = interaction.SSHContext(ctx)
 		defer stop()
-		if canAuthenticateSSH(a.stdin, a.console.out) {
+		if canAuthenticateSSH(a.stdin, a.console.Out) {
 			a.importer = a.importer.WithSSHHandoff(authenticateSSH)
 		}
 		// 监听信号期间，终端和管道中的编号选择都必须可中断。
 		if in, ok := a.stdin.(*os.File); ok {
-			a.console.in = bufio.NewReader(sshChoiceReader{ctx, a.console.in, int(in.Fd())})
+			a.console.In = bufio.NewReader(sshChoiceReader{ctx, a.console.In, int(in.Fd())})
 		}
 	}
 	return interaction.CollectImport(ctx, a.importer, source, metadata,
@@ -72,7 +73,7 @@ func (r sshChoiceReader) Read(p []byte) (int, error) {
 		}
 	}
 	// 临时选择器不能预读留给原 console 的写入确认。
-	return menuInput{r.in}.Read(p)
+	return console.MenuInput{Reader: r.in}.Read(p)
 }
 
 func restoreSSHState(fd int, state *term.State) error {

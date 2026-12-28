@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
@@ -92,7 +93,7 @@ func TestShellPromptThreadMask(t *testing.T) {
 		}
 		for _, fail := range []bool{false, true} {
 			w := &maskRecorder{fail: fail}
-			a := app{console: console{out: w}}
+			a := app{console: console.Console{Out: w}}
 			a.writeShellPrompt(func(u view.UI) { u.Note("test", presentation.Plain) })
 			if w.err != nil || w.mask != blocked {
 				t.Errorf("写入时未单独屏蔽 SIGTTOU：%v %v", w.mask, w.err)
@@ -110,7 +111,7 @@ func TestShellPromptSkipsUnknownTerminalState(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	a := app{terminal: true, console: console{out: w}}
+	a := app{terminal: true, console: console.Console{Out: w}}
 	if a.interactiveShell("session") {
 		t.Error("无法确认前台进程组时启用了会话提示")
 	}
@@ -139,7 +140,7 @@ func TestShellFeedback(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				a := testApp(env, lang)
 				var out, diag bytes.Buffer
-				a.terminal, a.out, a.console.out = true, &out, shellPrompt{&diag, width}
+				a.terminal, a.out, a.console.Out = true, &out, shellPrompt{&diag, width}
 				draw := func() string {
 					diag.Reset()
 					if err := a.launch("session", activation.SwitchTarget{ID: id}, "", []string{"/bin/sh", "-c", `test -s "$KUBECONFIG" && test -n "$KUBENAV_SESSION"`}); err != nil {
@@ -191,7 +192,7 @@ func TestShellLaunchLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, diag bytes.Buffer
-	a.terminal, a.out, a.console.out = true, &out, shellPrompt{&diag, 80}
+	a.terminal, a.out, a.console.Out = true, &out, shellPrompt{&diag, 80}
 	config, configSet := os.LookupEnv("KUBECONFIG")
 	marker, markerSet := os.LookupEnv("KUBENAV_SESSION")
 	for _, tc := range []struct {
@@ -230,12 +231,12 @@ func TestShellLaunchLifecycle(t *testing.T) {
 	} {
 		out.Reset()
 		diag.Reset()
-		a.terminal, a.console.out = tc.inputTTY, tc.prompt
+		a.terminal, a.console.Out = tc.inputTTY, tc.prompt
 		if err := a.launch(tc.scope, activation.SwitchTarget{ID: id}, "", []string{"/bin/sh", "-c", `printf output; printf diagnostic >&2`}); err != nil || out.String() != "output" || diag.String() != "diagnostic" {
 			t.Fatalf("%s: %v stdout=%q stderr=%q", tc.scope, err, out.String(), diag.String())
 		}
 	}
-	a.terminal, a.console.out = true, shellPrompt{&diag, 80}
+	a.terminal, a.console.Out = true, shellPrompt{&diag, 80}
 	diag.Reset()
 	if err := a.launch("session", activation.SwitchTarget{ID: id}, "", []string{filepath.Join(env.home, "missing")}); err == nil || diag.Len() != 0 {
 		t.Fatalf("启动失败：%v %q", err, diag.String())
@@ -262,7 +263,7 @@ func TestShellReturnBeforeCleanupFailure(t *testing.T) {
 	}
 	for _, status := range []int{0, 37} {
 		var diag bytes.Buffer
-		a.terminal, a.console.out = true, shellPrompt{&diag, 80}
+		a.terminal, a.console.Out = true, shellPrompt{&diag, 80}
 		err := a.launch("session", activation.SwitchTarget{ID: id}, "", []string{"/bin/sh", "-ec", `
 			printf foreign > "$KUBECONFIG.other"
 			mv "$KUBECONFIG.other" "$KUBECONFIG"
@@ -302,7 +303,7 @@ func TestShellSwitchInPlace(t *testing.T) {
 	t.Setenv("KUBENAV_SESSION", l.ID)
 	a := testApp(env, locale.English)
 	var out, diag bytes.Buffer
-	a.terminal, a.out, a.console.out = true, &out, shellPrompt{&diag, 80}
+	a.terminal, a.out, a.console.Out = true, &out, shellPrompt{&diag, 80}
 	if err := a.launch("session", activation.SwitchTarget{ID: id}, "local", nil); err != nil || out.String() != "Switched session: "+id+"\n" || diag.Len() != 0 {
 		t.Fatalf("原地切换：%v %q %q", err, out.String(), diag.String())
 	}

@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/commands/current"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
@@ -50,7 +51,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 	store.MigrationBackup = backup.MigrationBackup
 	a := newApp(home, store)
 	a.out = out
-	a.console = console{in: bufio.NewReader(in), out: stderr, lang: lang}
+	a.console = console.Console{In: bufio.NewReader(in), Out: stderr, Lang: lang}
 	a.terminal = view.IsTerminal(in)
 	a.lang = lang
 	a.stdin = in

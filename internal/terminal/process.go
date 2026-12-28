@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -28,15 +29,8 @@ func (a app) exact(query string) (string, error) {
 	return environment.ExactID(entries, query)
 }
 
-// 菜单与子进程共用 stdin，不能让菜单预读选择行之后的内容。
-type menuInput struct{ io.Reader }
-
-func (m menuInput) Read(p []byte) (int, error) {
-	return m.Reader.Read(p[:min(1, len(p))])
-}
-
 func (a app) chooseShellTarget(query, title string) (activation.SwitchTarget, error) {
-	a.console.in = bufio.NewReader(menuInput{a.stdin})
+	a.console.In = bufio.NewReader(console.MenuInput{Reader: a.stdin})
 	return a.chooseTarget(query, title)
 }
 
@@ -48,10 +42,10 @@ func (a app) interactiveShell(scope string) bool {
 	if scope != "session" || !a.terminal {
 		return false
 	}
-	if tty, ok := a.console.out.(interface{ isTTY() bool }); ok {
+	if tty, ok := a.console.Out.(interface{ isTTY() bool }); ok {
 		return tty.isTTY()
 	}
-	tty, ok := a.console.out.(*os.File)
+	tty, ok := a.console.Out.(*os.File)
 	if !ok {
 		return false
 	}
@@ -61,11 +55,11 @@ func (a app) interactiveShell(scope string) bool {
 
 // 子 shell 可能已接管前台，异常退出也未必归还。已启用 TOSTOP 时跳过提示。
 func (a app) writeShellPrompt(render func(view.UI)) {
-	u := view.New(a.console.out, a.lang)
+	u := view.New(a.console.Out, a.lang)
 	var text strings.Builder
 	u.Out = &text
 	render(u)
-	if tty, ok := a.console.out.(*os.File); ok {
+	if tty, ok := a.console.Out.(*os.File); ok {
 		state, err := unix.IoctlGetTermios(int(tty.Fd()), getTermiosRequest)
 		if err != nil || state.Lflag&unix.TOSTOP != 0 {
 			return
@@ -85,7 +79,7 @@ func (a app) writeShellPrompt(render func(view.UI)) {
 			runtime.UnlockOSThread()
 		}
 	}()
-	_, _ = io.WriteString(a.console.out, text.String())
+	_, _ = io.WriteString(a.console.Out, text.String())
 }
 
 func (a app) launch(scope string, target activation.SwitchTarget, ns string, argv []string) (err error) {
@@ -107,12 +101,12 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 			} else if interactive {
 				a.writeShellPrompt(func(u view.UI) { u.Note(a.lang.Text("Session cleanup failed"), presentation.Warning) })
 			} else {
-				view.New(a.console.out, a.lang).Note(a.lang.Text("Session cleanup failed"), presentation.Warning)
+				view.New(a.console.Out, a.lang).Note(a.lang.Text("Session cleanup failed"), presentation.Warning)
 			}
 		}
 	}()
 	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = a.stdin, a.out, a.console.out
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = a.stdin, a.out, a.console.Out
 	cmd.Env = append(os.Environ(), "KUBECONFIG="+l.Path, "KUBENAV_SESSION="+l.ID)
 	signals := make(chan os.Signal, 4)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGQUIT)

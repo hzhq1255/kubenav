@@ -70,7 +70,7 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 			return item, err
 		}
 	}
-	u := view.New(a.console.out, a.lang)
+	u := view.New(a.console.Out, a.lang)
 	u.Heading(a.lang.Text(title))
 	if query != "" {
 		u.Note(a.lang.Text("Ambiguous match; choose a number or enter an ID."), presentation.Plain)
@@ -134,7 +134,7 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 		if !hasOptions {
 			prompt = "Full ID (/ search, q or Enter cancel): "
 		}
-		answer, err := a.console.ask(a.lang.Text(prompt))
+		answer, err := a.console.Ask(a.lang.Text(prompt))
 		if err != nil {
 			return environment.Item{}, err
 		}

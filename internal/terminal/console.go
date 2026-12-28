@@ -1,21 +1,18 @@
 package terminal
 
 import (
-	"bufio"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
 	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
-	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -24,7 +21,7 @@ import (
 )
 
 type app struct {
-	console     console
+	console     console.Console
 	out         io.Writer
 	environment activation.Environment
 	namespaces  activation.Namespace
@@ -41,48 +38,8 @@ type app struct {
 	stdin       io.Reader
 }
 
-type console struct {
-	in   *bufio.Reader
-	out  io.Writer
-	lang locale.Language
-}
-
 func (a app) fullScreenSelector() bool {
-	return a.terminal && view.IsTerminal(a.console.out) && os.Getenv("TERM") != "dumb"
-}
-
-func (c console) ask(prompt string) (string, error) {
-	u := view.New(c.out, c.lang)
-	prefix := ""
-	for u.Sized && render.Width(prompt) >= u.Width {
-		head, tail := render.Split(prompt, max(2, u.Width-render.Width(prefix)-1))
-		if _, err := fmt.Fprintln(c.out, prefix+head); err != nil {
-			return "", err
-		}
-		prefix, prompt = presentation.Indent, tail
-	}
-	if _, err := fmt.Fprint(c.out, prefix+prompt); err != nil {
-		return "", err
-	}
-	line, err := c.in.ReadString('\n')
-	if err != nil && (err != io.EOF || line == "") {
-		if err == io.EOF {
-			return "", interaction.ErrCancelled
-		}
-		return "", err
-	}
-	return strings.TrimSpace(line), nil
-}
-
-func (c console) confirm(prompt string) error {
-	answer, err := c.ask(prompt + c.lang.Text(" [y/N] "))
-	if err != nil {
-		return err
-	}
-	if !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") && !(c.lang == locale.SimplifiedChinese && answer == "是") {
-		return interaction.ErrCancelled
-	}
-	return nil
+	return a.terminal && view.IsTerminal(a.console.Out) && os.Getenv("TERM") != "dumb"
 }
 
 // Execute 执行命令并将结果转换为 shell 退出码。

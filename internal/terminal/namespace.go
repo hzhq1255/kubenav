@@ -22,7 +22,7 @@ func (a app) chooseNamespace(env string) (string, activation.NamespaceTarget, er
 		}
 	}
 	// 重定向了输入但没有提供选择时，不查询集群，也不显示无法操作的菜单。
-	if _, err := a.console.in.Peek(1); errors.Is(err, io.EOF) {
+	if _, err := a.console.In.Peek(1); errors.Is(err, io.EOF) {
 		return "", activation.NamespaceTarget{}, errors.New("specify a namespace with 'kubenav ns NAMESPACE' when not in an interactive terminal")
 	} else if err != nil {
 		return "", activation.NamespaceTarget{}, err
@@ -40,7 +40,7 @@ func (a app) chooseNamespace(env string) (string, activation.NamespaceTarget, er
 }
 
 func (a app) chooseNumberedNamespace(candidates activation.NamespaceCandidates, current string) (string, error) {
-	u := view.New(a.console.out, a.lang)
+	u := view.New(a.console.Out, a.lang)
 	role := presentation.Plain
 	if !candidates.Online && candidates.Reason != "" {
 		role = presentation.Warning
@@ -58,9 +58,9 @@ func (a app) chooseNumberedNamespace(candidates activation.NamespaceCandidates, 
 		u.Note(a.lang.Text("* = current namespace"), presentation.Plain)
 	}
 	for i, name := range names {
-		fmt.Fprintf(a.console.out, "%d. %1s %s\n", i+1, interaction.CurrentMark(name, current), presentation.Display(name))
+		fmt.Fprintf(a.console.Out, "%d. %1s %s\n", i+1, interaction.CurrentMark(name, current), presentation.Display(name))
 	}
-	answer, err := a.console.ask(a.lang.Text("Enter a number (q or Enter to cancel): "))
+	answer, err := a.console.Ask(a.lang.Text("Enter a number (q or Enter to cancel): "))
 	if err != nil {
 		return "", err
 	}

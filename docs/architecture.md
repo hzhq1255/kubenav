@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 E1j CLI 选择器
+> 核对基准：2026-12-28 / 0.6.0 E1k CLI 控制台
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -128,6 +128,12 @@ flowchart TB
     catalogCommands --> protocol
     cli --> protocol
     terminal --> cliView["cli/view：CLI 排版与预览写入检查"]
+    terminal --> console["cli/console：行式输入与本地路径编辑"]
+    console --> cliView
+    console --> interaction
+    console --> presentation
+    console --> locale
+    console --> render
     terminal --> selector["cli/selector：环境与命名空间选择器"]
     selector --> environment
     selector --> activation
@@ -230,6 +236,7 @@ flowchart TB
 | `internal/commands/ls`、`internal/commands/show` | 声明选项、查询目录、排版列表和条目详情、分派机器输出 | 不依赖根包、兄弟命令、终端组装或存储 |
 | `internal/cli` | 复用命令声明、语法错误和输出格式解析 | 不引用具体命令和业务包 |
 | `internal/cli/view` | CLI 人读字段、颜色、宽度、折行与完整预览写入检查 | 只消费展示字段和呈现规则，不做业务决策，不处理机器协议或全屏绘制 |
+| `internal/cli/console` | 行式提问、确认、限制预读、本地路径编辑与终端模式恢复 | 仅消费注入的输入和提示流；路径扫描交给 `presentation`，不提交业务写入 |
 | `internal/cli/selector` | 环境与命名空间选择器的输入、焦点和绘制，协调候选刷新，提供编号菜单共用的筛选与展示规则 | 不写入配置，不依赖命令、终端组装、存储或全屏管理应用；编号菜单由终端处理 |
 | `internal/tui` | 全屏事件循环、目录与焦点、输入与确认、任务取消、SSH 屏幕交接 | 通过 `Backend` 接收业务能力；不解析 CLI 参数或机器输出，不依赖存储 |
 | `internal/protocol` | 将目录、当前配置和探测结果投影为机器字段，编码 JSON/YAML、生成 Schema | 不解析命令、不处理本地化与诊断、不访问存储；业务包不引用协议类型 |

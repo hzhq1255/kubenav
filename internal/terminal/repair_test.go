@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
@@ -271,7 +272,7 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				draw := func() string {
 					diag := &layoutTTY{width: width}
-					a := app{lang: lang, console: console{lang: lang, out: diag, in: bufio.NewReader(strings.NewReader(""))},
+					a := app{lang: lang, console: console.Console{Lang: lang, Out: diag, In: bufio.NewReader(strings.NewReader(""))},
 						repairer: repairerFunc(func(context.Context, string, string) (importing.RepairPlan, error) {
 							return terminalRepairPlan{preview: preview, commit: func() error { t.Fatal("empty input committed"); return nil }}, nil
 						})}
@@ -317,7 +318,7 @@ func TestRepairErrorsAreRedacted(t *testing.T) {
 		t.Run(stage, func(t *testing.T) {
 			var diag bytes.Buffer
 			secretErr := errors.New("synthetic-error-secret\x1b[31m")
-			a := app{console: console{out: &diag, in: bufio.NewReader(strings.NewReader("y\n"))},
+			a := app{console: console.Console{Out: &diag, In: bufio.NewReader(strings.NewReader("y\n"))},
 				repairer: repairerFunc(func(context.Context, string, string) (importing.RepairPlan, error) {
 					if stage == "preview" {
 						return nil, secretErr

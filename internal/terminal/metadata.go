@@ -11,7 +11,7 @@ import (
 )
 
 func (a app) form(context string, metadata *model.Metadata, values interaction.Suggestions) error {
-	u := view.New(a.console.out, a.lang)
+	u := view.New(a.console.Out, a.lang)
 	u.Heading(a.lang.Text("Management info"))
 	u.Fields(presentation.Indent, interaction.Field("Context", context))
 	u.Note(a.lang.Text("A name is required."), presentation.Plain)
@@ -36,9 +36,9 @@ func (a app) form(context string, metadata *model.Metadata, values interaction.S
 }
 
 func (a app) field(label, old string, choices []string) (string, error) {
-	u := view.New(a.console.out, a.lang)
+	u := view.New(a.console.Out, a.lang)
 	for {
-		value, err := a.console.ask(fmt.Sprintf(a.lang.Text("%s [%s]: "), a.lang.Text(label), u.Value(old)))
+		value, err := a.console.Ask(fmt.Sprintf(a.lang.Text("%s [%s]: "), a.lang.Text(label), u.Value(old)))
 		if err != nil {
 			return "", err
 		}
@@ -53,7 +53,7 @@ func (a app) field(label, old string, choices []string) (string, error) {
 		if choices != nil && strings.HasPrefix(value, "?") {
 			for _, option := range choices {
 				if strings.Contains(strings.ToLower(option), strings.ToLower(value[1:])) {
-					fmt.Fprintln(a.console.out, presentation.Display(option))
+					fmt.Fprintln(a.console.Out, presentation.Display(option))
 				}
 			}
 			continue

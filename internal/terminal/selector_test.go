@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 )
 
@@ -63,17 +64,17 @@ func TestNumberedPickerRejectsHiddenNumbersAndKeepsExplicitID(t *testing.T) {
 	var menu bytes.Buffer
 	a := newApp(env.home, env.store)
 	a.terminal = true // 输入来自用户，但菜单写入普通 writer，触发行式回退。
-	a.console = console{in: bufio.NewReader(strings.NewReader("/api.beta.invalid\n1\n2\n")), out: &menu}
+	a.console = console.Console{In: bufio.NewReader(strings.NewReader("/api.beta.invalid\n1\n2\n")), Out: &menu}
 	got, err := a.choose("")
 	if err != nil || got.Name != "Beta" || !strings.Contains(menu.String(), "Invalid selection.") {
 		t.Fatalf("API 搜索应匹配 Beta，拒绝 Alpha 后就地重试: %+v %v\n%s", got, err, &menu)
 	}
-	a.console.in.Reset(strings.NewReader("/nothing\n" + alpha + "\n"))
+	a.console.In.Reset(strings.NewReader("/nothing\n" + alpha + "\n"))
 	got, err = a.choose("")
 	if err != nil || got.ID != alpha {
 		t.Fatalf("完整 ID 应独立于菜单过滤: ID=%q, err=%v", got.ID, err)
 	}
-	a.console.in.Reset(strings.NewReader("/nothing\n/\n1\n"))
+	a.console.In.Reset(strings.NewReader("/nothing\n/\n1\n"))
 	got, err = a.choose("")
 	if err != nil || got.ID != alpha {
 		t.Fatalf("/ 应清除搜索，恢复原编号: ID=%q, err=%v", got.ID, err)

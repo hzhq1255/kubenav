@@ -91,7 +91,7 @@ contexts:
 
 	a := testApp(env, locale.English)
 	var output bytes.Buffer
-	a.console.out = &output
+	a.console.Out = &output
 	a.out = &output
 	if err := a.executeCobra([]string{"use", entry.ID}); err != nil {
 		t.Fatal(err)

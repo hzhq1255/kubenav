@@ -15,12 +15,12 @@ import (
 )
 
 func (a app) sourcePrompt() (importing.ImportSource, error) {
-	u := view.New(a.console.out, a.lang)
+	u := view.New(a.console.Out, a.lang)
 	u.Heading(a.lang.Text("Import source"))
 	for i, label := range []string{"Local kubeconfig file", "Legacy ~/.kube/config-* files", "SSH host"} {
 		fmt.Fprintf(u.Out, "  %d. %s\n", i+1, a.lang.Text(label))
 	}
-	answer, err := a.console.ask(a.lang.Text("Enter a number (q or Enter to cancel): "))
+	answer, err := a.console.Ask(a.lang.Text("Enter a number (q or Enter to cancel): "))
 	if err != nil {
 		return importing.ImportSource{}, err
 	}
@@ -37,9 +37,9 @@ func (a app) sourcePrompt() (importing.ImportSource, error) {
 	default:
 		return importing.ImportSource{}, errors.New("unknown source")
 	}
-	ask := a.console.ask
+	ask := a.console.Ask
 	if kind == importing.LocalFile {
-		ask = a.askLocalImportPath
+		ask = func(prompt string) (string, error) { return a.console.AskLocalImportPath(a.stdin, a.terminal, prompt) }
 	}
 	return interaction.ReadImportSource(kind, a.lang, ask)
 }
@@ -63,7 +63,7 @@ func importContextOptions(lang locale.Language, contexts []importing.SourceConte
 }
 
 func (a app) chooseContexts(source string, contexts []importing.SourceContext) ([]string, error) {
-	u := view.New(a.console.out, a.lang)
+	u := view.New(a.console.Out, a.lang)
 	u.Heading(a.lang.Text("Select contexts"))
 	u.Fields(presentation.Indent, interaction.Field("Source", source))
 	defaultChoice := ""
@@ -86,7 +86,7 @@ func (a app) chooseContexts(source string, contexts []importing.SourceContext) (
 	if defaultChoice != "" {
 		u.Note(a.lang.Text("* = source current context"), presentation.Plain)
 	}
-	answer, err := a.console.ask(fmt.Sprintf(a.lang.Text("Contexts (comma-separated numbers, all, q; default %s): "), defaultChoice))
+	answer, err := a.console.Ask(fmt.Sprintf(a.lang.Text("Contexts (comma-separated numbers, all, q; default %s): "), defaultChoice))
 	if err != nil {
 		return nil, err
 	}

@@ -54,7 +54,7 @@ func (a app) cobraRoot() *cobra.Command {
 	root := commands.NewRoot(commands.Options{
 		Use: use.Options{
 			Runtime: a.runtime, Switcher: a.environment, Choose: a.chooseTarget,
-			Notice: a.switchNotice, Local: a.local, Lang: a.lang, Out: a.out, ErrOut: a.console.out,
+			Notice: a.switchNotice, Local: a.local, Lang: a.lang, Out: a.out, ErrOut: a.console.Out,
 		},
 		NS: ns.Options{
 			Runtime: a.runtime, Switcher: a.namespaces,
@@ -67,25 +67,25 @@ func (a app) cobraRoot() *cobra.Command {
 		Current: current.Options{Reader: a.environment, Out: a.out, Lang: a.lang},
 		Edit: edit.Options{
 			Directory: a.directory, Lang: a.lang, Choose: a.chooseWithTitle, Form: a.form,
-			Out: a.out, ErrOut: a.console.out, Confirm: a.console.confirm,
+			Out: a.out, ErrOut: a.console.Out, Confirm: a.console.Confirm,
 		},
 		Remove: rm.Options{
 			Lang: a.lang, Choose: a.choose, Planner: a.environment,
-			Out: a.out, ErrOut: a.console.out, Confirm: a.console.confirm,
+			Out: a.out, ErrOut: a.console.Out, Confirm: a.console.Confirm,
 		},
 		Import: importcmd.Options{
 			Planner: a.importer, Lang: a.lang, Source: a.sourcePrompt,
-			Collect: a.collectCLIImport, Form: a.form, Confirm: a.console.confirm, ErrOut: a.console.out,
+			Collect: a.collectCLIImport, Form: a.form, Confirm: a.console.Confirm, ErrOut: a.console.Out,
 		},
 		Probe: a.probeOptions(),
 		Repair: repair.Options{
-			Repairer: a.repairer, Lang: a.lang, Out: a.out, ErrOut: a.console.out,
-			Confirm: a.console.confirm,
+			Repairer: a.repairer, Lang: a.lang, Out: a.out, ErrOut: a.console.Out,
+			Confirm: a.console.Confirm,
 		},
 		Backup: backupcmd.Options{Exporter: a.transfer, Out: a.out, Lang: a.lang},
 		Restore: restore.Options{
-			Restorer: a.transfer, Lang: a.lang, Out: a.out, ErrOut: a.console.out,
-			Confirm: a.console.confirm,
+			Restorer: a.transfer, Lang: a.lang, Out: a.out, ErrOut: a.console.Out,
+			Confirm: a.console.Confirm,
 		},
 		List: ls.Options{
 			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
@@ -95,9 +95,9 @@ func (a app) cobraRoot() *cobra.Command {
 			Exact: a.exact, Choose: a.choose,
 		},
 	})
-	root.SetIn(a.console.in)
+	root.SetIn(a.console.In)
 	root.SetOut(a.out)
-	root.SetErr(a.console.out)
+	root.SetErr(a.console.Out)
 	for name, spec := range schemaCommands {
 		commands.Find(root, name).Flags().Bool("schema", false, spec.help)
 	}
