@@ -121,3 +121,9 @@
 ### B5 本地验收
 
 `COVERAGE_BASE=b7389d8 make test race coverage` 通过，首轮变更块 88.89%。补测缺失 context 和损坏 CA 在探测和命名空间列表中的错误分类后，定向 Race、`make check` 与完整 `make coverage` 通过。最终批次 `batch-20261228T085752Z-ic6i0ur4`，E2E 15/15，跳过 0，含 `probe-loopback`。差异文件与候选代码一致。综合 91.36%、Go 89.92%、存储 87.14%、变更块 91.45%。E2E 语句 72.44%，较 B4 同机高 0.03 个百分点，仍低于 75% 目标。工具未匹配自动回退基线。本地架构自查 P0/P1 为 0。
+
+### B5 提交后独立评审与截止时间修复
+
+独立 general 代理只读复核 `b7389d8..3286abe`，P0/P1 为 0。独立复跑四包定向 Race、依赖和文档检查，核对 `probe-loopback` 产物。P3 延续 E2E 覆盖率跟踪；P2 指出父上下文在批次最后一项到期时会丢失批次错误。
+
+`TestBatchDeadlineDuringLastEntry` 先复现 `calls=[b c] err=<nil>`。批次改为匹配调用方 `ctx.Err()`，不把单项网络超时等同于调用方终止。覆盖最后一项请求未完成及已完成等待保存两种情况。`go test ./internal/probe -cover -count=3`、探测和终端定向 Race 及 `make check` 通过。覆盖率复验再次触发 B4 假 SSH 超时，测试夹具单独处理。

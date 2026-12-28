@@ -12,9 +12,9 @@ import (
 )
 
 type batchReader struct {
-	calls  []string
-	cancel context.CancelFunc
-	status string
+	calls      []string
+	endRequest func()
+	status     string
 }
 
 func (r *batchReader) ProbeEntry(ctx context.Context, id string, timeout time.Duration) (kube.Result, error) {
@@ -23,17 +23,40 @@ func (r *batchReader) ProbeEntry(ctx context.Context, id string, timeout time.Du
 		return kube.Result{}, ErrConfigChanged
 	}
 	if id == "c" {
-		r.cancel()
+		r.endRequest()
 		return kube.Result{Status: r.status}, ctx.Err()
 	}
 	return kube.Result{Status: kube.Available}, nil
+}
+
+func TestBatchDeadlineDuringLastEntry(t *testing.T) {
+	for _, status := range []string{"", kube.Available} {
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		// 在最后一项请求或等待保存时，由调用方的截止时间终止本次操作。
+		reader := &batchReader{endRequest: func() { <-ctx.Done() }, status: status}
+		rows, err := Batch(ctx, reader, []model.Entry{{ID: "b"}, {ID: "c"}}, time.Second)
+		cancel()
+		if !errors.Is(err, context.DeadlineExceeded) || !slices.Equal(reader.calls, []string{"b", "c"}) {
+			t.Fatalf("最后一项超时未传回批次: calls=%v err=%v", reader.calls, err)
+		}
+		if len(rows) == 0 || rows[0].ID != "b" || rows[0].Err != nil {
+			t.Fatal("超时前的结果丢失")
+		}
+		if status == "" {
+			if len(rows) != 1 {
+				t.Fatal("请求超时不应追加空响应")
+			}
+		} else if len(rows) != 2 || rows[1].ID != "c" || rows[1].Status != status || !errors.Is(rows[1].Err, context.DeadlineExceeded) {
+			t.Fatal("保存超时应保留响应和超时错误")
+		}
+	}
 }
 
 func TestBatchKeepsCompletedResultsInOrder(t *testing.T) {
 	targets := []model.Entry{{ID: "a"}, {ID: "b", Name: "second"}, {ID: "c"}, {ID: "d"}}
 	for _, status := range []string{"", kube.Available} {
 		ctx, cancel := context.WithCancel(t.Context())
-		reader := &batchReader{cancel: cancel, status: status}
+		reader := &batchReader{endRequest: cancel, status: status}
 		rows, err := Batch(ctx, reader, targets, time.Second)
 		cancel()
 		if !errors.Is(err, context.Canceled) || !slices.Equal(reader.calls, []string{"a", "b", "c"}) {

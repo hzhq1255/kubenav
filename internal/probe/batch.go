@@ -26,15 +26,16 @@ func Batch(ctx context.Context, reader EntryProber, targets []model.Entry, timeo
 			return rows, err
 		}
 		result, err := reader.ProbeEntry(ctx, item.ID, timeout)
-		// 网络请求中途取消没有结果；等待保存时取消仍有完整响应。
-		cancelled := errors.Is(err, context.Canceled) && ctx.Err() != nil
-		if !cancelled || result.Status != "" {
+		// 仅调用方取消或超时会中止批次；保存时终止仍保留完整响应。
+		cause := ctx.Err()
+		stopped := cause != nil && errors.Is(err, cause)
+		if !stopped || result.Status != "" {
 			rows = append(rows, BatchItem{
 				ProbeResult: ProbeResult{ID: item.ID, Name: item.Name, Result: result},
 				Err:         err,
 			})
 		}
-		if cancelled {
+		if stopped {
 			return rows, err
 		}
 	}
