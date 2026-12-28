@@ -298,6 +298,37 @@ func TestNamespacePickerCancelDuringRefresh(t *testing.T) {
 	}
 }
 
+func TestNamespacePickerRefreshErrorKeepsLocalResults(t *testing.T) {
+	a := namespaceFixture{lang: locale.English, namespaces: fakeNamespaces{
+		localCandidates: func(string) (activation.NamespaceCandidates, error) {
+			return activation.NamespaceCandidates{Names: []string{"local-only"}}, nil
+		},
+		candidatesContext: func(context.Context, string, time.Duration) (activation.NamespaceCandidates, error) {
+			return activation.NamespaceCandidates{Online: true, Names: []string{"discard-me"}}, errors.New("private error")
+		},
+	}}
+	p := simulateNamespacePicker(t, a, "")
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case frame := <-p.frames:
+			if strings.Contains(frame, "private error") || strings.Contains(frame, "discard-me") {
+				t.Fatalf("刷新失败时展示了错误详情或无效候选：%s", frame)
+			}
+			if strings.Contains(frame, "Server namespaces unavailable; showing local candidates.") {
+				p.press(t, tcell.KeyEnter)
+			}
+		case got := <-p.done:
+			if got.err != nil || got.name != "local-only" {
+				t.Fatalf("刷新失败后应仍可选择本地候选：%+v", got)
+			}
+			return
+		case <-deadline:
+			t.Fatal("未显示刷新失败提示或无法确认本地候选")
+		}
+	}
+}
+
 func TestNamespacePickerOfflineRefreshKeepsLocalResults(t *testing.T) {
 	a := namespaceFixture{lang: locale.SimplifiedChinese, namespaces: fakeNamespaces{
 		localCandidates: func(string) (activation.NamespaceCandidates, error) {
