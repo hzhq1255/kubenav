@@ -189,3 +189,11 @@
 `terminalUI` 只保留全屏所需接口和设置。探测使用 `probe.EntryProber`，会话仅暴露 `Scope()`，SSH 交接仍在操作时检查终端及前台进程组。界面共用探测诊断和切换提示。规模检查退出 2，`terminal` 40 个生产文件、8,376 行；全屏包及其测试继续由 C1 迁移。回退时一起恢复构造入口、共享函数和测试调用，无数据转换。
 
 `make check` 和 `COVERAGE_BASE=4509acf make test race coverage` 通过。批次 `batch-20261228T094926Z-8y2b5xa0` 基于 `4509acf` 加工作区差异执行，覆盖率差异文件与候选代码逐字节一致。E2E 15/15，跳过 0。综合 91.42%、Go 90.00%、存储 87.14%、变更块 91.38%。E2E 语句 72.50%，低于 75% 目标；工具未匹配自动回退基线。
+
+### C1c 提交后独立评审
+
+独立 general 代理复核 `4509acf..10ee5ff`，P0/P1 为 0，允许继续。代理复跑终端及探测定向测试、依赖、文档和规模检查，核对测试清单、E2E 产物及覆盖率差异与提交一致。P3 为规模口径：`scope.py --worktree` 退出 2，报告工作区存量超限；`scope.py --from 4509acf --head 10ee5ff` 退出 0，生产增删 109 行，无新增触发项。
+
+P2 为缺少 SSH 交接资格动态变化的回归。`TestTUIRechecksSSHForegroundForEachRead` 用同一个全屏实例依次模拟本地读取、后台 SSH、前台 SSH、退回后台 SSH 和本地读取。逐次核对是否注入交接回调、读取次数和前台判断次数，不实际连接 SSH。
+
+新测试与 `TestTUISSH*`、`TestSSHChoiceCancellation` 定向 Race 两轮及 `make check` 通过。此次仅补特征测试和评审记录，生产实现未变，未重新采集完整覆盖率。
