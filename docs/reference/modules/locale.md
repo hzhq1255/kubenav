@@ -1,10 +1,10 @@
 # `internal/common/locale`
 
-> 核对基准：2026-12-28 / 0.6.0 E1r 语言偏好
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
 ## 职责
 
-CLI 和全屏界面共享语言选择与人读翻译。[settings](settings.md) 读取偏好并调用 `Select`，[终端层](terminal.md) 决定何时加载并选择输出流。
+CLI 和全屏界面共享语言选择与人读翻译。[settings](settings.md) 读取偏好并调用 `Select`，[命令根包](commands.md) 决定何时加载并选择输出流。
 
 ## 边界与不变量
 
@@ -26,7 +26,7 @@ CLI 和全屏界面共享语言选择与人读翻译。[settings](settings.md) �
 
 ## 验证
 
-`go test ./internal/common/locale ./internal/terminal -run 'Language|Translation|Chinese|ProbeDiagnostic' -count=1`
+`go test ./internal/common/locale ./internal/commands -run 'Language|Translation|Chinese|ProbeDiagnostic' -count=1`
 
 ## 相关文档
 

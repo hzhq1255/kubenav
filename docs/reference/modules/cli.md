@@ -1,6 +1,6 @@
 # `internal/cli`
 
-> 核对基准：2026-12-28 / 0.6.0 D1b 根注册与目录命令
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
 ## 职责
 
@@ -18,4 +18,4 @@
 
 ## 验证
 
-`go test ./internal/commands/... ./internal/terminal -run 'Cobra|Machine|Schema|Output' -count=1`，覆盖重复选项、位置参数、非法格式和离线请求。
+`go test ./internal/commands/... -run 'Cobra|Machine|Schema|Output' -count=1`，覆盖重复选项、位置参数、非法格式和离线请求。

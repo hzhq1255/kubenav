@@ -1,8 +1,8 @@
 # CLI 选择器
 
-> 核对基准：2026-12-28 / 0.6.0 E1u 选择器入口
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
-`internal/cli/selector` 负责 CLI 内联屏幕与编号菜单。[终端](terminal.md)为 `Picker` 提供控制台、输入终端标志和候选来源。仅当输入和提示流均为终端且 `TERM != dumb` 时尝试屏幕选择，否则直接使用编号菜单。尝试屏幕后只有 `ErrUnavailable` 触发编号回退。取消选择返回 `interaction.ErrCancelled`，不再打开菜单。两种方式均不占用 stdout。
+`internal/cli/selector` 负责 CLI 内联屏幕与编号菜单。[命令根包](commands.md)为 `Picker` 提供控制台、输入终端标志和候选来源。仅当输入和提示流均为终端且 `TERM != dumb` 时尝试屏幕选择，否则直接使用编号菜单。尝试屏幕后只有 `ErrUnavailable` 触发编号回退。取消选择返回 `interaction.ErrCancelled`，不再打开菜单。两种方式均不占用 stdout。
 
 ## 环境选择
 
@@ -21,4 +21,4 @@
 
 ## 验证
 
-`go test -race ./internal/cli/selector ./internal/terminal -run 'Selector|Picker|Namespace|Numbered'` 覆盖模拟屏幕、视觉基线、粘贴与取消、异步刷新、编号回退和同名条目 API 路径脱敏。
+`go test -race ./internal/cli/selector ./internal/commands -run 'Selector|Picker|Namespace|Numbered'` 覆盖模拟屏幕、视觉基线、粘贴与取消、异步刷新、编号回退和同名条目 API 路径脱敏。

@@ -1,8 +1,8 @@
 # CLI 子进程
 
-> 核对基准：2026-12-28 / 0.6.0 E1s 子进程适配
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
-[终端](terminal.md)向 [shell](../cli/shell.md) 和 [run](../cli/run.md) 注入同一个 `process.Launcher.Launch`。选择菜单只读取选择行，子进程接收原始标准输入、输出和错误流。
+[命令根包](commands.md)向 [shell](../cli/shell.md) 和 [run](../cli/run.md) 注入同一个 `process.Launcher.Launch`。选择菜单只读取选择行，子进程接收原始标准输入、输出和错误流。
 
 ## 启动与回收
 
@@ -15,4 +15,4 @@
 
 新建交互式 shell 要求输入为终端且错误流位于前台。登记成功后提示进入，等待结束后提示返回。子进程可在进入提示前输出。无法取得终端状态或启用 `TOSTOP` 时跳过提示；写提示期间仅在当前线程屏蔽 `SIGTTOU`，写完恢复原掩码。
 
-`go test -race ./internal/cli/process ./internal/terminal -run 'Launch|Shell|Run|Child|Session|Signal'` 验证线程掩码、标准流、状态和清理。实际交互与插件行为另见[测试规范](../../testing.md)。
+`go test -race ./internal/cli/process ./internal/commands -run 'Launch|Shell|Run|Child|Session|Signal'` 验证线程掩码、标准流、状态和清理。实际交互与插件行为另见[测试规范](../../testing.md)。

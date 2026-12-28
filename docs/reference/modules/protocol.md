@@ -1,10 +1,10 @@
 # `internal/protocol`
 
-> 核对基准：2026-12-28 / 0.6.0 E1o 离线 Schema
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
 ## 职责
 
-把业务结果转换为四个查询命令的机器输出，统一编码和离线 Schema。[commands](commands.md) 注册选项并识别离线请求，[terminal](terminal.md) 绑定标准流并处理退出码。
+把业务结果转换为四个查询命令的机器输出，统一编码和离线 Schema。[commands](commands.md) 注册选项、识别离线请求、绑定标准流并处理退出码。
 
 ## 接口与边界
 
@@ -22,4 +22,4 @@
 
 ## 验证
 
-`go test ./internal/protocol ./internal/terminal -run 'Schema|Machine|Output|Probe|GlobalDefault' -count=1`。使用旧版和候选二进制在相同临时库中对照四份 Schema、JSON/YAML、标准错误和退出码。
+`go test ./internal/protocol ./internal/commands -run 'Schema|Machine|Output|Probe|GlobalDefault' -count=1`。使用旧版和候选二进制在相同临时库中对照四份 Schema、JSON/YAML、标准错误和退出码。

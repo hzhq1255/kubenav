@@ -1,6 +1,6 @@
 # 版本与发布
 
-> 核对基准：2026-12-28 / 0.6.0 C1a 共享语言、字格和路径处理
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
 KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`，标签格式为 `vMAJOR.MINOR.PATCH`。本文规定版本判定、更新日志和发布流程。
 
@@ -121,7 +121,7 @@ python3 .agents/skills/docs-maintenance/scripts/release_diff.py --from "$prev"
 
 | 变更区域 | 至少更新 |
 | --- | --- |
-| `internal/terminal` 的 CLI 参数、输出、选择器或 TUI | `docs/reference/cli/*`；界面规则变化同步 `docs/design.md` |
+| `internal/commands`、`internal/cli` 或 `internal/tui` 的交互与输出 | `docs/reference/cli/*`；界面规则变化同步 `docs/design.md` |
 | `internal/activation`、`internal/probe`、`internal/importing`、`internal/environment`、`internal/storage`、`internal/kube`、`internal/backup`、`internal/common/*` | `docs/architecture.md` 和对应 `docs/reference/modules/*` |
 | 用户使用方式或新增场景 | `docs/guides/*` |
 | 新增、删除命令、模块或页面 | `docs/reference/README.md`、`docs/README.md`、索引和相对链接 |

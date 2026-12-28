@@ -1,6 +1,6 @@
 # `internal/environment`
 
-> 核对基准：2026-12-28 / 0.6.0 B5 探测与连接
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
 目录读模型、搜索筛选和按 ID 的管理信息更新。`ls`、`show` 和 `edit` 共用这里的条目描述、候选规则和写入前复核。
 
@@ -25,7 +25,7 @@
 - **只读视图不接管。** `Catalog` 和 `Item` 用 `environment.InspectCurrent` 读取当前文件；`Item.ViewedDigest` 标识展示时的文件内容，不会覆盖目录摘要。配置问题放在 `Item.ConfigProblem`，读模型仍返回该条目。写入路径才使用 `environment.Reconcile`。
 - **状态优先级固定。** `Item.Status()` 依次返回：配置问题 → `invalid config`；无探测记录 → `not probed`；否则为历史 `Probe.Status`。当前配置问题不写成一次历史探测，二者在 `Item` 中分字段保留。
 - **可用性只用于人读列表。** `Item.Availability(now)` 优先把配置问题判为不可用。`ViewedDigest` 与目录摘要不同、时间缺失、在未来或已满 24 小时均返回未知，其余返回最近一次整体结论。调用方为同一份列表传入同一时刻；不修改历史，不参与 `--status` 筛选。
-- **读模型是数据，不是界面。** `Item` 暴露 `Server`、`Cluster`、`User`、`Namespace`、`Dependencies`、`ConfigProblem` 和 `NamespaceImplicit`；列选择、断点、颜色、字段顺序和中英文措辞属于 `internal/terminal`。CLI `show` 和 TUI 详情使用的 `entryDetails` 也在终端层从 `Item` 生成，本包不返回该视图类型。
+- **读模型是数据，不是界面。** `Item` 暴露 `Server`、`Cluster`、`User`、`Namespace`、`Dependencies`、`ConfigProblem` 和 `NamespaceImplicit`；列选择、断点、颜色、字段顺序和中英文措辞属于界面层。CLI `show` 和 TUI 详情使用 `interaction.EntryDetails` 从 `Item` 生成，本包不返回该视图类型。
 - **列表顺序稳定。** `Catalog` 按显示名称的忽略大小写值稳定排序；`Candidates` 不重排。
 - **候选规则分层。** 查询为空返回全部；ID 完全匹配优先；名称忽略大小写完全匹配返回全部同名项；否则退回 `Filter{Query: query}.Apply`。`Filter` 是值对象，`Apply` 先按分组、状态、命名空间和 context 做忽略大小写的精确匹配，再要求每个标签都能忽略大小写命中条目标签（空标签跳过），最后要求每个搜索词按顺序模糊命中 `matches`。所有条件按 AND 组合，返回新切片且不改变原顺序。
 - **搜索是可预测的子序列匹配。** `matches` 把每个搜索词在 `ID`、`Name`、`Group` 和 `Tags` 中做忽略大小写的顺序子序列匹配；不搜索 `Context`、`Description`、`Server` 或 `Source`。交互选择器展示的额外可搜索列属于终端层，不是本规则。
@@ -90,7 +90,7 @@
 
 - `go test ./internal/environment -count=1`
 - 覆盖：空库、配置问题与历史探测并存、同名候选、ID 精确匹配、分组/标签/命名空间/context/状态筛选、编辑无变化、编辑后条目消失或元数据变化
-- 60/80/120 列的显示断言在 `internal/terminal` 的列表和选择器测试中验证，不在本包重复
+- 60/80/120 列的显示断言在 `internal/commands/ls` 和 `internal/cli/selector` 的布局测试中验证，不在本包重复
 - `go test ./internal/storage -run Adopt -count=1`
 - 覆盖结构有效的外部修改、损坏文件、context 不匹配、接管摘要与磁盘不一致
 - 跨包路径在 `internal/activation`、`internal/environment`、`internal/probe` 和 `internal/importing` 的测试中验证
@@ -102,4 +102,4 @@
 - [环境模型](model.md)
 - [`internal/storage`](storage.md)
 - [`internal/kube`](kube.md)
-- [`internal/terminal`](terminal.md)
+- [`internal/commands`](commands.md)

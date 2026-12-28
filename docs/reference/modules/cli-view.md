@@ -1,6 +1,6 @@
 # `internal/cli/view`
 
-> 核对基准：2026-12-28 / 0.6.0 E1p 帮助与补全元数据
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
 ## 职责
 
@@ -17,4 +17,4 @@
 
 ## 验证
 
-`go test ./internal/cli/view ./internal/terminal -run 'Preview|ColorEnabled|CLIViews|Layout|TerminalWidths'`。改动排版时对照 60、80、120 列及中英文、非交互、禁色和 `TERM=dumb` 输出。
+`go test ./internal/cli/view ./internal/commands -run 'Preview|ColorEnabled|CLIViews|Layout|TerminalWidths'`。改动排版时对照 60、80、120 列及中英文、非交互、禁色和 `TERM=dumb` 输出。

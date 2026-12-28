@@ -1,6 +1,6 @@
 # `internal/importing`
 
-> 核对基准：2026-12-28 / 0.6.0 B4 导入与刷新
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
 导入来源读取、单 context 转换、预览规划、按稳定 ID 刷新和提交。`import` 与 TUI 来源刷新共用这一套流程；SSH 读取也在这里实现。
 
@@ -72,7 +72,7 @@
 - `go test ./internal/importing -count=1`
 - 覆盖：本地/旧文件/SSH 来源、重复摘要、同批重复、来源变化未刷新、刷新保留 ID 和管理信息并清空探测、预览后目录变化、无效 context、相对引用、SSH 超时与取消
 - SSH 测试使用假客户端或本机脚本，不连接真实远端
-- 跨入口一致性在 `internal/terminal/import_test.go` 和 TUI 预览测试中验证
+- 跨入口一致性在 `internal/commands/import_test.go` 和 TUI 预览测试中验证
 
 ## 相关文档
 
@@ -81,4 +81,4 @@
 - [环境模型](model.md)
 - [`internal/kube`](kube.md)
 - [`internal/environment`](environment.md)
-- [`internal/terminal`](terminal.md)
+- [`internal/commands`](commands.md)

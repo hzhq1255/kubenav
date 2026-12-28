@@ -1,6 +1,6 @@
 # `internal/presentation`
 
-> 核对基准：2026-12-28 / 0.6.0 C1 全屏管理
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
 ## 职责
 
@@ -20,8 +20,8 @@ CLI 和全屏界面共用提示、显示文本处理和本地路径补全。各�
 
 ## 验证
 
-`go test -race ./internal/presentation ./internal/terminal ./internal/tui -run 'SharedPath|LocalImportPath|CLIImportPath' -count=1`
+`go test -race ./internal/presentation ./internal/commands ./internal/tui -run 'SharedPath|LocalImportPath|CLIImportPath' -count=1`
 
 ## 相关文档
 
-[终端层](terminal.md) · [字格与折行](render.md) · [界面设计规范](../../design.md)
+[命令根包](commands.md) · [字格与折行](render.md) · [界面设计规范](../../design.md)

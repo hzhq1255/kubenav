@@ -1,8 +1,8 @@
 # CLI 控制台
 
-> 核对基准：2026-12-28 / 0.6.0 E1t SSH 交接
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
-`internal/cli/console` 处理 CLI 的行式输入和导入路径编辑。[终端](terminal.md)传入缓冲输入、提示流和语言。业务命令决定何时提问、确认或提交。
+`internal/cli/console` 处理 CLI 的行式输入和导入路径编辑。[命令根包](commands.md)传入缓冲输入、提示流和语言。业务命令决定何时提问、确认或提交。
 
 ## 行式输入
 
@@ -30,4 +30,4 @@
 
 ## 验证
 
-`go test -race ./internal/cli/console ./internal/terminal -run 'Form|Edit|Path|Import|Confirm|Shell|SSH'` 覆盖表单候选、行式回退、双语确认、输入预读、粘贴、取消和共享扫描名额。终端模式恢复另用前台伪终端核对。
+`go test -race ./internal/cli/console ./internal/commands -run 'Form|Edit|Path|Import|Confirm|Shell|SSH'` 覆盖表单候选、行式回退、双语确认、输入预读、粘贴、取消和共享扫描名额。终端模式恢复另用前台伪终端核对。

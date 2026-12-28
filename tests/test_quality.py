@@ -88,8 +88,10 @@ class QualityTests(unittest.TestCase):
             ("settings", prefix + "common/localfs", 0),
             ("settings", prefix + "commands", 1),
             ("settings", prefix + "activation", 1),
-            ("terminal", prefix + "settings", 0),
-            ("terminal", prefix + "wiring", 0),
+            ("commands", prefix + "settings", 0),
+            ("commands", prefix + "wiring", 0),
+            ("terminal", prefix + "settings", 1),
+            ("terminal", prefix + "wiring", 1),
             ("terminal", prefix + "storage", 1),
             ("wiring", prefix + "storage", 0),
             ("wiring", prefix + "activation", 0),
@@ -98,7 +100,7 @@ class QualityTests(unittest.TestCase):
             ("wiring", prefix + "cli", 1),
             ("commands/use", prefix + "wiring", 1),
             ("activation", prefix + "wiring", 1),
-            ("commands", prefix + "settings", 1),
+            ("commands/use", prefix + "settings", 1),
             ("common/render", prefix + "kube", 1),
             ("common/locale", prefix + "kube", 0),
             ("common/locale", prefix + "probe", 1),
@@ -106,8 +108,8 @@ class QualityTests(unittest.TestCase):
             ("activation", prefix + "common/localfs", 0),
             ("activation", prefix + "common/render", 1),
             ("probe", prefix + "common/locale", 1),
-            ("terminal", prefix + "common/render", 0),
-            ("terminal", prefix + "presentation", 0),
+            ("commands", prefix + "common/render", 0),
+            ("commands", prefix + "presentation", 0),
             ("tui", prefix + "presentation", 0),
             ("presentation", prefix + "common/render", 0),
             ("presentation", prefix + "common/locale", 0),
@@ -121,7 +123,7 @@ class QualityTests(unittest.TestCase):
             ("tui/dialog", prefix + "commands/import", 1),
             ("tui", prefix + "importing", 0),
             ("tui", prefix + "interaction", 0),
-            ("terminal", prefix + "tui", 0),
+            ("commands", prefix + "commands/tui", 0),
             ("commands/tui", prefix + "tui", 0),
             ("commands", prefix + "tui", 1),
             ("commands/use", prefix + "tui", 1),
@@ -158,7 +160,7 @@ class QualityTests(unittest.TestCase):
             ("cli/view", prefix + "environment", 1),
             ("commands/ls", prefix + "cli/view", 0),
             ("tui", prefix + "cli/view", 1),
-            ("terminal", prefix + "cli/selector", 0),
+            ("commands", prefix + "cli/selector", 0),
             ("cli/selector", prefix + "environment", 0),
             ("cli/selector", prefix + "activation", 0),
             ("cli/selector", prefix + "kube", 0),
@@ -175,7 +177,7 @@ class QualityTests(unittest.TestCase):
             ("cli/selector", prefix + "cli/console", 0),
             ("cli/selector", prefix + "cli", 1),
             ("tui", prefix + "cli/selector", 1),
-            ("terminal", prefix + "cli/console", 0),
+            ("commands", prefix + "cli/console", 0),
             ("cli/process", prefix + "activation", 0),
             ("cli/process", prefix + "cli/view", 0),
             ("cli/process", prefix + "cli/console", 1),
@@ -265,10 +267,18 @@ class QualityTests(unittest.TestCase):
             ("environment", prefix + "probe", 1),
             ("activation", prefix + "probe", 1),
             ("terminal", "modernc.org/sqlite", 1),
+            ("commands", "modernc.org/sqlite", 1),
         ]:
             with self.subTest(pkg=pkg, dep=dep), redirect_stderr(io.StringIO()), \
                     patch.object(boundaries, "go_list", return_value={prefix + pkg: [dep]}):
                 self.assertEqual(boundaries.main(), status)
+
+    def test_main_only_imports_command_root(self):
+        main = boundaries.MODULE + "/cmd/kubenav"
+        for dep in ("commands", "commands/use", "terminal", "storage", "wiring"):
+            with self.subTest(dep=dep):
+                self.assertEqual(boundaries.forbidden(main, [boundaries.INTERNAL + dep]),
+                                 [] if dep == "commands" else [boundaries.INTERNAL + dep])
 
     def test_coverage_exit_and_regression(self):
         with tempfile.TemporaryDirectory() as tmp:

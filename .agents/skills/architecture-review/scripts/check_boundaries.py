@@ -58,12 +58,12 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     if local == "internal/settings":
         allowed = ("common/locale", "common/localfs", "storage")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
-    if local != "internal/terminal" and hit(INTERNAL + "settings"):
+    if local != "internal/commands" and hit(INTERNAL + "settings"):
         bad.append(INTERNAL + "settings")
     if local == "internal/wiring":
         allowed = ("activation", "backup", "environment", "environment/model", "importing", "probe", "storage")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
-    if local != "internal/terminal" and hit(INTERNAL + "wiring"):
+    if local != "internal/commands" and hit(INTERNAL + "wiring"):
         bad.append(INTERNAL + "wiring")
     if local == "internal/terminal" and hit(INTERNAL + "storage"):
         bad.append(INTERNAL + "storage")
@@ -122,14 +122,14 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
         ui = ("presentation", "interaction", "protocol", "tui", "cli", "commands", "common/locale", "common/render")
         bad += [INTERNAL + target for target in ui if hit(INTERNAL + target)]
 
-    # 只有 cmd 可以依赖 terminal。
-    if local != "cmd/kubenav" and hit(MODULE + "/internal/terminal"):
+    # 禁止重新引入旧终端入口。
+    if hit(MODULE + "/internal/terminal"):
         bad.append(MODULE + "/internal/terminal")
 
     # cmd 只做入口组装。
     if local == "cmd/kubenav":
         for imp in imports:
-            if imp.startswith(INTERNAL) and imp != MODULE + "/internal/terminal":
+            if imp.startswith(INTERNAL) and imp != INTERNAL + "commands":
                 bad.append(imp)
 
     return sorted(set(bad))

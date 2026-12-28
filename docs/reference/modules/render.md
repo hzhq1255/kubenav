@@ -1,6 +1,6 @@
 # `internal/common/render`
 
-> 核对基准：2026-12-28 / 0.6.0 C1a 共享语言、字格和路径处理
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
 ## 职责
 
@@ -24,8 +24,8 @@
 
 ## 验证
 
-`go test ./internal/common/render ./internal/terminal -run 'Cell|Clip|Width|Layout|Picker' -count=1`
+`go test ./internal/common/render ./internal/commands -run 'Cell|Clip|Width|Layout|Picker' -count=1`
 
 ## 相关文档
 
-[终端界面设计规范](../../design.md) · [终端层](terminal.md)
+[终端界面设计规范](../../design.md) · [命令根包](commands.md)

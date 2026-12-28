@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-29 / 0.6.0 E1z 用例组装
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -21,8 +21,7 @@ KubeNav 的核心域是**受管 context 的生命周期**。条目用稳定 ID �
 ```mermaid
 flowchart TB
     user["用户 / 脚本"] --> main["cmd/kubenav/main.go"]
-    main --> terminal["terminal：CLI 与依赖组装"]
-    terminal --> commands["commands：根注册和分派"]
+    main --> commands["commands：组装、注册和分派"]
     cli["cli：命令声明与格式解析"]
     commands --> catalogCommands["commands/ls、commands/show"]
     commands --> currentCommand["commands/current"]
@@ -31,8 +30,7 @@ flowchart TB
     commands --> rmCommand["commands/rm"]
     commands --> repairCommand["commands/repair"]
     commands --> useCommand["commands/use"]
-    terminal --> useCommand
-    terminal --> zshCommand["commands/zsh：快捷入口和条目补全"]
+    commands --> zshCommand["commands/zsh：快捷入口和条目补全"]
     zshCommand --> activation
     zshCommand --> model
     zshCommand --> cli
@@ -46,17 +44,13 @@ flowchart TB
     useCommand --> presentation
     useCommand --> kube
     commands --> nsCommand["commands/ns"]
-    terminal --> nsCommand
     nsCommand --> activation
     nsCommand --> cli
     nsCommand --> cliView
     nsCommand --> locale
     nsCommand --> presentation
     commands --> processCommands["commands/shell、commands/run"]
-    terminal --> processCommands
-    terminal --> launcher["cli/process：隔离进程适配"]
-    commands --> launcher
-    commands --> interaction
+    commands --> launcher["cli/process：隔离进程适配"]
     launcher --> activation
     launcher --> cliView
     launcher --> interaction
@@ -72,7 +66,6 @@ flowchart TB
     tuiCommand --> presentation
     tuiCommand --> tui
     commands --> probeCommand["commands/probe"]
-    terminal --> probeCommand
     probeCommand --> cli
     probeCommand --> cliView
     probeCommand --> render
@@ -85,7 +78,6 @@ flowchart TB
     probeCommand --> kube
     probeCommand --> protocol
     commands --> importCommand["commands/import"]
-    terminal --> importCommand
     importCommand --> importing
     importCommand --> model
     importCommand --> cli
@@ -94,7 +86,6 @@ flowchart TB
     importCommand --> interaction
     importCommand --> locale
     importCommand --> presentation
-    terminal --> repairCommand
     repairCommand --> importing
     repairCommand --> cli
     repairCommand --> cliView
@@ -102,15 +93,12 @@ flowchart TB
     repairCommand --> interaction
     repairCommand --> locale
     commands --> transferCommands["commands/backup、commands/restore"]
-    terminal --> transferCommands
     transferCommands --> backup
     transferCommands --> cli
     transferCommands --> cliView
     transferCommands --> interaction
     transferCommands --> presentation
     transferCommands --> locale
-    terminal --> editCommand
-    terminal --> rmCommand
     editCommand --> cli
     editCommand --> cliView
     editCommand --> presentation
@@ -124,8 +112,6 @@ flowchart TB
     rmCommand --> activation
     rmCommand --> environment
     rmCommand --> locale
-    terminal --> currentCommand
-    terminal --> pathCommand
     currentCommand --> activation
     currentCommand --> cliView
     currentCommand --> interaction
@@ -135,7 +121,6 @@ flowchart TB
     currentCommand --> cli
     pathCommand --> environment
     pathCommand --> cli
-    terminal --> catalogCommands
     catalogCommands --> cli
     catalogCommands --> cliView
     catalogCommands --> model
@@ -147,15 +132,15 @@ flowchart TB
     catalogCommands --> locale
     catalogCommands --> protocol
     cli --> protocol
-    terminal --> cliView["cli/view：CLI 排版与预览写入检查"]
-    terminal --> console["cli/console：行式输入与本地路径编辑"]
+    commands --> cliView["cli/view：CLI 排版与预览写入检查"]
+    commands --> console["cli/console：行式输入与本地路径编辑"]
     console --> cliView
     console --> model
     console --> interaction
     console --> presentation
     console --> locale
     console --> render
-    terminal --> selector["cli/selector：环境与命名空间选择器"]
+    commands --> selector["cli/selector：环境与命名空间选择器"]
     selector --> console
     selector --> cliView
     selector --> environment
@@ -171,14 +156,12 @@ flowchart TB
     cliView --> render
     commands --> protocol["protocol：机器输出与 Schema"]
     commands --> cli
-    commands --> cliView
     commands --> presentation
-    commands --> locale
     protocol --> environment
     protocol --> activation
     protocol --> probe
     protocol --> kube
-    terminal --> tui["tui：全屏管理"]
+    tui["tui：全屏管理"]
     tui --> interaction
     tui --> presentation
     tui --> locale
@@ -189,17 +172,17 @@ flowchart TB
     tui --> probe
     tui --> backup
     tui --> kube
-    terminal --> importing["importing：来源、导入、刷新与修复"]
-    terminal --> environment["environment：目录、编辑和接管"]
-    terminal --> activation["activation：切换、删除与会话"]
-    terminal --> probe["probe：单项与批量探测"]
+    commands --> importing["importing：来源、导入、刷新与修复"]
+    commands --> environment["environment：目录、编辑和接管"]
+    commands --> activation["activation：切换、删除与会话"]
+    commands --> probe["probe：单项与批量探测"]
     probe --> environment
     probe --> storage
     probe --> kube
     activation --> environment
     activation --> storage
     activation --> kube
-    terminal --> wiring["wiring：用例组装"]
+    commands --> wiring["wiring：用例组装"]
     wiring --> storage["storage：库锁与事务"]
     wiring --> activation
     wiring --> environment
@@ -207,21 +190,21 @@ flowchart TB
     wiring --> importing
     wiring --> probe
     wiring --> backup
-    terminal --> kube["kube：配置解析与探测"]
-    terminal --> backup["backup：备份、恢复与版本化归档"]
+    commands --> kube["kube：配置解析与探测"]
+    commands --> backup["backup：备份、恢复与版本化归档"]
     backup --> environment
     backup --> localfs["common/localfs：文件系统操作"]
     importing --> localfs
     activation --> localfs
-    terminal --> preferences["settings：目录解析与语言偏好"]
+    commands --> preferences["settings：目录解析与语言偏好"]
     preferences --> storage
     preferences --> locale
     preferences --> localfs
-    terminal --> locale["common/locale：语言与翻译"]
+    commands --> locale["common/locale：语言与翻译"]
     locale --> kube
     render["common/render：字格与折行"]
     presentation["presentation：共享呈现与本地路径补全"]
-    terminal --> interaction["interaction：共用交互步骤和详情字段"]
+    commands --> interaction["interaction：共用交互步骤和详情字段"]
     interaction --> presentation
     interaction --> activation
     interaction --> importing
@@ -257,11 +240,10 @@ flowchart TB
 
 | 位置 | 负责 | 边界 |
 | --- | --- | --- |
-| `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
-| `internal/terminal` | 进程入口、命令与全屏依赖绑定、本地化与 zsh 回调 | 通过 `wiring` 取得业务能力，不直接依赖存储；离线注册不访问配置库 |
+| `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `commands.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
 | `internal/wiring` | 构造活动库、设置迁移备份回调、按进程环境组装各用例 | 仅依赖存储、业务模块和实体；不注册命令、处理标准流或执行业务写入 |
 | `internal/settings` | 解析配置目录与活动库路径，读取和初始化语言偏好，调用 `locale` 选择语言 | 解析路径时不创建目录；初始化偏好时复用 `storage` 的目录锁与设置文件名，终端决定何时加载 |
-| `internal/commands` | 注册和分派公开命令，识别隐藏入口及语言加载例外，生成帮助与补全元数据，输出诊断并映射退出码 | 复用各命令的选项集识别离线请求，交给 `protocol` 生成 Schema，不访问存储 |
+| `internal/commands` | 组装命令和全屏依赖，注册和分派公开命令，识别隐藏入口及语言加载例外，生成帮助与补全元数据，输出诊断并映射退出码 | 复用各命令的选项集识别离线请求，交给 `protocol` 生成 Schema，通过 `wiring` 取得业务能力，不直接依赖存储 |
 | `internal/commands/shell`、`internal/commands/run` | 校验副本命名空间、解析目标和子进程参数，调用共用启动函数 | 会话生命周期由 `activation` 管理，进程适配由 `cli/process` 负责 |
 | `internal/cli/process` | 启动与等待子进程，转发信号、透传标准流，显示交互提示并返回退出状态 | 通过 `Open`、`Attach`、`Close` 管理副本，不访问存储或解析命令 |
 | `internal/commands/backup`、`internal/commands/restore` | 解析归档路径和恢复目标，排版结果与恢复预览，检查预览完整性后调用确认函数 | 分别使用 `backup.Backup`、`backup.Restore`，不直接读写归档或发布配置库 |
@@ -317,7 +299,7 @@ flowchart TB
 - 需要确认的操作按「准备、确认、提交」组织。预览返回条目、计划动作、冲突和依赖等摘要，不返回 kubeconfig 正文。确认前不发布条目、备份恢复结果或切换结果；恢复允许先在私有临时目录解包校验。
 - 不持库锁等待用户或远端网络。提交时在相应锁内复核目标、冲突判定和写入条件；例如导入重新计算决策、删除检查全局引用、恢复重查目标库是否为空。对已变化的条件明确报错，要求重新预览。
 - SSH 读取和 API 探测等耗时操作接收 `context.Context`。TUI 支持取消相关读取和请求；取消不写入探测历史，也不截断已进入发布阶段的事务恢复。
-- SSH 导入和刷新由 `importing` 管理连接及其释放。`cli/console` 检查前台交互条件并恢复控制终端属性。`terminal` 为全屏入口组装前台检查回调，`commands/tui` 传入恢复回调，`tui` 在事件循环中暂停和恢复屏幕。认证由 OpenSSH 完成，不经应用转交密码。读取和选择期间不占库锁，写入确认前释放连接。
+- SSH 导入和刷新由 `importing` 管理连接及其释放。`cli/console` 检查前台交互条件并恢复控制终端属性。`commands` 为全屏入口组装前台检查回调，`commands/tui` 传入恢复回调，`tui` 在事件循环中暂停和恢复屏幕。认证由 OpenSSH 完成，不经应用转交密码。读取和选择期间不占库锁，写入确认前释放连接。
 
 ## 扩展路径
 

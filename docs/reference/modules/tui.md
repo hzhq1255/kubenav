@@ -1,10 +1,10 @@
 # `internal/tui`
 
-> 核对基准：2026-12-29 / 0.6.0 E1x 全屏启动
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
 ## 职责
 
-[全屏管理](../cli/tui.md)的事件循环、目录、弹窗和后台任务。[terminal](terminal.md) 组装 `Backend`，`commands/tui` 检查终端条件后调用 `Run`。业务操作通过用例接口完成，状态仅在全屏实例内维护。
+[全屏管理](../cli/tui.md)的事件循环、目录、弹窗和后台任务。[commands](commands.md) 组装 `Backend`，`commands/tui` 检查终端条件后调用 `Run`。业务操作通过用例接口完成，状态仅在全屏实例内维护。
 
 ## 接口与边界
 
@@ -22,4 +22,4 @@
 
 ## 验证
 
-`go test -race ./internal/tui ./internal/terminal -count=1`。模拟屏幕驱动和私有状态断言在本包；跨入口场景由外部测试包接入 `terminal.Execute`。非交互终端的诊断由 `terminal` 测试覆盖。
+`go test -race ./internal/tui ./internal/commands -count=1`。模拟屏幕驱动和私有状态断言在本包；跨入口场景由外部测试包接入 `commands.Execute`。非交互终端的诊断由 `commands` 测试覆盖。

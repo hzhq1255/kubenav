@@ -4,8 +4,8 @@
 
 ## 修改代码
 
-- `cmd/kubenav` 只保留 `main.go`。`internal/terminal` 负责 CLI 适配、注册和全屏依赖组装。`internal/tui` 管理全屏事件、交互状态和绘制，不依赖命令、机器协议或存储。业务用例按职责组织，不要求对应子命令。
-- `internal/commands` 注册全部公开命令，子命令在 `commands/<命令名>` 处理参数、用例调用与输出。子命令不依赖根包、其他命令、`terminal` 或存储。`internal/cli` 提供共用声明、语法错误和格式解析；`internal/cli/view` 提供 CLI 人读排版和预览写入检查。
+- `cmd/kubenav` 只保留 `main.go`，调用 `commands.Execute`。`internal/commands` 根包通过 `settings` 解析路径和加载语言，通过 `wiring` 取得用例，绑定命令和全屏依赖。`internal/tui` 管理全屏事件、交互状态和绘制，不依赖命令、机器协议或存储。业务用例按职责组织，不要求对应子命令。
+- `internal/commands` 注册全部公开命令，子命令在 `commands/<命令名>` 处理参数、用例调用与输出。命令不直接依赖存储，子命令不依赖根包、其他命令、`settings` 或 `wiring`。仅 `commands/tui` 可直接依赖全屏包。`internal/cli` 提供共用声明、语法错误和格式解析；`internal/cli/view` 提供 CLI 人读排版和预览写入检查。
 - CLI 和 TUI 复用同一用例；新交互用结构化数据，别借用 CLI 参数或输出。需要用户确认的操作先预览，确认后在锁内复核写入条件。
 - `interaction` 负责两端共用的交互步骤与业务数据展示，不依赖命令、屏幕、机器协议或存储。具体输入和绘制留在各自入口。
 - `protocol` 负责机器字段投影、JSON/YAML 编码与离线 Schema。参数识别、帮助和诊断由 CLI 处理；业务包不依赖机器输出类型。
