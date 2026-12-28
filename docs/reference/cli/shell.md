@@ -1,8 +1,10 @@
 # `kubenav shell`
 
-> 核对基准：2026-12-24 / 0.5.0 选择器复核
+> 核对基准：2026-12-28 / 0.6.0 D3 隔离进程入口
 
 `kubenav shell [NAME|ID] [-n NAMESPACE] [--shell PROGRAM]` 按 [use](use.md) 的规则选择条目。`-n` 等价于 `--namespace`，仅覆盖副本中的当前 context。
+
+`internal/commands/shell` 检查嵌套限制，按 `--shell`、`SHELL`、`/bin/sh` 的顺序确定程序，将选择快照、命名空间和启动参数交给[终端层](../modules/terminal.md)。菜单读取限于选择行，剩余输入留给子进程。
 
 按 `--shell`、非空 `$SHELL`、`/bin/sh` 的顺序选择程序，以 `-i` 启动交互式非登录 Shell。程序名不作命令行解释。子进程继承标准流，`KUBECONFIG` 指向库外私有副本。启动失败或正常结束时清理，`exit` 或 Ctrl+D 返回父终端。父终端的配置入口不变。
 

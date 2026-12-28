@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 D3b 命名空间切换
+> 核对基准：2026-12-28 / 0.6.0 D3 隔离进程入口
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -38,6 +38,11 @@ flowchart TB
     terminal --> nsCommand
     nsCommand --> activation
     nsCommand --> cli
+    commands --> processCommands["commands/shell、commands/run"]
+    terminal --> processCommands
+    processCommands --> cli
+    processCommands --> activation
+    processCommands --> kube
     commands --> tuiCommand["commands/tui"]
     tuiCommand --> cli
     commands --> probeCommand["commands/probe"]
@@ -168,8 +173,9 @@ flowchart TB
 | 位置 | 负责 | 边界 |
 | --- | --- | --- |
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
-| `internal/terminal` | 进程入口、用例组装、全屏启动条件、本地化、zsh 数据输出及尚未迁出的命令 | 注入命令依赖和呈现回调；离线注册不访问配置库 |
-| `internal/commands` | 创建根命令，注册各子包命令和入口传入的其他命令，查找可见命令 | 不维护另一份参数清单 |
+| `internal/terminal` | 进程入口、用例组装、全屏启动条件、本地化、zsh 数据输出与子进程管理 | 注入命令依赖和呈现回调；离线注册不访问配置库 |
+| `internal/commands` | 创建根命令，注册全部公开子命令，查找可见命令 | 不维护另一份参数清单 |
+| `internal/commands/shell`、`internal/commands/run` | 校验副本命名空间、解析目标和子进程参数，调用共用启动函数 | 会话生命周期由 `activation` 管理，标准流、信号转发和退出状态留在终端层 |
 | `internal/commands/backup`、`internal/commands/restore` | 解析归档路径和恢复目标，协调预览、确认与结果提示 | 分别使用 `backup.Backup`、`backup.Restore`，不直接读写归档或发布配置库 |
 | `internal/commands/repair` | 校验参数，调用专用修复计划，按阶段返回安全诊断 | 不经普通目录选择，不直接写入救援副本和受管文件 |
 | `internal/commands/use` | 按作用域选择目标，将同一份选择快照传给准备与切换步骤 | 写入与过期复核归 `activation`，选择器和提示排版归终端 |

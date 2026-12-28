@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 D3b 命名空间切换
+> 核对基准：2026-12-28 / 0.6.0 D3 隔离进程入口
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -15,7 +15,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 | 负责 | 不负责 |
 | --- | --- |
 | 解析路径、语言偏好和 `__kn_env` 请求，组装 `storage.Store` 与各用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
-| 注册子命令、解析选项、适配子进程和标准流 | 判定导入冲突、摘要接管或删除引用 |
+| 组装命令依赖、分派入口、适配子进程和标准流 | 判定导入冲突、摘要接管或删除引用 |
 | CLI 参数适配、交互菜单、预览/确认和结果输出 | 解析 kubeconfig、探测集群或生成备份归档 |
 | 全屏启动检查、内联选择器和命名空间选择器 | 作为公开 Go SDK 或让界面各自实现写入 |
 | 人读本地化和机器协议写出 | 决定持久化格式、退出条件或业务状态 |
@@ -69,6 +69,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 - `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行。`cobraRoot` 将列表、空库提示、详情绘制和选择能力注入[目录命令](commands.md)。筛选选项和标签解析见 [ls](../cli/ls.md)。
 - `cobra.go` 将空参数转到 `use.Name`。`switch.go` 显示外改提示、切换结果和终端覆盖提示。`selector.go` 和 `namespace_picker.go` 是 CLI 内联选择器。
 - `namespace.go` 为 [ns](../cli/ns.md) 提供交互选择和结果排版。屏幕选择与编号菜单都返回所选名称和对应的 `NamespaceTarget`。
+- `process.go` 的 `chooseShellTarget` 限制菜单预读。`launch` 接收 `commands/shell` 或 `commands/run` 传来的目标与参数，负责标准流、信号、退出状态和副本清理。
 - `tui.go` 向 `commands/tui` 提供启动函数，在检查交互终端条件后调用 [tui.Run](tui.md)。
 - 导入与刷新成功后按 `ImportResult.IDs` 定位，不再根据名称、来源或脱敏后的 API 地址推断条目。
 - 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。

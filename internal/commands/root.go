@@ -12,6 +12,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/repair"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
 	"github.com/hzhq1255/kubenav/internal/commands/rm"
+	"github.com/hzhq1255/kubenav/internal/commands/run"
+	"github.com/hzhq1255/kubenav/internal/commands/shell"
 	"github.com/hzhq1255/kubenav/internal/commands/show"
 	"github.com/hzhq1255/kubenav/internal/commands/tui"
 	"github.com/hzhq1255/kubenav/internal/commands/use"
@@ -33,10 +35,12 @@ type Options struct {
 	Use     use.Options
 	NS      ns.Options
 	TUI     func() error
+	Shell   shell.Options
+	Run     run.Options
 }
 
 // NewRoot 也用于离线帮助、补全和 Schema。注册时不能访问配置库。
-func NewRoot(o Options, others ...*cobra.Command) *cobra.Command {
+func NewRoot(o Options) *cobra.Command {
 	root := &cobra.Command{
 		Use:               "kubenav",
 		SilenceErrors:     true,
@@ -49,7 +53,7 @@ func NewRoot(o Options, others ...*cobra.Command) *cobra.Command {
 	root.AddCommand(importcmd.New(o.Import), repair.New(o.Repair))
 	root.AddCommand(probe.New(o.Probe))
 	root.AddCommand(use.New(o.Use), ns.New(o.NS), tui.New(o.TUI))
-	root.AddCommand(others...)
+	root.AddCommand(shell.New(o.Shell), run.New(o.Run))
 	return root
 }
 

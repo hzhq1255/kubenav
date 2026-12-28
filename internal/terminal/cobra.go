@@ -15,6 +15,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/path"
 	"github.com/hzhq1255/kubenav/internal/commands/repair"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
+	runcmd "github.com/hzhq1255/kubenav/internal/commands/run"
+	"github.com/hzhq1255/kubenav/internal/commands/shell"
 	"github.com/hzhq1255/kubenav/internal/commands/show"
 	"github.com/hzhq1255/kubenav/internal/commands/use"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
@@ -56,6 +58,8 @@ func (a app) cobraRoot() *cobra.Command {
 			Choose: a.chooseNamespace, Updated: a.namespaceResult,
 		},
 		TUI:     a.tui,
+		Shell:   shell.Options{Runtime: a.runtime, Choose: a.chooseShellTarget, Launch: a.launch},
+		Run:     runcmd.Options{Exact: a.exact, Launch: a.launch},
 		Path:    path.Options{Lookup: a.lookup, Directory: a.directory, Out: a.out},
 		Current: current.Options{Reader: a.environment, Out: a.out, Detail: a.writeCurrentDetails},
 		Edit: edit.Options{
@@ -86,9 +90,7 @@ func (a app) cobraRoot() *cobra.Command {
 				newCLIUI(a.out, a.lang).detail(name, groups...)
 			},
 		},
-	},
-		a.processCommand(false), a.processCommand(true),
-	)
+	})
 	root.SetIn(a.console.in)
 	root.SetOut(a.out)
 	root.SetErr(a.console.out)
