@@ -250,7 +250,7 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 						repairer: repairerFunc(func(context.Context, string, string) (importing.RepairPlan, error) {
 							return terminalRepairPlan{preview: preview, commit: func() error { t.Fatal("empty input committed"); return nil }}, nil
 						})}
-					if err := a.repair(preview.ID, "candidate.yaml"); !errors.Is(err, interaction.ErrCancelled) {
+					if err := a.executeCobra([]string{"repair", preview.ID, "--from", "candidate.yaml"}); !errors.Is(err, interaction.ErrCancelled) {
 						t.Fatal(err)
 					}
 					return diag.String()
@@ -299,7 +299,7 @@ func TestRepairErrorsAreRedacted(t *testing.T) {
 					}
 					return terminalRepairPlan{commit: func() error { return secretErr }}, nil
 				})}
-			err := a.repair("id", "source")
+			err := a.executeCobra([]string{"repair", "id", "--from", "source"})
 			if !errors.Is(err, secretErr) || !strings.Contains(err.Error(), "cannot "+stage+" repair") {
 				t.Fatal("repair failure did not preserve the cause and safe stage")
 			}

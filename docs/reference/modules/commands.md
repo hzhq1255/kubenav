@@ -1,10 +1,10 @@
 # `internal/commands`
 
-> 核对基准：2026-12-28 / 0.6.0 D2c 备份与恢复命令
+> 核对基准：2026-12-28 / 0.6.0 D2d 修复命令
 
 ## 职责
 
-`root.go` 创建命令树。`NewRoot` 按 `Options` 中每个命令的依赖注册查询、编辑、删除、[备份](../cli/backup.md)和[恢复](../cli/restore.md)命令，再注册[终端层](terminal.md)传入的其他命令。`Find` 按完整名称查找可见命令。各子包对应的命令契约见[索引](../README.md)。
+`root.go` 创建命令树。`NewRoot` 按 `Options` 中各命令的依赖注册子包命令，再注册[终端层](terminal.md)传入的其他命令。`Find` 按完整名称查找可见命令。各子包对应的命令契约见[索引](../README.md)。
 
 ## 接口与边界
 

@@ -6,6 +6,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/edit"
 	"github.com/hzhq1255/kubenav/internal/commands/ls"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
+	"github.com/hzhq1255/kubenav/internal/commands/repair"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
 	"github.com/hzhq1255/kubenav/internal/commands/rm"
 	"github.com/hzhq1255/kubenav/internal/commands/show"
@@ -21,6 +22,7 @@ type Options struct {
 	Remove  rm.Options
 	Backup  backup.Options
 	Restore restore.Options
+	Repair  repair.Options
 }
 
 // NewRoot 也用于离线帮助、补全和 Schema。注册时不能访问配置库。
@@ -34,6 +36,7 @@ func NewRoot(o Options, others ...*cobra.Command) *cobra.Command {
 	root.AddCommand(ls.New(o.List), show.New(o.Show), current.New(o.Current), path.New(o.Path))
 	root.AddCommand(edit.New(o.Edit), rm.New(o.Remove))
 	root.AddCommand(backup.New(o.Backup), restore.New(o.Restore))
+	root.AddCommand(repair.New(o.Repair))
 	root.AddCommand(others...)
 	return root
 }

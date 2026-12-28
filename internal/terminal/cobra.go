@@ -12,6 +12,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/edit"
 	"github.com/hzhq1255/kubenav/internal/commands/ls"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
+	"github.com/hzhq1255/kubenav/internal/commands/repair"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
 	"github.com/hzhq1255/kubenav/internal/commands/show"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
@@ -59,6 +60,10 @@ func (a app) cobraRoot() *cobra.Command {
 			Preview: a.previewEdit, Confirm: a.console.confirm, Saved: a.editSaved,
 		},
 		Remove: a.removalOptions(),
+		Repair: repair.Options{
+			Repairer: a.repairer, Lang: a.lang, Preview: a.previewRepair,
+			Confirm: a.console.confirm, Repaired: a.repairSaved,
+		},
 		Backup: backupcmd.Options{Exporter: a.transfer, Saved: a.backupSaved},
 		Restore: restore.Options{
 			Restorer: a.transfer, Lang: a.lang, Preview: a.previewRestore,
@@ -80,7 +85,6 @@ func (a app) cobraRoot() *cobra.Command {
 		a.processCommand(false), a.processCommand(true),
 		use, a.newNamespaceCommand(),
 		a.newImportCommand(),
-		a.newRepairCommand(),
 		a.newProbeCommand(), a.newTUICommand(),
 	)
 	root.SetIn(a.console.in)
