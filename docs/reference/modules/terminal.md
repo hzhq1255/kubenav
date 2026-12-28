@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-29 / 0.6.0 E1x 全屏启动
+> 核对基准：2026-12-29 / 0.6.0 E1y 退出码与诊断
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -15,7 +15,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 | 负责 | 不负责 |
 | --- | --- |
 | 调用 `settings` 解析路径，按 `commands.SkipLanguage` 加载偏好，组装 `storage.Store` 与各用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
-| 组装命令依赖、绑定标准流和映射退出码 | 判定导入冲突、摘要接管或删除引用 |
+| 组装命令依赖、绑定标准流并传递执行结果 | 判定导入冲突、摘要接管或删除引用 |
 | 注入交互菜单、表单和确认回调 | 解析 kubeconfig、探测集群或生成备份归档 |
 | 全屏依赖、选择器组装与命令回调绑定 | 作为公开 Go SDK 或让界面各自实现写入 |
 | 人读本地化和机器协议写出 | 决定持久化格式、退出条件或业务状态 |
@@ -37,7 +37,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 ### 机器协议
 
-- `cobra.go` 为[探测命令](../cli/probe.md)组装目录、探测用例、选择器、语言和输出流。命令排版人读结果，`console.go` 将命令返回的 `Diagnostics` 逐行写入错误流。
+- `cobra.go` 为[探测命令](../cli/probe.md)组装目录、探测用例、选择器、语言和输出流。命令排版人读结果，`commands.ExitCode` 将命令返回的 `Diagnostics` 逐行写入错误流。
 - CLI 和 TUI 通过 [interaction](interaction.md) 调用 `probe.Batch`。`NewProbeRow` 通过 `errors.Is` 识别 `activation.ErrSourceChanged` 和 `probe.ErrConfigChanged`，只翻译固定诊断，不展示包装详情或按同名文本匹配。
 
 - `__command_metadata commands|flags` 在读取路径和打开库之前返回；命令和选项来自 Cobra 注册，逐行输出、保持顺序，不初始化配置库。
@@ -46,7 +46,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 - **`ls -o json|yaml` 投影。** `protocol.WriteEntries` 输出数组；空库和零匹配都写成 `[]`，不混入人读提示。输出格式由 [cli.ParseOutput](cli.md) 解析。字段顺序不构成契约。
 - 机器模式直接写原流，不经过列表、宽度、颜色、折行或本地化组件；不探测终端宽度。字段顺序、换行、空行和转义属于兼容契约。
 - **进程适配。** `shell`、`run` 在取得副本后启动进程、等待退出并清理，子进程标准流原样透传。新建交互式 `shell` 仅在 `Start` 和 `Attach` 成功后向 stderr 输出副本信息，`Wait` 后提示返回，清理失败另报。`path` 仅输出路径。`show` 与 `ls` 共享条目模型，`current` 单独报告作用域。
-- 退出码由 `Execute` 统一映射：成功 `0`、错误 `1`、显式取消 `2`。错误和取消写 stderr；取消是中性结果，不写成成功。
+- 退出码由 [commands.ExitCode](commands.md) 统一映射：成功 `0`、错误 `1`、显式取消 `2`。错误和取消写 stderr；取消是中性结果，不写成成功。
 
 ### 输出流与能力
 
@@ -69,7 +69,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 - `cobraRoot` 为 [ls](../cli/ls.md) 注入目录、默认条目查询、输出流和语言。列表和空库提示由命令包绘制。
 - `cobra.go` 为 [commands.Dispatcher](commands.md) 注入命令树、环境操作和补全回调。`catalog.go` 通过 `interaction.SwitchNotice` 提供覆盖提示文本。[use](../cli/use.md) 排版外改提示、切换结果和覆盖提示。
 - `catalog.go` 的 `picker` 组装环境和命名空间选择器。`cobra.go` 为 [ns](../cli/ns.md) 注入 `Picker.Namespace`，返回所选名称和对应的 `NamespaceTarget`。命令负责排版切换结果。
-- `process.go` 的 `chooseShellTarget` 限制菜单预读。`launcher` 为 `commands/shell` 和 `commands/run` 组装[子进程适配器](cli-process.md)，`Execute` 将 `process.Status` 转换为退出码。
+- `process.go` 的 `chooseShellTarget` 限制菜单预读。`launcher` 为 `commands/shell` 和 `commands/run` 组装[子进程适配器](cli-process.md)，`commands.ExitCode` 将 `process.Status` 转换为退出码。
 - `cobra.go` 将 `tuiBackend()` 和标准流绑定到 [commands/tui](../cli/tui.md) 的 `Options.Start`。
 - 导入与刷新成功后按 `ImportResult.IDs` 定位，不再根据名称、来源或脱敏后的 API 地址推断条目。
 - 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。
@@ -78,7 +78,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 | 接口 | 用途 |
 | --- | --- |
-| `Execute(args, in, out, stderr) int` | 进程入口；执行分派并映射退出码 |
+| `Execute(args, in, out, stderr) int` | 进程入口；将执行结果交给 `commands.ExitCode` |
 | `run`、`executeCobra` | 调用 [settings.ResolvePaths](settings.md) 取得目录，按入口加载语言和组装活动库，处理帮助旁路，调用命令分派器 |
 | `newApp`、`app` | 按能力组装用例；CLI 与 TUI 共用 |
 | `console.Console` | 从 `cli/console` 注入提问与确认能力；终端组装缓冲输入、stderr 和语言，按 shell 与 SSH 交接需要限制预读 |

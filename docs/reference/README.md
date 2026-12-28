@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-29 / 0.6.0 E1x 全屏启动
+> 核对基准：2026-12-29 / 0.6.0 E1y 退出码与诊断
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -31,9 +31,9 @@
 | 包 | 职责摘要 | 契约页 |
 | --- | --- | --- |
 | `cmd/kubenav` | 进程入口，只做参数传递和退出码 | ✅ [cmd](modules/cmd.md) |
-| `internal/terminal` | 进程入口、退出码、命令与全屏依赖组装 | ✅ [terminal](modules/terminal.md) |
+| `internal/terminal` | 进程入口、命令与全屏依赖组装 | ✅ [terminal](modules/terminal.md) |
 | `internal/settings` | 解析配置目录和活动库路径，读取和初始化语言偏好 | ✅ [settings](modules/settings.md) |
-| `internal/commands` | 根注册与分派、语言加载例外、离线 Schema 请求识别、帮助与补全元数据 | ✅ [commands](modules/commands.md) |
+| `internal/commands` | 根注册与分派、语言加载例外、离线 Schema 请求识别、帮助与补全元数据、诊断和退出码 | ✅ [commands](modules/commands.md) |
 | `internal/commands/ls` | 列表查询、人读排版与机器输出分派 | ✅ [ls](cli/ls.md) |
 | `internal/commands/show` | 条目选择、详情排版与精确查询 | ✅ [show](cli/show.md) |
 | `internal/commands/current` | 生效配置详情排版、单字段、提示符与机器输出 | ✅ [current](cli/current.md) |

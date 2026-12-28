@@ -1,21 +1,16 @@
 package terminal
 
 import (
-	"errors"
 	"io"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/cli/console"
-	"github.com/hzhq1255/kubenav/internal/cli/process"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
-	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/importing"
-	"github.com/hzhq1255/kubenav/internal/interaction"
-	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/probe"
 )
 
@@ -40,25 +35,5 @@ type app struct {
 // Execute 执行命令并将结果转换为 shell 退出码。
 func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 	err := run(args, in, out, stderr)
-	if err == nil {
-		return 0
-	}
-	var status process.Status
-	if errors.As(err, &status) {
-		return int(status)
-	}
-	u := view.New(stderr, locale.English)
-	if errors.Is(err, interaction.ErrCancelled) {
-		u.Write("kubenav: ", presentation.Indent, presentation.Display(err.Error()), presentation.Plain, u.Sized)
-		return 2
-	}
-	lines := []string{err.Error()}
-	var diagnostics probecmd.Diagnostics
-	if errors.As(err, &diagnostics) {
-		lines = diagnostics
-	}
-	for _, line := range lines {
-		u.Write(u.Paint("kubenav:", presentation.Failure)+" ", presentation.Indent, presentation.Display(line), presentation.Plain, u.Sized)
-	}
-	return 1
+	return commands.ExitCode(stderr, err)
 }

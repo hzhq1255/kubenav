@@ -1,6 +1,6 @@
 # `internal/commands`
 
-> 核对基准：2026-12-29 / 0.6.0 E1x 全屏启动
+> 核对基准：2026-12-29 / 0.6.0 E1y 退出码与诊断
 
 ## 职责
 
@@ -24,7 +24,9 @@
 
 ## 接口与边界
 
-注册时不读取目录、不访问终端。全局帮助、Schema 和补全元数据可用空业务依赖构造命令树。标准流绑定与退出码仍在终端层。
+注册时不读取目录、不访问终端。全局帮助、Schema 和补全元数据可用空业务依赖构造命令树。终端组装时绑定标准流。
+
+`ExitCode` 接收已经本地化的执行结果。成功返回 0；`process.Status` 直接返回子进程退出码，不追加诊断；`interaction.ErrCancelled` 向 stderr 写中性提示并返回 2；其他错误返回 1。探测命令返回的 `Diagnostics` 逐行加 `kubenav:` 前缀。分类依据错误类型和身份，普通错误即使文本为 `cancelled` 也返回 1。
 
 `WriteRootHelp` 按使用场景分组，`WriteCommandHelp` 展示单个命令的用法和可见选项。两者与 zsh 快捷帮助共用[帮助行排版](cli-view.md)。`WriteMetadata` 只接收完整的 `__command_metadata commands` 或 `__command_metadata flags COMMAND` 请求。输出顺序、未知命令和机器字段见[帮助与补全](../cli/help.md)。
 
