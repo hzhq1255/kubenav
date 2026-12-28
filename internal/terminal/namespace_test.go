@@ -14,6 +14,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -184,7 +185,7 @@ func TestNamespaceNumberedMenu(t *testing.T) {
 			var out, stderr bytes.Buffer
 			a := testApp(env, tc.lang)
 			a.out = &out
-			a.terminal = isTerminal(in)
+			a.terminal = view.IsTerminal(in)
 			a.console = console{in: bufio.NewReader(in), out: &stderr, lang: tc.lang}
 			queried, switched := false, false
 			a.namespaces = fakeNamespaces{

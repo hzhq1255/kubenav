@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/commands/rm"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -16,36 +17,36 @@ func (a app) removalOptions() rm.Options {
 		Lang: a.lang, Choose: a.choose, Confirm: a.console.confirm,
 		Planner: a.environment,
 		Preview: func(preview activation.RemovalPreview, references bool) error {
-			u, output := newPreviewUI(a.console.out, a.lang)
+			u, output := view.NewPreview(a.console.out, a.lang)
 			writeCLIRemovalPreview(u, preview, references)
-			return output.check()
+			return output.Check()
 		},
 		Deleted: func(name string) {
-			newCLIUI(a.out, a.lang).result("Deleted entry and credential file", name, presentation.Success)
+			view.New(a.out, a.lang).Result("Deleted entry and credential file", name, presentation.Success)
 		},
 	}
 }
 
-func writeCLIRemovalPreview(u cliUI, preview activation.RemovalPreview, includeReferences bool) {
-	tr := u.lang.Text
-	u.heading(tr("Delete entry"))
-	u.fields(presentation.Indent, interaction.Field("Name", preview.Entry.Name), interaction.Field("ID", preview.Entry.ID),
+func writeCLIRemovalPreview(u view.UI, preview activation.RemovalPreview, includeReferences bool) {
+	tr := u.Lang.Text
+	u.Heading(tr("Delete entry"))
+	u.Fields(presentation.Indent, interaction.Field("Name", preview.Entry.Name), interaction.Field("ID", preview.Entry.ID),
 		interaction.Field("Config file", preview.Path), interaction.Field("API Server", preview.Server))
 	if !includeReferences {
 		return
 	}
-	u.note(tr("Global default: not referenced"), presentation.Plain)
+	u.Note(tr("Global default: not referenced"), presentation.Plain)
 	if preview.Copies > 0 {
-		u.note(tr("Active sessions will keep using their copies after deletion."), presentation.Warning)
+		u.Note(tr("Active sessions will keep using their copies after deletion."), presentation.Warning)
 	}
 	for _, ref := range preview.References {
 		label := "Referenced by this session's KUBECONFIG"
 		if ref.Err != nil {
 			label = "Could not check KUBECONFIG path"
 		}
-		u.fields(presentation.Indent, interaction.DetailField{Label: label, Value: ref.Path, Role: presentation.Warning})
+		u.Fields(presentation.Indent, interaction.DetailField{Label: label, Value: ref.Path, Role: presentation.Warning})
 	}
-	u.note(tr("Other shells may still reference this config; they cannot be checked here."), presentation.Warning)
+	u.Note(tr("Other shells may still reference this config; they cannot be checked here."), presentation.Warning)
 }
 
 func writeRemovalPreview(out io.Writer, lang locale.Language, preview activation.RemovalPreview, includeReferences bool) {

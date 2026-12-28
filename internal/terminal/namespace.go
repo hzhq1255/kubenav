@@ -10,19 +10,20 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 func (a app) namespaceResult(change activation.NamespaceChange) error {
-	u := newCLIUI(a.out, a.lang)
-	if err := u.result("Updated namespace", fmt.Sprintf(a.lang.Text("%s (%s)"), change.Namespace, change.Name), presentation.Success); err != nil {
+	u := view.New(a.out, a.lang)
+	if err := u.Result("Updated namespace", fmt.Sprintf(a.lang.Text("%s (%s)"), change.Namespace, change.Name), presentation.Success); err != nil {
 		return err
 	}
 	if a.local {
-		return u.note(a.lang.Text("Only this session was updated."), presentation.Plain)
+		return u.Note(a.lang.Text("Only this session was updated."), presentation.Plain)
 	}
-	return u.note(a.lang.Text("This updates the shared managed entry for all terminals that use it."), presentation.Plain)
+	return u.Note(a.lang.Text("This updates the shared managed entry for all terminals that use it."), presentation.Plain)
 }
 
 func (a app) chooseNamespace(env string) (string, activation.NamespaceTarget, error) {
@@ -76,22 +77,22 @@ func (a app) namespaceHint(candidates activation.NamespaceCandidates) string {
 }
 
 func (a app) chooseNumberedNamespace(candidates activation.NamespaceCandidates, current string) (string, error) {
-	u := newCLIUI(a.console.out, a.lang)
+	u := view.New(a.console.out, a.lang)
 	role := presentation.Plain
 	if !candidates.Online && candidates.Reason != "" {
 		role = presentation.Warning
 	}
 	hint := a.namespaceHint(candidates)
 	if hint != "" {
-		u.note(hint, role)
+		u.Note(hint, role)
 	}
 	names := candidates.Names
 	if len(names) == 0 {
 		return "", errors.New("No matching namespaces")
 	}
-	u.heading(a.lang.Text("Choose a namespace"))
+	u.Heading(a.lang.Text("Choose a namespace"))
 	if slices.Contains(names, current) {
-		u.note(a.lang.Text("* = current namespace"), presentation.Plain)
+		u.Note(a.lang.Text("* = current namespace"), presentation.Plain)
 	}
 	for i, name := range names {
 		fmt.Fprintf(a.console.out, "%d. %1s %s\n", i+1, interaction.CurrentMark(name, current), presentation.Display(name))

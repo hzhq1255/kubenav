@@ -1,22 +1,23 @@
 package terminal
 
 import (
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 func (a app) previewRepair(preview importing.RepairPreview) error {
-	u, output := newPreviewUI(a.console.out, a.lang)
-	u.heading(a.lang.Text("Repair preview"))
-	u.fields(presentation.Indent, interaction.RepairFields(a.lang, preview)...)
+	u, output := view.NewPreview(a.console.out, a.lang)
+	u.Heading(a.lang.Text("Repair preview"))
+	u.Fields(presentation.Indent, interaction.RepairFields(a.lang, preview)...)
 	for _, note := range interaction.RepairNotes(preview) {
-		u.note(a.lang.Text(note), presentation.Warning)
+		u.Note(a.lang.Text(note), presentation.Warning)
 	}
-	u.note(a.lang.Text(interaction.RepairRescueWarning), presentation.Warning)
-	return output.check()
+	u.Note(a.lang.Text(interaction.RepairRescueWarning), presentation.Warning)
+	return output.Check()
 }
 
 func (a app) repairSaved(name string) error {
-	return newCLIUI(a.out, a.lang).result("Repaired entry", name, presentation.Success)
+	return view.New(a.out, a.lang).Result("Repaired entry", name, presentation.Success)
 }

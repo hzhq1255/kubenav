@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -33,8 +34,9 @@ type shellPrompt struct {
 	width int
 }
 
-func (p shellPrompt) isTTY() bool        { return true }
-func (p shellPrompt) terminalWidth() int { return p.width }
+func (p shellPrompt) isTTY() bool           { return true }
+func (p shellPrompt) CLIColorEnabled() bool { return true }
+func (p shellPrompt) TerminalWidth() int    { return p.width }
 
 func unsetShellMarker(t *testing.T) {
 	t.Helper()
@@ -91,7 +93,7 @@ func TestShellPromptThreadMask(t *testing.T) {
 		for _, fail := range []bool{false, true} {
 			w := &maskRecorder{fail: fail}
 			a := app{console: console{out: w}}
-			a.writeShellPrompt(func(u cliUI) { u.note("test", presentation.Plain) })
+			a.writeShellPrompt(func(u view.UI) { u.Note("test", presentation.Plain) })
 			if w.err != nil || w.mask != blocked {
 				t.Errorf("写入时未单独屏蔽 SIGTTOU：%v %v", w.mask, w.err)
 			}
@@ -113,7 +115,7 @@ func TestShellPromptSkipsUnknownTerminalState(t *testing.T) {
 		t.Error("无法确认前台进程组时启用了会话提示")
 	}
 	// 即使启动时允许提示，写入前已无法读取终端状态也应跳过。
-	a.writeShellPrompt(func(u cliUI) { u.note("unexpected", presentation.Plain) })
+	a.writeShellPrompt(func(u view.UI) { u.Note("unexpected", presentation.Plain) })
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +148,7 @@ func TestShellFeedback(t *testing.T) {
 					return diag.String()
 				}
 				styled := draw()
-				plain := stripUIStyle(styled)
+				plain := view.StripStyle(styled)
 				want := []string{"Entered isolated shell", name, "Namespace", "default (implicit)", "only this copy", "exit", "Returned to the parent shell."}
 				if lang == locale.SimplifiedChinese {
 					want = []string{"已进入独立会话", name, "命名空间", "default（隐式）", "只修改当前副本", "exit", "已返回父终端。"}

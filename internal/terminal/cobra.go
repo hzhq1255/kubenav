@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/commands"
 	backupcmd "github.com/hzhq1255/kubenav/internal/commands/backup"
 	"github.com/hzhq1255/kubenav/internal/commands/current"
@@ -80,14 +81,14 @@ func (a app) cobraRoot() *cobra.Command {
 		},
 		List: ls.Options{
 			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
-			Empty: func(text string) { newCLIUI(a.out, a.lang).note(text, presentation.Plain) },
+			Empty: func(text string) { view.New(a.out, a.lang).Note(text, presentation.Plain) },
 			List:  writeCatalogList,
 		},
 		Show: show.Options{
 			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
 			Exact: a.exact, Choose: a.choose,
 			Detail: func(name string, groups ...[]interaction.DetailField) {
-				newCLIUI(a.out, a.lang).detail(name, groups...)
+				view.New(a.out, a.lang).Detail(name, groups...)
 			},
 		},
 	})
@@ -114,10 +115,10 @@ func commandDescription(lang locale.Language, cmd *cobra.Command) string {
 }
 
 func writeCommandHelp(out io.Writer, lang locale.Language, cmd *cobra.Command) {
-	u := newCLIUI(out, lang)
-	u.heading("kubenav " + cmd.Use)
+	u := view.New(out, lang)
+	u.Heading("kubenav " + cmd.Use)
 	if cmd.Short != "" {
-		u.write(presentation.Indent, presentation.Indent, commandDescription(lang, cmd), presentation.Plain, true)
+		u.Write(presentation.Indent, presentation.Indent, commandDescription(lang, cmd), presentation.Plain, true)
 	}
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {
 		if f.Hidden {
@@ -133,10 +134,10 @@ func writeCommandHelp(out io.Writer, lang locale.Language, cmd *cobra.Command) {
 
 func writeCLIHelp(out io.Writer, lang locale.Language, root *cobra.Command) {
 	t := lang.Text
-	u := newCLIUI(out, lang)
-	u.heading(t("KubeNav manages standalone Kubernetes contexts."))
+	u := view.New(out, lang)
+	u.Heading(t("KubeNav manages standalone Kubernetes contexts."))
 	fmt.Fprintln(out)
-	u.heading(t("Common examples"))
+	u.Heading(t("Common examples"))
 	writeHelpLine(u, presentation.Indent, root.Name(), t("Search and switch the global default"))
 	writeHelpLine(u, presentation.Indent, root.Name()+" shell dev", t("Start an isolated shell"))
 	writeHelpLine(u, presentation.Indent, root.Name()+" current", t("Show what is active now"))
@@ -149,7 +150,7 @@ func writeCLIHelp(out io.Writer, lang locale.Language, root *cobra.Command) {
 		{"Manage and verify entries", "import repair edit rm probe"},
 		{"Library and terminal", "backup restore tui"},
 	} {
-		u.heading(t(group.title))
+		u.Heading(t(group.title))
 		for _, name := range strings.Fields(group.names) {
 			for _, cmd := range root.Commands() {
 				if cmd.Name() == name && !cmd.Hidden {
@@ -168,23 +169,23 @@ func writeCLIHelp(out io.Writer, lang locale.Language, root *cobra.Command) {
 		}
 		fmt.Fprintln(out)
 	}
-	u.heading(t("Settings"))
-	u.write(presentation.Indent, presentation.Indent, t(`Set "language" (zh-CN, en or auto) in ~/.config/kswitch/config.json (or $XDG_CONFIG_HOME/kswitch/config.json).`), presentation.Plain, true)
+	u.Heading(t("Settings"))
+	u.Write(presentation.Indent, presentation.Indent, t(`Set "language" (zh-CN, en or auto) in ~/.config/kswitch/config.json (or $XDG_CONFIG_HOME/kswitch/config.json).`), presentation.Plain, true)
 }
 
-func writeHelpLine(u cliUI, indent, name, description string) {
+func writeHelpLine(u view.UI, indent, name, description string) {
 	width := render.Width(indent + name)
 	descriptionX := 38
-	if u.width < presentation.Wide {
+	if u.Width < presentation.Wide {
 		descriptionX = 32
 	}
-	if u.width >= presentation.Narrow && width+2 <= descriptionX {
-		prefix := indent + u.paint(name, presentation.Focus) + strings.Repeat(" ", descriptionX-width)
-		u.write(prefix, strings.Repeat(" ", descriptionX), description, presentation.Plain, true)
+	if u.Width >= presentation.Narrow && width+2 <= descriptionX {
+		prefix := indent + u.Paint(name, presentation.Focus) + strings.Repeat(" ", descriptionX-width)
+		u.Write(prefix, strings.Repeat(" ", descriptionX), description, presentation.Plain, true)
 		return
 	}
-	fmt.Fprintln(u.out, indent+u.paint(name, presentation.Focus))
-	u.write(indent+presentation.Indent, indent+presentation.Indent, description, presentation.Plain, true)
+	fmt.Fprintln(u.Out, indent+u.Paint(name, presentation.Focus))
+	u.Write(indent+presentation.Indent, indent+presentation.Indent, description, presentation.Plain, true)
 }
 
 func flagNames(f *pflag.Flag) []string {

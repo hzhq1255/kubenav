@@ -11,6 +11,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
 	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
@@ -47,14 +48,14 @@ type console struct {
 }
 
 func (a app) fullScreenSelector() bool {
-	return a.terminal && isTerminal(a.console.out) && os.Getenv("TERM") != "dumb"
+	return a.terminal && view.IsTerminal(a.console.out) && os.Getenv("TERM") != "dumb"
 }
 
 func (c console) ask(prompt string) (string, error) {
-	u := newCLIUI(c.out, c.lang)
+	u := view.New(c.out, c.lang)
 	prefix := ""
-	for u.sized && render.Width(prompt) >= u.width {
-		head, tail := render.Split(prompt, max(2, u.width-render.Width(prefix)-1))
+	for u.Sized && render.Width(prompt) >= u.Width {
+		head, tail := render.Split(prompt, max(2, u.Width-render.Width(prefix)-1))
 		if _, err := fmt.Fprintln(c.out, prefix+head); err != nil {
 			return "", err
 		}
@@ -94,9 +95,9 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 	if errors.As(err, &status) {
 		return int(status)
 	}
-	u := newCLIUI(stderr, locale.English)
+	u := view.New(stderr, locale.English)
 	if errors.Is(err, interaction.ErrCancelled) {
-		u.write("kubenav: ", presentation.Indent, presentation.Display(err.Error()), presentation.Plain, u.sized)
+		u.Write("kubenav: ", presentation.Indent, presentation.Display(err.Error()), presentation.Plain, u.Sized)
 		return 2
 	}
 	lines := []string{err.Error()}
@@ -105,7 +106,7 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 		lines = diagnostics
 	}
 	for _, line := range lines {
-		u.write(u.paint("kubenav:", presentation.Failure)+" ", presentation.Indent, presentation.Display(line), presentation.Plain, u.sized)
+		u.Write(u.Paint("kubenav:", presentation.Failure)+" ", presentation.Indent, presentation.Display(line), presentation.Plain, u.Sized)
 	}
 	return 1
 }

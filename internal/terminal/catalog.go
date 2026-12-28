@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -69,10 +70,10 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 			return item, err
 		}
 	}
-	u := newCLIUI(a.console.out, a.lang)
-	u.heading(a.lang.Text(title))
+	u := view.New(a.console.out, a.lang)
+	u.Heading(a.lang.Text(title))
 	if query != "" {
-		u.note(a.lang.Text("Ambiguous match; choose a number or enter an ID."), presentation.Plain)
+		u.Note(a.lang.Text("Ambiguous match; choose a number or enter an ID."), presentation.Plain)
 	}
 	defaultID := a.environment.DefaultID()
 	counts := make(map[string]int, len(rows))
@@ -84,7 +85,7 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 		if interaction.CurrentMark(item.ID, defaultID) != "" {
 			header += "* "
 		}
-		u.heading(header + presentation.Display(item.Name))
+		u.Heading(header + presentation.Display(item.Name))
 		fields := []interaction.DetailField{interaction.Field("API Server", selectorServer(item))}
 		if counts[presentation.Display(item.Name)] > 1 || item.Context != "" {
 			fields = append(fields, interaction.Field("Context", item.Context))
@@ -101,7 +102,7 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 		if len(item.Tags) != 0 {
 			fields = append(fields, interaction.Field("Tags", strings.Join(item.Tags, ", ")))
 		}
-		u.fields(presentation.Indent, fields...)
+		u.Fields(presentation.Indent, fields...)
 	}
 	visible := make([]bool, len(rows))
 	render := func(query string) bool {
@@ -116,18 +117,18 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 			}
 		}
 		if count == 0 {
-			u.note(a.lang.Text("No matching contexts. Try /keywords, / to clear, or q to cancel."), presentation.Plain)
+			u.Note(a.lang.Text("No matching contexts. Try /keywords, / to clear, or q to cancel."), presentation.Plain)
 		} else {
 			info := fmt.Sprintf(a.lang.Text("Matches: %d"), count)
 			if marked {
 				info += "  ·  " + a.lang.Text("* = global default")
 			}
-			u.note(info, presentation.Plain)
+			u.Note(info, presentation.Plain)
 		}
 		return count > 0
 	}
 	hasOptions := render("")
-	u.note(a.lang.Text("Numbers select shown entries only. A full ID ignores the menu filter."), presentation.Plain)
+	u.Note(a.lang.Text("Numbers select shown entries only. A full ID ignores the menu filter."), presentation.Plain)
 	for {
 		prompt := "Number or full ID (/ search, q or Enter cancel): "
 		if !hasOptions {
@@ -155,7 +156,7 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 		if !a.terminal {
 			return environment.Item{}, errors.New("invalid selection")
 		}
-		u.note(a.lang.Text("Invalid selection. Use a shown number or a full ID."), presentation.Plain)
+		u.Note(a.lang.Text("Invalid selection. Use a shown number or a full ID."), presentation.Plain)
 	}
 }
 
@@ -183,22 +184,22 @@ func (a app) writeDetails(out io.Writer, item environment.Item) {
 }
 
 func (a app) previewEdit(original model.Entry, edited model.Metadata, changed bool) error {
-	u, output := newPreviewUI(a.console.out, a.lang)
-	u.heading(a.lang.Text("Edit preview"))
-	u.fields(presentation.Indent, interaction.Field("Name", original.Name), interaction.Field("ID", original.ID))
+	u, output := view.NewPreview(a.console.out, a.lang)
+	u.Heading(a.lang.Text("Edit preview"))
+	u.Fields(presentation.Indent, interaction.Field("Name", original.Name), interaction.Field("ID", original.ID))
 	if changed {
-		u.fields(presentation.Indent, interaction.MetadataChanges(a.lang, u.blank(), original.Metadata(), edited)...)
+		u.Fields(presentation.Indent, interaction.MetadataChanges(a.lang, u.Blank(), original.Metadata(), edited)...)
 	} else {
-		u.fields(presentation.Indent, interaction.Field("Changes", a.lang.Text("None")))
+		u.Fields(presentation.Indent, interaction.Field("Changes", a.lang.Text("None")))
 	}
-	return output.check()
+	return output.Check()
 }
 
 func (a app) editSaved(name string, changed bool) {
-	result := newCLIUI(a.out, a.lang)
+	result := view.New(a.out, a.lang)
 	if changed {
-		result.result("Management info saved", name, presentation.Success)
+		result.Result("Management info saved", name, presentation.Success)
 	} else {
-		result.note(a.lang.Text("No changes to management info."), presentation.Plain)
+		result.Note(a.lang.Text("No changes to management info."), presentation.Plain)
 	}
 }

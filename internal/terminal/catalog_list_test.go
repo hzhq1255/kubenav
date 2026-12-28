@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
@@ -331,7 +332,7 @@ type catalogListTestTTY struct {
 	width int
 }
 
-func (tty *catalogListTestTTY) terminalWidth() int { return tty.width }
+func (tty *catalogListTestTTY) TerminalWidth() int { return tty.width }
 
 func TestCatalogListTTYKeepsPlainLayout(t *testing.T) {
 	now := time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
@@ -359,7 +360,7 @@ func TestCatalogListTTYKeepsPlainLayout(t *testing.T) {
 			tty := &catalogListTestTTY{width: width}
 			writeCatalogListAt(tty, locale.English, "prod", rows, now)
 			styled := tty.String()
-			for _, want := range []string{sgrBold + "NAME", sgrBold + "production", sgrGreen + "available", sgrRed + "unavailable", sgrDim + "─"} {
+			for _, want := range []string{view.SGRBold + "NAME", view.SGRBold + "production", view.SGRGreen + "available", view.SGRRed + "unavailable", view.SGRDim + "─"} {
 				if !strings.Contains(styled, want) {
 					t.Errorf("缺少终端样式 %q：\n%q", want, styled)
 				}
@@ -442,7 +443,7 @@ func TestCatalogListStatusDistinguishesCurrentAndHistorical(t *testing.T) {
 			if got := sgr.ReplaceAllString(styled, ""); got != plain.String() {
 				t.Errorf("去色后布局应与纯文本一致：\n%s\n期望：\n%s", got, &plain)
 			}
-			if !strings.HasPrefix(styled, sgrBold+lang.title) {
+			if !strings.HasPrefix(styled, view.SGRBold+lang.title) {
 				t.Errorf("标题应加粗：\n%q", styled)
 			}
 			line := func(name string) string {
@@ -458,18 +459,18 @@ func TestCatalogListStatusDistinguishesCurrentAndHistorical(t *testing.T) {
 			for _, tc := range []struct {
 				name, label, style, forbiddenText string
 			}{
-				{"cur-ok", lang.available, sgrGreen, ""},
-				{"cur-auth", lang.auth, sgrRed, ""},
-				{"cur-identity", lang.auth, sgrRed, ""},
-				{"cur-forbidden", lang.forbidden, sgrYellow, ""},
-				{"migrated", lang.lastOK, sgrGreen, ""},
-				{"expired-forbidden", lang.lastForbidden, sgrYellow, ""},
-				{"expired-auth", lang.lastAuth, sgrRed, ""},
-				{"digest-auth", lang.lastAuth, sgrRed, ""},
-				{"broken", lang.invalid, sgrRed, lang.lastOK},
+				{"cur-ok", lang.available, view.SGRGreen, ""},
+				{"cur-auth", lang.auth, view.SGRRed, ""},
+				{"cur-identity", lang.auth, view.SGRRed, ""},
+				{"cur-forbidden", lang.forbidden, view.SGRYellow, ""},
+				{"migrated", lang.lastOK, view.SGRGreen, ""},
+				{"expired-forbidden", lang.lastForbidden, view.SGRYellow, ""},
+				{"expired-auth", lang.lastAuth, view.SGRRed, ""},
+				{"digest-auth", lang.lastAuth, view.SGRRed, ""},
+				{"broken", lang.invalid, view.SGRRed, lang.lastOK},
 			} {
 				got := line(tc.name)
-				if !strings.Contains(got, sgrBold+tc.name) || !strings.Contains(got, tc.style+tc.label) {
+				if !strings.Contains(got, view.SGRBold+tc.name) || !strings.Contains(got, tc.style+tc.label) {
 					t.Errorf("%s 缺少名称加粗或状态样式 %q：%q", tc.name, tc.style+tc.label, got)
 				}
 				if tc.forbiddenText != "" && strings.Contains(got, tc.forbiddenText) {

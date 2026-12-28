@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
@@ -43,7 +44,7 @@ type catalogListRow struct {
 }
 
 type catalogListLayout struct {
-	cliUI
+	view.UI
 	columns []int
 	widths  [catalogListCLIColumnCount]int
 	details bool
@@ -85,13 +86,13 @@ func writeCatalogList(out io.Writer, lang locale.Language, defaultID string, ite
 }
 
 func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, items []environment.Item, now time.Time) {
-	u := newCLIUI(out, lang)
+	u := view.New(out, lang)
 	if len(items) == 0 {
-		u.note(lang.Text("No matching contexts. Change the query or filters."), presentation.Plain)
+		u.Note(lang.Text("No matching contexts. Change the query or filters."), presentation.Plain)
 		return
 	}
-	layout := catalogListLayout{cliUI: u, columns: []int{interaction.CatalogListName, interaction.CatalogListNamespace, interaction.CatalogListProbe}}
-	if u.width < presentation.Narrow {
+	layout := catalogListLayout{UI: u, columns: []int{interaction.CatalogListName, interaction.CatalogListNamespace, interaction.CatalogListProbe}}
+	if u.Width < presentation.Narrow {
 		layout.columns = []int{interaction.CatalogListName, interaction.CatalogListProbe}
 	}
 	rows := make([]catalogListRow, 0, len(items))
@@ -119,7 +120,7 @@ func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, i
 		hasVersion = hasVersion || row.values[catalogListVersion] != ""
 		rows = append(rows, row)
 	}
-	wide := u.width >= presentation.Wide
+	wide := u.Width >= presentation.Wide
 	layout.details = !wide
 	if wide {
 		base := []int{interaction.CatalogListName, interaction.CatalogListNamespace, interaction.CatalogListProbe}
@@ -135,7 +136,7 @@ func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, i
 		}
 		columns := append(append([]int{}, base...), optional...)
 		columns = append(columns, interaction.CatalogListAPI)
-		if len(optional) > 0 && !catalogListColumnsFit(lang, columns, rows, u.width) {
+		if len(optional) > 0 && !catalogListColumnsFit(lang, columns, rows, u.Width) {
 			// 次列不能完整同排时移到续行，优先保留名称和地址。
 			layout.columns = append(base, interaction.CatalogListAPI)
 			layout.details = true
@@ -147,14 +148,14 @@ func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, i
 	for _, col := range layout.columns {
 		heading.values[col] = catalogListHeadingText(lang, col)
 	}
-	u.heading(fmt.Sprintf(lang.Text("Managed entries  %d"), len(rows)))
+	u.Heading(fmt.Sprintf(lang.Text("Managed entries  %d"), len(rows)))
 	ruleWidth := layout.measure(heading, rows)
 	layout.writeRow(heading, true)
 	rule := "─"
-	if u.dumb {
+	if u.Dumb {
 		rule = "-"
 	}
-	fmt.Fprintln(out, catalogListIndent+u.paint(strings.Repeat(rule, ruleWidth), presentation.Decoration))
+	fmt.Fprintln(out, catalogListIndent+u.Paint(strings.Repeat(rule, ruleWidth), presentation.Decoration))
 	for _, row := range rows {
 		layout.writeRow(row, false)
 		if layout.details {
@@ -163,10 +164,10 @@ func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, i
 	}
 	fmt.Fprintln(out)
 	if marked {
-		u.note(lang.Text("* = global default"), presentation.Plain)
+		u.Note(lang.Text("* = global default"), presentation.Plain)
 	}
-	u.note(lang.Text("Availability is based on probes from the past 24 hours."), presentation.Plain)
-	u.note(lang.Text("Run kubenav probe NAME|ID for details."), presentation.Plain)
+	u.Note(lang.Text("Availability is based on probes from the past 24 hours."), presentation.Plain)
+	u.Note(lang.Text("Run kubenav probe NAME|ID for details."), presentation.Plain)
 }
 
 // catalogListStatus 以当前可用性为主，同时保留可核对的具体原因。
@@ -203,13 +204,13 @@ func catalogListStatus(item environment.Item, now time.Time, lang locale.Languag
 
 func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRow) int {
 	gaps := len(catalogListGap) * (len(l.columns) - 1)
-	budget := max(0, l.width-len(catalogListIndent)-gaps)
+	budget := max(0, l.Width-len(catalogListIndent)-gaps)
 	remaining := budget
 	var ideal [catalogListCLIColumnCount]int
 	for _, col := range l.columns {
 		width := render.Width(heading.values[col])
 		for _, row := range rows {
-			width = max(width, render.Width(l.value(row.values[col])))
+			width = max(width, render.Width(l.Value(row.values[col])))
 		}
 		spec := catalogListCLISpec(col)
 		ideal[col] = min(width, spec.Max)
@@ -251,11 +252,11 @@ func (l catalogListLayout) writeRow(row catalogListRow, header bool) {
 	if row.mark == "" {
 		line.WriteString(catalogListIndent)
 	} else {
-		line.WriteString(l.paint(row.mark, presentation.Heading) + " ")
+		line.WriteString(l.Paint(row.mark, presentation.Heading) + " ")
 	}
 	for i, col := range l.columns {
 		width := l.widths[col]
-		value := l.clip(l.value(row.values[col]), width, !header && col == interaction.CatalogListAPI)
+		value := l.Clip(l.Value(row.values[col]), width, !header && col == interaction.CatalogListAPI)
 		var role presentation.Role
 		switch {
 		case header:
@@ -265,13 +266,13 @@ func (l catalogListLayout) writeRow(row catalogListRow, header bool) {
 		case col == interaction.CatalogListProbe:
 			role = row.role
 		}
-		line.WriteString(l.paint(value, role))
+		line.WriteString(l.Paint(value, role))
 		if i < len(l.columns)-1 {
 			line.WriteString(strings.Repeat(" ", width-render.Width(value)))
 			line.WriteString(catalogListGap)
 		}
 	}
-	fmt.Fprintln(l.out, strings.TrimRight(line.String(), " "))
+	fmt.Fprintln(l.Out, strings.TrimRight(line.String(), " "))
 }
 
 func (l catalogListLayout) writeDetails(row catalogListRow) {
@@ -322,14 +323,14 @@ func (l catalogListLayout) writeCompactDetailLine(row catalogListRow, cols []int
 		if i > 0 {
 			total += len(catalogListGap)
 		}
-		part := l.label(catalogListCLISpec(col).Label) + l.labelGap() + l.value(row.values[col])
+		part := l.Label(catalogListCLISpec(col).Label) + l.LabelGap() + l.Value(row.values[col])
 		total += render.Width(part)
-		if total > l.width {
+		if total > l.Width {
 			return false
 		}
 		parts = append(parts, part)
 	}
-	fmt.Fprintln(l.out, indent+strings.Join(parts, catalogListGap))
+	fmt.Fprintln(l.Out, indent+strings.Join(parts, catalogListGap))
 	return true
 }
 
@@ -338,25 +339,25 @@ func (l catalogListLayout) writeDetailLine(row catalogListRow, cols ...int) {
 		return
 	}
 	indent := catalogListIndent + presentation.Indent
-	budget := l.width - len(indent)
-	label := func(col int) string { return l.label(catalogListCLISpec(col).Label) + l.labelGap() }
-	width := func(col int) int { return render.Width(label(col) + l.value(row.values[col])) }
+	budget := l.Width - len(indent)
+	label := func(col int) string { return l.Label(catalogListCLISpec(col).Label) + l.LabelGap() }
+	width := func(col int) int { return render.Width(label(col) + l.Value(row.values[col])) }
 	format := func(col, limit int) string {
 		prefix := label(col)
-		return l.clip(prefix, limit, false) +
-			l.clip(l.value(row.values[col]), limit-render.Width(prefix), col == interaction.CatalogListAPI)
+		return l.Clip(prefix, limit, false) +
+			l.Clip(l.Value(row.values[col]), limit-render.Width(prefix), col == interaction.CatalogListAPI)
 	}
 	left := cols[0]
 	if len(cols) == 1 {
-		fmt.Fprintln(l.out, indent+format(left, budget))
+		fmt.Fprintln(l.Out, indent+format(left, budget))
 		return
 	}
 	right := cols[1]
 	leftWidth, rightWidth := width(left), width(right)
-	if right == interaction.CatalogListAPI && l.width < presentation.Narrow && leftWidth+len(catalogListGap)+rightWidth > budget {
+	if right == interaction.CatalogListAPI && l.Width < presentation.Narrow && leftWidth+len(catalogListGap)+rightWidth > budget {
 		// 窄屏上地址放不下时单独一行，避免挤掉地址的识别部分。
-		fmt.Fprintln(l.out, indent+format(left, budget))
-		fmt.Fprintln(l.out, indent+format(right, budget))
+		fmt.Fprintln(l.Out, indent+format(left, budget))
+		fmt.Fprintln(l.Out, indent+format(right, budget))
 		return
 	}
 	budget -= len(catalogListGap)
@@ -365,7 +366,7 @@ func (l catalogListLayout) writeDetailLine(row catalogListRow, cols ...int) {
 		leftWidth = min(leftWidth, max(budget/2, budget-rightWidth))
 		rightWidth = budget - leftWidth
 	}
-	fmt.Fprintln(l.out, indent+format(left, leftWidth)+catalogListGap+format(right, rightWidth))
+	fmt.Fprintln(l.Out, indent+format(left, leftWidth)+catalogListGap+format(right, rightWidth))
 }
 
 // 按完整字素裁剪；地址的省略号放在中间，以保留端口。

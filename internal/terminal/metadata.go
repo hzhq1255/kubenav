@@ -4,17 +4,18 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 func (a app) form(context string, metadata *model.Metadata, values interaction.Suggestions) error {
-	u := newCLIUI(a.console.out, a.lang)
-	u.heading(a.lang.Text("Management info"))
-	u.fields(presentation.Indent, interaction.Field("Context", context))
-	u.note(a.lang.Text("A name is required."), presentation.Plain)
-	u.note(a.lang.Text("Enter keeps the value, - clears optional fields, /cancel cancels. Use ?text to find groups or tags."), presentation.Plain)
+	u := view.New(a.console.out, a.lang)
+	u.Heading(a.lang.Text("Management info"))
+	u.Fields(presentation.Indent, interaction.Field("Context", context))
+	u.Note(a.lang.Text("A name is required."), presentation.Plain)
+	u.Note(a.lang.Text("Enter keeps the value, - clears optional fields, /cancel cancels. Use ?text to find groups or tags."), presentation.Plain)
 	var err error
 	if metadata.Name, err = a.field("Name", metadata.Name, nil); err != nil {
 		return err
@@ -35,9 +36,9 @@ func (a app) form(context string, metadata *model.Metadata, values interaction.S
 }
 
 func (a app) field(label, old string, choices []string) (string, error) {
-	u := newCLIUI(a.console.out, a.lang)
+	u := view.New(a.console.out, a.lang)
 	for {
-		value, err := a.console.ask(fmt.Sprintf(a.lang.Text("%s [%s]: "), a.lang.Text(label), u.value(old)))
+		value, err := a.console.ask(fmt.Sprintf(a.lang.Text("%s [%s]: "), a.lang.Text(label), u.Value(old)))
 		if err != nil {
 			return "", err
 		}

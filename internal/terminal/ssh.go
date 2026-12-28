@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -16,7 +17,7 @@ import (
 
 // OpenSSH 从控制终端读取口令。后台进程、重定向和仅有伪造 Fd 的流都不能交接。
 func canAuthenticateSSH(input io.Reader, output io.Writer) bool {
-	if !isTerminal(input) || !isTerminal(output) {
+	if !view.IsTerminal(input) || !view.IsTerminal(output) {
 		return false
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)

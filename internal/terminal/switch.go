@@ -8,6 +8,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -24,8 +25,8 @@ func (a app) shortcutEnv(args []string) error {
 		if len(args) != 0 {
 			return cli.ErrSyntax
 		}
-		u := newCLIUI(a.out, a.lang)
-		u.heading(a.lang.Text("Zsh shortcut only"))
+		u := view.New(a.out, a.lang)
+		u.Heading(a.lang.Text("Zsh shortcut only"))
 		writeHelpLine(u, presentation.Indent, "-e, --env [NAME|ID]", a.lang.Text("Set KUBECONFIG in this shell (shared file)"))
 		writeHelpLine(u, presentation.Indent, "--unset", a.lang.Text("Clear KUBECONFIG in this shell"))
 		return nil
@@ -71,7 +72,7 @@ func (a app) shortcutEnv(args []string) error {
 }
 
 func (a app) warnAdopted() {
-	newCLIUI(a.console.out, a.lang).note(a.lang.Text("Config changed; switching will use the current file."), presentation.Warning)
+	view.New(a.console.out, a.lang).Note(a.lang.Text("Config changed; switching will use the current file."), presentation.Warning)
 }
 
 func (a app) switched(entry activation.SwitchResult) {
@@ -79,9 +80,9 @@ func (a app) switched(entry activation.SwitchResult) {
 	if a.local {
 		label = "Switched session"
 	}
-	newCLIUI(a.out, a.lang).result(label, entry.Name+" ("+entry.ID+")", presentation.Success)
+	view.New(a.out, a.lang).Result(label, entry.Name+" ("+entry.ID+")", presentation.Success)
 	if notice := a.switchNotice(entry.ID, entry.RelativeReferences); notice != "" {
-		newCLIUI(a.console.out, a.lang).note(notice, presentation.Warning)
+		view.New(a.console.out, a.lang).Note(notice, presentation.Warning)
 	}
 }
 
@@ -91,8 +92,8 @@ func (a app) switchNotice(id string, relative kube.RelativeReferences) string {
 
 func (a app) writeCurrentDetails(active activation.Current) {
 	title, groups := interaction.CurrentDetailFields(a.lang, active, active.GlobalID(), os.Getenv("KUBECONFIG") != "")
-	ui := newCLIUI(a.out, a.lang)
-	if ui.sized && ui.width < presentation.Narrow {
+	ui := view.New(a.out, a.lang)
+	if ui.Sized && ui.Width < presentation.Narrow {
 		scope, refs, sources := groups[0], groups[1], groups[2]
 		// 按加载优先级完整列出路径，实际各引用仍标明它来自哪一项。
 		paths, origins := sources[:len(active.Sources)], sources[len(active.Sources):]
@@ -105,8 +106,8 @@ func (a app) writeCurrentDetails(active activation.Current) {
 			}
 		}
 		// 标题仍显示实际 context；长路径之后保留当前条目、作用域和命名空间。
-		ui.detailWithLeadingVerbatimValues(title, len(paths), sources, scope, refs)
+		ui.DetailWithLeadingVerbatimValues(title, len(paths), sources, scope, refs)
 		return
 	}
-	ui.detail(title, groups...)
+	ui.Detail(title, groups...)
 }

@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -59,10 +60,10 @@ func (a app) interactiveShell(scope string) bool {
 }
 
 // 子 shell 可能已接管前台，异常退出也未必归还。已启用 TOSTOP 时跳过提示。
-func (a app) writeShellPrompt(render func(cliUI)) {
-	u := newCLIUI(a.console.out, a.lang)
+func (a app) writeShellPrompt(render func(view.UI)) {
+	u := view.New(a.console.out, a.lang)
 	var text strings.Builder
-	u.out = &text
+	u.Out = &text
 	render(u)
 	if tty, ok := a.console.out.(*os.File); ok {
 		state, err := unix.IoctlGetTermios(int(tty.Fd()), getTermiosRequest)
@@ -93,7 +94,7 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 		return err
 	}
 	if scope == "session" && a.local {
-		return newCLIUI(a.out, a.lang).result("Switched session", target.ID, presentation.Success)
+		return view.New(a.out, a.lang).Result("Switched session", target.ID, presentation.Success)
 	}
 	interactive := a.interactiveShell(scope)
 	defer func() {
@@ -104,9 +105,9 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 					err = fmt.Errorf("Session cleanup failed: %w", e)
 				}
 			} else if interactive {
-				a.writeShellPrompt(func(u cliUI) { u.note(a.lang.Text("Session cleanup failed"), presentation.Warning) })
+				a.writeShellPrompt(func(u view.UI) { u.Note(a.lang.Text("Session cleanup failed"), presentation.Warning) })
 			} else {
-				newCLIUI(a.console.out, a.lang).note(a.lang.Text("Session cleanup failed"), presentation.Warning)
+				view.New(a.console.out, a.lang).Note(a.lang.Text("Session cleanup failed"), presentation.Warning)
 			}
 		}
 	}()
@@ -127,10 +128,10 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 	}
 	l.Owner = cmd.Process.Pid
 	if interactive {
-		a.writeShellPrompt(func(u cliUI) {
-			u.result("Entered isolated shell", l.Name, presentation.Success)
-			u.fields(presentation.Indent, interaction.Field("Namespace", interaction.NamespaceLabel(a.lang, l.Namespace, l.Namespace == "")))
-			u.note(a.lang.Text("use and ns affect only this copy. Type exit to return."), presentation.Plain)
+		a.writeShellPrompt(func(u view.UI) {
+			u.Result("Entered isolated shell", l.Name, presentation.Success)
+			u.Fields(presentation.Indent, interaction.Field("Namespace", interaction.NamespaceLabel(a.lang, l.Namespace, l.Namespace == "")))
+			u.Note(a.lang.Text("use and ns affect only this copy. Type exit to return."), presentation.Plain)
 		})
 	}
 	done := make(chan error, 1)
@@ -141,7 +142,7 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 			_ = cmd.Process.Signal(sig)
 		case err := <-done:
 			if interactive {
-				a.writeShellPrompt(func(u cliUI) { u.note(a.lang.Text("Returned to the parent shell."), presentation.Plain) })
+				a.writeShellPrompt(func(u view.UI) { u.Note(a.lang.Text("Returned to the parent shell."), presentation.Plain) })
 			}
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) {

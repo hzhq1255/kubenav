@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/commands/import"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/importing"
@@ -15,52 +16,52 @@ import (
 )
 
 func (a app) importOptions() importcmd.Options {
-	var u cliUI
+	var u view.UI
 	return importcmd.Options{
 		Planner: a.importer, Lang: a.lang, Source: a.sourcePrompt,
 		Collect: a.collectCLIImport, Form: a.form, Confirm: a.console.confirm,
 		Preview: func(source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) error {
-			var output *previewWriter
-			u, output = newPreviewUI(a.console.out, a.lang)
+			var output *view.PreviewWriter
+			u, output = view.NewPreview(a.console.out, a.lang)
 			writeCLIImportPreview(u, source, items, problems)
-			return output.check()
+			return output.Check()
 		},
-		Note: func(text string, role presentation.Role) error { return u.note(text, role) },
+		Note: func(text string, role presentation.Role) error { return u.Note(text, role) },
 	}
 }
 
-func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) {
-	tr := u.lang.Text
+func writeCLIImportPreview(u view.UI, source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) {
+	tr := u.Lang.Text
 	title := "Import preview"
 	if interaction.OnlyRefreshItems(items) {
 		title = "Refresh preview"
 		source = importing.ImportSource{}
 	}
-	u.heading(tr(title))
-	u.fields(presentation.Indent, interaction.Field("Target", tr("Active library")))
+	u.Heading(tr(title))
+	u.Fields(presentation.Indent, interaction.Field("Target", tr("Active library")))
 	switch source.Kind {
 	case importing.LocalFile:
-		u.fields(presentation.Indent, interaction.Field("Local kubeconfig file", source.Locator))
+		u.Fields(presentation.Indent, interaction.Field("Local kubeconfig file", source.Locator))
 	case importing.LegacyFiles:
-		u.note(tr("Legacy ~/.kube/config-* files"), presentation.Plain)
+		u.Note(tr("Legacy ~/.kube/config-* files"), presentation.Plain)
 	case importing.SSHHost:
 		path := source.Path
 		if path == "" {
 			path = importing.DefaultRemotePath
 		}
-		u.fields(presentation.Indent, interaction.Field("SSH host", source.Locator), interaction.Field("Source path", path))
+		u.Fields(presentation.Indent, interaction.Field("SSH host", source.Locator), interaction.Field("Source path", path))
 	}
 	writeItem := func(item importing.ImportItem) {
 		role := presentation.Plain
 		if item.Action == importing.ImportAdd || item.Action == importing.ImportRefresh {
 			role = presentation.Focus
 		}
-		u.result(interaction.ImportActionLabel(item.Action), item.Metadata.Name, role)
+		u.Result(interaction.ImportActionLabel(item.Action), item.Metadata.Name, role)
 		if item.Action == importing.ImportRefresh {
-			fields, notes := interaction.RefreshPreview(u.lang, item)
-			u.fields(presentation.Indent, fields...)
+			fields, notes := interaction.RefreshPreview(u.Lang, item)
+			u.Fields(presentation.Indent, fields...)
 			for _, note := range notes {
-				u.note(note, presentation.Plain)
+				u.Note(note, presentation.Plain)
 			}
 			return
 		}
@@ -78,33 +79,33 @@ func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []impor
 			}
 		}
 		if len(item.Dependencies) > 0 {
-			fields = append(fields, interaction.Field("Dependencies", u.lang.Dependencies(item.Dependencies)))
+			fields = append(fields, interaction.Field("Dependencies", u.Lang.Dependencies(item.Dependencies)))
 		}
-		u.fields(presentation.Indent, fields...)
+		u.Fields(presentation.Indent, fields...)
 		if item.Action == importing.ImportAdd && item.ExistingServer {
-			u.note(tr("API Server also used by an existing entry"), presentation.Warning)
+			u.Note(tr("API Server also used by an existing entry"), presentation.Warning)
 		}
 	}
-	fmt.Fprintln(u.out)
+	fmt.Fprintln(u.Out)
 	for _, item := range items {
 		writeItem(item)
 	}
 	for _, problem := range problems {
-		u.result("Invalid", problem.Source, presentation.Warning)
+		u.Result("Invalid", problem.Source, presentation.Warning)
 		var fields []interaction.DetailField
 		if problem.Context != "" {
 			fields = append(fields, interaction.Field("Context", problem.Context))
 		}
-		fields = append(fields, interaction.Field("Reason", u.lang.Localize(problem.Err).Error()))
-		u.fields(presentation.Indent, fields...)
+		fields = append(fields, interaction.Field("Reason", u.Lang.Localize(problem.Err).Error()))
+		u.Fields(presentation.Indent, fields...)
 	}
 }
 
 func (a app) sourcePrompt() (importing.ImportSource, error) {
-	u := newCLIUI(a.console.out, a.lang)
-	u.heading(a.lang.Text("Import source"))
+	u := view.New(a.console.out, a.lang)
+	u.Heading(a.lang.Text("Import source"))
 	for i, label := range []string{"Local kubeconfig file", "Legacy ~/.kube/config-* files", "SSH host"} {
-		fmt.Fprintf(u.out, "  %d. %s\n", i+1, a.lang.Text(label))
+		fmt.Fprintf(u.Out, "  %d. %s\n", i+1, a.lang.Text(label))
 	}
 	answer, err := a.console.ask(a.lang.Text("Enter a number (q or Enter to cancel): "))
 	if err != nil {
@@ -149,9 +150,9 @@ func importContextOptions(lang locale.Language, contexts []importing.SourceConte
 }
 
 func (a app) chooseContexts(source string, contexts []importing.SourceContext) ([]string, error) {
-	u := newCLIUI(a.console.out, a.lang)
-	u.heading(a.lang.Text("Select contexts"))
-	u.fields(presentation.Indent, interaction.Field("Source", source))
+	u := view.New(a.console.out, a.lang)
+	u.Heading(a.lang.Text("Select contexts"))
+	u.Fields(presentation.Indent, interaction.Field("Source", source))
 	defaultChoice := ""
 	var names []string
 	for i, option := range contexts {
@@ -160,17 +161,17 @@ func (a app) chooseContexts(source string, contexts []importing.SourceContext) (
 			mark = " *"
 			defaultChoice = strconv.Itoa(i + 1)
 		}
-		u.heading(fmt.Sprintf("%d. %s%s", i+1, presentation.Display(option.Name), mark))
+		u.Heading(fmt.Sprintf("%d. %s%s", i+1, presentation.Display(option.Name), mark))
 		if option.Problem != nil {
-			u.fields(presentation.Indent, interaction.DetailField{Label: "Problem", Value: a.lang.Localize(option.Problem).Error(), Role: presentation.Warning})
+			u.Fields(presentation.Indent, interaction.DetailField{Label: "Problem", Value: a.lang.Localize(option.Problem).Error(), Role: presentation.Warning})
 		} else {
-			u.fields(presentation.Indent, interaction.Field("API Server", option.Details.Server),
+			u.Fields(presentation.Indent, interaction.Field("API Server", option.Details.Server),
 				interaction.Field("User", option.Details.User), interaction.Field("Namespace", interaction.NamespaceLabel(a.lang, option.Details.Namespace, option.Details.NamespaceImplicit)))
 		}
 		names = append(names, option.Name)
 	}
 	if defaultChoice != "" {
-		u.note(a.lang.Text("* = source current context"), presentation.Plain)
+		u.Note(a.lang.Text("* = source current context"), presentation.Plain)
 	}
 	answer, err := a.console.ask(fmt.Sprintf(a.lang.Text("Contexts (comma-separated numbers, all, q; default %s): "), defaultChoice))
 	if err != nil {

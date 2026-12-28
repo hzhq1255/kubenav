@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 D3 隔离进程入口
+> 核对基准：2026-12-28 / 0.6.0 E1a CLI 共用排版
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -33,7 +33,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 - CLI 和 TUI 调用同一用例方法；界面只决定输入方式、字段顺序、预览排版和结果呈现。TUI 不构造 CLI 参数，也不截取 CLI 输出作为业务判断依据。
 - 导入/刷新、删除和恢复直接消费 `ImportItem`、`ImportProblem`、`RemovalPreview`、`RestorePreview`；CLI 预览和 `tui/preview.go` 各自排版。编辑、切换、`current` 和探测在 TUI 中也使用结构化字段或文档。
 - 确认和提交是两步：预览数据来自用例，确认由 `console` 或 TUI 对话框完成，提交仍由用例在锁内复核。界面不缓存提交结果，也不因重绘或尺寸变化触发写操作。
-- CLI 的导入、修复、删除、编辑和恢复用 `previewWriter` 记录首次写入错误，包括短写。预览写入失败时，必须在读取确认前返回错误。
+- CLI 的导入、修复、删除、编辑和恢复用 [view.NewPreview](cli-view.md) 记录首次写入错误，包括短写。预览写入失败时，必须在读取确认前返回错误。
 
 ### 机器协议
 
@@ -64,7 +64,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 
 ### 结构化界面数据
 
-- `ui.go` 定义 `cliUI` 和字段布局。`interaction.DetailField` 包含标签、值和 `presentation.Role`；业务状态来自用例字段，界面只映射颜色和强调。
+- [view.UI](cli-view.md) 排版 `interaction.DetailField` 的标签、值和 `presentation.Role`；业务状态来自用例字段，界面只映射颜色和强调。
 - `interaction.EntryDetails` 把 `environment.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`interaction.CurrentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段。
 - `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行。`cobraRoot` 将列表、空库提示、详情绘制和选择能力注入[目录命令](commands.md)。筛选选项和标签解析见 [ls](../cli/ls.md)。
 - `cobra.go` 将空参数转到 `use.Name`。`switch.go` 显示外改提示、切换结果和终端覆盖提示。`selector.go` 和 `namespace_picker.go` 是 CLI 内联选择器。
@@ -82,7 +82,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 | `run`、`paths`、`executeCobra` | 路径/语言/库组装、帮助旁路、Cobra 分派和裸调用简写 |
 | `newApp`、`app` | 按能力组装用例；CLI 与 TUI 共用 |
 | `console` | 读取输入、交互提示、确认和表单回调；默认写 stderr |
-| `cliUI`、`newCLIUI` | CLI 字段、角色、折行、裁剪和颜色能力 |
+| `view.New`、`view.NewPreview` | CLI 字段、角色、折行、裁剪、颜色和预览完整性检查 |
 | `writeCatalogList`、`interaction.EntryDetails`、`interaction.CurrentDetailFields` | 列表与详情字段模型 |
 | `cli.ParseOutput`、`protocol.WriteEntries` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
 | `previewEdit`、`previewRepair`、`writeCLIImportPreview`、`writeCLIRemovalPreview`、`writeCLIRestorePreview` | 排版各用例的 CLI 预览，通过回调向子命令返回预览写入错误 |
@@ -98,7 +98,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 | 新增子命令 | 通过 `commands.NewRoot` 注册，在 `cobraRoot` 组装依赖，加入帮助分组，补参数语法和退出码说明；机器元数据从同一注册生成 |
 | 新增显示字段 | 先让用例提供结构化数据，再加入 `EntryDetails`/`CurrentDetailFields` 或 TUI 文档；不要从 CLI 字符串反解析 |
 | 新增预览/确认 | 用例返回值类型，CLI 与 TUI 分别排版；保持默认取消、阻断原因和提交只执行一次 |
-| 调整样式或断点 | 改 `ui.go`、列表或 TUI 主题；覆盖 60/80/120、CJK、空列、`NO_COLOR` 和非 TTY，机器输出保持不变 |
+| 调整样式或断点 | 改 `cli/view/ui.go`、列表或 TUI 主题；覆盖 60/80/120、CJK、空列、`NO_COLOR` 和非 TTY，机器输出保持不变 |
 | 调整机器协议 | 单独冻结写出分支，补字节比对和真实 zsh 验证；人读快照不能替代协议测试 |
 | 新增选择器输入 | 保持 TTY 全屏与行式菜单的同一候选语义；过滤基于原值，不用截断后的文本；目标碰撞用稳定 `#序号`，编号回退只能选当前显示项 |
 

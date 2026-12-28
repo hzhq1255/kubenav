@@ -12,6 +12,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
@@ -26,7 +27,7 @@ type layoutTTY struct {
 	width int
 }
 
-func (t *layoutTTY) terminalWidth() int { return t.width }
+func (t *layoutTTY) TerminalWidth() int { return t.width }
 
 func withoutWhitespace(value string) string {
 	return strings.Map(func(r rune) rune {
@@ -58,7 +59,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 					wants []string
 				}{
 					{"show", func(out *layoutTTY) {
-						newCLIUI(out, lang).detail(entry.Name, interaction.EntryDetails(lang, entry, id, path)...)
+						view.New(out, lang).Detail(entry.Name, interaction.EntryDetails(lang, entry, id, path)...)
 					}, []string{entry.Name, id, path, server, lang.Text("Config problem"), lang.Text("exec authentication program"), lang.Text("available"), "v1.35.0"}},
 					{"current", func(out *layoutTTY) {
 						title, fields := interaction.CurrentDetailFields(lang, activation.Current{
@@ -68,7 +69,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 							Managed: &model.Entry{ID: id, Name: "当前条目", Context: "研发",
 								Probe: model.Probe{Status: kube.Available, Version: "v1.35.0", Time: time.Unix(0, 0).UTC()}},
 						}, id, true)
-						newCLIUI(out, lang).detail(title, fields...)
+						view.New(out, lang).Detail(title, fields...)
 					}, []string{id, path, "/fallback", "KUBECONFIG", lang.Text("Managed entry"), lang.Text("default (implicit)"), lang.Text("Cluster from"), lang.Text("Last probe"), lang.Text("available"), "v1.35.0"}},
 					{"probe", func(out *layoutTTY) {
 						app{out: out, lang: lang}.writeProbeResults([]interaction.ProbeRow{
@@ -89,7 +90,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						[]string{lang.Text("Common examples"), lang.Text("Switch and inspect"), lang.Text("Manage and verify entries"),
 							lang.Text("Library and terminal"), "kubenav import [FILE]", "--no-edit", "--get-context", "$XDG_CONFIG_HOME/kswitch/config.json"}},
 					{"import", func(out *layoutTTY) {
-						writeCLIImportPreview(newCLIUI(out, lang), importing.ImportSource{Kind: importing.LocalFile, Locator: path},
+						writeCLIImportPreview(view.New(out, lang), importing.ImportSource{Kind: importing.LocalFile, Locator: path},
 							[]importing.ImportItem{{Metadata: entry.Metadata(), Context: entry.Context, Server: server,
 								Action: importing.ImportRefresh, Reason: importing.ImportKeepMetadata, ExistingID: id, Dependencies: entry.Dependencies,
 								Refresh: importing.RefreshDiff{Source: entry.Source, ClearsHistory: true,
@@ -98,10 +99,10 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 					}, []string{path, id, server, lang.Text("refresh"), lang.Text("Invalid"), lang.Text("Refreshing clears the previous probe result."),
 						lang.Text("default (implicit)"), lang.Text("Namespace before") + lang.Text(":") + "—", "broken"}},
 					{"restore", func(out *layoutTTY) {
-						writeCLIRestorePreview(newCLIUI(out, lang), backup.RestorePreview{Target: path, Count: 2, Dependencies: map[string]int{"exec authentication program": 2}})
+						writeCLIRestorePreview(view.New(out, lang), backup.RestorePreview{Target: path, Count: 2, Dependencies: map[string]int{"exec authentication program": 2}})
 					}, []string{path, lang.Text("Target library"), lang.Text("Entries"), lang.Text("exec authentication program"), "KUBECONFIG"}},
 					{"rm", func(out *layoutTTY) {
-						writeCLIRemovalPreview(newCLIUI(out, lang), activation.RemovalPreview{Entry: entry.Entry, Server: server, Path: path,
+						writeCLIRemovalPreview(view.New(out, lang), activation.RemovalPreview{Entry: entry.Entry, Server: server, Path: path,
 							References: []activation.Reference{{Path: "/alias"}, {Path: "/unreadable", Err: errors.New("unreadable")}}}, true)
 					}, []string{id, path, lang.Text("Delete entry"), lang.Text("Could not check KUBECONFIG path"), "/unreadable", "/alias"}},
 				} {
@@ -109,7 +110,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						out := &layoutTTY{width: width}
 						test.draw(out)
 						styled := out.String()
-						plain := stripUIStyle(styled)
+						plain := view.StripStyle(styled)
 						if styled == plain {
 							t.Error("彩色终端没有标题或语义样式")
 						}
@@ -155,7 +156,7 @@ func TestCLIEmptyListAndFlowRouting(t *testing.T) {
 	confirmOut := &layoutTTY{width: 60}
 	out.Reset()
 	if code := Execute([]string{"import", "--no-edit", path}, strings.NewReader(""), &out, confirmOut); code != 2 ||
-		out.Len() != 0 || !strings.Contains(confirmOut.String(), sgrBold) ||
+		out.Len() != 0 || !strings.Contains(confirmOut.String(), view.SGRBold) ||
 		!strings.Contains(confirmOut.String(), "[y/N]") || !strings.Contains(confirmOut.String(), "cancelled") ||
 		strings.Contains(confirmOut.String(), "fixture-secret") || len(entries(t, env.store)) != 0 {
 		t.Fatalf("确认须分流，EOF 取消且无写入：%d %q %q", code, &out, confirmOut)

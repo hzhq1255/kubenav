@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
@@ -256,7 +257,7 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 					return diag.String()
 				}
 				styled := draw()
-				plain := stripUIStyle(styled)
+				plain := view.StripStyle(styled)
 				if styled == plain {
 					t.Fatal("expected existing semantic styles")
 				}
@@ -280,8 +281,8 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 	}
 	t.Setenv("TERM", "dumb")
 	var buf bytes.Buffer
-	u := newCLIUI(&buf, locale.English)
-	u.fields(presentation.Indent, interaction.RepairFields(locale.English, preview)...)
+	u := view.New(&buf, locale.English)
+	u.Fields(presentation.Indent, interaction.RepairFields(locale.English, preview)...)
 	if !strings.Contains(buf.String(), "Namespace: -") || !strings.Contains(buf.String(), preview.BackupPath) {
 		t.Error("dumb/non-TTY output did not preserve the placeholder and full path")
 	}

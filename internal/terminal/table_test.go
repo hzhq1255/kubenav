@@ -7,11 +7,20 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 )
+
+type tableOutput struct {
+	io.Writer
+	width int
+}
+
+func (w tableOutput) TerminalWidth() int { return w.width }
 
 type fakeTTY struct{ bytes.Buffer }
 
-func (*fakeTTY) isTTY() bool { return true }
+func (*fakeTTY) CLIColorEnabled() bool { return true }
 
 func allowTerminalColor(t *testing.T) {
 	t.Helper()
@@ -50,7 +59,7 @@ func TestColorEnabled(t *testing.T) {
 			if tt.key != "" {
 				t.Setenv(tt.key, tt.value)
 			}
-			if got := colorEnabled(tt.out); got != tt.enable {
+			if got := view.ColorEnabled(tt.out); got != tt.enable {
 				t.Errorf("colorEnabled = %t, want %t", got, tt.enable)
 			}
 		})

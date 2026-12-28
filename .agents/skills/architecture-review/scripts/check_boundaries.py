@@ -74,7 +74,10 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     # 各用例可以复用环境能力。跨用例协作通过调用方接口组装。
     domains = ("activation", "importing", "probe", "backup")
     name = local.removeprefix("internal/").split("/")[0]
-    if name in ("presentation", "protocol", "cli"):
+    if local == "internal/cli/view":
+        allowed = ("interaction", "presentation", "common/locale", "common/render")
+        bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
+    elif name in ("presentation", "protocol", "cli"):
         allowed = {
             "cli": ("cli", "protocol"),
             "presentation": ("presentation", "common/locale", "common/render", "common/localfs"),

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -155,8 +156,8 @@ func TestSwitchNoticeLayout(t *testing.T) {
 					return stderr.String()
 				}
 				styled := draw()
-				plain := stripUIStyle(styled)
-				if !strings.Contains(styled, sgrYellow) || !strings.Contains(plain, "--unset") || strings.Contains(plain, "当前终端") != (lang == locale.SimplifiedChinese) {
+				plain := view.StripStyle(styled)
+				if !strings.Contains(styled, view.SGRYellow) || !strings.Contains(plain, "--unset") || strings.Contains(plain, "当前终端") != (lang == locale.SimplifiedChinese) {
 					t.Fatalf("提示：%q", styled)
 				}
 				for _, line := range strings.Split(plain, "\n") {

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2/terminfo"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/uniseg"
@@ -24,7 +25,7 @@ import (
 func (a app) askLocalImportPath(prompt string) (string, error) {
 	in, ok := a.stdin.(*os.File)
 	out, outputFile := a.console.out.(*os.File)
-	if !ok || !outputFile || !a.terminal || !isTerminal(out) ||
+	if !ok || !outputFile || !a.terminal || !view.IsTerminal(out) ||
 		os.Getenv("TERM") == "dumb" || !samePathTerminal(in, out) {
 		return a.console.ask(prompt)
 	}
@@ -219,7 +220,7 @@ type pathTerminalOutput struct {
 	check func() error
 }
 
-func (w pathTerminalOutput) terminalWidth() int {
+func (w pathTerminalOutput) TerminalWidth() int {
 	width, _, _ := term.GetSize(w.fd)
 	return width
 }
@@ -280,15 +281,15 @@ func (w pathRawOutput) Write(p []byte) (int, error) {
 
 func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, ready func(int) (bool, error), prompt string, completer *presentation.PathCompleter) (string, error) {
 	out := pathRawOutput{c.out}
-	ui := func() cliUI {
-		u := newCLIUI(c.out, c.lang)
-		u.out, u.ansi = out, false
+	ui := func() view.UI {
+		u := view.New(c.out, c.lang)
+		u.Out, u.ANSI = out, false
 		return u
 	}
-	if err := ui().note(presentation.Bilingual(c.lang, "Enter continue · Esc / Ctrl+C cancel · Tab complete path", "Enter 继续 · Esc / Ctrl+C 取消 · Tab 补全路径"), presentation.Plain); err != nil {
+	if err := ui().Note(presentation.Bilingual(c.lang, "Enter continue · Esc / Ctrl+C cancel · Tab complete path", "Enter 继续 · Esc / Ctrl+C 取消 · Tab 补全路径"), presentation.Plain); err != nil {
 		return "", err
 	}
-	if err := ui().note(strings.TrimSpace(prompt), presentation.Plain); err != nil {
+	if err := ui().Note(strings.TrimSpace(prompt), presentation.Plain); err != nil {
 		return "", err
 	}
 	value := ""
@@ -314,12 +315,12 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 		}
 		u := ui()
 		if note.Text != "" {
-			if err := u.note(note.Text, note.Role); err != nil {
+			if err := u.Note(note.Text, note.Role); err != nil {
 				return err
 			}
 		}
 		for _, name := range candidates {
-			for _, line := range presentation.PathCandidateLines(name, u.width) {
+			for _, line := range presentation.PathCandidateLines(name, u.Width) {
 				if ctx.Err() != nil {
 					return interaction.ErrCancelled
 				}
