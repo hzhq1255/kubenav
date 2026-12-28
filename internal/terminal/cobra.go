@@ -25,7 +25,7 @@ import (
 func (a app) executeCobra(args []string) error {
 	if len(args) > 0 && args[0] == "__kn_env" {
 		o := zsh.Options{
-			Scope: a.runtime.Scope, Choose: a.chooseTarget, ConfigPath: a.directory.ConfigPath,
+			Scope: a.runtime.Scope, Choose: a.picker().Target, ConfigPath: a.directory.ConfigPath,
 			PrepareSwitch: a.environment.PrepareSwitch, Lang: a.lang, Out: a.out,
 		}
 		return o.Shortcut(args[1:])
@@ -47,16 +47,17 @@ func (a app) executeCobra(args []string) error {
 }
 
 func (a app) cobraRoot() *cobra.Command {
+	picker := a.picker()
 	launch := a.launcher().Launch
 	collector := importcmd.Collector{Menu: a.importMenu(), Input: a.stdin, Importer: a.importer}
 	root := commands.NewRoot(commands.Options{
 		Use: use.Options{
-			Runtime: a.runtime, Switcher: a.environment, Choose: a.chooseTarget,
+			Runtime: a.runtime, Switcher: a.environment, Choose: picker.Target,
 			Notice: a.switchNotice, Local: a.local, Lang: a.lang, Out: a.out, ErrOut: a.console.Out,
 		},
 		NS: ns.Options{
 			Runtime: a.runtime, Switcher: a.namespaces,
-			Choose: a.chooseNamespace, Local: a.local, Lang: a.lang, Out: a.out,
+			Choose: picker.Namespace, Local: a.local, Lang: a.lang, Out: a.out,
 		},
 		TUI:     a.tui,
 		Shell:   shell.Options{Runtime: a.runtime, Choose: a.chooseShellTarget, Launch: launch},
@@ -64,11 +65,11 @@ func (a app) cobraRoot() *cobra.Command {
 		Path:    path.Options{Lookup: a.lookup, Directory: a.directory, Out: a.out},
 		Current: current.Options{Reader: a.environment, Out: a.out, Lang: a.lang},
 		Edit: edit.Options{
-			Directory: a.directory, Lang: a.lang, Choose: a.chooseWithTitle, Form: a.console.MetadataForm,
+			Directory: a.directory, Lang: a.lang, Choose: picker.WithTitle, Form: a.console.MetadataForm,
 			Out: a.out, ErrOut: a.console.Out, Confirm: a.console.Confirm,
 		},
 		Remove: rm.Options{
-			Lang: a.lang, Choose: a.choose, Planner: a.environment,
+			Lang: a.lang, Choose: picker.Entry, Planner: a.environment,
 			Out: a.out, ErrOut: a.console.Out, Confirm: a.console.Confirm,
 		},
 		Import: importcmd.Options{
@@ -90,7 +91,7 @@ func (a app) cobraRoot() *cobra.Command {
 		},
 		Show: show.Options{
 			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
-			Exact: a.exact, Choose: a.choose,
+			Exact: a.exact, Choose: picker.Entry,
 		},
 	})
 	root.SetIn(a.console.In)
@@ -111,6 +112,6 @@ func (a app) importMenu() importcmd.Menu {
 func (a app) probeOptions() probecmd.Options {
 	return probecmd.Options{
 		Directory: a.directory, Observation: a.observation, Lang: a.lang, Out: a.out,
-		Choose: a.chooseFrom,
+		Choose: a.picker().From,
 	}
 }

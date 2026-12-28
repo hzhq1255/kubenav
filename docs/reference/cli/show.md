@@ -1,10 +1,10 @@
 # `kubenav show`
 
-> 核对基准：2026-12-28 / 0.6.0 E1c 详情排版
+> 核对基准：2026-12-28 / 0.6.0 E1u 选择器入口
 
 选择一个受管条目并输出完整键值详情，包括完整 ID、context 引用、来源和配置路径。命令只读，不探测、不修改条目。
 
-`internal/commands/show/command.go` 在人读模式调用[终端选择器](../modules/terminal.md)，再用 `interaction.EntryDetails` 组织字段，调用 [view.UI.Detail](../modules/cli-view.md) 排版。机器输出必须精确查找单个目标，查找失败时直接返回错误。
+`internal/commands/show/command.go` 在人读模式调用[CLI 选择器](../modules/cli-selector.md)，再用 `interaction.EntryDetails` 组织字段，调用 [view.UI.Detail](../modules/cli-view.md) 排版。机器输出必须精确查找单个目标，查找失败时直接返回错误。
 
 ## 语法
 

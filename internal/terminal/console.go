@@ -39,10 +39,6 @@ type app struct {
 	stdin       io.Reader
 }
 
-func (a app) fullScreenSelector() bool {
-	return a.terminal && view.IsTerminal(a.console.Out) && os.Getenv("TERM") != "dumb"
-}
-
 // Execute 执行命令并将结果转换为 shell 退出码。
 func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 	err := run(args, in, out, stderr)

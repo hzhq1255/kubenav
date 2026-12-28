@@ -19,7 +19,7 @@ func (a app) exact(query string) (string, error) {
 
 func (a app) chooseShellTarget(query, title string) (activation.SwitchTarget, error) {
 	a.console.In = bufio.NewReader(console.MenuInput{Reader: a.stdin})
-	return a.chooseTarget(query, title)
+	return a.picker().Target(query, title)
 }
 
 func (a app) launcher() process.Launcher {
