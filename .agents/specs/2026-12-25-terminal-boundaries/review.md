@@ -509,3 +509,5 @@ P2 为缺少 SSH 交接资格动态变化的回归。`TestTUIRechecksSSHForegrou
 定向 Race 两轮及 38 包依赖检查通过，工作区规模检查退出 2，终端降至 1,361 行、17 个生产文件。与 `v0.5.2` 常规双语 114 组、前台路径编辑 18 组通过。另以管道输入、伪终端 stderr 和独立 stdout 核对双语、60/80/120 列、彩色、空值 `NO_COLOR` 和 `TERM=dumb` 下的默认选择、多选去重、全选、取消及越界。首次样例复用了已导入目标，两版均跳过写入并返回 0；改用不同 API 地址后 90 组对照通过，输出流和退出码一致，临时库列表未变。
 
 `COVERAGE_BASE=dfa0537 make test race coverage`、`make check` 和 56 页文档检查通过。E2E 15/15，跳过 0。综合 92.44%、Go 91.14%、存储 87.14%，变更块及 `commands/import` 综合均为 100%。相较 E1k 补测，语句总数 7,852 → 7,845，未覆盖 602 → 593。E2E 语句覆盖率 72.80%，仍低于 75% 目标，未匹配自动基线。本机 `results/batch-20261228T141519Z-3zcti1kk/coverage/` 保存报告与日志，`changes.diff` 与候选 Go 差异逐字节一致。
+
+独立评审 `dfa0537..545abfe` 无 P0/P1。针对 P2，`TestSSHContextMenuInputHandoff` 在隔离子进程通过 `Execute` 和模拟 SSH 进入双上下文菜单。保持 stdin 打开，等待实际提示再发送 SIGINT，验证退出 2、未请求确认且未创建库；连续输入编号与拒绝或同意时，核对确认提示和最终库状态。首次测试假设按文件顺序编号，实际按名称排序，改为断言 `second` 在首位、`shared` 是默认第二项，明确选择非默认项并验证只写入 `second`。新增测试 Race 三轮、导入和 SSH 相关 Race 两轮、`make check` 通过。仅改测试与记录，未重采全仓覆盖率。P3 保留 E2E 告警。

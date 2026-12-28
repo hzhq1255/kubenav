@@ -2,8 +2,10 @@ package terminal
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -208,6 +210,102 @@ func TestSSHSelectionAndOpenFailureReleaseControl(t *testing.T) {
 	checkSSHReads(t, "master bind config")
 	if len(entries(t, env.store)) != 0 {
 		t.Fatal("取消或失败后写入了库")
+	}
+}
+
+func TestSSHContextMenuInputHandoff(t *testing.T) {
+	if os.Getenv("KN_TEST_SSH_MENU") == "1" {
+		os.Exit(Execute([]string{"import", "--ssh", "fixture", "--remote-path", "/config", "--no-edit"}, os.Stdin, os.Stdout, os.Stderr))
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, input string
+		exit        int
+	}{
+		{"interrupt", "", 2},
+		{"reject", "1\nn\n", 2},
+		{"accept", "1\ny\n", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := isolate(t)
+			ssh := filepath.Join(env.home, "bin", "ssh")
+			put(t, ssh, `#!/bin/sh
+set -eu
+[ "$3" = BatchMode=yes ] && [ "$9" = fixture ] && [ "${10}" = "cat < '/config'" ] || exit 10
+exec /bin/cat "$HOME/config"
+`)
+			if err := os.Chmod(ssh, 0700); err != nil {
+				t.Fatal(err)
+			}
+			put(t, filepath.Join(env.home, "config"), config("https://fixture.invalid", "synthetic")+
+				"- name: second\n  context: {cluster: cluster, user: operator}\n")
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, exe, "-test.run=^TestSSHContextMenuInputHandoff$")
+			cmd.Env = []string{"KN_TEST_SSH_MENU=1", "HOME=" + env.home, "PATH=" + filepath.Dir(ssh), "KUBENAV_HOME=" + env.root}
+			var out bytes.Buffer
+			cmd.Stdout = &out
+			in, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer in.Close()
+			diag, err := cmd.StderrPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				if cmd.ProcessState == nil {
+					cancel()
+					_ = cmd.Wait()
+				}
+			}()
+			// 等实际菜单输出后再发送信号。保持管道打开，避免 EOF 代替中断。
+			reader := bufio.NewReader(diag)
+			var menu strings.Builder
+			for !strings.HasSuffix(menu.String(), "): ") {
+				b, err := reader.ReadByte()
+				if err != nil {
+					t.Fatalf("未收到上下文提示：%v %q", err, menu.String())
+				}
+				menu.WriteByte(b)
+			}
+			if !strings.Contains(menu.String(), "1. second") || !strings.Contains(menu.String(), "2. shared *") || !strings.HasSuffix(menu.String(), "default 2): ") {
+				t.Fatalf("缺少多上下文菜单：%q", menu.String())
+			}
+			if tc.input == "" {
+				err = cmd.Process.Signal(os.Interrupt)
+			} else {
+				_, err = io.WriteString(in, tc.input)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			rest, err := io.ReadAll(reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitErr := cmd.Wait()
+			if ctx.Err() != nil || cmd.ProcessState.ExitCode() != tc.exit || out.Len() != 0 {
+				t.Fatalf("exit=%v wait=%v ctx=%v stdout=%q stderr=%q", cmd.ProcessState, waitErr, ctx.Err(), out.String(), rest)
+			}
+			if bytes.Contains(rest, []byte("Write the previewed changes?")) != (tc.input != "") {
+				t.Fatalf("确认提示与选择状态不符：%q", rest)
+			}
+			if tc.exit == 2 {
+				if _, err := os.Stat(env.root); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("取消后创建了活动库：%v", err)
+				}
+			} else if rows := entries(t, env.store); len(rows) != 1 || rows[0].Context != "second" {
+				t.Fatal("确认后应只写入所选上下文")
+			}
+		})
 	}
 }
 
