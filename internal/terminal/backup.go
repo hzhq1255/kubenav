@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -26,11 +27,11 @@ func (a app) backup(path string) error {
 }
 
 func (a app) newRestoreCommand() *cobra.Command {
-	return flagCommand("restore FILE", "Validate, preview and restore to an empty library", func(fs *flag.FlagSet) func([]string) error {
+	return cli.FlagCommand("restore FILE", "Validate, preview and restore to an empty library", func(fs *flag.FlagSet) func([]string) error {
 		root := fs.String("to", "", "Restore to this library instead of the active library")
 		return func(args []string) error {
 			if len(args) != 1 {
-				return flagSyntax
+				return cli.ErrSyntax
 			}
 			return a.restoreTo(args[0], *root)
 		}
@@ -73,9 +74,9 @@ func writeRestorePreview(out io.Writer, lang locale.Language, preview backup.Res
 }
 
 func (a app) newBackupCommand() *cobra.Command {
-	return exactCommand("backup FILE", "Export a private, versioned library backup", func(args []string) error {
+	return cli.ExactCommand("backup FILE", "Export a private, versioned library backup", func(args []string) error {
 		if len(args) != 1 {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 		return a.backup(args[0])
 	})

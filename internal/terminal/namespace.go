@@ -11,13 +11,14 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
 func (a app) newNamespaceCommand() *cobra.Command {
-	return exactCommand("ns [NAMESPACE]", "Switch the effective namespace", func(args []string) error {
+	return cli.ExactCommand("ns [NAMESPACE]", "Switch the effective namespace", func(args []string) error {
 		env := os.Getenv("KUBECONFIG")
 		if _, err := a.runtime.Scope(); err != nil {
 			return err
@@ -32,7 +33,7 @@ func (a app) newNamespaceCommand() *cobra.Command {
 		case 1:
 			return a.namespaceResult(a.namespaces.Switch(env, args[0]))
 		default:
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 	})
 }

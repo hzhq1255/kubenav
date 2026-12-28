@@ -60,6 +60,8 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
 
     # 命令包之间不互相 import，也不反向依赖终端层。
     if local.startswith("internal/commands/"):
+        if hit(INTERNAL + "storage"):
+            bad.append(INTERNAL + "storage")
         for imp in imports:
             if imp == INTERNAL + "commands":
                 bad.append(imp)
@@ -72,8 +74,9 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     # 各用例可以复用环境能力。跨用例协作通过调用方接口组装。
     domains = ("activation", "importing", "probe", "backup")
     name = local.removeprefix("internal/").split("/")[0]
-    if name in ("presentation", "protocol"):
+    if name in ("presentation", "protocol", "cli"):
         allowed = {
+            "cli": ("cli", "protocol"),
             "presentation": ("presentation", "common/locale", "common/render", "common/localfs"),
             "protocol": ("protocol", "activation", "environment", "probe", "kube"),
         }[name]
@@ -83,15 +86,15 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
         if name == "protocol":
             bad += [imp for imp in imports if imp in ("github.com/spf13/cobra", "github.com/spf13/pflag")]
     if name == "tui":
-        bad += [INTERNAL + target for target in ("commands", "storage", "protocol") if hit(INTERNAL + target)]
+        bad += [INTERNAL + target for target in ("cli", "commands", "storage", "protocol") if hit(INTERNAL + target)]
         bad += [imp for imp in imports if imp == "github.com/spf13/cobra"]
     if name == "interaction":
-        bad += [INTERNAL + target for target in ("commands", "tui", "storage", "protocol") if hit(INTERNAL + target)]
+        bad += [INTERNAL + target for target in ("cli", "commands", "tui", "storage", "protocol") if hit(INTERNAL + target)]
         bad += [imp for imp in imports if not imp.startswith(INTERNAL) and "." in imp.split("/")[0]]
     if name in (*domains, "environment"):
         bad += [INTERNAL + other for other in domains if other != name and hit(INTERNAL + other)]
     if name in (*domains, "environment", "storage", "kube"):
-        ui = ("presentation", "interaction", "protocol", "tui", "commands", "common/locale", "common/render")
+        ui = ("presentation", "interaction", "protocol", "tui", "cli", "commands", "common/locale", "common/render")
         bad += [INTERNAL + target for target in ui if hit(INTERNAL + target)]
 
     # 只有 cmd 可以依赖 terminal。

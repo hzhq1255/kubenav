@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 D1a 机器输出与 Schema
+> 核对基准：2026-12-28 / 0.6.0 D1b 根注册与目录命令
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -43,7 +43,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 - `__command_metadata commands|flags` 在读取路径和打开库之前返回；命令和选项来自 Cobra 注册，逐行输出、保持顺序，不初始化配置库。
 - `__complete` 输出成对的 ID 和名称，每项两行；允许尾随参数，但只有不带参数时才跳过语言偏好加载。`current --prompt` 固定三行：显示名称（可认领时为条目名称，否则为 context）、context、namespace；省略命名空间时按 Kubernetes 规则输出 `default`。
 - `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace` 各输出一行；用户为空时为空行，缺省 namespace 输出 `default`。这些模式不加载语言偏好。
-- **`ls -o json|yaml` 投影。** `protocol.WriteEntries` 输出数组；空库和零匹配都写成 `[]`，不混入人读提示。`parseCatalogOutput` 接受大小写和首尾空白不敏感的 `table`、`json`、`yaml`，其他值返回参数错误。字段顺序不构成契约。
+- **`ls -o json|yaml` 投影。** `protocol.WriteEntries` 输出数组；空库和零匹配都写成 `[]`，不混入人读提示。输出格式由 [cli.ParseOutput](cli.md) 解析。字段顺序不构成契约。
 - 机器模式直接写原流，不经过列表、宽度、颜色、折行或本地化组件；不探测终端宽度。字段顺序、换行、空行和转义属于兼容契约。
 - **进程适配。** `shell`、`run` 在取得副本后启动进程、等待退出并清理，子进程标准流原样透传。新建交互式 `shell` 仅在 `Start` 和 `Attach` 成功后向 stderr 输出副本信息，`Wait` 后提示返回，清理失败另报。`path` 仅输出路径。`show` 与 `ls` 共享条目模型，`current` 单独报告作用域。
 - 退出码由 `Execute` 统一映射：成功 `0`、错误 `1`、显式取消 `2`。错误和取消写 stderr；取消是中性结果，不写成成功。
@@ -66,7 +66,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 
 - `ui.go` 定义 `cliUI` 和字段布局。`interaction.DetailField` 包含标签、值和 `presentation.Role`；业务状态来自用例字段，界面只映射颜色和强调。
 - `interaction.EntryDetails` 把 `environment.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`interaction.CurrentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段。
-- `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行；`catalog_output.go` 解析输出格式。`catalog.go` 的 `newListCommand` 注册 `--group`/`--tag`/`--namespace`/`--context`/`--status` 和 `-o/--output`，`tagList` 与 `parseTags` 处理可重复、逗号分隔的标签；`table.go` 的盒框表格仍用于旧探测 TUI 适配，不再是普通 CLI 列表的默认样式。
+- `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行。`cobraRoot` 将列表、空库提示、详情绘制和选择能力注入[目录命令](commands.md)。筛选选项和标签解析见 [ls](../cli/ls.md)。
 - `tui.go` 检查交互终端条件后调用 [tui.Run](tui.md)。`selector.go` 和 `namespace_picker.go` 是 CLI 内联选择器。
 - 导入与刷新成功后按 `ImportResult.IDs` 定位，不再根据名称、来源或脱敏后的 API 地址推断条目。
 - 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。
@@ -81,7 +81,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 | `console` | 读取输入、交互提示、确认和表单回调；默认写 stderr |
 | `cliUI`、`newCLIUI` | CLI 字段、角色、折行、裁剪和颜色能力 |
 | `writeCatalogList`、`interaction.EntryDetails`、`interaction.CurrentDetailFields` | 列表与详情字段模型 |
-| `parseCatalogOutput`、`protocol.WriteEntries` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
+| `cli.ParseOutput`、`protocol.WriteEntries` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
 | `writeCLIImportPreview`、`writeCLIRemovalPreview`、`writeCLIRestorePreview` | 消费用例预览数据的 CLI 排版 |
 | `app.tui`、`chooseOnScreen`、`chooseNamespaceOnScreen` | 全屏入口与内联选择器 |
 | `writeCLIHelp`、`writeCommandMetadata`、`completeCommand` | 帮助与机器输出 |
@@ -92,7 +92,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 
 | 改动 | 约束 |
 | --- | --- |
-| 新增子命令 | 在 `cobraRoot` 注册，加入帮助分组，补参数语法和退出码说明；机器元数据从同一注册生成 |
+| 新增子命令 | 通过 `commands.NewRoot` 注册，在 `cobraRoot` 组装依赖，加入帮助分组，补参数语法和退出码说明；机器元数据从同一注册生成 |
 | 新增显示字段 | 先让用例提供结构化数据，再加入 `EntryDetails`/`CurrentDetailFields` 或 TUI 文档；不要从 CLI 字符串反解析 |
 | 新增预览/确认 | 用例返回值类型，CLI 与 TUI 分别排版；保持默认取消、阻断原因和提交只执行一次 |
 | 调整样式或断点 | 改 `ui.go`、列表或 TUI 主题；覆盖 60/80/120、CJK、空列、`NO_COLOR` 和非 TTY，机器输出保持不变 |

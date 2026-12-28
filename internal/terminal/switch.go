@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -17,13 +18,13 @@ import (
 // shortcutEnv 只为 zsh 快捷入口解析环境操作。选择结果走 stdout，菜单和诊断走 stderr。
 func (a app) shortcutEnv(args []string) error {
 	if len(args) == 0 {
-		return flagSyntax
+		return cli.ErrSyntax
 	}
 	op, args := args[0], args[1:]
 	switch op {
 	case "help":
 		if len(args) != 0 {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 		u := newCLIUI(a.out, a.lang)
 		u.heading(a.lang.Text("Zsh shortcut only"))
@@ -32,19 +33,19 @@ func (a app) shortcutEnv(args []string) error {
 		return nil
 	case "unset":
 		if len(args) != 0 {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 	case "select":
 		if len(args) > 0 && args[0] == "--" {
 			args = args[1:]
 		} else if len(args) > 0 && strings.HasPrefix(args[0], "-") {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 		if len(args) > 1 {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 	default:
-		return flagSyntax
+		return cli.ErrSyntax
 	}
 	scope, err := a.runtime.Scope()
 	if err != nil {
@@ -163,12 +164,12 @@ func (a app) newCurrentCommand() *cobra.Command {
 	}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if len(args) != 0 || cmd.Flags().NFlag() > 1 {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 		if cmd.Flags().Changed("output") {
-			format, err := parseCatalogOutput(*output)
-			if err != nil || format == catalogOutputTable {
-				return flagSyntax
+			format, err := cli.ParseOutput(*output)
+			if err != nil || format == cli.Table {
+				return cli.ErrSyntax
 			}
 			return a.currentMachine(format)
 		}
@@ -181,7 +182,7 @@ func (a app) newCurrentCommand() *cobra.Command {
 			}
 		}
 		if cmd.Flags().NFlag() != 0 {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 		return a.current(currentDetails)
 	}

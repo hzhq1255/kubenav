@@ -2,7 +2,6 @@ package terminal
 
 import (
 	"bufio"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,8 +11,6 @@ import (
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"golang.org/x/term"
 )
-
-var flagSyntax = errors.New("invalid arguments; see 'kubenav --help'")
 
 func isTerminal(stream any) bool {
 	file, ok := stream.(*os.File)

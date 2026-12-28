@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
@@ -25,22 +26,22 @@ func (a app) newProbeCommand() *cobra.Command {
 	output := cmd.Flags().StringP("output", "o", "", "Output format: json or yaml")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if len(args) > 1 || (*all && len(args) > 0) || *timeout <= 0 || *timeout > time.Minute {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
-		format, err := parseCatalogOutput(*output)
-		if err != nil || (cmd.Flags().Changed("output") && format == catalogOutputTable) {
-			return flagSyntax
+		format, err := cli.ParseOutput(*output)
+		if err != nil || (cmd.Flags().Changed("output") && format == cli.Table) {
+			return cli.ErrSyntax
 		}
 		ctx := cmd.Context()
 		if !*all && len(args) == 0 {
 			report, err := a.observation.ProbeCurrent(ctx, os.Getenv("KUBECONFIG"), *timeout)
 			row := interaction.NewProbeRow(a.lang, report.Name, report.ID, report.Result, err)
-			if format == catalogOutputTable && report.Status == "" {
+			if format == cli.Table && report.Status == "" {
 				return row.Err
 			}
 			return a.finishProbes([]interaction.ProbeRow{row}, format, false)
 		}
-		if !*all && format == catalogOutputTable {
+		if !*all && format == cli.Table {
 			rows, err := a.directory.Catalog()
 			if err != nil {
 				return interaction.ErrProbeTargets
@@ -84,7 +85,7 @@ func (a app) probeEntries(ctx context.Context, targets []model.Entry, timeout ti
 }
 
 func (a app) finishProbes(rows []interaction.ProbeRow, format protocol.Format, batch bool) error {
-	if format != catalogOutputTable {
+	if format != cli.Table {
 		return a.writeMachineProbes(rows, format)
 	}
 	a.writeProbeResults(rows)

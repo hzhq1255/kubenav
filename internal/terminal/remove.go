@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -83,12 +84,12 @@ func writeRemovalPreview(out io.Writer, lang locale.Language, preview activation
 }
 
 func (a app) newRemoveCommand() *cobra.Command {
-	return exactCommand("rm [NAME|ID]", "Preview references, then confirm deletion", func(args []string) error {
+	return cli.ExactCommand("rm [NAME|ID]", "Preview references, then confirm deletion", func(args []string) error {
 		if len(args) == 0 {
 			return a.remove("")
 		}
 		if len(args) > 1 {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 		return a.remove(args[0])
 	})

@@ -6,17 +6,18 @@ import (
 	"flag"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
 func (a app) newRepairCommand() *cobra.Command {
-	return flagCommand("repair ID --from FILE", "Preview and repair a damaged entry by full ID", func(fs *flag.FlagSet) func([]string) error {
+	return cli.FlagCommand("repair ID --from FILE", "Preview and repair a damaged entry by full ID", func(fs *flag.FlagSet) func([]string) error {
 		from := fs.String("from", "", "Use this trusted local kubeconfig for repair")
 		return func(args []string) error {
 			if len(args) != 1 || strings.TrimSpace(*from) == "" {
-				return flagSyntax
+				return cli.ErrSyntax
 			}
 			return a.repair(args[0], *from)
 		}

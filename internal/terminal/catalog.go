@@ -2,40 +2,18 @@ package terminal
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"strconv"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
-	"github.com/hzhq1255/kubenav/internal/protocol"
 	"github.com/spf13/cobra"
 )
-
-func (a app) list(filter environment.Filter, output string) error {
-	format, err := parseCatalogOutput(output)
-	if err != nil {
-		return err
-	}
-	rows, err := a.directory.Catalog()
-	if err != nil {
-		return err
-	}
-	if format != catalogOutputTable {
-		return protocol.WriteEntries(a.out, filter.Apply(rows), a.environment.DefaultID(),
-			a.directory.ConfigPath, format)
-	}
-	if len(rows) == 0 {
-		newCLIUI(a.out, a.lang).note(a.lang.Text("The library is empty. Add an entry with kubenav import."), presentation.Plain)
-		return nil
-	}
-	writeCatalogList(a.out, a.lang, a.environment.DefaultID(), filter.Apply(rows))
-	return nil
-}
 
 func (a app) choose(query string) (environment.Item, error) {
 	return a.chooseWithTitle(query, "Choose a context")
@@ -182,16 +160,6 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 	}
 }
 
-func (a app) show(query string) error {
-	item, err := a.choose(query)
-	if err != nil {
-		return err
-	}
-	groups := interaction.EntryDetails(a.lang, item, a.environment.DefaultID(), a.directory.ConfigPath(item.ID))
-	newCLIUI(a.out, a.lang).detail(item.Name, groups...)
-	return nil
-}
-
 // 暂保留原 TUI 详情布局；后续阶段直接接入字段模型。
 func (a app) writeDetails(out io.Writer, item environment.Item) {
 	tr := a.lang.Text
@@ -266,70 +234,10 @@ func (a app) editItem(item environment.Item) error {
 	return nil
 }
 
-func (a app) newListCommand() *cobra.Command {
-	var output string
-	var tags tagList
-	cmd := flagCommand("ls [QUERY]", "List, search and filter managed contexts", func(fs *flag.FlagSet) func([]string) error {
-		group := fs.String("group", "", "Filter by exact group")
-		probeStatus := fs.String("status", "", "Filter by exact probe status")
-		namespace := fs.String("namespace", "", "Filter by exact namespace")
-		context := fs.String("context", "", "Filter by exact context")
-		fs.Var(&tags, "tag", "Filter by tag (repeatable, comma-separated values are ANDed)")
-		return func(args []string) error {
-			return a.list(environment.Filter{
-				Query:     strings.Join(args, " "),
-				Group:     *group,
-				Status:    a.lang.CanonicalProbeStatus(*probeStatus),
-				Namespace: *namespace,
-				Context:   *context,
-				Tags:      tags,
-			}, output)
-		}
-	})
-	cmd.Flags().StringVarP(&output, "output", "o", "table", "Output format: table, json or yaml")
-	return cmd
-}
-
-type tagList []string
-
-func (t *tagList) String() string { return strings.Join(*t, ",") }
-
-func (t *tagList) Set(value string) error {
-	*t = append(*t, interaction.ParseTags(value)...)
-	return nil
-}
-
-func (a app) newShowCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "show [NAME|ID]", Short: "Show config details"}
-	output := cmd.Flags().StringP("output", "o", "", "Output format: json or yaml")
-	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if len(args) > 1 {
-			return flagSyntax
-		}
-		if cmd.Flags().Changed("output") {
-			format, err := parseCatalogOutput(*output)
-			if err != nil || format == catalogOutputTable || len(args) != 1 {
-				return flagSyntax
-			}
-			id, err := a.exact(args[0])
-			if err != nil {
-				return err
-			}
-			item, err := a.directory.Item(id)
-			if err != nil {
-				return err
-			}
-			return protocol.Write(a.out, protocol.Entries([]environment.Item{item}, a.environment.DefaultID(), a.directory.ConfigPath)[0], format)
-		}
-		return a.show(strings.Join(args, ""))
-	}
-	return cmd
-}
-
 func (a app) newEditCommand() *cobra.Command {
-	return exactCommand("edit [NAME|ID]", "Edit management info", func(args []string) error {
+	return cli.ExactCommand("edit [NAME|ID]", "Edit management info", func(args []string) error {
 		if len(args) > 1 {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 		return a.edit(strings.Join(args, ""))
 	})

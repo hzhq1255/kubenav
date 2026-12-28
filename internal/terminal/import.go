@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
@@ -35,7 +36,7 @@ type importRequest struct {
 }
 
 func (a app) newImportCommand() *cobra.Command {
-	return flagCommand("import [FILE]", "Select contexts, edit, preview, confirm", func(fs *flag.FlagSet) func([]string) error {
+	return cli.FlagCommand("import [FILE]", "Select contexts, edit, preview, confirm", func(fs *flag.FlagSet) func([]string) error {
 		var request importRequest
 		legacy := fs.Bool("legacy", false, "Read old ~/.kube/config-* files")
 		host := fs.String("ssh", "", "OpenSSH handles host trust and authentication; prompts require a TTY")
@@ -52,7 +53,7 @@ func (a app) newImportCommand() *cobra.Command {
 			if len(args) > 1 || (*legacy && (*host != "" || len(args) > 0)) ||
 				(*host != "" && len(args) > 0) || (request.source.Path != "" && *host == "") ||
 				(request.all && len(request.contexts) > 0) {
-				return flagSyntax
+				return cli.ErrSyntax
 			}
 			switch {
 			case *legacy:

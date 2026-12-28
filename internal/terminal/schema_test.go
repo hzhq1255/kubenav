@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 )
@@ -52,7 +54,7 @@ func TestSchemaHelpWidths(t *testing.T) {
 		for name, spec := range schemaCommands {
 			for _, width := range []int{60, 80, 120} {
 				out := &layoutTTY{width: width}
-				writeCommandHelp(out, lang, findCommand(root, name))
+				writeCommandHelp(out, lang, commands.Find(root, name))
 				help := out.String()
 				if strings.Contains(help, "\x1b") || !strings.Contains(withoutWhitespace(help), withoutWhitespace(lang.Text(spec.help))) {
 					t.Errorf("%s %d: %q", name, width, help)
@@ -84,7 +86,7 @@ func TestSchemaArguments(t *testing.T) {
 	}
 	for _, args := range conflicts {
 		var out bytes.Buffer
-		if err := run(args, strings.NewReader(""), &out, io.Discard); !errors.Is(err, flagSyntax) || out.Len() != 0 {
+		if err := run(args, strings.NewReader(""), &out, io.Discard); !errors.Is(err, cli.ErrSyntax) || out.Len() != 0 {
 			t.Fatalf("%v: err=%v stdout=%q", args, err, out.String())
 		}
 	}

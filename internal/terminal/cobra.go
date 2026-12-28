@@ -1,13 +1,17 @@
 package terminal
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/commands"
+	"github.com/hzhq1255/kubenav/internal/commands/ls"
+	"github.com/hzhq1255/kubenav/internal/commands/show"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -29,68 +33,48 @@ func (a app) executeCobra(args []string) error {
 	if len(args) == 0 {
 		args = []string{useCommandName}
 	}
-	if findCommand(root, args[0]) == nil {
-		return flagSyntax
+	if commands.Find(root, args[0]) == nil {
+		return cli.ErrSyntax
 	}
 	root.SetHelpFunc(func(cmd *cobra.Command, _ []string) { writeCommandHelp(a.out, a.lang, cmd) })
-	root.SetFlagErrorFunc(func(*cobra.Command, error) error { return flagSyntax })
+	root.SetFlagErrorFunc(func(*cobra.Command, error) error { return cli.ErrSyntax })
 	root.SetArgs(args)
 	return root.Execute()
 }
 
 func (a app) cobraRoot() *cobra.Command {
-	root := &cobra.Command{
-		Use:               "kubenav",
-		SilenceErrors:     true,
-		SilenceUsage:      true,
-		CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true},
-	}
-	root.SetIn(a.console.in)
-	root.SetOut(a.out)
-	root.SetErr(a.console.out)
-	use := exactCommand(useCommandName+" [NAME|ID]", "Switch the active session or global default", func(args []string) error {
+	use := cli.ExactCommand(useCommandName+" [NAME|ID]", "Switch the active session or global default", func(args []string) error {
 		if len(args) > 1 {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 		return a.use(strings.Join(args, ""))
 	})
-	root.AddCommand(
+	root := commands.NewRoot(
+		ls.Options{
+			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
+			Empty: func(text string) { newCLIUI(a.out, a.lang).note(text, presentation.Plain) },
+			List:  writeCatalogList,
+		},
+		show.Options{
+			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
+			Exact: a.exact, Choose: a.choose,
+			Detail: func(name string, groups ...[]interaction.DetailField) {
+				newCLIUI(a.out, a.lang).detail(name, groups...)
+			},
+		},
 		a.processCommand(false), a.processCommand(true), a.pathCommand(),
 		use, a.newCurrentCommand(), a.newNamespaceCommand(),
-		a.newListCommand(), a.newShowCommand(), a.newEditCommand(), a.newImportCommand(),
+		a.newEditCommand(), a.newImportCommand(),
 		a.newRepairCommand(),
 		a.newProbeCommand(), a.newRemoveCommand(), a.newBackupCommand(), a.newRestoreCommand(), a.newTUICommand(),
 	)
+	root.SetIn(a.console.in)
+	root.SetOut(a.out)
+	root.SetErr(a.console.out)
 	for name, spec := range schemaCommands {
-		findCommand(root, name).Flags().Bool("schema", false, spec.help)
+		commands.Find(root, name).Flags().Bool("schema", false, spec.help)
 	}
 	return root
-}
-
-func exactCommand(use, short string, run func([]string) error) *cobra.Command {
-	return &cobra.Command{
-		Use: use, Short: short,
-		RunE: func(_ *cobra.Command, args []string) error { return run(args) },
-	}
-}
-
-// 复用已有选项声明，由 Cobra 统一解析。
-func flagCommand(use, short string, define func(*flag.FlagSet) func([]string) error) *cobra.Command {
-	fs := flag.NewFlagSet(strings.Fields(use)[0], flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	run := define(fs)
-	cmd := exactCommand(use, short, run)
-	cmd.Flags().AddGoFlagSet(fs)
-	return cmd
-}
-
-func findCommand(root *cobra.Command, name string) *cobra.Command {
-	for _, cmd := range root.Commands() {
-		if cmd.Name() == name && !cmd.Hidden {
-			return cmd
-		}
-	}
-	return nil
 }
 
 func commandDescription(lang locale.Language, cmd *cobra.Command) string {

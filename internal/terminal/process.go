@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -35,9 +36,9 @@ func (a app) exact(query string) (string, error) {
 }
 
 func (a app) pathCommand() *cobra.Command {
-	return exactCommand("path [NAME|ID]", "Print the effective or managed config path", func(args []string) error {
+	return cli.ExactCommand("path [NAME|ID]", "Print the effective or managed config path", func(args []string) error {
 		if len(args) != 1 {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 		entries, err := a.lookup.LookupEntries()
 		if err != nil {
@@ -81,7 +82,7 @@ func (a app) processCommand(run bool) *cobra.Command {
 				dash = 1
 			}
 			if dash != 1 || len(args) < 2 || args[1] == "" {
-				return flagSyntax
+				return cli.ErrSyntax
 			}
 			id, err := a.exact(args[0])
 			if err != nil {
@@ -90,7 +91,7 @@ func (a app) processCommand(run bool) *cobra.Command {
 			return a.launch("run", activation.SwitchTarget{ID: id}, *ns, args[1:])
 		}
 		if len(args) > 1 {
-			return flagSyntax
+			return cli.ErrSyntax
 		}
 		scope, err := a.runtime.Scope()
 		if err != nil {
@@ -104,7 +105,7 @@ func (a app) processCommand(run bool) *cobra.Command {
 				return errors.New("exit the session before specifying --shell")
 			}
 			if shell == "" {
-				return flagSyntax
+				return cli.ErrSyntax
 			}
 		} else if shell = os.Getenv("SHELL"); shell == "" {
 			shell = "/bin/sh"

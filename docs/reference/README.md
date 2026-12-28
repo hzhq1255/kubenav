@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 D1a 机器输出与 Schema
+> 核对基准：2026-12-28 / 0.6.0 D1b 根注册与目录命令
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -13,12 +13,12 @@
 | `edit` | `environment` | ✅ [edit](cli/edit.md) |
 | `repair` | `importing` | ✅ [修复损坏条目](cli/repair.md) |
 | `import` | `importing` | ✅ [本地路径补全、导入与刷新差异](cli/import.md) |
-| `ls` | `environment` | ✅ [列表字段、离线可用性、筛选与机器输出](cli/ls.md) |
+| `ls` | `commands/ls`、`environment` | ✅ [列表字段、离线可用性、筛选与机器输出](cli/ls.md) |
 | `ns` | `activation` | ✅ [ns：候选与提交复核](cli/ns.md) |
 | `probe` | `probe` | ✅ [实时探测与机器输出](cli/probe.md) |
 | `restore` | `backup` | ✅ [restore](cli/restore.md) |
 | `rm` | `activation` | ✅ [rm：删除预览脱敏与确认](cli/rm.md) |
-| `show` | `environment` | ✅ [show](cli/show.md) |
+| `show` | `commands/show`、`environment` | ✅ [show](cli/show.md) |
 | `tui` | `internal/terminal`、`internal/tui` | ✅ [全屏管理、批量编辑与目标失效提示](cli/tui.md) |
 | `use`、裸 `kubenav`、zsh `kn` | `activation` | ✅ [切换作用域、过期选择与终端覆盖提示](cli/use.md) |
 | `shell` | `activation` | ✅ [独立会话提示、编号选择与输入继承](cli/shell.md) |
@@ -32,6 +32,10 @@
 | --- | --- | --- |
 | `cmd/kubenav` | 进程入口，只做参数传递和退出码 | ✅ [cmd](modules/cmd.md) |
 | `internal/terminal` | CLI 参数、输出分派与全屏依赖组装 | ✅ [terminal](modules/terminal.md) · [环境选择器视觉基线](modules/terminal/visual/selector.md) |
+| `internal/commands` | 根注册、可见命令查找 | ✅ [commands](modules/commands.md) |
+| `internal/commands/ls` | 列表查询与输出分派 | ✅ [ls](cli/ls.md) |
+| `internal/commands/show` | 详情选择与精确查询 | ✅ [show](cli/show.md) |
+| `internal/cli` | 通用命令声明、语法错误和格式解析 | ✅ [cli](modules/cli.md) |
 | `internal/protocol` | 机器字段、JSON/YAML 编码与离线 Schema | ✅ [protocol](modules/protocol.md) |
 | `internal/tui` | 全屏状态、交互与任务 | ✅ [tui](modules/tui.md) |
 | `internal/presentation` | 共用提示、显示文本处理和本地路径补全 | ✅ [presentation](modules/presentation.md) |

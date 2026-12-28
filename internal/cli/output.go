@@ -1,4 +1,4 @@
-package terminal
+package cli
 
 import (
 	"fmt"
@@ -7,12 +7,12 @@ import (
 	"github.com/hzhq1255/kubenav/internal/protocol"
 )
 
-const catalogOutputTable protocol.Format = "table"
+const Table protocol.Format = "table"
 
-func parseCatalogOutput(value string) (protocol.Format, error) {
+func ParseOutput(value string) (protocol.Format, error) {
 	switch format := protocol.Format(strings.ToLower(strings.TrimSpace(value))); format {
-	case "", catalogOutputTable:
-		return catalogOutputTable, nil
+	case "", Table:
+		return Table, nil
 	case protocol.JSON, protocol.YAML:
 		return format, nil
 	default:

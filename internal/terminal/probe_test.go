@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
@@ -167,7 +168,7 @@ func (p lateCancelProbe) ProbeEntry(context.Context, string, time.Duration) (kub
 }
 
 func TestProbeCancellationBeforeSaveKeepsResponse(t *testing.T) {
-	for _, format := range []protocol.Format{catalogOutputTable, protocol.JSON} {
+	for _, format := range []protocol.Format{cli.Table, protocol.JSON} {
 		ctx, cancel := context.WithCancel(t.Context())
 		var out bytes.Buffer
 		a := app{observation: lateCancelProbe{cancel: cancel, err: context.Canceled}, out: &out, lang: locale.English}
@@ -237,7 +238,7 @@ func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 			defer cancel()
 			var out bytes.Buffer
 			a := app{observation: lateCancelProbe{cancel: cancel, err: test.writeErr}, out: &out, lang: locale.English}
-			err := a.probeEntries(ctx, test.targets, time.Second, catalogOutputTable)
+			err := a.probeEntries(ctx, test.targets, time.Second, cli.Table)
 			got := out.String()
 			if (err != nil) != (test.writeErr != nil) || errors.Is(err, context.Canceled) ||
 				!strings.Contains(got, "first") || !strings.Contains(got, test.want) || strings.Contains(got, "second") {
@@ -269,7 +270,7 @@ func TestCLIProbeHumanDiagnosticsOmitPrivateErrors(t *testing.T) {
 		var out bytes.Buffer
 		a := app{out: &out, lang: locale.English}
 		rows := []interaction.ProbeRow{interaction.NewProbeRow(a.lang, "first", "", result, errors.New("private-detail\nsecond"))}
-		err := a.finishProbes(rows, catalogOutputTable, false)
+		err := a.finishProbes(rows, cli.Table, false)
 		want := "cannot probe this target"
 		if result.Status != "" {
 			want = "could not save probe history"

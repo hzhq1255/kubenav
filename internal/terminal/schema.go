@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/protocol"
 )
 
@@ -37,10 +39,10 @@ func offlineSchema(out io.Writer, args []string) (bool, error) {
 	if end == 1 {
 		return false, nil
 	}
-	cmd := findCommand((app{}).cobraRoot(), args[0])
+	cmd := commands.Find((app{}).cobraRoot(), args[0])
 	cmd.InitDefaultHelpFlag()
 	if err := cmd.ParseFlags(args[1:end]); err != nil {
-		return true, flagSyntax
+		return true, cli.ErrSyntax
 	}
 	flags := cmd.Flags()
 	if !flags.Changed("schema") {
@@ -49,7 +51,7 @@ func offlineSchema(out io.Writer, args []string) (bool, error) {
 	}
 	enabled, _ := flags.GetBool("schema")
 	if !enabled || len(args) != 2 {
-		return true, flagSyntax
+		return true, cli.ErrSyntax
 	}
 	return true, protocol.WriteSchema(out, spec.typ)
 }

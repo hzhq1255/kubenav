@@ -1,8 +1,10 @@
 # `kubenav ls`
 
-> 核对基准：2026-12-24 / 0.5.1 列表状态与版本布局
+> 核对基准：2026-12-28 / 0.6.0 D1b 根注册与目录命令
 
 读取受管目录并输出名称优先的列表，支持模糊搜索、按元数据或 kubeconfig 引用筛选，以及 JSON/YAML 机器输出。命令不访问集群，也不在列表中显示完整 ID、context 或用户引用。
+
+`internal/commands/ls/command.go` 声明筛选选项，解析重复标签并调用目录查询。人读列表和空库提示由[终端层](../modules/terminal.md)绘制；机器分支直接调用 [protocol.WriteEntries](../modules/protocol.md)。
 
 ## 语法
 

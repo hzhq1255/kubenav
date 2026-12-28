@@ -41,6 +41,7 @@ description: Keep KubeNav's specification docs in sync with the implementation. 
 | 用户工作流变化（旧做法不再正确） | 更新或新增 `docs/guides/` 页面，并登记到 `docs/guides/README.md` |
 | 机器协议、持久化格式、备份格式变化 | 契约页 + `architecture.md` 兼容契约 + `CHANGELOG.md` |
 | `internal/protocol` 的字段投影与 Schema | `docs/reference/modules/protocol.md` 和对应的 CLI 契约 |
+| `internal/commands`、`internal/cli`、`internal/commands/<命令>` | 根注册和共用参数规则分别见 `modules/commands.md`、`modules/cli.md`；具体命令的源码职责和用法合写在 `docs/reference/cli/<命令>.md` |
 | 纯修复，行为不变 | 只需 `CHANGELOG.md`；除非原文档描述有误 |
 
 不确定是否算“行为变化”时，按用户可观察的输出、退出码、文件状态和兼容性判断。
