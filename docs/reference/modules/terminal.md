@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 E1k CLI 控制台
+> 核对基准：2026-12-28 / 0.6.0 E1l 导入菜单
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -85,7 +85,7 @@ SSH 导入和刷新由终端层检查前台进程组、输入及提示流。仅�
 | `view.New`、`view.NewPreview` | CLI 字段、角色、折行、裁剪、颜色和预览完整性检查 |
 | `interaction.EntryDetails`、`interaction.CurrentDetailFields` | 条目与当前配置详情字段模型 |
 | `cli.ParseOutput`、`protocol.WriteEntries` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
-| `cobraRoot` 中的导入组装 | 提供来源输入、上下文收集、表单、确认函数和提示流；[导入命令](../cli/import.md) 排版预览并报告写入数量 |
+| `importMenu`、`collectCLIImport` | 为[导入命令](../cli/import.md)的来源和上下文菜单组装控制台与路径编辑器。SSH 采集先配置可中断的临时输入，再组装上下文菜单；后续确认仍读取原控制台 |
 | `cobraRoot` 中的修复组装 | 提供修复用例、语言、输出流和确认函数；[修复命令](../cli/repair.md) 检查预览完整性并输出提交结果 |
 | `cobraRoot` 中的编辑与删除组装 | 提供选择器、编辑表单、确认函数及输出流；[编辑](../cli/edit.md)和[删除](../cli/rm.md)命令各自排版预览和结果 |
 | `cobraRoot` 中的备份与恢复组装 | 提供用例、语言和输出流；[恢复命令](../cli/restore.md) 完成预览写入检查后调用 `console.confirm` |

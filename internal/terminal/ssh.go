@@ -45,8 +45,9 @@ func (a app) collectCLIImport(source importing.ImportSource, metadata model.Meta
 			a.console.In = bufio.NewReader(sshChoiceReader{ctx, a.console.In, int(in.Fd())})
 		}
 	}
+	// SSH 选择器使用上面临时替换的输入流，确认仍由原控制台读取。
 	return interaction.CollectImport(ctx, a.importer, source, metadata,
-		interaction.ImportSelection{Names: names, All: all, Choose: a.chooseContexts})
+		interaction.ImportSelection{Names: names, All: all, Choose: a.importMenu().ChooseContexts})
 }
 
 type sshChoiceReader struct {

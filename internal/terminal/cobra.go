@@ -74,7 +74,7 @@ func (a app) cobraRoot() *cobra.Command {
 			Out: a.out, ErrOut: a.console.Out, Confirm: a.console.Confirm,
 		},
 		Import: importcmd.Options{
-			Planner: a.importer, Lang: a.lang, Source: a.sourcePrompt,
+			Planner: a.importer, Lang: a.lang, Source: a.importMenu().Source,
 			Collect: a.collectCLIImport, Form: a.form, Confirm: a.console.Confirm, ErrOut: a.console.Out,
 		},
 		Probe: a.probeOptions(),
@@ -220,6 +220,15 @@ func writeCommandMetadata(out io.Writer, root *cobra.Command, args []string) {
 			}
 		})
 		return
+	}
+}
+
+func (a app) importMenu() importcmd.Menu {
+	return importcmd.Menu{
+		Console: a.console,
+		AskLocalPath: func(prompt string) (string, error) {
+			return a.console.AskLocalImportPath(a.stdin, a.terminal, prompt)
+		},
 	}
 }
 

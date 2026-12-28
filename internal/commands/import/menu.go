@@ -1,4 +1,4 @@
-package terminal
+package importcmd
 
 import (
 	"errors"
@@ -7,20 +7,25 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
-func (a app) sourcePrompt() (importing.ImportSource, error) {
-	u := view.New(a.console.Out, a.lang)
-	u.Heading(a.lang.Text("Import source"))
+type Menu struct {
+	console.Console
+	AskLocalPath func(string) (string, error)
+}
+
+func (m Menu) Source() (importing.ImportSource, error) {
+	u := view.New(m.Out, m.Lang)
+	u.Heading(m.Lang.Text("Import source"))
 	for i, label := range []string{"Local kubeconfig file", "Legacy ~/.kube/config-* files", "SSH host"} {
-		fmt.Fprintf(u.Out, "  %d. %s\n", i+1, a.lang.Text(label))
+		fmt.Fprintf(u.Out, "  %d. %s\n", i+1, m.Lang.Text(label))
 	}
-	answer, err := a.console.Ask(a.lang.Text("Enter a number (q or Enter to cancel): "))
+	answer, err := m.Ask(m.Lang.Text("Enter a number (q or Enter to cancel): "))
 	if err != nil {
 		return importing.ImportSource{}, err
 	}
@@ -37,34 +42,16 @@ func (a app) sourcePrompt() (importing.ImportSource, error) {
 	default:
 		return importing.ImportSource{}, errors.New("unknown source")
 	}
-	ask := a.console.Ask
+	ask := m.Ask
 	if kind == importing.LocalFile {
-		ask = func(prompt string) (string, error) { return a.console.AskLocalImportPath(a.stdin, a.terminal, prompt) }
+		ask = m.AskLocalPath
 	}
-	return interaction.ReadImportSource(kind, a.lang, ask)
+	return interaction.ReadImportSource(kind, m.Lang, ask)
 }
 
-type contextOption struct {
-	name, detail string
-	current      bool
-}
-
-func importContextOptions(lang locale.Language, contexts []importing.SourceContext) []contextOption {
-	options := make([]contextOption, 0, len(contexts))
-	for _, context := range contexts {
-		details := context.Details
-		label := strings.Join([]string{details.User, details.Server, details.Namespace}, " | ")
-		if context.Problem != nil {
-			label = lang.Text("invalid:") + " " + lang.Localize(context.Problem).Error()
-		}
-		options = append(options, contextOption{context.Name, label, context.Current})
-	}
-	return options
-}
-
-func (a app) chooseContexts(source string, contexts []importing.SourceContext) ([]string, error) {
-	u := view.New(a.console.Out, a.lang)
-	u.Heading(a.lang.Text("Select contexts"))
+func (m Menu) ChooseContexts(source string, contexts []importing.SourceContext) ([]string, error) {
+	u := view.New(m.Out, m.Lang)
+	u.Heading(m.Lang.Text("Select contexts"))
 	u.Fields(presentation.Indent, interaction.Field("Source", source))
 	defaultChoice := ""
 	var names []string
@@ -76,17 +63,17 @@ func (a app) chooseContexts(source string, contexts []importing.SourceContext) (
 		}
 		u.Heading(fmt.Sprintf("%d. %s%s", i+1, presentation.Display(option.Name), mark))
 		if option.Problem != nil {
-			u.Fields(presentation.Indent, interaction.DetailField{Label: "Problem", Value: a.lang.Localize(option.Problem).Error(), Role: presentation.Warning})
+			u.Fields(presentation.Indent, interaction.DetailField{Label: "Problem", Value: m.Lang.Localize(option.Problem).Error(), Role: presentation.Warning})
 		} else {
 			u.Fields(presentation.Indent, interaction.Field("API Server", option.Details.Server),
-				interaction.Field("User", option.Details.User), interaction.Field("Namespace", interaction.NamespaceLabel(a.lang, option.Details.Namespace, option.Details.NamespaceImplicit)))
+				interaction.Field("User", option.Details.User), interaction.Field("Namespace", interaction.NamespaceLabel(m.Lang, option.Details.Namespace, option.Details.NamespaceImplicit)))
 		}
 		names = append(names, option.Name)
 	}
 	if defaultChoice != "" {
-		u.Note(a.lang.Text("* = source current context"), presentation.Plain)
+		u.Note(m.Lang.Text("* = source current context"), presentation.Plain)
 	}
-	answer, err := a.console.Ask(fmt.Sprintf(a.lang.Text("Contexts (comma-separated numbers, all, q; default %s): "), defaultChoice))
+	answer, err := m.Ask(fmt.Sprintf(m.Lang.Text("Contexts (comma-separated numbers, all, q; default %s): "), defaultChoice))
 	if err != nil {
 		return nil, err
 	}

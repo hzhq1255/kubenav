@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 E1k CLI 控制台
+> 核对基准：2026-12-28 / 0.6.0 E1l 导入菜单
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -42,7 +42,7 @@
 | `internal/commands/backup` | 归档路径与备份结果排版 | ✅ [backup](cli/backup.md) |
 | `internal/commands/restore` | 恢复目标、预览排版与确认、结果提示 | ✅ [restore](cli/restore.md) |
 | `internal/commands/repair` | 修复计划、预览排版与确认、结果输出及错误分类 | ✅ [repair](cli/repair.md) |
-| `internal/commands/import` | 来源参数、导入与刷新预览排版、确认和结果计数 | ✅ [import](cli/import.md) |
+| `internal/commands/import` | 来源参数与菜单、上下文多选、导入与刷新预览、确认和结果计数 | ✅ [import](cli/import.md) |
 | `internal/commands/probe` | 探测目标选择、结果排版、机器输出与逐项诊断 | ✅ [probe](cli/probe.md) |
 | `internal/commands/use` | 默认入口、作用域、目标切换和结果提示 | ✅ [use](cli/use.md) |
 | `internal/commands/ns` | 命名空间直接切换、菜单选择和结果提示 | ✅ [ns](cli/ns.md) |
