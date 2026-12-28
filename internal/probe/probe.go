@@ -11,9 +11,12 @@ import (
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
+// ErrConfigChanged 表示探测结果与当前配置不再匹配，不能保存历史。
+var ErrConfigChanged = errors.New("config changed during probe; result not saved")
+
 type Observation interface {
+	EntryProber
 	ProbeCurrent(ctx context.Context, env string, timeout time.Duration) (ProbeResult, error)
-	ProbeEntry(ctx context.Context, id string, timeout time.Duration) (kube.Result, error)
 }
 
 type ProbeResult struct {
@@ -123,7 +126,7 @@ func (o observation) saveProbe(ctx context.Context, selected model.Entry, result
 			return err
 		}
 		if fresh.Digest != selected.Digest {
-			return errors.New("config changed during probe; result not saved")
+			return ErrConfigChanged
 		}
 		// 外部工具可能绕过库锁改写文件，目录摘要尚未变化。
 		data, err := tx.Read(fresh)
@@ -132,7 +135,7 @@ func (o observation) saveProbe(ctx context.Context, selected model.Entry, result
 		}
 		// 生效配置加载与条目认领之间也可能发生外改，认领时的摘要未必对应请求。
 		if active != nil && !active.MatchesManaged(data) {
-			return errors.New("config changed during probe; result not saved")
+			return ErrConfigChanged
 		}
 		outcome := model.ProbePassed
 		if FailureReason(result) != "" {

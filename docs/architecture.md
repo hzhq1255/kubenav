@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 B4 导入与刷新
+> 核对基准：2026-12-28 / 0.6.0 B5 探测与连接
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -27,6 +27,10 @@ flowchart TB
     commands --> environment["environment：目录、编辑和接管"]
     terminal --> environment
     terminal --> activation["activation：切换、删除与会话"]
+    terminal --> probe["probe：单项与批量探测"]
+    probe --> environment
+    probe --> storage
+    probe --> kube
     activation --> environment
     activation --> storage
     activation --> kube
@@ -66,6 +70,7 @@ flowchart TB
 | `internal/environment/model` | 条目、管理信息、来源、探测历史和配置状态转换 | 只依赖标准库，不读文件或调用业务用例 |
 | `internal/environment` | 目录、筛选、精确定位、元数据编辑、受管文件校验与外改接管 | 查询只读，接管复用调用方事务和 kubeconfig 校验；更新目录摘要、重置探测整体结论，不重写 YAML |
 | `internal/importing` | 来源读取、导入决策、刷新、修复和 SSH 连接 | 通过接口使用默认锁，事务成功后返回实际写入的 ID；`decision.go` 只处理数据 |
+| `internal/probe` | 单项与批量探测、取消、整体判定和历史保存 | 通过接口读取生效配置；网络请求在库锁外执行，保存前复核摘要。界面决定展示与退出码 |
 | `internal/storage` | SQLite、私有 YAML、库锁、摘要校验、快照清单及事务恢复 | 活动库布局和发布由这里独占；恢复提交在锁内复核目标并保留共存的偏好文件 |
 | `internal/kube` | kubeconfig 解析、拆分、合并、引用校验和 Kubernetes API 探测 | 集中处理 Kubernetes 格式和探测协议；不感知配置库 |
 | `internal/backup` | 版本化归档格式、归档成员及校验 | 定义 v1、v2 归档成员名和限额，消费库快照、准备恢复内容；不决定活动库布局和安装方式 |
@@ -80,7 +85,7 @@ flowchart TB
 | `ls`、`show`、`edit` | `environment` | 共享目录读模型、候选筛选和按 ID 的管理信息更新 |
 | `repair`、TUI 损坏条目修复 | `importing` | 复用本地来源和 context 校验；`storage` 复核原件、保存救援副本并提交事务 |
 | `import`、TUI 来源刷新 | `importing` | 共享来源读取、转换和提交；刷新按稳定 ID 绑定目标 |
-| `probe` | `commands/probe` | 负责读取配置、执行探测、取消和历史结果保存 |
+| `probe` | `probe` | 负责读取配置、执行探测、取消和历史结果保存 |
 | `backup`、`restore` | `commands/transfer` | 共享整库快照、归档和恢复确认边界 |
 
 `tui`、帮助和 `__complete` 是终端入口，不另建业务包。`terminal/wiring.go` 按能力组装接口，不再有一个合并全部业务的 `workspace`。探测通过自己定义的生效配置读取接口复用 `activation`，两个包不直接互相 import。导入草稿、写入计划和存储会话也通过接口使用；数据和纯规则不为此再套接口。
@@ -123,7 +128,7 @@ flowchart TB
 - `current` 优先读调用进程的 `KUBECONFIG`，按 Kubernetes 客户端规则合并多路径；未设置或为空才用全局默认。实际生效配置可能在库外；能读到配置也不等于它通过了库内摘要校验。
 - 独立会话之外，`ns` 在同一库事务内复核摘要、重写受管 YAML 并更新目录摘要，ID、管理信息和探测历史保持不变。候选来自集群 `namespaces` 列表，失败或外部认证配置时退回库内已知命名空间加 `default`；在线读取复用探测的连接边界，不运行认证程序。库外非会话配置拒绝写入。
 - 列表和详情不发起探测。探测分别读取 API 版本和检查身份；身份检查通过不代表有业务资源权限。探测不运行外部认证程序；保存结果前核对条目 ID、目录摘要和磁盘实际摘要，以免把旧凭据的结果写到刷新后的条目。
-- `/version` 返回合法版本即服务可用。身份检查按 `v1`、`v1beta1`、`v1alpha1` 调用 `SelfSubjectReview`，仅在端点返回 `404`、`405` 或 `410` 时在同一个探测超时内尝试下一版。`commands/probe.FailureReason` 统一判定：服务失败优先；服务可用时，只有身份明确失败（`401` 或匿名身份）才使整体失败。历史保存服务状态和整体结论，不保存身份诊断和尝试链。
+- `/version` 返回合法版本即服务可用。身份检查按 `v1`、`v1beta1`、`v1alpha1` 调用 `SelfSubjectReview`，仅在端点返回 `404`、`405` 或 `410` 时在同一个探测超时内尝试下一版。`probe.FailureReason` 统一判定：服务失败优先；服务可用时，只有身份明确失败（`401` 或匿名身份）才使整体失败。历史保存服务状态和整体结论，不保存身份诊断和尝试链。
 
 ### 可选的 shell 集成
 

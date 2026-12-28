@@ -92,6 +92,8 @@ class QualityTests(unittest.TestCase):
             ("importing", prefix + "environment", 0),
             ("importing", prefix + "activation", 1),
             ("importing", prefix + "commands/probe", 1),
+            ("importing", prefix + "probe", 1),
+            ("probe", prefix + "importing", 1),
             ("importing", prefix + "terminal", 1),
             ("environment", prefix + "importing", 1),
             ("environment/model", "strings", 0),
@@ -104,7 +106,13 @@ class QualityTests(unittest.TestCase):
             ("storage", "modernc.org/sqlite", 0),
             ("storage", prefix + "activation", 1),
             ("storage", prefix + "terminal", 1),
-            ("commands/probe", "database/sql", 1),
+            ("probe", "database/sql", 1),
+            ("probe", prefix + "commands/transfer", 1),
+            ("probe", prefix + "activation", 1),
+            ("probe", prefix + "environment", 0),
+            ("probe", prefix + "terminal", 1),
+            ("environment", prefix + "probe", 1),
+            ("activation", prefix + "probe", 1),
             ("terminal", "modernc.org/sqlite", 1),
         ]:
             with self.subTest(pkg=pkg, dep=dep), redirect_stderr(io.StringIO()), \

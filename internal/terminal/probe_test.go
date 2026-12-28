@@ -12,11 +12,28 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/commands/probe"
+	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/probe"
 )
+
+func TestProbeDiagnosticUsesErrorIdentity(t *testing.T) {
+	for _, lang := range []language{english, simplifiedChinese} {
+		a := app{lang: lang}
+		for _, reason := range []error{activation.ErrSourceChanged, probe.ErrConfigChanged} {
+			row := a.newProbeRow("", "", kube.Result{}, fmt.Errorf("private-detail: %w", reason))
+			if row.err == nil || row.err.Error() != lang.text(reason.Error()) {
+				t.Error("包装后的错误只应显示固定诊断")
+			}
+			row = a.newProbeRow("", "", kube.Result{}, errors.New(reason.Error()))
+			if row.err == nil || row.err.Error() != lang.text("cannot probe this target") {
+				t.Error("不能通过下游错误文案推断错误类型")
+			}
+		}
+	}
+}
 
 type lateCancelProbe struct {
 	probe.Observation

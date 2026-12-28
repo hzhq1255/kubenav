@@ -3,8 +3,8 @@ package terminal
 import (
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/probe"
 )
 
 type machineProbe struct {

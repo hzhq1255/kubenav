@@ -1,6 +1,6 @@
-# `internal/commands/probe`
+# `internal/probe`
 
-> 核对基准：2026-12-28 / 0.6.0 B2 环境模型与目录
+> 核对基准：2026-12-28 / 0.6.0 B5 探测与连接
 
 探测编排、取消边界和探测历史保存。`probe` 命令和 TUI 的单项/批量探测共用这里的读取与保存逻辑。
 
@@ -30,6 +30,8 @@
 | 接口 | 用途 |
 | --- | --- |
 | `Observation`、`New(store, activeReader)` | 探测当前配置或指定条目 |
+| `Batch(ctx, reader, targets, timeout)` | 只要求 `EntryProber.ProbeEntry`，按输入顺序返回 `BatchItem`，每项包含 `ProbeResult` 和单项错误 |
+| `ErrConfigChanged` | 目录摘要变化或生效配置与受管文件不匹配时拒绝保存，保留已取得的响应 |
 | `ProbeCurrent(ctx, env, timeout)` | 探测实际生效配置，返回 `ProbeResult`；可认领时保存 |
 | `ProbeEntry(ctx, id, timeout)` | 按 ID 读取、接管并探测一个受管条目 |
 | `ProbeResult` | `ID`、`Name` 和 `kube.Result`；库外结果 `ID` 为空 |
@@ -43,14 +45,14 @@
 | --- | --- |
 | 新增结果字段 | 区分持久化字段和仅展示字段；身份、尝试链和接口错误不入库 |
 | 改保存条件 | 保持 ID 与摘要复核、取消检查和“发布后以事务为准”的边界 |
-| 改批量行为 | 批量循环留在终端层；本包保持单项、可取消，不自行重试 |
+| 改批量行为 | `Batch` 遇单项失败继续执行，不自行重试。调用方取消后不启动下一项；请求中取消不追加空响应，保存时取消保留响应与错误。终端只转换展示和退出状态 |
 | 改超时语义 | 沿用 `kube.Probe` 的网络超时；调用方取消仍应立即返回 |
 | 新增探测类型 | 明确定义为服务可用性还是附注，避免把附注写进 `Probe.Status` |
 
 ## 验证
 
-- `go test ./internal/commands/probe -count=1`
-- 涉及取消、并发保存或锁时补 `go test -race ./internal/commands/probe`
+- `go test ./internal/probe -count=1`
+- 涉及取消、并发保存或锁时补 `go test -race ./internal/probe`
 - 覆盖：探测期间配置被改写、取消发生在请求前/请求中/保存前、库外配置、依赖外部认证、条目消失
 - 使用回环 API 和临时库；不接真实集群
 

@@ -9,10 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/commands/probe"
+	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/probe"
 	"github.com/spf13/cobra"
 )
 
@@ -88,9 +89,11 @@ func (a app) probeEntries(ctx context.Context, targets []model.Entry, timeout ti
 func (a app) newProbeRow(name, id string, result kube.Result, err error) probeRow {
 	// 只展示固定诊断，不把存储错误中的路径或下游正文交给任何渲染器。
 	if err != nil {
-		switch err.Error() {
-		case "config changed during probe; result not saved", "effective kubeconfig source changed while loading; retry":
-			err = errors.New(a.lang.text(err.Error()))
+		switch {
+		case errors.Is(err, probe.ErrConfigChanged):
+			err = errors.New(a.lang.text(probe.ErrConfigChanged.Error()))
+		case errors.Is(err, activation.ErrSourceChanged):
+			err = errors.New(a.lang.text(activation.ErrSourceChanged.Error()))
 		default:
 			message := "cannot probe this target"
 			if result.Status != "" {
@@ -103,22 +106,12 @@ func (a app) newProbeRow(name, id string, result kube.Result, err error) probeRo
 }
 
 func (a app) collectProbes(ctx context.Context, targets []model.Entry, timeout time.Duration) ([]probeRow, error) {
-	rows := make([]probeRow, 0, len(targets))
-	for _, item := range targets {
-		if err := ctx.Err(); err != nil {
-			return rows, err
-		}
-		result, err := a.observation.ProbeEntry(ctx, item.ID, timeout)
-		// 网络请求中途取消没有结果；等待保存时取消仍有完整响应。
-		cancelled := errors.Is(err, context.Canceled) && ctx.Err() != nil
-		if !cancelled || result.Status != "" {
-			rows = append(rows, a.newProbeRow(item.Name, item.ID, result, err))
-		}
-		if cancelled {
-			return rows, err
-		}
+	results, err := probe.Batch(ctx, a.observation, targets, timeout)
+	rows := make([]probeRow, len(results))
+	for i, item := range results {
+		rows[i] = a.newProbeRow(item.Name, item.ID, item.Result, item.Err)
 	}
-	return rows, nil
+	return rows, err
 }
 
 func (a app) finishProbes(rows []probeRow, format catalogOutputFormat, batch bool) error {

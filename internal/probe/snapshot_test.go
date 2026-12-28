@@ -112,7 +112,7 @@ func TestProbeCurrentRejectsHistoryForDifferentCredentials(t *testing.T) {
 	})}
 	got, err := o.ProbeCurrent(t.Context(), path, time.Second)
 	saved := readEntry(t, store, entry.ID)
-	if !requestedA || got.Status != kube.Available || got.ID != entry.ID || err == nil ||
+	if !requestedA || got.Status != kube.Available || got.ID != entry.ID || !errors.Is(err, ErrConfigChanged) ||
 		saved.Digest != storage.Digest(edited) || saved.Probe != (model.Probe{}) {
 		t.Fatalf("requested A=%v status=%q err=%v saved history=%+v", requestedA, got.Status, err, saved.Probe)
 	}

@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 B4 导入与刷新
+> 核对基准：2026-12-28 / 0.6.0 B5 探测与连接
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -35,6 +35,7 @@ CLI 和 TUI 的本地导入路径输入共用 `pathCompleter`。进程内最多�
 ### 机器协议
 
 - `probe_output.go` 只投影已完成的探测，始终使用数组和稳定枚举。整体结论取 `probe.FailureReason`，不从本地化文本或 HTTP 状态码推断。未能读取的目标只写脱敏诊断，历史保存失败不丢失结果。
+- CLI 和 TUI 用 `probe.Batch` 执行批次。`newProbeRow` 通过 `errors.Is` 识别 `activation.ErrSourceChanged` 和 `probe.ErrConfigChanged`，只翻译固定诊断，不展示包装详情或按同名文本匹配。
 
 - `__command_metadata commands|flags` 在读取路径和打开库之前返回；命令和选项来自 Cobra 注册，逐行输出、保持顺序，不初始化配置库。
 - `__complete` 输出成对的 ID 和名称，每项两行；允许尾随参数，但只有不带参数时才跳过语言偏好加载。`current --prompt` 固定三行：显示名称（可认领时为条目名称，否则为 context）、context、namespace；省略命名空间时按 Kubernetes 规则输出 `default`。

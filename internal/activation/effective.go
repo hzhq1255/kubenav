@@ -133,6 +133,9 @@ func (w activation) managedOrigins(env string) map[string]string {
 
 var errNotManaged = errors.New("current kubeconfig is not a managed entry; switch to a managed entry first")
 
+// ErrSourceChanged 表示加载期间受管入口的实际指向已变化。
+var ErrSourceChanged = errors.New("effective kubeconfig source changed while loading; retry")
+
 func (w activation) activeEntry(ctx context.Context, tx storage.Transaction, active kube.Active, origins map[string]string) (*model.Entry, error) {
 	if len(active.Origins) == 0 {
 		return nil, errNotManaged
@@ -140,7 +143,7 @@ func (w activation) activeEntry(ctx context.Context, tx storage.Transaction, act
 	// 即使 context 来自库外，也要先复核实际使用的集群和用户入口。
 	for _, origin := range active.Origins {
 		if origins[origin] != "" && resolvedPath(origin) != origins[origin] {
-			return nil, errors.New("effective kubeconfig source changed while loading; retry")
+			return nil, ErrSourceChanged
 		}
 	}
 	target := origins[active.Origins[0]]

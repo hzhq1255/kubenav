@@ -120,7 +120,7 @@ storage → environment/model → Go 标准库
 | `environment`、`environment/model` | `environment` 承接查询、筛选、编辑和接管协调，纯实体定义迁入 `environment/model`。`catalog` 的导入规则保留到 B4 |
 | `activation` | 统一管理生效配置、默认入口、切换、命名空间与会话。删除协调与默认锁和引用复核保留在同一包 |
 | `importing` | `importing` 负责来源、去重、刷新匹配与导入计划。刷新、修复各自保留用例，复用来源读取和候选转换。SSH 留在包内 |
-| `commands/probe`、`terminal/probe.go` 的 `collectProbes` | `probe` 负责单项和批量执行、取消时的结果保留、成功判定与历史保存协调。HTTP 请求归 `kube`；表格行、语言和退出码归接入层 |
+| `probe`、`terminal/probe.go` 的 `collectProbes` | `probe` 负责单项和批量执行、取消时的结果保留、成功判定与历史保存协调。HTTP 请求归 `kube`；表格行、语言和退出码归接入层 |
 | `commands/transfer`、`backup` | 将 `transfer` 的备份、恢复编排并入现有 `backup` 包。归档格式单独分文件，保留旧版读取能力；一致性快照、恢复发布与故障恢复仍由 `storage` 完成 |
 | `library` | 整体更名为 `storage`，保留单一 Go 包。SQLite、受管 YAML、租约、事务日志与恢复继续由同一模块协调 |
 | `kube` | 保留包名和现有分文件方式。配置处理、连接安全、探测请求和命名空间查询在包内分工，继续共用 `apiClient` |

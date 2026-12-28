@@ -1,6 +1,6 @@
 # `internal/activation`
 
-> 核对基准：2026-12-28 / 0.6.0 B3 激活与会话
+> 核对基准：2026-12-28 / 0.6.0 B5 探测与连接
 
 生效环境、全局/会话切换、安全删除和命名空间切换。`use`、`current`、`rm` 和 `ns` 共用这里的环境读取、引用保护和写入锁。
 
@@ -43,6 +43,7 @@
 | `Current(env)`、`Current` 值 | 实际生效详情、配置来源顺序、context/cluster/user 来源和可认领条目 |
 | `Effective(env)` | 仅查询实际生效环境，提示符和 getter 无需全局默认关联 |
 | `ReadActive(ctx, env)` | 同时返回 `kube.Active` 和可认领条目；探测等待锁时取消，不发布接管变更 |
+| `ErrSourceChanged` | 加载期间受管入口的实际指向变化，调用方按错误身份识别 |
 | `DefaultID()` | 全局默认指向的受管 ID；无法识别时为空 |
 | `SwitchTarget`、`ViewedTarget(id, name, digest)` | 直接指定只传 ID；交互选择绑定展示时的名称和摘要 |
 | `PrepareSwitch(target)`、`SwitchDefault(target)`、`Open(scope, target, namespace)` | 全局预检查不代替写入复核。更新默认软链、创建或替换副本时都在事务内重验目标 |

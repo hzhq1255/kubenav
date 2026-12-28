@@ -1,6 +1,6 @@
 # `internal/kube`
 
-> 核对基准：2026-12-28 / 0.6.0 B3 激活与会话
+> 核对基准：2026-12-28 / 0.6.0 B5 探测与连接
 
 kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Kubernetes API 的版本、身份和命名空间探测。`ServerOrigin` 为修复预览和全屏目录提取协议、主机与端口，不改写配置和机器输出。Kubernetes 格式和探测协议集中在这里，不感知配置库。
 
@@ -24,6 +24,7 @@ kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Ku
 - **探测以服务可用性为准。** 只有 `/version` 返回 HTTP `200` 且 `gitVersion` 合法才记为 `available`。身份检查是附注，不改变 `Status`；身份 `401`/匿名身份单独分类，由调用方决定命令结果。
 - **超时只限制网络。** 探测和命名空间列表使用调用方提供的超时；取消直接返回，不用回退候选项掩盖。
 - **外部认证前置失败不发请求。** `exec`、`auth-provider` 视为本地凭据条件不满足，返回 `external authentication required`。
+- **探测和命名空间列表共用 `apiClient`。** 缺少配置返回 `Invalid`；客户端禁止跟随重定向，保留服务路径并清除查询和片段。各调用方控制总时限并关闭空闲连接。
 - **命名空间列表有界。** 每页 100 条、最多 500 个名称、20 页、单页 1 MiB，默认超时 5 秒；只接受通过 DNS-1123 校验的名称。
 - **不跟随重定向。** 探测和列表都把 HTTP 重定向当作最终响应处理。
 
@@ -89,5 +90,5 @@ kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Ku
 - [架构设计：切换与状态](../../architecture.md#切换与状态)
 - [架构设计：配置库与外部文件](../../architecture.md#配置库与外部文件)
 - [`internal/environment`](environment.md)
-- [`internal/commands/probe`](probe.md)
+- [`internal/probe`](probe.md)
 - [`internal/activation`](activation.md)

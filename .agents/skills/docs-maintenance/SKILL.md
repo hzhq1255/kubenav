@@ -61,7 +61,7 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 | 变更区域 | 复核重点 |
 | --- | --- |
 | `internal/terminal` 的 CLI 参数、输出、选择器或 TUI | `docs/reference/cli/*`；界面规则变化同步 `docs/design.md` |
-| `internal/commands/*`、`internal/activation`、`internal/importing`、`internal/environment`、`internal/storage`、`internal/kube`、`internal/backup`、`internal/localfs` | `docs/architecture.md` 和对应 `docs/reference/modules/*` |
+| `internal/commands/*`、`internal/activation`、`internal/probe`、`internal/importing`、`internal/environment`、`internal/storage`、`internal/kube`、`internal/backup`、`internal/localfs` | `docs/architecture.md` 和对应 `docs/reference/modules/*` |
 | 用户工作流、新增场景或旧做法不再正确 | `docs/guides/*` 和 `docs/guides/README.md` |
 | 新增、删除命令、模块或页面 | `docs/reference/README.md`、`docs/README.md`、索引和相对链接 |
 | 仅内部重构、构建或测试改动，无行为变化 | 在交付说明中写明「无需更新契约」，不能默认跳过 |

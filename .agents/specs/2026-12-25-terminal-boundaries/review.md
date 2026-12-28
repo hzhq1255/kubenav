@@ -101,3 +101,23 @@
 ### B4 本地验收
 
 最终测试版本 `make test race` 通过。覆盖率阶段 `TestTUISSHImportCancellationStopsRead` 一次未在 3 秒内观察到假 SSH 读取标记，原因未确定。保留原断言与时限，`go test -coverpkg=./... ./internal/terminal -run '^TestTUISSHImportCancellationStopsRead$' -count=5` 及 `COVERAGE_BASE=26765dd make coverage` 完整重跑通过。批次 `batch-20261228T084548Z-za_gqdt6`，E2E 15/15，跳过 0。差异文件与候选代码一致，事务失败分支已命中。综合 91.25%、Go 89.80%、存储 87.14%、变更块 92.07%。E2E 语句 72.41%，较 B3 同机低 0.04 个百分点，低于 75% 目标；工具未匹配自动回退基线。本地自查 P0/P1 为 0。
+
+### B4 提交后独立评审
+
+独立 general 代理只读复核 `26765dd..b7389d8`，允许进入 B5。P0/P1 为 0；P2 一项为假 SSH 启动标记超时，若复发需区分进程启动、来源读取和事件调度；P3 一项为 E2E 覆盖率跟踪。独立运行依赖检查、文档检查、导入、刷新、修复、SSH 和全屏管理定向测试通过。完整 Race、覆盖率、E2E 和双语对照沿用上述记录。
+
+## B5：探测批次、连接和错误诊断
+
+起点 `b7389d8`。生产范围按移动两端计 5 个包路径、11 个文件路径，新增 266 行、删除 229 行。`probe` 共 2 个生产文件、195 行。规模检查退出 2，存量超限仍为 `storage` 和 `terminal`。来源变化的生产者、探测历史复核和终端错误分类需要同批调整。
+
+### 先测与回归
+
+- 在旧 `commands/probe`、`kube` 和 `terminal` 运行探测、命名空间和连接定向测试通过。增加 `TestBatchKeepsCompletedResultsInOrder` 和快照中的 `TestProbeDiagnosticUsesErrorIdentity` 后，缺少 `Batch` 和两个错误值导致编译失败。补齐错误值后，旧文案匹配仍无法正确识别包装错误或拒绝同文案的其他错误。按错误身份分类后中英文断言通过。
+- `TestProbeRejectsMissingConfig` 在旧客户端触发空指针。提取共享客户端后返回 `Invalid`。沿用正式版先创建客户端再解析地址的顺序，保留 TLS 和地址同时异常时的诊断优先级；地址解析失败时关闭空闲连接。探测与命名空间各自控制时限，继续拒绝外部认证与重定向。
+- 依赖检查先后暴露 4 项和 2 项禁止依赖未被拒绝，补齐门禁后正反例和实际 12 包通过。原 355 个测试与 1 个基准全部保留，新增 4 个测试；加强 `ReadActive` 来源变化和请求快照不一致的错误身份断言。
+- `probe.Batch` 复用原有逐项取消判断；请求取消不追加空响应，保存时取消保留已完成响应，单项错误不打断后续目标。终端负责固定文案、结果投影和退出策略。回退须同步恢复错误生产者、诊断、批次调用和两处客户端构造，不改历史数据。
+- 定向测试、`make check` 和 `go test -race ./internal/probe -count=1` 通过。与 `v0.5.2` 中英文各 57 组退出码和输出一致。
+
+### B5 本地验收
+
+`COVERAGE_BASE=b7389d8 make test race coverage` 通过，首轮变更块 88.89%。补测缺失 context 和损坏 CA 在探测和命名空间列表中的错误分类后，定向 Race、`make check` 与完整 `make coverage` 通过。最终批次 `batch-20261228T085752Z-ic6i0ur4`，E2E 15/15，跳过 0，含 `probe-loopback`。差异文件与候选代码一致。综合 91.36%、Go 89.92%、存储 87.14%、变更块 91.45%。E2E 语句 72.44%，较 B4 同机高 0.03 个百分点，仍低于 75% 目标。工具未匹配自动回退基线。本地架构自查 P0/P1 为 0。

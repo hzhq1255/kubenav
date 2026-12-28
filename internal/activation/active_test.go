@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/probe"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -259,7 +259,7 @@ func TestReadActiveRejectsRetargetedOrigin(t *testing.T) {
 			}}
 			// 即便回归到旧逻辑，合成 exec 配置也会在发起网络请求前被拒绝。
 			result, err := probe.New(store, w).ProbeCurrent(t.Context(), env, time.Second)
-			if err == nil || result.ID != "" || result.Status != "" {
+			if !errors.Is(err, ErrSourceChanged) || result.ID != "" || result.Status != "" {
 				t.Fatalf("retargeted origin: id=%q status=%q err=%v", result.ID, result.Status, err)
 			}
 			if err := store.InTransaction(func(tx storage.Transaction) error {
@@ -377,7 +377,7 @@ contexts:
 	w.loader = afterLoad{w.loader, func() error {
 		return replaceDefault(w.defaultPath(), store.Path(b))
 	}}
-	if _, entry, err := w.ReadActive(t.Context(), env); err == nil || entry != nil {
+	if _, entry, err := w.ReadActive(t.Context(), env); !errors.Is(err, ErrSourceChanged) || entry != nil {
 		t.Fatalf("retargeted mixed sources: claimed=%v err=%v", entry != nil, err)
 	}
 }
