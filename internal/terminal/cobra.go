@@ -81,8 +81,6 @@ func (a app) cobraRoot() *cobra.Command {
 		},
 		List: ls.Options{
 			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
-			Empty: func(text string) { view.New(a.out, a.lang).Note(text, presentation.Plain) },
-			List:  writeCatalogList,
 		},
 		Show: show.Options{
 			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,

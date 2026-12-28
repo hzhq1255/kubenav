@@ -1,9 +1,11 @@
-package terminal
+package ls
 
 import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -15,6 +17,26 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
+
+type tableOutput struct {
+	io.Writer
+	width int
+}
+
+func (w tableOutput) TerminalWidth() int { return w.width }
+
+type fakeTTY struct{ bytes.Buffer }
+
+func (*fakeTTY) CLIColorEnabled() bool { return true }
+
+func allowTerminalColor(t *testing.T) {
+	t.Helper()
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "")
+	if err := os.Unsetenv("NO_COLOR"); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestCatalogListAtTerminalWidths(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")

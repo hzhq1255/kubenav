@@ -6,9 +6,11 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/protocol"
 	"github.com/spf13/cobra"
 )
@@ -21,8 +23,6 @@ type Options struct {
 	Defaults interface{ DefaultID() string }
 	Out      io.Writer
 	Lang     locale.Language
-	Empty    func(string)
-	List     func(io.Writer, locale.Language, string, []environment.Item)
 }
 
 func New(o Options) *cobra.Command {
@@ -62,10 +62,10 @@ func (o Options) list(filter environment.Filter, output string) error {
 		return protocol.WriteEntries(o.Out, filter.Apply(rows), o.Defaults.DefaultID(), o.Directory.ConfigPath, format)
 	}
 	if len(rows) == 0 {
-		o.Empty(o.Lang.Text("The library is empty. Add an entry with kubenav import."))
+		view.New(o.Out, o.Lang).Note(o.Lang.Text("The library is empty. Add an entry with kubenav import."), presentation.Plain)
 		return nil
 	}
-	o.List(o.Out, o.Lang, o.Defaults.DefaultID(), filter.Apply(rows))
+	writeCatalogList(o.Out, o.Lang, o.Defaults.DefaultID(), filter.Apply(rows))
 	return nil
 }
 

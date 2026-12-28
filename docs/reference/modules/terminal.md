@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 E1a CLI 共用排版
+> 核对基准：2026-12-28 / 0.6.0 E1b 列表排版
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -66,7 +66,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 
 - [view.UI](cli-view.md) 排版 `interaction.DetailField` 的标签、值和 `presentation.Role`；业务状态来自用例字段，界面只映射颜色和强调。
 - `interaction.EntryDetails` 把 `environment.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`interaction.CurrentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段。
-- `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行。`cobraRoot` 将列表、空库提示、详情绘制和选择能力注入[目录命令](commands.md)。筛选选项和标签解析见 [ls](../cli/ls.md)。
+- `cobraRoot` 为 [ls](../cli/ls.md) 注入目录、默认条目查询、输出流和语言。列表和空库提示由命令包绘制。
 - `cobra.go` 将空参数转到 `use.Name`。`switch.go` 显示外改提示、切换结果和终端覆盖提示。`selector.go` 和 `namespace_picker.go` 是 CLI 内联选择器。
 - `namespace.go` 为 [ns](../cli/ns.md) 提供交互选择和结果排版。屏幕选择与编号菜单都返回所选名称和对应的 `NamespaceTarget`。
 - `process.go` 的 `chooseShellTarget` 限制菜单预读。`launch` 接收 `commands/shell` 或 `commands/run` 传来的目标与参数，负责标准流、信号、退出状态和副本清理。
@@ -83,7 +83,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 | `newApp`、`app` | 按能力组装用例；CLI 与 TUI 共用 |
 | `console` | 读取输入、交互提示、确认和表单回调；默认写 stderr |
 | `view.New`、`view.NewPreview` | CLI 字段、角色、折行、裁剪、颜色和预览完整性检查 |
-| `writeCatalogList`、`interaction.EntryDetails`、`interaction.CurrentDetailFields` | 列表与详情字段模型 |
+| `interaction.EntryDetails`、`interaction.CurrentDetailFields` | 条目与当前配置详情字段模型 |
 | `cli.ParseOutput`、`protocol.WriteEntries` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
 | `previewEdit`、`previewRepair`、`writeCLIImportPreview`、`writeCLIRemovalPreview`、`writeCLIRestorePreview` | 排版各用例的 CLI 预览，通过回调向子命令返回预览写入错误 |
 | `app.tui`、`chooseOnScreen`、`chooseNamespaceOnScreen` | 全屏入口与内联选择器 |
@@ -106,7 +106,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 
 - `go test ./internal/terminal -count=1`
 - 涉及并发、取消或 TUI 后台任务时补 `go test -race ./internal/terminal ./internal/tui`
-- 重点测试：`ui_test.go`、`catalog_list_test.go`、`catalog_output_test.go`、`table_test.go`、`selector_test.go`、`namespace_test.go`、`import_test.go`、`operations_test.go`、`backup_test.go`、`probe_test.go`、`machine_bytes_test.go`、`registry_test.go`、`cobra_test.go`、`tui_test.go`
+- 重点测试：`ui_test.go`、`catalog_output_test.go`、`table_test.go`、`selector_test.go`、`namespace_test.go`、`import_test.go`、`operations_test.go`、`backup_test.go`、`probe_test.go`、`machine_bytes_test.go`、`registry_test.go`、`cobra_test.go`、`tui_test.go`
 - 人工或 PTY 检查 60/80/120 列、CJK/组合字符、彩色与 `NO_COLOR`（含空值）、`TERM=dumb`、管道/文件、仅一条流为 TTY；确认机器输出无 ANSI
 - 真实 zsh 的快捷命令、补全和隔离作用域用 `zsh -f tests/shell.zsh <二进制>`；跨版本输出对照使用已发布二进制。
 

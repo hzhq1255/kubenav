@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 type emptyLibrary struct{}
@@ -12,6 +14,33 @@ type emptyLibrary struct{}
 func (emptyLibrary) Catalog() ([]environment.Item, error) { return nil, nil }
 func (emptyLibrary) ConfigPath(string) string             { panic("空目录不应查询路径") }
 func (emptyLibrary) DefaultID() string                    { return "" }
+
+type populatedLibrary struct{ emptyLibrary }
+
+func (populatedLibrary) Catalog() ([]environment.Item, error) {
+	return []environment.Item{{Entry: model.Entry{Name: "demo"}}}, nil
+}
+
+func TestListRendersEmptyAndFilteredHints(t *testing.T) {
+	for _, tc := range []struct {
+		empty bool
+		want  string
+	}{
+		{true, "The library is empty. Add an entry with kubenav import.\n"},
+		{false, "No matching contexts. Change the query or filters.\n"},
+	} {
+		var out bytes.Buffer
+		o := Options{Directory: populatedLibrary{}, Defaults: emptyLibrary{}, Lang: locale.English, Out: &out}
+		if tc.empty {
+			o.Directory = emptyLibrary{}
+		}
+		cmd := New(o)
+		cmd.SetArgs([]string{"absent"})
+		if err := cmd.Execute(); err != nil || out.String() != tc.want {
+			t.Fatalf("empty=%v output=%q err=%v", tc.empty, out.String(), err)
+		}
+	}
+}
 
 func TestListEmptyMachineSkipsHumanOutput(t *testing.T) {
 	var out bytes.Buffer

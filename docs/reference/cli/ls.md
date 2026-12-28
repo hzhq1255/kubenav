@@ -1,10 +1,10 @@
 # `kubenav ls`
 
-> 核对基准：2026-12-28 / 0.6.0 D1b 根注册与目录命令
+> 核对基准：2026-12-28 / 0.6.0 E1b 列表排版
 
 读取受管目录并输出名称优先的列表，支持模糊搜索、按元数据或 kubeconfig 引用筛选，以及 JSON/YAML 机器输出。命令不访问集群，也不在列表中显示完整 ID、context 或用户引用。
 
-`internal/commands/ls/command.go` 声明筛选选项，解析重复标签并调用目录查询。人读列表和空库提示由[终端层](../modules/terminal.md)绘制；机器分支直接调用 [protocol.WriteEntries](../modules/protocol.md)。
+`internal/commands/ls/command.go` 声明筛选选项，解析重复标签并调用目录查询。空库提示与人读列表使用 [CLI 共用排版](../modules/cli-view.md)。同包 `layout.go` 负责列宽、状态词、全局默认标记和续行，布局测试见 `layout_test.go`。机器分支直接调用 [protocol.WriteEntries](../modules/protocol.md)。
 
 ## 语法
 
