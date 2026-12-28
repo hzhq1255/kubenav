@@ -1,4 +1,4 @@
-package terminal
+package selector
 
 import (
 	"errors"
@@ -14,7 +14,7 @@ import (
 	"github.com/rivo/tview"
 )
 
-var errSelectorUnavailable = errors.New("terminal selection is unavailable")
+var ErrUnavailable = errors.New("terminal selection is unavailable")
 
 const (
 	selectorBottomPadding = 1 // 命名空间选择器仍使用原有布局。
@@ -57,19 +57,19 @@ func (s *selectorPasteScreen) PollEvent() tcell.Event {
 
 // screen 为 nil 时，tcell 在 macOS 和 Linux 上使用控制终端 /dev/tty，
 // 不接触用于返回会话路径的 stdout；测试可以传入模拟屏幕。
-func (a app) chooseOnScreen(screen tcell.Screen, rows []environment.Item, title string) (environment.Item, error) {
+func Choose(screen tcell.Screen, lang locale.Language, defaultID func() string, rows []environment.Item, title string) (environment.Item, error) {
 	useDefaultScreen := screen == nil
 	if useDefaultScreen {
 		var err error
 		screen, err = tcell.NewScreen()
 		if err != nil {
-			return environment.Item{}, errSelectorUnavailable
+			return environment.Item{}, ErrUnavailable
 		}
 	}
 	pasteScreen := &selectorPasteScreen{Screen: screen}
 	selector := tview.NewApplication().SetScreen(pasteScreen)
 	if pasteScreen.initErr != nil {
-		return environment.Item{}, errSelectorUnavailable
+		return environment.Item{}, ErrUnavailable
 	}
 	if useDefaultScreen {
 		screen.DisableMouse()
@@ -78,8 +78,8 @@ func (a app) chooseOnScreen(screen tcell.Screen, rows []environment.Item, title 
 	search := tview.NewInputField().SetFieldStyle(tcell.StyleDefault)
 	search.SetBackgroundColor(tcell.ColorDefault)
 	view := &selectorView{
-		Box: tview.NewBox(), search: search, lang: a.lang, title: a.lang.Text(title),
-		rows: rows, defaultID: a.environment.DefaultID(),
+		Box: tview.NewBox(), search: search, lang: lang, title: lang.Text(title),
+		rows: rows, defaultID: defaultID(),
 	}
 	search.SetChangedFunc(view.filter)
 	view.filter("")
@@ -153,7 +153,7 @@ func (a app) chooseOnScreen(screen tcell.Screen, rows []environment.Item, title 
 	if err := selector.Run(); err != nil {
 		if !started {
 			// 例如 stdin 是 PTY 但进程没有控制终端；尚未开始接收按键，可以用编号菜单。
-			return environment.Item{}, errSelectorUnavailable
+			return environment.Item{}, ErrUnavailable
 		}
 		return environment.Item{}, fmt.Errorf("terminal selection failed: %w", err)
 	}
@@ -205,20 +205,20 @@ func (v *selectorView) PasteHandler() func(string, func(tview.Primitive)) {
 func (v *selectorView) filter(query string) {
 	v.searching = query != ""
 	v.layoutWidth = 0
-	words := selectorWords(query)
+	words := Words(query)
 	v.visible = v.visible[:0]
 	for i, item := range v.rows {
-		if selectorMatches(item, words) {
+		if Matches(item, words) {
 			v.visible = append(v.visible, i)
 		}
 	}
 	v.current, v.first = 0, 0
 }
 
-func selectorWords(query string) []string { return strings.Fields(strings.ToLower(query)) }
+func Words(query string) []string { return strings.Fields(strings.ToLower(query)) }
 
-// selectorMatches 逐词匹配原始字段，忽略大小写；不会搜索隐藏的 ID。
-func selectorMatches(item environment.Item, words []string) bool {
+// Matches 逐词匹配原始字段，忽略大小写；不会搜索隐藏的 ID。
+func Matches(item environment.Item, words []string) bool {
 	fields := []string{
 		item.Name, item.Group, strings.Join(item.Tags, " "),
 		item.Server, item.Context, item.User, item.Namespace,

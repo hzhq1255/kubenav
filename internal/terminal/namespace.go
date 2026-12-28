@@ -1,15 +1,14 @@
 package terminal
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strconv"
 
-	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/selector"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -17,8 +16,8 @@ import (
 
 func (a app) chooseNamespace(env string) (string, activation.NamespaceTarget, error) {
 	if a.fullScreenSelector() {
-		name, target, err := a.chooseInteractiveNamespace(nil, env)
-		if !errors.Is(err, errSelectorUnavailable) {
+		name, target, err := selector.ChooseNamespace(nil, a.lang, a.namespaces, env)
+		if !errors.Is(err, selector.ErrUnavailable) {
 			return name, target, err
 		}
 	}
@@ -40,38 +39,13 @@ func (a app) chooseNamespace(env string) (string, activation.NamespaceTarget, er
 	return name, candidates.Target, err
 }
 
-func (a app) chooseInteractiveNamespace(screen tcell.Screen, env string) (string, activation.NamespaceTarget, error) {
-	local, err := a.namespaces.LocalCandidates(env)
-	if err != nil {
-		return "", activation.NamespaceTarget{}, err
-	}
-	current := local.Current
-	if current == "" {
-		current = "default"
-	}
-	name, err := a.chooseNamespaceOnScreen(screen, local.Names, current, func(ctx context.Context) (activation.NamespaceCandidates, error) {
-		return a.namespaces.CandidatesContext(ctx, env, interaction.DefaultProbeTimeout, &local.Target)
-	})
-	return name, local.Target, err
-}
-
-func (a app) namespaceHint(candidates activation.NamespaceCandidates) string {
-	if !candidates.Online && candidates.Reason != "" {
-		return fmt.Sprintf(a.lang.Text("Server namespaces unavailable (%s); showing local candidates."), a.lang.Text(candidates.Reason))
-	}
-	if candidates.Online {
-		return a.lang.Text("Candidates from the API Server.")
-	}
-	return a.lang.Text("Local candidates.")
-}
-
 func (a app) chooseNumberedNamespace(candidates activation.NamespaceCandidates, current string) (string, error) {
 	u := view.New(a.console.out, a.lang)
 	role := presentation.Plain
 	if !candidates.Online && candidates.Reason != "" {
 		role = presentation.Warning
 	}
-	hint := a.namespaceHint(candidates)
+	hint := selector.NamespaceHint(a.lang, candidates)
 	if hint != "" {
 		u.Note(hint, role)
 	}

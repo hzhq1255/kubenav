@@ -1,4 +1,4 @@
-package terminal
+package selector
 
 import (
 	"fmt"
@@ -17,7 +17,7 @@ import (
 func TestSelectorVisualBaseline(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("NO_COLOR", "1")
-	doc, err := os.ReadFile("../../docs/reference/modules/terminal/visual/selector.md")
+	doc, err := os.ReadFile("../../../docs/reference/modules/cli-selector/visual/selector.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestSelectorVisualBaseline(t *testing.T) {
 			}
 			block := fmt.Sprintf("### %d × %d\n\n```text\n%s\n```", width, height, strings.Join(lines, "\n"))
 			if !strings.Contains(string(doc), block) {
-				t.Errorf("选择器与 docs/reference/modules/terminal/visual/selector.md 不一致，请核对实际画面：\n%s", block)
+				t.Errorf("选择器与 docs/reference/modules/cli-selector/visual/selector.md 不一致，请核对实际画面：\n%s", block)
 			}
 		})
 	}

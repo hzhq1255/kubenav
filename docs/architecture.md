@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 E1i 切换结果排版
+> 核对基准：2026-12-28 / 0.6.0 E1j CLI 选择器
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -128,6 +128,14 @@ flowchart TB
     catalogCommands --> protocol
     cli --> protocol
     terminal --> cliView["cli/view：CLI 排版与预览写入检查"]
+    terminal --> selector["cli/selector：环境与命名空间选择器"]
+    selector --> environment
+    selector --> activation
+    selector --> interaction
+    selector --> presentation
+    selector --> kube
+    selector --> locale
+    selector --> render
     cliView --> interaction
     cliView --> presentation
     cliView --> locale
@@ -212,7 +220,7 @@ flowchart TB
 | `internal/commands/shell`、`internal/commands/run` | 校验副本命名空间、解析目标和子进程参数，调用共用启动函数 | 会话生命周期由 `activation` 管理，标准流、信号转发和退出状态留在终端层 |
 | `internal/commands/backup`、`internal/commands/restore` | 解析归档路径和恢复目标，排版结果与恢复预览，检查预览完整性后调用确认函数 | 分别使用 `backup.Backup`、`backup.Restore`，不直接读写归档或发布配置库 |
 | `internal/commands/repair` | 校验参数，调用专用修复计划，排版预览与结果，按阶段返回安全诊断 | 不经普通目录选择，不直接写入救援副本和受管文件 |
-| `internal/commands/use` | 按作用域选择目标，向准备与切换步骤传递同一份快照，排版结果和警告 | 写入与过期复核归 `activation`，选择器归终端，覆盖提示由 `interaction` 生成 |
+| `internal/commands/use` | 按作用域选择目标，向准备与切换步骤传递同一份快照，排版结果和警告 | 写入与过期复核归 `activation`，终端选择交互方式，覆盖提示由 `interaction` 生成 |
 | `internal/commands/ns` | 检查作用域，区分直接指定和菜单选择，传递选择时的目标快照，排版结果及影响范围 | 终端获取并展示候选，`activation` 复核目标后写入 |
 | `internal/commands/tui` | 校验无位置参数后调用启动函数 | 不持有屏幕或全屏交互状态 |
 | `internal/commands/probe` | 区分当前配置、指定目标与全部条目，排版人读结果，处理逐项诊断和退出判断 | 探测与历史保存交给 `probe`，机器字段投影与编码交给 `protocol` |
@@ -222,6 +230,7 @@ flowchart TB
 | `internal/commands/ls`、`internal/commands/show` | 声明选项、查询目录、排版列表和条目详情、分派机器输出 | 不依赖根包、兄弟命令、终端组装或存储 |
 | `internal/cli` | 复用命令声明、语法错误和输出格式解析 | 不引用具体命令和业务包 |
 | `internal/cli/view` | CLI 人读字段、颜色、宽度、折行与完整预览写入检查 | 只消费展示字段和呈现规则，不做业务决策，不处理机器协议或全屏绘制 |
+| `internal/cli/selector` | 环境与命名空间选择器的输入、焦点和绘制，协调候选刷新，提供编号菜单共用的筛选与展示规则 | 不写入配置，不依赖命令、终端组装、存储或全屏管理应用；编号菜单由终端处理 |
 | `internal/tui` | 全屏事件循环、目录与焦点、输入与确认、任务取消、SSH 屏幕交接 | 通过 `Backend` 接收业务能力；不解析 CLI 参数或机器输出，不依赖存储 |
 | `internal/protocol` | 将目录、当前配置和探测结果投影为机器字段，编码 JSON/YAML、生成 Schema | 不解析命令、不处理本地化与诊断、不访问存储；业务包不引用协议类型 |
 | `internal/presentation` | CLI 和全屏共用的提示、样式角色、显示文本处理、路径候选与扫描请求 | 不操作屏幕和标准流，不调用命令或读写受管库；目录扫描只服务于输入补全 |

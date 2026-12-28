@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/selector"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -64,8 +65,8 @@ func (a app) selectEntry(rows []environment.Item, query, title string) (item env
 
 func (a app) chooseMenu(rows []environment.Item, query, title string) (environment.Item, error) {
 	if a.fullScreenSelector() {
-		item, err := a.chooseOnScreen(nil, rows, title)
-		if !errors.Is(err, errSelectorUnavailable) {
+		item, err := selector.Choose(nil, a.lang, a.environment.DefaultID, rows, title)
+		if !errors.Is(err, selector.ErrUnavailable) {
 			return item, err
 		}
 	}
@@ -85,14 +86,14 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 			header += "* "
 		}
 		u.Heading(header + presentation.Display(item.Name))
-		fields := []interaction.DetailField{interaction.Field("API Server", selectorServer(item))}
+		fields := []interaction.DetailField{interaction.Field("API Server", selector.Server(item))}
 		if counts[presentation.Display(item.Name)] > 1 || item.Context != "" {
 			fields = append(fields, interaction.Field("Context", item.Context))
 		}
 		if counts[presentation.Display(item.Name)] > 1 {
 			fields = append(fields, interaction.Field("Namespace", interaction.SelectorNamespace(item, a.lang)), interaction.Field("User", item.User))
 		}
-		if status := selectorStatus(item, a.lang); status != "" {
+		if status := selector.Status(item, a.lang); status != "" {
 			fields = append(fields, interaction.DetailField{Label: "Status", Value: status, Role: presentation.Failure})
 		}
 		if item.Group != "" {
@@ -105,10 +106,10 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 	}
 	visible := make([]bool, len(rows))
 	render := func(query string) bool {
-		words := selectorWords(query)
+		words := selector.Words(query)
 		count, marked := 0, false
 		for i, item := range rows {
-			visible[i] = selectorMatches(item, words)
+			visible[i] = selector.Matches(item, words)
 			if visible[i] {
 				writeOption(i+1, item)
 				count++

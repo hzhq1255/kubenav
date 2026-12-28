@@ -1,4 +1,4 @@
-package terminal
+package selector
 
 import (
 	"errors"
@@ -111,8 +111,7 @@ type failedPickerInitScreen struct{ tcell.Screen }
 func (failedPickerInitScreen) Init() error { return errors.New("screen init failed") }
 
 func TestPickerFallsBackWhenScreenCannotInitialize(t *testing.T) {
-	a := app{lang: locale.English, environment: pickerEnvironment{}}
-	if _, err := a.chooseOnScreen(failedPickerInitScreen{}, nil, "Choose a context"); !errors.Is(err, errSelectorUnavailable) {
+	if _, err := Choose(failedPickerInitScreen{}, locale.English, nil, nil, "Choose a context"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("屏幕初始化失败应触发编号菜单回退：%v", err)
 	}
 }

@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 E1i 切换结果排版
+> 核对基准：2026-12-28 / 0.6.0 E1j CLI 选择器
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -31,7 +31,7 @@
 | 包 | 职责摘要 | 契约页 |
 | --- | --- | --- |
 | `cmd/kubenav` | 进程入口，只做参数传递和退出码 | ✅ [cmd](modules/cmd.md) |
-| `internal/terminal` | CLI 参数、输出分派与全屏依赖组装 | ✅ [terminal](modules/terminal.md) · [环境选择器视觉基线](modules/terminal/visual/selector.md) |
+| `internal/terminal` | CLI 参数、输出分派与全屏依赖组装 | ✅ [terminal](modules/terminal.md) |
 | `internal/commands` | 根注册、可见命令查找 | ✅ [commands](modules/commands.md) |
 | `internal/commands/ls` | 列表查询、人读排版与机器输出分派 | ✅ [ls](cli/ls.md) |
 | `internal/commands/show` | 条目选择、详情排版与精确查询 | ✅ [show](cli/show.md) |
@@ -51,6 +51,7 @@
 | `internal/commands/tui` | 全屏命令参数与启动 | ✅ [tui](cli/tui.md) |
 | `internal/cli` | 通用命令声明、语法错误和格式解析 | ✅ [cli](modules/cli.md) |
 | `internal/cli/view` | CLI 人读排版与预览写入检查 | ✅ [CLI 排版](modules/cli-view.md) |
+| `internal/cli/selector` | 环境选择、命名空间选择与候选刷新 | ✅ [CLI 选择器](modules/cli-selector.md) · [环境选择器视觉基线](modules/cli-selector/visual/selector.md) |
 | `internal/protocol` | 机器字段、JSON/YAML 编码与离线 Schema | ✅ [protocol](modules/protocol.md) |
 | `internal/tui` | 全屏状态、交互与任务 | ✅ [tui](modules/tui.md) |
 | `internal/presentation` | 共用提示、显示文本处理和本地路径补全 | ✅ [presentation](modules/presentation.md) |

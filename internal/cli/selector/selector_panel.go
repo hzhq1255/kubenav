@@ -1,4 +1,4 @@
-package terminal
+package selector
 
 import (
 	"fmt"
@@ -14,9 +14,9 @@ import (
 func (v *selectorView) selectedFields() []interaction.DetailField {
 	item := v.rows[v.visible[v.current]]
 	return []interaction.DetailField{
-		interaction.Field("Name", item.Name), interaction.Field("API Server", selectorServer(item)), interaction.Field("Context", item.Context),
+		interaction.Field("Name", item.Name), interaction.Field("API Server", Server(item)), interaction.Field("Context", item.Context),
 		interaction.Field("Namespace", interaction.SelectorNamespace(item, v.lang)), interaction.Field("User", item.User),
-		{Label: "Status", Value: selectorStatus(item, v.lang), Role: presentation.Failure},
+		{Label: "Status", Value: Status(item, v.lang), Role: presentation.Failure},
 		interaction.Field("Group", item.Group), interaction.Field("Tags", strings.Join(item.Tags, ", ")),
 	}
 }

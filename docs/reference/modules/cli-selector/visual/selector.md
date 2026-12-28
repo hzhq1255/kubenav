@@ -1,6 +1,6 @@
 # 终端视觉基线
 
-> 核对基准：2026-12-28 / 0.6.0 C1b 环境选择器，画面对照 bce6e13
+> 核对基准：2026-12-28 / 0.6.0 E1j CLI 选择器，画面对照 bce6e13
 
 ## 全局默认 · 选择环境
 
@@ -88,7 +88,7 @@ Enter 确认  Esc 取消  ? 帮助  / 搜索
 
 ## 复核方法
 
-在仓库根运行 `go test ./internal/terminal -run '^TestSelectorVisualBaseline$' -count=1`。[测试](../../../../../internal/terminal/selector_baseline_test.go)用固定尺寸的模拟终端绘制真实选择器，逐行去掉行尾空格，保留空行、列间距和页脚位置。差异会打印实际画面。先判断变化是否符合[设计规范](../../../../design.md)，确认后再更新对应代码块和核对基准。
+在仓库根运行 `go test ./internal/cli/selector -run '^TestSelectorVisualBaseline$' -count=1`。[测试](../../../../../internal/cli/selector/selector_baseline_test.go)用固定尺寸的模拟终端绘制真实选择器，逐行去掉行尾空格，保留空行、列间距和页脚位置。差异会打印实际画面。先判断变化是否符合[设计规范](../../../../design.md)，确认后再更新对应代码块和核对基准。
 
 文本快照使用 `NO_COLOR`。运行 `go test ./internal/terminal -run '^TestPicker(LayoutsAndStyles|FitsShortColumnsAndLongTags)$' -count=1` 复核颜色和布局：
 

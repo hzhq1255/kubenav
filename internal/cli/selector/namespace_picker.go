@@ -1,4 +1,4 @@
-package terminal
+package selector
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
@@ -16,8 +17,39 @@ import (
 	"github.com/rivo/tview"
 )
 
+type NamespaceSource interface {
+	LocalCandidates(string) (activation.NamespaceCandidates, error)
+	CandidatesContext(context.Context, string, time.Duration, *activation.NamespaceTarget) (activation.NamespaceCandidates, error)
+}
+
+// ChooseNamespace 始终返回本地候选的目标快照，在线刷新只更新可选名称。
+func ChooseNamespace(screen tcell.Screen, lang locale.Language, source NamespaceSource, env string) (string, activation.NamespaceTarget, error) {
+	local, err := source.LocalCandidates(env)
+	if err != nil {
+		return "", activation.NamespaceTarget{}, err
+	}
+	current := local.Current
+	if current == "" {
+		current = "default"
+	}
+	name, err := chooseNamespaceOnScreen(screen, lang, local.Names, current, func(ctx context.Context) (activation.NamespaceCandidates, error) {
+		return source.CandidatesContext(ctx, env, interaction.DefaultProbeTimeout, &local.Target)
+	})
+	return name, local.Target, err
+}
+
+func NamespaceHint(lang locale.Language, candidates activation.NamespaceCandidates) string {
+	if !candidates.Online && candidates.Reason != "" {
+		return fmt.Sprintf(lang.Text("Server namespaces unavailable (%s); showing local candidates."), lang.Text(candidates.Reason))
+	}
+	if candidates.Online {
+		return lang.Text("Candidates from the API Server.")
+	}
+	return lang.Text("Local candidates.")
+}
+
 // screen 为 nil 时，和环境选择器一样使用控制终端，不在 stdout 写交互内容。
-func (a app) chooseNamespaceOnScreen(screen tcell.Screen, names []string, active string, refresh func(context.Context) (activation.NamespaceCandidates, error)) (string, error) {
+func chooseNamespaceOnScreen(screen tcell.Screen, lang locale.Language, names []string, active string, refresh func(context.Context) (activation.NamespaceCandidates, error)) (string, error) {
 	picker := tview.NewApplication().EnablePaste(true)
 	if screen != nil {
 		picker.SetScreen(screen)
@@ -25,7 +57,7 @@ func (a app) chooseNamespaceOnScreen(screen tcell.Screen, names []string, active
 	search := tview.NewInputField().SetFieldStyle(tcell.StyleDefault)
 	search.SetBackgroundColor(tcell.ColorDefault)
 	view := &namespacePicker{
-		Box: tview.NewBox(), search: search, lang: a.lang,
+		Box: tview.NewBox(), search: search, lang: lang,
 		names: names, active: active,
 	}
 	search.SetChangedFunc(view.filter)
@@ -52,7 +84,7 @@ func (a app) chooseNamespaceOnScreen(screen tcell.Screen, names []string, active
 	var selected string
 	started := false
 	if refresh != nil {
-		view.hint = a.lang.Text("Loading namespaces from the server…")
+		view.hint = lang.Text("Loading namespaces from the server…")
 	}
 	picker.SetRoot(view, true).SetFocus(search).SetAfterDrawFunc(func(tcell.Screen) {
 		if started {
@@ -74,11 +106,11 @@ func (a app) chooseNamespaceOnScreen(screen tcell.Screen, names []string, active
 					return
 				}
 				if err != nil {
-					view.hint = a.lang.Text("Server namespaces unavailable; showing local candidates.")
+					view.hint = lang.Text("Server namespaces unavailable; showing local candidates.")
 					view.warning = true
 					return
 				}
-				view.hint = a.namespaceHint(candidates)
+				view.hint = NamespaceHint(lang, candidates)
 				view.warning = !candidates.Online
 				if candidates.Online {
 					view.replaceNames(candidates.Names)
@@ -113,7 +145,7 @@ func (a app) chooseNamespaceOnScreen(screen tcell.Screen, names []string, active
 	})
 	if err := picker.Run(); err != nil {
 		if !started {
-			return "", errSelectorUnavailable
+			return "", ErrUnavailable
 		}
 		return "", fmt.Errorf("terminal selection failed: %w", err)
 	}
