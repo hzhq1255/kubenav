@@ -1,6 +1,6 @@
 # `internal/backup`
 
-> 核对基准：2026-12-28 / 0.6.0 B6 备份与恢复
+> 核对基准：2026-12-28 / 0.6.0 C1a 共享语言、字格和路径处理
 
 `MigrationBackup` 接收已锁定的快照读取能力，复用 v1 创建和恢复校验，不再获取库锁。验证通过后由 `storage` 提交活动库升级。
 
@@ -83,4 +83,4 @@
 - [架构设计：兼容契约](../../architecture.md#兼容契约)
 - [`internal/storage`](storage.md)
 - [`internal/environment`](environment.md)
-- [`internal/localfs`](localfs.md)
+- [`internal/common/localfs`](localfs.md)

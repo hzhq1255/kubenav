@@ -1,4 +1,4 @@
-package terminal
+package locale
 
 import (
 	"errors"
@@ -10,35 +10,38 @@ import (
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
-type language uint8
+type Language uint8
 
 const (
-	english language = iota
-	simplifiedChinese
+	English Language = iota
+	SimplifiedChinese
 )
 
 // auto 从终端环境判断语言，按 LC_ALL、LC_MESSAGES、LANG 的顺序取值。
-func selectLanguage(setting string) (language, error) {
+func Select(setting string) (Language, error) {
 	if strings.EqualFold(strings.TrimSpace(setting), "auto") {
 		for _, key := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
 			if value := os.Getenv(key); value != "" {
 				if localeBase(value) == "zh" {
-					return simplifiedChinese, nil
+					return SimplifiedChinese, nil
 				}
 				break
 			}
 		}
-		return english, nil
+		return English, nil
 	}
 	switch localeBase(setting) {
 	case "zh":
-		return simplifiedChinese, nil
+		return SimplifiedChinese, nil
 	case "en":
-		return english, nil
+		return English, nil
 	default:
-		return english, fmt.Errorf("不支持的语言 / unsupported language %q (zh-CN, en, auto)", setting)
+		return English, fmt.Errorf("不支持的语言 / unsupported language %q (zh-CN, en, auto)", setting)
 	}
 }
+
+// WithMessage 保留原始错误链，仅向用户展示指定文案。
+func WithMessage(err error, message string) error { return localizedError{err, message} }
 
 type localizedError struct {
 	err     error
@@ -48,20 +51,20 @@ type localizedError struct {
 func (e localizedError) Error() string { return e.message }
 func (e localizedError) Unwrap() error { return e.err }
 
-func (l language) localize(err error) error {
-	if err == nil || l == english {
+func (l Language) Localize(err error) error {
+	if err == nil || l == English {
 		return err
 	}
 	message := err.Error()
-	translated := l.text(message)
+	translated := l.Text(message)
 	if message == translated {
 		translated = l.namespaceErrorText(message)
 	}
 	if message == translated {
 		if cause := errors.Unwrap(err); cause != nil {
 			if prefix, ok := strings.CutSuffix(message, ": "+cause.Error()); ok {
-				context := l.text(prefix)
-				detail := l.localize(cause).Error()
+				context := l.Text(prefix)
+				detail := l.Localize(cause).Error()
 				translated = context + ": " + detail
 			}
 		}
@@ -73,7 +76,7 @@ func (l language) localize(err error) error {
 }
 
 // 命名空间校验错误中的引号由核心生成；提取名称后仅翻译说明。
-func (l language) namespaceErrorText(message string) string {
+func (l Language) namespaceErrorText(message string) string {
 	value, ok := strings.CutPrefix(message, "namespace ")
 	if !ok {
 		return message
@@ -84,7 +87,7 @@ func (l language) namespaceErrorText(message string) string {
 	} {
 		if quoted, ok := strings.CutSuffix(value, suffix); ok {
 			if name, err := strconv.Unquote(quoted); err == nil {
-				return fmt.Sprintf(l.text("namespace %q"+suffix), name)
+				return fmt.Sprintf(l.Text("namespace %q"+suffix), name)
 			}
 		}
 	}
@@ -99,8 +102,8 @@ func localeBase(locale string) string {
 	return locale
 }
 
-func (l language) text(message string) string {
-	if l == simplifiedChinese {
+func (l Language) Text(message string) string {
+	if l == SimplifiedChinese {
 		if translated, ok := zhCN[message]; ok {
 			return translated
 		}
@@ -108,13 +111,13 @@ func (l language) text(message string) string {
 	return message
 }
 
-func (l language) dependencies(values []string) string {
-	if l == english {
+func (l Language) Dependencies(values []string) string {
+	if l == English {
 		return strings.Join(values, ", ")
 	}
 	labels := make([]string, 0, len(values))
 	for _, value := range values {
-		labels = append(labels, l.text(value))
+		labels = append(labels, l.Text(value))
 	}
 	return strings.Join(labels, "、")
 }
@@ -123,17 +126,29 @@ var probeStatusNames = []string{"not probed", kube.Available, kube.Authenticatio
 	kube.Network, kube.Timeout, kube.Invalid, kube.ExternalAuth, kube.InvalidServiceResponse, kube.UnexpectedServiceStatus,
 	kube.Unverified, kube.UnsupportedReview, kube.InvalidReviewResponse, kube.ReviewServerError, kube.UnexpectedReviewStatus}
 
-func (l language) canonicalProbeStatus(value string) string {
-	if l == simplifiedChinese {
+func (l Language) CanonicalProbeStatus(value string) string {
+	if l == SimplifiedChinese {
 		// 继续接受改名前的旧中文状态值，避免旧脚本失效。
 		if value == "服务可用" {
 			return kube.Available
 		}
 		for _, status := range probeStatusNames {
-			if value == l.text(status) {
+			if value == l.Text(status) {
 				return status
 			}
 		}
 	}
 	return value
 }
+
+func (l Language) ProbeStatusText(status string) string {
+	if l == SimplifiedChinese {
+		if text, ok := zhCNProbeStatus[status]; ok {
+			return text
+		}
+	}
+	return l.Text(status)
+}
+
+// ProbeStatuses 返回筛选器使用的规范状态名。
+func ProbeStatuses() []string { return append([]string(nil), probeStatusNames...) }

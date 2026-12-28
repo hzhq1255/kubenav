@@ -51,8 +51,10 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     model = INTERNAL + "environment/model"
     if local == "internal/environment/model":
         bad += [imp for imp in imports if "." in imp.split("/")[0]]
-    if local in {"internal/localfs", "internal/kube"}:
+    if local in {"internal/common/localfs", "internal/common/render", "internal/kube"}:
         bad += [imp for imp in imports if imp.startswith(INTERNAL)]
+    if local == "internal/common/locale":
+        bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp != INTERNAL + "kube"]
     if local == "internal/storage":
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp != model]
 
@@ -73,6 +75,7 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     if name in (*domains, "environment"):
         bad += [INTERNAL + other for other in domains if other != name and hit(INTERNAL + other)]
     if name in (*domains, "environment", "storage", "kube"):
+        bad += [imp for imp in imports if imp.startswith((INTERNAL + "common/locale", INTERNAL + "common/render"))]
         for imp in imports:
             if imp.startswith(INTERNAL + "commands/") or imp == MODULE + "/internal/terminal":
                 bad.append(imp)

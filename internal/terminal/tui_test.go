@@ -18,6 +18,8 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -26,7 +28,7 @@ import (
 	"github.com/rivo/tview"
 )
 
-func testApp(env sandbox, lang language) app {
+func testApp(env sandbox, lang locale.Language) app {
 	a := newApp(env.home, env.store)
 	a.lang = lang
 	return a
@@ -68,7 +70,7 @@ func TestTUISwitchReportsOverride(t *testing.T) {
 		invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
 	}
 	t.Setenv("KUBECONFIG", strings.TrimSpace(invoke(t, "", "path", "Alpha")))
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	d.expect(">   Alpha")
 	d.press(tcell.KeyDown)
 	d.typeText("u")
@@ -90,7 +92,7 @@ func TestTUISwitchScopeAndMissingMarker(t *testing.T) {
 		invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
 	}
 	invoke(t, "", "use", "Alpha")
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	id, err := a.exact("Alpha")
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +108,7 @@ func TestTUISwitchScopeAndMissingMarker(t *testing.T) {
 	}()
 	t.Setenv("KUBECONFIG", l.Path)
 	t.Setenv("KUBENAV_SESSION", l.ID)
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	for _, width := range []int{60, 80, 120} {
 		d.resize(width, 32)
 		d.expect("u: session", "Global default: Alpha")
@@ -121,7 +123,7 @@ func TestTUISwitchScopeAndMissingMarker(t *testing.T) {
 	if err := os.Unsetenv("KUBENAV_SESSION"); err != nil {
 		t.Fatal(err)
 	}
-	d, quit = startTestUI(t, testApp(env, simplifiedChinese))
+	d, quit = startTestUI(t, testApp(env, locale.SimplifiedChinese))
 	for _, width := range []int{60, 80, 120} {
 		d.resize(width, 32)
 		d.expect("u: 禁止切换")
@@ -220,7 +222,7 @@ func (d uiDriver) snapshot() (string, bool) {
 			fg, bg, _ := cells[i].Style.Decompose()
 			colored = colored || fg != tcell.ColorDefault || bg != tcell.ColorDefault
 			// 宽字符的第二格可能残留旧模拟数据，但用户看不到。
-			i += max(1, cellWidth(text))
+			i += max(1, render.Width(text))
 		}
 	})
 	return output.String(), colored
@@ -274,7 +276,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	data := strings.Replace(config(server.URL, "test-tui"), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1)
 	put(t, source, data+"- name: another\n  context: {cluster: cluster, user: operator}\n")
 
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	d.expect("KubeNav", "Actions", "Selected context", "bootstrap")
 
 	// 从侧栏打开导入，选择来源，再用方向键和空格选择上下文；全程不输入命令。
@@ -413,7 +415,7 @@ func TestTUIImportAndSourceRefreshWaitForConfirmation(t *testing.T) {
 	candidate := filepath.Join(env.home, "candidate.yaml")
 	put(t, candidate, config("https://other.example.invalid", "test-other"))
 
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	d.expect("Existing entry")
 	d.typeText("a")
 	d.expect("Import source")
@@ -483,7 +485,7 @@ func TestTUIDirectoryResponsiveFocusAndEffectiveContext(t *testing.T) {
 	put(t, ext, strings.ReplaceAll(config("https://outside.example.invalid", "test-outside"), "shared", "actual-context"))
 	t.Setenv("KUBECONFIG", ext)
 
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	d.expect("KubeNav  /  Context library", "Global default: Alpha", "Actions", "> * Alpha", "Status", "default (implicit)", "API Server", "* = global default")
 	d.forbid("CURRENT", "┼", "test-mixed")
 	d.press(tcell.KeyDown)
@@ -553,7 +555,7 @@ func TestTUIDirectoryResponsiveFocusAndEffectiveContext(t *testing.T) {
 func TestTUIEmptyLibraryAndUndersizedConfirm(t *testing.T) {
 	env := isolate(t)
 	t.Setenv("NO_COLOR", "1")
-	a := testApp(env, simplifiedChinese)
+	a := testApp(env, locale.SimplifiedChinese)
 	d, quit := startTestUI(t, a)
 	d.resize(60, 12)
 	d.expect("配置库为空", "0/0 个环境")
@@ -610,7 +612,7 @@ func TestTUIRejectsEmptySelectionAndSupportsCancellation(t *testing.T) {
 		strings.Contains(diag.String(), "/p9x") || out.Len() != 0 {
 		t.Fatal("CLI 选择 context 后取消时未完整展示安全预览")
 	}
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	d.expect("KubeNav")
 	for _, step := range []struct{ key, title string }{{"a", "Import source"}, {"b", "Backup output path"}, {"r", "Backup input path"}} {
 		d.typeText(step.key)
@@ -661,7 +663,7 @@ func TestTUILegacyPartialImport(t *testing.T) {
 	legacy := filepath.Join(env.home, ".kube", "config-")
 	put(t, legacy+"valid", config("https://legacy.invalid", "synthetic"))
 	put(t, legacy+"invalid", "bad: [")
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	d.expect("KubeNav")
 	d.typeText("a")
 	d.expect("Import source")
@@ -696,12 +698,12 @@ func TestTUILegacyPartialImport(t *testing.T) {
 }
 
 func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
-	a := &terminalUI{backend: app{lang: english}, theme: tuiTheme{plain: true}}
+	a := &terminalUI{backend: app{lang: locale.English}, theme: tuiTheme{plain: true}}
 	// 以不可分割的字素开头，确保换行后仍包含整个值和末尾。
 	path := "/" + strings.Repeat("研发e\u0301", 20) + "/config.yaml"
 	id := strings.Repeat("abc012", 15)
 	source := importing.ImportSource{Kind: importing.SSHHost, Locator: "fixture.example"}
-	importDoc := importDocument(english, source, []importing.ImportItem{
+	importDoc := importDocument(locale.English, source, []importing.ImportItem{
 		{Action: importing.ImportRefresh, Reason: importing.ImportKeepMetadata, ExistingID: id, Context: "testing",
 			Metadata: model.Metadata{Name: "Mixed [red] name"}, Dependencies: []string{"external token file"},
 			Refresh: importing.RefreshDiff{
@@ -711,9 +713,9 @@ func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 			}},
 		{Action: importing.ImportSkip, Reason: importing.ImportSameBatch, Metadata: model.Metadata{Name: "Duplicate"}},
 	}, []importing.ImportProblem{{Source: path, Context: "broken", Err: errors.New("invalid fixture")}})
-	deleteDoc := removalDocument(english, activation.RemovalPreview{Entry: model.Entry{ID: id, Name: "Target"}, Path: path, Copies: 1,
+	deleteDoc := removalDocument(locale.English, activation.RemovalPreview{Entry: model.Entry{ID: id, Name: "Target"}, Path: path, Copies: 1,
 		References: []activation.Reference{{Path: "/known-reference"}, {Path: "/unknown-reference", Err: errors.New("check failed")}}}, true)
-	restoreDoc := restoreDocument(english, backup.RestorePreview{Target: path, Count: 7, Dependencies: map[string]int{"configured proxy": 2}})
+	restoreDoc := restoreDocument(locale.English, backup.RestorePreview{Target: path, Count: 7, Dependencies: map[string]int{"configured proxy": 2}})
 
 	for _, tc := range []struct {
 		doc  tuiDocument
@@ -763,7 +765,7 @@ func TestReselectMissingTarget(t *testing.T) {
 			env, _, _ := importListFixtures(t)
 			t.Setenv("TMPDIR", env.home)
 			invoke(t, "", "use", "Alpha")
-			a := testApp(env, english)
+			a := testApp(env, locale.English)
 			global := a.environment.DefaultID()
 			missing, hint := "selected entry no longer exists", "select the target again"
 			var copyPath string
@@ -789,7 +791,7 @@ func TestReselectMissingTarget(t *testing.T) {
 				}
 				t.Setenv("KUBECONFIG", copyPath)
 				t.Setenv("KUBENAV_SESSION", lease.ID)
-				a = testApp(env, simplifiedChinese)
+				a = testApp(env, locale.SimplifiedChinese)
 				missing, hint = "所选条目已不存在", "重新选择目标"
 			}
 			d, quit := startTestUI(t, a)
@@ -834,7 +836,7 @@ func TestTUIWritingDoesNotAdvertiseCancellation(t *testing.T) {
 	path := filepath.Join(env.home, "fixture.yaml")
 	put(t, path, config("https://fixture.example.invalid", "test-switch-failure"))
 	invoke(t, "y\n", "import", "--no-edit", path)
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	started, release := make(chan struct{}), make(chan struct{})
 	unblock := func() {
 		select {
@@ -888,7 +890,7 @@ func (cancelBeforeSaveProbe) ProbeEntry(ctx context.Context, _ string, _ time.Du
 
 func TestTUIProbeCancellationBeforeSave(t *testing.T) {
 	env, _, _ := importListFixtures(t)
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	a.observation = cancelBeforeSaveProbe{}
 	d, quit := startTestUI(t, a)
 	d.expect("not probed")
@@ -921,7 +923,7 @@ func TestTUIProbeCancellationReachesRequest(t *testing.T) {
 	put(t, source, config(server.URL, "test-cancelled-probe"))
 	invoke(t, "y\n", "import", "--no-edit", source)
 
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	d.expect("not probed")
 	d.typeText("P")
 	d.expect("Esc Cancel operation")
@@ -965,7 +967,7 @@ func TestTUISSHImportCancellationStopsRead(t *testing.T) {
 	t.Setenv("KN_TEST_SSH_SOURCE", source)
 	t.Setenv("KN_TEST_SSH_STARTED", started)
 
-	d, quit := startTestUI(t, testApp(env, english))
+	d, quit := startTestUI(t, testApp(env, locale.English))
 	d.expect("The library is empty")
 	d.typeText("a")
 	d.expect("Import source", "SSH host")

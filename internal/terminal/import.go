@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/spf13/cobra"
@@ -83,7 +84,7 @@ func (a app) runImport(request importRequest) error {
 	if err != nil {
 		return err
 	}
-	tr := a.lang.text
+	tr := a.lang.Text
 	if !request.noEdit {
 		if err := editImport(plan, existing, a.form); err != nil {
 			return err
@@ -222,7 +223,7 @@ var importReasons = [...]string{
 }
 
 func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) {
-	tr := u.lang.text
+	tr := u.lang.Text
 	title := "Import preview"
 	if onlyRefreshItems(items) {
 		title = "Refresh preview"
@@ -270,7 +271,7 @@ func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []impor
 			}
 		}
 		if len(item.Dependencies) > 0 {
-			fields = append(fields, field("Dependencies", u.lang.dependencies(item.Dependencies)))
+			fields = append(fields, field("Dependencies", u.lang.Dependencies(item.Dependencies)))
 		}
 		u.fields(uiIndent, fields...)
 		if item.Action == importing.ImportAdd && item.ExistingServer {
@@ -287,18 +288,18 @@ func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []impor
 		if problem.Context != "" {
 			fields = append(fields, field("Context", problem.Context))
 		}
-		fields = append(fields, field("Reason", u.lang.localize(problem.Err).Error()))
+		fields = append(fields, field("Reason", u.lang.Localize(problem.Err).Error()))
 		u.fields(uiIndent, fields...)
 	}
 }
 
 func (a app) sourcePrompt() (importing.ImportSource, error) {
 	u := newCLIUI(a.console.out, a.lang)
-	u.heading(a.lang.text("Import source"))
+	u.heading(a.lang.Text("Import source"))
 	for i, label := range []string{"Local kubeconfig file", "Legacy ~/.kube/config-* files", "SSH host"} {
-		fmt.Fprintf(u.out, "  %d. %s\n", i+1, a.lang.text(label))
+		fmt.Fprintf(u.out, "  %d. %s\n", i+1, a.lang.Text(label))
 	}
-	answer, err := a.console.ask(a.lang.text("Enter a number (q or Enter to cancel): "))
+	answer, err := a.console.ask(a.lang.Text("Enter a number (q or Enter to cancel): "))
 	if err != nil {
 		return importing.ImportSource{}, err
 	}
@@ -322,8 +323,8 @@ func (a app) sourcePrompt() (importing.ImportSource, error) {
 	return readImportSource(kind, a.lang, ask)
 }
 
-func readImportSource(kind importing.SourceKind, lang language, ask func(string) (string, error)) (importing.ImportSource, error) {
-	tr := lang.text
+func readImportSource(kind importing.SourceKind, lang locale.Language, ask func(string) (string, error)) (importing.ImportSource, error) {
+	tr := lang.Text
 	source := importing.ImportSource{Kind: kind}
 	var err error
 	switch kind {
@@ -354,13 +355,13 @@ type contextOption struct {
 	current      bool
 }
 
-func importContextOptions(lang language, contexts []importing.SourceContext) []contextOption {
+func importContextOptions(lang locale.Language, contexts []importing.SourceContext) []contextOption {
 	options := make([]contextOption, 0, len(contexts))
 	for _, context := range contexts {
 		details := context.Details
 		label := strings.Join([]string{details.User, details.Server, details.Namespace}, " | ")
 		if context.Problem != nil {
-			label = lang.text("invalid:") + " " + lang.localize(context.Problem).Error()
+			label = lang.Text("invalid:") + " " + lang.Localize(context.Problem).Error()
 		}
 		options = append(options, contextOption{context.Name, label, context.Current})
 	}
@@ -369,7 +370,7 @@ func importContextOptions(lang language, contexts []importing.SourceContext) []c
 
 func (a app) chooseContexts(source string, contexts []importing.SourceContext) ([]string, error) {
 	u := newCLIUI(a.console.out, a.lang)
-	u.heading(a.lang.text("Select contexts"))
+	u.heading(a.lang.Text("Select contexts"))
 	u.fields(uiIndent, field("Source", source))
 	defaultChoice := ""
 	var names []string
@@ -381,7 +382,7 @@ func (a app) chooseContexts(source string, contexts []importing.SourceContext) (
 		}
 		u.heading(fmt.Sprintf("%d. %s%s", i+1, display(option.Name), mark))
 		if option.Problem != nil {
-			u.fields(uiIndent, detailField{"Problem", a.lang.localize(option.Problem).Error(), uiWarning})
+			u.fields(uiIndent, detailField{"Problem", a.lang.Localize(option.Problem).Error(), uiWarning})
 		} else {
 			u.fields(uiIndent, field("API Server", option.Details.Server),
 				field("User", option.Details.User), field("Namespace", namespaceLabel(a.lang, option.Details.Namespace, option.Details.NamespaceImplicit)))
@@ -389,9 +390,9 @@ func (a app) chooseContexts(source string, contexts []importing.SourceContext) (
 		names = append(names, option.Name)
 	}
 	if defaultChoice != "" {
-		u.note(a.lang.text("* = source current context"), uiPlain)
+		u.note(a.lang.Text("* = source current context"), uiPlain)
 	}
-	answer, err := a.console.ask(fmt.Sprintf(a.lang.text("Contexts (comma-separated numbers, all, q; default %s): "), defaultChoice))
+	answer, err := a.console.ask(fmt.Sprintf(a.lang.Text("Contexts (comma-separated numbers, all, q; default %s): "), defaultChoice))
 	if err != nil {
 		return nil, err
 	}

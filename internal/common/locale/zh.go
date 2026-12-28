@@ -1,4 +1,17 @@
-package terminal
+package locale
+
+// 旧本地化条目仍引用这两个键。
+const tuiKeys = " Tab Focus  ↑↓ Move  Enter Details  / Search  a Import  e Edit  u Switch  p Probe  d Delete  ? Help"
+const tuiHelp = `Tab or ←/→  Move focus between actions and catalog
+↑/↓, PgUp/PgDn  Move or scroll
+Enter  Open details or activate the selected action
+/  Search       g  Filter group       s  Filter probe status       x  Clear filters
+a  Import       R  Refresh source     c  Current context
+e  Edit         u  Switch             d  Delete
+p  Probe        P  Probe all          b  Backup                   r  Restore
+?  Help         q  Quit              Esc  Close or cancel a dialog
+
+The * marker shows the global default. Use kubenav shell for an isolated session.`
 
 // 探测表的状态列用短标签，目录筛选与错误消息仍沿用原文案。
 var zhCNProbeStatus = map[string]string{

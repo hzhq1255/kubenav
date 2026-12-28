@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
@@ -40,7 +41,7 @@ func (u *terminalUI) checkedOutsideView() (hidden, missing int) {
 }
 
 func (u *terminalUI) editChecked() {
-	tr := u.backend.lang.text
+	tr := u.backend.lang.Text
 	if len(u.checked) == 0 {
 		u.notice = tuiNote{tr("No entries checked. Use Space in the catalog."), uiPlain}
 		u.renderKeys()
@@ -99,7 +100,7 @@ func (u *terminalUI) editChecked() {
 
 // 在同一次按键处理内安装下一输入框。跨步骤无需等待后台任务，也不把按键重放到确认框。
 func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environment.MetadataChange, error)) {
-	tr := u.backend.lang.text
+	tr := u.backend.lang.Text
 	var edit environment.BatchEdit
 	var askRemove func(string, tuiNote)
 	askRemove = func(initial string, prompt tuiNote) {
@@ -112,7 +113,7 @@ func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environm
 			changes, err := environment.PreviewBatch(originals, edit)
 			if errors.Is(err, environment.ErrTagConflict) {
 				// 仅回到冲突字段，保留其他字段和当前输入。
-				askRemove(remove, tuiNote{u.backend.lang.localize(err).Error(), uiFailure})
+				askRemove(remove, tuiNote{u.backend.lang.Localize(err).Error(), uiFailure})
 				return
 			}
 			done(changes, err)
@@ -161,10 +162,10 @@ func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environm
 	})
 }
 
-func batchEditDocument(lang language, changes []environment.MetadataChange, hidden int) (tuiDocument, int) {
+func batchEditDocument(lang locale.Language, changes []environment.MetadataChange, hidden int) (tuiDocument, int) {
 	var doc tuiDocument
 	if hidden > 0 {
-		note := fmt.Sprintf(lang.text("Includes %d checked entries hidden by filters."), hidden)
+		note := fmt.Sprintf(lang.Text("Includes %d checked entries hidden by filters."), hidden)
 		doc = append(doc, tuiSection{notes: []tuiNote{{note, uiPlain}}})
 	}
 	changed := 0
@@ -174,7 +175,7 @@ func batchEditDocument(lang language, changes []environment.MetadataChange, hidd
 		updated := original
 		updated.SetMetadata(change.Updated)
 		if original.SameMetadata(updated) {
-			fields = append(fields, field("Changes", lang.text("None")))
+			fields = append(fields, field("Changes", lang.Text("None")))
 		} else {
 			changed++
 			fields = append(fields, metadataChanges(lang, "—", original.Metadata(), change.Updated)...)

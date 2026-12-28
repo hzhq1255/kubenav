@@ -13,6 +13,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -20,15 +21,15 @@ import (
 )
 
 func TestProbeDiagnosticUsesErrorIdentity(t *testing.T) {
-	for _, lang := range []language{english, simplifiedChinese} {
+	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		a := app{lang: lang}
 		for _, reason := range []error{activation.ErrSourceChanged, probe.ErrConfigChanged} {
 			row := a.newProbeRow("", "", kube.Result{}, fmt.Errorf("private-detail: %w", reason))
-			if row.err == nil || row.err.Error() != lang.text(reason.Error()) {
+			if row.err == nil || row.err.Error() != lang.Text(reason.Error()) {
 				t.Error("包装后的错误只应显示固定诊断")
 			}
 			row = a.newProbeRow("", "", kube.Result{}, errors.New(reason.Error()))
-			if row.err == nil || row.err.Error() != lang.text("cannot probe this target") {
+			if row.err == nil || row.err.Error() != lang.Text("cannot probe this target") {
 				t.Error("不能通过下游错误文案推断错误类型")
 			}
 		}
@@ -59,7 +60,7 @@ func TestProbeMachineKeepsResultOnSaveFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var out bytes.Buffer
-	a := app{observation: lateCancelProbe{cancel: cancel, err: errors.New("private-db-detail")}, out: &out, lang: english}
+	a := app{observation: lateCancelProbe{cancel: cancel, err: errors.New("private-db-detail")}, out: &out, lang: locale.English}
 	id := strings.Repeat("c", 32)
 	err := a.probeEntries(ctx, []model.Entry{{ID: id, Name: "first"}}, time.Second, catalogOutputJSON)
 	if err == nil || !strings.Contains(err.Error(), id) || !strings.Contains(err.Error(), "save probe history") ||
@@ -91,7 +92,7 @@ func (failedProbeCatalog) Catalog() ([]environment.Item, error) {
 
 func TestProbeTargetReadDiagnostics(t *testing.T) {
 	env, _, _ := importListFixtures(t)
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	a.directory = failedProbeDirectory{a.directory}
 	d, quit := startTestUI(t, a)
 	for _, key := range []string{"p", "P"} {
@@ -123,7 +124,7 @@ func (failedProbeReload) Catalog() ([]environment.Item, error) {
 
 func TestProbeReloadDiagnosticKeepsResult(t *testing.T) {
 	env, _, _ := importListFixtures(t)
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	a.observation = lateCancelProbe{cancel: func() {}}
 	d, quit := startTestUI(t, a)
 	d.expect("not probed")
@@ -141,7 +142,7 @@ func TestProbeReloadDiagnosticKeepsResult(t *testing.T) {
 func TestProbeHumanDiagnosticsOmitPrivateErrors(t *testing.T) {
 	for _, result := range []kube.Result{{}, {Status: kube.Available}} {
 		var out bytes.Buffer
-		a := app{out: &out, lang: english}
+		a := app{out: &out, lang: locale.English}
 		rows := []probeRow{a.newProbeRow("first", "", result, errors.New("private-detail\nsecond"))}
 		err := a.finishProbes(rows, catalogOutputTable, false)
 		doc := (&terminalUI{backend: a}).probeDocument(rows, 1)
@@ -236,7 +237,7 @@ func TestProbeCancellationBeforeSaveKeepsResponse(t *testing.T) {
 	for _, format := range []catalogOutputFormat{catalogOutputTable, catalogOutputJSON} {
 		ctx, cancel := context.WithCancel(t.Context())
 		var out bytes.Buffer
-		a := app{observation: lateCancelProbe{cancel: cancel, err: context.Canceled}, out: &out, lang: english}
+		a := app{observation: lateCancelProbe{cancel: cancel, err: context.Canceled}, out: &out, lang: locale.English}
 		err := a.probeEntries(ctx, []model.Entry{{Name: "first"}, {Name: "second"}}, time.Second, format)
 		cancel()
 		if err == nil || !strings.Contains(out.String(), "first") || strings.Contains(out.String(), "second") ||
@@ -265,7 +266,7 @@ func TestProbeResultExitDecision(t *testing.T) {
 		{"需要外部认证", kube.ExternalAuth, "", "探测失败：需要外部认证"},
 	} {
 		t.Run(test.label, func(t *testing.T) {
-			a := app{lang: simplifiedChinese}
+			a := app{lang: locale.SimplifiedChinese}
 			err := a.probeResultError(kube.Result{Status: test.service, Identity: test.identity})
 			if err == nil && test.failure != "" || err != nil && err.Error() != test.failure {
 				t.Fatalf("退出原因不匹配: got %v, want %q", err, test.failure)
@@ -282,7 +283,7 @@ func TestProbeStatusTranslationsCanFilterHistory(t *testing.T) {
 		"服务返回意外 HTTP 状态": kube.UnexpectedServiceStatus,
 		"身份检查接口不可用":      kube.UnsupportedReview,
 	} {
-		if got := simplifiedChinese.canonicalProbeStatus(display); got != want {
+		if got := locale.SimplifiedChinese.CanonicalProbeStatus(display); got != want {
 			t.Errorf("状态筛选 %q = %q, want %q", display, got, want)
 		}
 	}
@@ -302,7 +303,7 @@ func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var out bytes.Buffer
-			a := app{observation: lateCancelProbe{cancel: cancel, err: test.writeErr}, out: &out, lang: english}
+			a := app{observation: lateCancelProbe{cancel: cancel, err: test.writeErr}, out: &out, lang: locale.English}
 			err := a.probeEntries(ctx, test.targets, time.Second, catalogOutputTable)
 			got := out.String()
 			if (err != nil) != (test.writeErr != nil) || errors.Is(err, context.Canceled) ||

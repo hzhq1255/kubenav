@@ -4,13 +4,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/rivo/uniseg"
 	"golang.org/x/term"
 )
-
-func cellWidth(value string) int {
-	return uniseg.StringWidth(value)
-}
 
 func currentMark(id, defaultID string) string {
 	if id != "" && id == defaultID {

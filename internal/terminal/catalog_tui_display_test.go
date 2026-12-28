@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
@@ -31,7 +32,7 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 	if err := env.store.With(func(tx *storage.Session) error { return tx.Apply(changes) }); err != nil {
 		t.Fatal(err)
 	}
-	d, quit := startTestUI(t, testApp(env, simplifiedChinese))
+	d, quit := startTestUI(t, testApp(env, locale.SimplifiedChinese))
 	quitEarly := true
 	defer func() {
 		if quitEarly {

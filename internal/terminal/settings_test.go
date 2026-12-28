@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -49,7 +50,7 @@ func TestConcurrentSettingsInitialization(t *testing.T) {
 	for range workers {
 		wg.Go(func() {
 			lang, err := loadLanguage(root)
-			if err != nil || lang != simplifiedChinese {
+			if err != nil || lang != locale.SimplifiedChinese {
 				t.Errorf("loadLanguage = %v, %v", lang, err)
 			}
 		})

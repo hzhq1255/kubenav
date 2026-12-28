@@ -82,6 +82,15 @@ class QualityTests(unittest.TestCase):
         prefix = boundaries.INTERNAL
         for pkg, dep, status in [
             ("environment", prefix + "storage", 0),
+            ("common/localfs", prefix + "storage", 1),
+            ("common/render", prefix + "kube", 1),
+            ("common/locale", prefix + "kube", 0),
+            ("common/locale", prefix + "probe", 1),
+            ("common/locale", prefix + "terminal", 1),
+            ("activation", prefix + "common/localfs", 0),
+            ("activation", prefix + "common/render", 1),
+            ("probe", prefix + "common/locale", 1),
+            ("terminal", prefix + "common/render", 0),
             ("environment", prefix + "activation", 1),
             ("activation", prefix + "environment", 0),
             ("activation", prefix + "storage", 0),

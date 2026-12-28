@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -20,19 +22,6 @@ const (
 	tuiHeaderRows, tuiKeyRows = 2, 1
 	tuiMinCatalogTableRows    = 2 // 固定表头与一条实际记录。
 )
-
-// 旧本地化条目仍引用这两个键。
-const tuiKeys = " Tab Focus  ↑↓ Move  Enter Details  / Search  a Import  e Edit  u Switch  p Probe  d Delete  ? Help"
-const tuiHelp = `Tab or ←/→  Move focus between actions and catalog
-↑/↓, PgUp/PgDn  Move or scroll
-Enter  Open details or activate the selected action
-/  Search       g  Filter group       s  Filter probe status       x  Clear filters
-a  Import       R  Refresh source     c  Current context
-e  Edit         u  Switch             d  Delete
-p  Probe        P  Probe all          b  Backup                   r  Restore
-?  Help         q  Quit              Esc  Close or cancel a dialog
-
-The * marker shows the global default. Use kubenav shell for an isolated session.`
 
 type terminalUI struct {
 	backend         app
@@ -73,7 +62,7 @@ func (a app) tui() error {
 	// 全屏接管的是进程的终端，不是任意实现了 Fd 的 writer。
 	if !a.terminal || !isTerminal(a.out) || os.Getenv("TERM") == "dumb" {
 		fmt.Fprintln(a.console.out, hint)
-		return errors.New(a.lang.text("tui requires an interactive terminal"))
+		return errors.New(a.lang.Text("tui requires an interactive terminal"))
 	}
 	ui, err := newTerminalUI(a)
 	if err != nil {
@@ -118,7 +107,7 @@ func newTerminalUI(a app) (*terminalUI, error) {
 		{"Quit", 'q', u.screen.Stop},
 	}
 	u.sidebar = tuiTable().SetFixed(1, 0)
-	u.sidebar.SetCell(0, 0, tuiCell("  "+u.theme.paint(a.lang.text("Actions"), uiHeading)).SetSelectable(false))
+	u.sidebar.SetCell(0, 0, tuiCell("  "+u.theme.paint(a.lang.Text("Actions"), uiHeading)).SetSelectable(false))
 	for i := range u.sideAction {
 		u.sidebar.SetCell(i+1, 0, tuiCell(u.sideLine(i+1, false)))
 	}
@@ -214,7 +203,7 @@ type tuiAction struct {
 func (u *terminalUI) sideLine(row int, focused bool) string {
 	action := u.sideAction[row-1]
 	return u.theme.cursor(focused) + string(action.key) + "  " +
-		u.theme.paint(clipCells(u.backend.lang.text(action.title), 15, false, "…"), uiPlain)
+		u.theme.paint(render.Clip(u.backend.lang.Text(action.title), 15, false, "…"), uiPlain)
 }
 
 func (u *terminalUI) renderFocus() {
@@ -228,7 +217,7 @@ func (u *terminalUI) renderFocus() {
 		sideRole = uiFocus
 		u.sidebar.GetCell(row, 0).SetText(u.sideLine(row, true))
 	}
-	u.sidebar.GetCell(0, 0).SetText("  " + u.theme.paint(u.backend.lang.text("Actions"), sideRole))
+	u.sidebar.GetCell(0, 0).SetText("  " + u.theme.paint(u.backend.lang.Text("Actions"), sideRole))
 	if u.rowFocus > 0 {
 		cell := u.table.GetCell(u.rowFocus, 0)
 		cell.SetText(u.theme.cursor(false) + cell.GetReference().(string))
@@ -288,8 +277,7 @@ func catalogDisplayNames(rows []environment.Item, width int) map[string]string {
 		positions[item.ID] = i + 1
 	}
 	global := make(map[string]bool, len(rows))
-	var render func(environment.Item) string
-	render = func(item environment.Item) string {
+	renderName := func(item environment.Item) string {
 		name := display(item.Name)
 		tag := ""
 		switch {
@@ -299,14 +287,14 @@ func catalogDisplayNames(rows []environment.Item, width int) map[string]string {
 			tag = fmt.Sprintf(" [%d]", numbers[item.ID])
 		}
 		if tag == "" {
-			return clipCells(name, width, false, "…")
+			return render.Clip(name, width, false, "…")
 		}
-		return clipCells(name, width-cellWidth(tag), false, "…") + tag
+		return render.Clip(name, width-render.Width(tag), false, "…") + tag
 	}
 	for {
 		groups := make(map[string][]string, len(rows))
 		for _, item := range rows {
-			name := render(item)
+			name := renderName(item)
 			groups[name] = append(groups[name], item.ID)
 		}
 		changed := false
@@ -325,7 +313,7 @@ func catalogDisplayNames(rows []environment.Item, width int) map[string]string {
 		}
 	}
 	for _, item := range rows {
-		names[item.ID] = render(item)
+		names[item.ID] = renderName(item)
 	}
 	return names
 }
@@ -338,7 +326,7 @@ func (u *terminalUI) renderRows(prefer []string) {
 	u.rowFocus = -1
 	u.table.Clear().SetOffset(offset, 0)
 	width := max(u.innerWidth, 34)
-	tr := u.backend.lang.text
+	tr := u.backend.lang.Text
 	global := tr("Outside the library or unset")
 	for _, item := range u.rows {
 		if item.ID == u.globalID {
@@ -348,13 +336,13 @@ func (u *terminalUI) renderRows(prefer []string) {
 	}
 	prefix := u.label("Global default")
 	product := tuiCopy(u.backend.lang, "Context library", "Kubernetes 配置库")
-	if cellWidth(product)+cellWidth(u.switchScope)+15 > u.width {
+	if render.Width(product)+render.Width(u.switchScope)+15 > u.width {
 		product = ""
 	} else {
 		product = "  /  " + product
 	}
 	u.header.SetText(u.theme.paint("KubeNav", uiHeading) + u.theme.paint(product+"  ·  "+u.switchScope, uiPlain) + "\n" +
-		u.theme.paint(prefix+clipCells(display(global), max(1, u.width-2-cellWidth(prefix)), false, "…"), uiPlain))
+		u.theme.paint(prefix+render.Clip(display(global), max(1, u.width-2-render.Width(prefix)), false, "…"), uiPlain))
 	u.renderFilters(width)
 	if len(u.visible) == 0 {
 		text := "No contexts match. Press / to change your search or x to clear filters."
@@ -431,7 +419,7 @@ func (u *terminalUI) catalogNoteRows() int {
 }
 
 func (u *terminalUI) renderLegend(width int, marked bool) {
-	tr := u.backend.lang.text
+	tr := u.backend.lang.Text
 	defaultMark := tr("* = global default")
 	legend := tr("Probe results are historical.")
 	if marked {
@@ -456,17 +444,17 @@ func (u *terminalUI) catalogColumns(width int) (widths [catalogListColumnCount]i
 	lang := u.backend.lang
 	columns = []int{catalogListName, catalogListProbe}
 	remaining := width - marks - 2
-	statusWidth := cellWidth(lang.text("Status"))
+	statusWidth := render.Width(lang.Text("Status"))
 	for _, item := range u.visible {
-		statusWidth = max(statusWidth, cellWidth(lang.text(item.Status())))
+		statusWidth = max(statusWidth, render.Width(lang.Text(item.Status())))
 	}
 	if remaining-statusWidth < 12 {
 		// 小于常用屏宽时，不截断错误状态，改到续行。
 		return [catalogListColumnCount]int{catalogListName: width - marks}, []int{catalogListName}
 	}
-	nameIdeal := max(12, cellWidth(lang.text("Name")))
+	nameIdeal := max(12, render.Width(lang.Text("Name")))
 	for _, item := range u.visible {
-		nameIdeal = max(nameIdeal, cellWidth(display(item.Name)))
+		nameIdeal = max(nameIdeal, render.Width(display(item.Name)))
 	}
 	nameWidth := min(nameIdeal, 30, remaining-statusWidth)
 	widths[catalogListName], widths[catalogListProbe] = nameWidth, statusWidth
@@ -474,13 +462,13 @@ func (u *terminalUI) catalogColumns(width int) (widths [catalogListColumnCount]i
 	add := func(col, minWidth, maxWidth int, value func(environment.Item) string) {
 		ideal := 0
 		for _, item := range u.visible {
-			ideal = max(ideal, cellWidth(display(value(item))))
+			ideal = max(ideal, render.Width(display(value(item))))
 		}
 		if ideal == 0 && col != catalogListNamespace {
 			return
 		}
-		ideal = max(ideal, cellWidth(lang.text(catalogListColumns[col].label)))
-		minWidth = min(ideal, max(minWidth, cellWidth(lang.text(catalogListColumns[col].label))))
+		ideal = max(ideal, render.Width(lang.Text(catalogListColumns[col].label)))
+		minWidth = min(ideal, max(minWidth, render.Width(lang.Text(catalogListColumns[col].label))))
 		if remaining >= minWidth+2 {
 			widths[col] = min(ideal, maxWidth, remaining-2)
 			remaining -= widths[col] + 2
@@ -505,7 +493,7 @@ func (u *terminalUI) catalogLine(values catalogListValues, widths [catalogListCo
 		if i > 0 {
 			text.WriteString("  ")
 		}
-		value := clipCells(display(orDash(values[col])), widths[col], col == catalogListAPI, "…")
+		value := render.Clip(display(orDash(values[col])), widths[col], col == catalogListAPI, "…")
 		role := uiPlain
 		switch {
 		case heading:
@@ -515,7 +503,7 @@ func (u *terminalUI) catalogLine(values catalogListValues, widths [catalogListCo
 		}
 		text.WriteString(u.theme.paint(value, role))
 		if i < len(columns)-1 || col == catalogListName {
-			text.WriteString(strings.Repeat(" ", widths[col]-cellWidth(value)))
+			text.WriteString(strings.Repeat(" ", widths[col]-render.Width(value)))
 		}
 		if col == catalogListName {
 			text.WriteString(" " + u.theme.paint(check, uiPlain))
@@ -530,12 +518,12 @@ func (u *terminalUI) renderFilters(width int) {
 	if u.table.HasFocus() {
 		role = uiFocus
 	}
-	title := u.backend.lang.text("Contexts")
+	title := u.backend.lang.Text("Contexts")
 	scope := title + "  " + fmt.Sprintf(count, len(u.visible), len(u.rows))
 	parts := []string{scope}
 	if len(u.checked) > 0 {
 		hidden, missing := u.checkedOutsideView()
-		tr := u.backend.lang.text
+		tr := u.backend.lang.Text
 		parts = append(parts, fmt.Sprintf(tr("%d checked"), len(u.checked)), fmt.Sprintf(tr("%d hidden by filters"), hidden))
 		if missing > 0 {
 			parts = append(parts, fmt.Sprintf(tr("%d missing"), missing))
@@ -547,10 +535,10 @@ func (u *terminalUI) renderFilters(width int) {
 		lines[i] = u.theme.paint(lines[i], uiPlain)
 	}
 	var active []string
-	for _, f := range []detailField{field("Search", u.query), field("Group", u.group), field("Probe", u.backend.lang.text(u.probeStatus))} {
+	for _, f := range []detailField{field("Search", u.query), field("Group", u.group), field("Probe", u.backend.lang.Text(u.probeStatus))} {
 		if f.value != "" {
 			label := u.label(f.label)
-			active = append(active, label+clipCells(display(f.value), width-cellWidth(label), false, "…"))
+			active = append(active, label+render.Clip(display(f.value), width-render.Width(label), false, "…"))
 		}
 	}
 	for _, row := range tuiPack(active, width) {
@@ -575,7 +563,7 @@ func (u *terminalUI) renderDetails() {
 	}
 	width := max(u.innerWidth, 34)
 	title := u.label("Selected context")
-	lines := []string{u.theme.paint(title, uiHeading) + u.theme.paint(clipCells(display(item.Name), width-cellWidth(title), false, "…"), uiPlain)}
+	lines := []string{u.theme.paint(title, uiHeading) + u.theme.paint(render.Clip(display(item.Name), width-render.Width(title), false, "…"), uiPlain)}
 	groups := u.entryFields(item)
 	fields := []detailField{groups[1][0], groups[1][3], groups[1][1], groups[1][4]}
 	if u.width < uiNarrow {
@@ -584,7 +572,7 @@ func (u *terminalUI) renderDetails() {
 	var summaries []string
 	for _, f := range fields {
 		label := u.label(f.label)
-		summaries = append(summaries, label+clipCells(display(orDash(f.value)), width-cellWidth(label), f.label == "API Server", "…"))
+		summaries = append(summaries, label+render.Clip(display(orDash(f.value)), width-render.Width(label), f.label == "API Server", "…"))
 	}
 	for _, line := range tuiPack(summaries, width) {
 		lines = append(lines, u.theme.paint(line, uiPlain))
@@ -613,26 +601,26 @@ func (u *terminalUI) renderKeys() {
 		note = u.busyNotice
 		text = note.text
 		if u.cancelBusy != nil {
-			hint := lang.text("  Esc Cancel operation")
-			text = clipCells(display(text), max(1, width-cellWidth(hint)), false, "…") + hint
+			hint := lang.Text("  Esc Cancel operation")
+			text = render.Clip(display(text), max(1, width-render.Width(hint)), false, "…") + hint
 		}
 	case note.text != "":
 		text = note.text
 	case u.cancelled:
 		text = tuiCopy(lang, "Cancelled.", "已取消。")
 		const gap = "  ·  "
-		if keys := u.navigationKeys(width - cellWidth(text+gap)); keys != "" {
+		if keys := u.navigationKeys(width - render.Width(text+gap)); keys != "" {
 			text += gap + keys
 		}
 	default:
 		text = u.navigationKeys(width)
 	}
-	u.keys.SetText(u.theme.paint(clipCells(display(text), width, false, "…"), note.role))
+	u.keys.SetText(u.theme.paint(render.Clip(display(text), width, false, "…"), note.role))
 }
 
 func (u *terminalUI) navigationKeys(width int) string {
 	lang := u.backend.lang
-	tr := lang.text
+	tr := lang.Text
 	var keys []string
 	if u.sideVisible && u.sidebar.HasFocus() {
 		keys = []string{tuiCopy(lang, "Enter Open", "Enter 打开"), tuiCopy(lang, "Tab Catalog", "Tab 目录"), tr("? Help")}
@@ -652,7 +640,7 @@ func (u *terminalUI) navigationKeys(width int) string {
 		case visible:
 			keys = append(keys, tr("Enter Details"), tr("Space Check"), tr("? Help"))
 			withSearch := []string{tr("Enter Details"), tr("/ Search"), tr("? Help"), tr("Space Check")}
-			if cellWidth(strings.Join(withSearch, "  ")) <= width {
+			if render.Width(strings.Join(withSearch, "  ")) <= width {
 				keys = withSearch
 			}
 		default:
@@ -678,7 +666,7 @@ func (u *terminalUI) navigationKeys(width int) string {
 		if text != "" {
 			next = text + "  " + key
 		}
-		if cellWidth(next) <= width {
+		if render.Width(next) <= width {
 			text = next
 		}
 	}
@@ -789,7 +777,7 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 }
 
 func (u *terminalUI) setFilter(label string, value *string) {
-	u.input(label, strings.TrimSpace(u.backend.lang.text(" (empty clears the filter)")), *value, func(text string, err error) {
+	u.input(label, strings.TrimSpace(u.backend.lang.Text(" (empty clears the filter)")), *value, func(text string, err error) {
 		if err == nil {
 			*value = text
 			u.renderRows(nil)
@@ -800,10 +788,10 @@ func (u *terminalUI) setFilter(label string, value *string) {
 }
 
 func (u *terminalUI) selectProbeStatus() {
-	statuses := append([]string{""}, probeStatusNames...)
-	labels := []string{u.backend.lang.text("All probe statuses")}
+	statuses := append([]string{""}, locale.ProbeStatuses()...)
+	labels := []string{u.backend.lang.Text("All probe statuses")}
 	for _, status := range statuses[1:] {
-		labels = append(labels, u.backend.lang.text(status))
+		labels = append(labels, u.backend.lang.Text(status))
 	}
 	u.pickDialog("Filter by exact probe status", labels, max(0, slices.Index(statuses, u.probeStatus)), func(index int, err error) {
 		if err == nil {
@@ -858,24 +846,24 @@ func (u *terminalUI) help() {
 			field("g / s / x", tuiCopy(l, "Filter group / filter probe status / clear filters", "筛选分组 / 筛选探测状态 / 清除筛选")),
 		}},
 		{title: tuiCopy(l, "Entries", "条目"), fields: []detailField{
-			field("c", l.text("Current context")),
+			field("c", l.Text("Current context")),
 			field("e / u / d", tuiCopy(l, "Edit / switch session or default / delete", "编辑 / 切换会话或全局默认 / 删除")),
 			field("p / P", tuiCopy(l, "Probe selected / probe all", "探测所选条目 / 探测全部")),
-			field("R", l.text("Refresh source")),
-			field("F", l.text("Repair damaged entry")),
-		}, notes: []tuiNote{{l.text("* = global default"), uiPlain}}},
-		{title: l.text("Batch selection"), fields: []detailField{
-			field("Space", l.text("Check or uncheck the focused entry")),
-			field("E", l.text("Batch edit checked entries, including entries hidden by filters")),
-			field("X", l.text("Clear checked entries without clearing filters")),
+			field("R", l.Text("Refresh source")),
+			field("F", l.Text("Repair damaged entry")),
+		}, notes: []tuiNote{{l.Text("* = global default"), uiPlain}}},
+		{title: l.Text("Batch selection"), fields: []detailField{
+			field("Space", l.Text("Check or uncheck the focused entry")),
+			field("E", l.Text("Batch edit checked entries, including entries hidden by filters")),
+			field("X", l.Text("Clear checked entries without clearing filters")),
 		}},
 		{title: tuiCopy(l, "Library", "配置库"), fields: []detailField{
 			field("a / b / r", tuiCopy(l, "Import / backup / restore", "导入 / 备份 / 恢复")),
 		}},
 		{title: tuiCopy(l, "Close and quit", "关闭与退出"), fields: []detailField{
-			field("?", l.text("Help")),
+			field("?", l.Text("Help")),
 			field("Esc / Ctrl-C", tuiCopy(l, "Close, cancel or quit", "关闭、取消或退出")),
-			field("q", l.text("Quit")),
+			field("q", l.Text("Quit")),
 		}},
 	})
 }

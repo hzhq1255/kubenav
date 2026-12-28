@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 B6 备份与恢复
+> 核对基准：2026-12-28 / 0.6.0 C1a 共享语言、字格和路径处理
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -40,7 +40,9 @@
 | `internal/environment/model` | 环境实体、元数据及状态转换 | ✅ [model](modules/model.md) |
 | `internal/kube` | kubeconfig 解析、合并、引用校验、API 探测 | ✅ [kube](modules/kube.md) |
 | `internal/backup` | 整库备份、恢复与 v1、v2 归档校验 | ✅ [backup](modules/backup.md) |
-| `internal/localfs` | 文件系统基础操作 | ✅ [localfs](modules/localfs.md) |
+| `internal/common/locale` | 语言选择、翻译与固定诊断 | ✅ [locale](modules/locale.md) |
+| `internal/common/render` | 字格、折行与裁剪 | ✅ [render](modules/render.md) |
+| `internal/common/localfs` | 文件系统基础操作 | ✅ [localfs](modules/localfs.md) |
 
 ## 补写一页
 

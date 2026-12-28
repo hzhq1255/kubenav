@@ -12,6 +12,8 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/rivo/tview"
@@ -93,7 +95,7 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 			Server: "https://" + strings.Repeat("a", 80) + ".invalid:6443", User: "ref\nadmin", Namespace: "开发区"},
 		{Entry: model.Entry{ID: "east", Name: "east[red]", Context: "东环境"}},
 	}
-	for locale, lang := range map[string]language{"en": english, "zh-CN": simplifiedChinese} {
+	for locale, lang := range map[string]locale.Language{"en": locale.English, "zh-CN": locale.SimplifiedChinese} {
 		for _, width := range []int{60, 71, 72, 80, 111, 112, 120} {
 			t.Run(fmt.Sprintf("%s/%d", locale, width), func(t *testing.T) {
 				screen := tcell.NewSimulationScreen("UTF-8")
@@ -106,16 +108,16 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 				view.SetRect(0, 0, width, 18)
 				view.filter("")
 				view.Draw(screen)
-				assertPickerText(t, screen, 0, 1, "1–2 / 2  "+lang.text("* = global default"))
-				assertPickerText(t, screen, selectorNameX, 2, lang.text("Name"))
+				assertPickerText(t, screen, 0, 1, "1–2 / 2  "+lang.Text("* = global default"))
+				assertPickerText(t, screen, selectorNameX, 2, lang.Text("Name"))
 				assertPickerText(t, screen, 2, 3, ">")
 				assertPickerText(t, screen, selectorNameX, 3, "E\u0301")
 				assertPickerText(t, screen, selectorMarkerX, 4, "*")
 				assertPickerText(t, screen, selectorNameX, 4, "east[red]")
 				header := pickerText(screen, 0, 2, width)
-				if strings.Contains(header, lang.text("Context")) != (width >= uiNarrow) ||
-					strings.Contains(header, lang.text("API Server")) != (width >= uiWide) ||
-					strings.Contains(header, lang.text("Tags")) {
+				if strings.Contains(header, lang.Text("Context")) != (width >= uiNarrow) ||
+					strings.Contains(header, lang.Text("API Server")) != (width >= uiWide) ||
+					strings.Contains(header, lang.Text("Tags")) {
 					t.Errorf("候选列不符合断点或空列规则: %q", header)
 				}
 				row := pickerText(screen, 0, 3, width)
@@ -210,7 +212,7 @@ func TestPickerDistinguishesClippedRowsAndKeepsInvalidStatus(t *testing.T) {
 			}
 			defer screen.Fini()
 			screen.SetSize(width, 18)
-			v := selectorView{Box: tview.NewBox(), lang: simplifiedChinese, rows: rows, defaultID: "c"}
+			v := selectorView{Box: tview.NewBox(), lang: locale.SimplifiedChinese, rows: rows, defaultID: "c"}
 			v.SetRect(0, 0, width, 18)
 			v.filter("")
 			v.Draw(screen)
@@ -412,7 +414,7 @@ func typedRunes(text string) []tcell.Event {
 
 func assertPickerText(t *testing.T, screen tcell.Screen, x, y int, want string) {
 	t.Helper()
-	if got := pickerText(screen, x, y, cellWidth(want)); got != want {
+	if got := pickerText(screen, x, y, render.Width(want)); got != want {
 		t.Errorf("(%d, %d) 得到 %q，期望 %q", x, y, got, want)
 	}
 }
@@ -483,7 +485,7 @@ func runPicker(t *testing.T, rows []environment.Item, screen *pickerScreen) (env
 	}
 	done := make(chan result, 1)
 	go func() {
-		item, err := (app{lang: english, environment: pickerEnvironment{}}).chooseOnScreen(screen, rows, "Choose a context")
+		item, err := (app{lang: locale.English, environment: pickerEnvironment{}}).chooseOnScreen(screen, rows, "Choose a context")
 		done <- result{item, err}
 	}()
 	select {

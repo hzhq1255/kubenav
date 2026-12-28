@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -54,7 +55,7 @@ func TestRemovalPreviewOmitsServerPath(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", path)
 	entry := entries(t, env.store)[0]
 	a := newApp(env.home, env.store)
-	a.lang = english
+	a.lang = locale.English
 	ui := &terminalUI{backend: a, theme: tuiTheme{plain: true}}
 	for _, blocked := range []bool{false, true} {
 		if blocked {
@@ -68,7 +69,7 @@ func TestRemovalPreviewOmitsServerPath(t *testing.T) {
 		if plan == nil || (err != nil) != blocked {
 			t.Fatalf("blocked=%v: %v", blocked, err)
 		}
-		tui := ui.documentText(removalDocument(english, plan.Preview(), !blocked), 120)
+		tui := ui.documentText(removalDocument(locale.English, plan.Preview(), !blocked), 120)
 		for mode, text := range map[string]string{"CLI": cli, "TUI": tui} {
 			if !strings.Contains(text, origin) || strings.Contains(text, "sensitive-marker") {
 				t.Errorf("%s blocked=%v: 删除预览应仅显示 API 来源", mode, blocked)

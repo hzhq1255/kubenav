@@ -1,6 +1,6 @@
-# `internal/localfs`
+# `internal/common/localfs`
 
-> 核对基准：2026-12-28 / 0.6.0 B6 备份与恢复
+> 核对基准：2026-12-28 / 0.6.0 C1a 共享语言、字格和路径处理
 
 文件系统基础操作，供导入、备份、恢复和全局切换复用。
 
@@ -37,7 +37,7 @@
 
 ## 验证
 
-- `go test ./internal/localfs`：当前无专属测试，主要保证包可编译
+- `go test ./internal/common/localfs`：当前无专属测试，主要保证包可编译
 - 实际行为由调用方测试覆盖：`go test ./internal/backup ./internal/activation`
 - 涉及跨目录发布时，在临时目录验证目标已存在、父目录缺失和 `ENOENT` 容忍路径
 

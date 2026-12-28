@@ -40,13 +40,13 @@ func (a app) namespaceResult(change activation.NamespaceChange, err error) error
 		return err
 	}
 	u := newCLIUI(a.out, a.lang)
-	if err := u.result("Updated namespace", fmt.Sprintf(a.lang.text("%s (%s)"), change.Namespace, change.Name), uiSuccess); err != nil {
+	if err := u.result("Updated namespace", fmt.Sprintf(a.lang.Text("%s (%s)"), change.Namespace, change.Name), uiSuccess); err != nil {
 		return err
 	}
 	if a.local {
-		return u.note(a.lang.text("Only this session was updated."), uiPlain)
+		return u.note(a.lang.Text("Only this session was updated."), uiPlain)
 	}
-	return u.note(a.lang.text("This updates the shared managed entry for all terminals that use it."), uiPlain)
+	return u.note(a.lang.Text("This updates the shared managed entry for all terminals that use it."), uiPlain)
 }
 
 func (a app) chooseNamespace(env string) (string, activation.NamespaceTarget, error) {
@@ -91,12 +91,12 @@ func (a app) chooseInteractiveNamespace(screen tcell.Screen, env string) (string
 
 func (a app) namespaceHint(candidates activation.NamespaceCandidates) string {
 	if !candidates.Online && candidates.Reason != "" {
-		return fmt.Sprintf(a.lang.text("Server namespaces unavailable (%s); showing local candidates."), a.lang.text(candidates.Reason))
+		return fmt.Sprintf(a.lang.Text("Server namespaces unavailable (%s); showing local candidates."), a.lang.Text(candidates.Reason))
 	}
 	if candidates.Online {
-		return a.lang.text("Candidates from the API Server.")
+		return a.lang.Text("Candidates from the API Server.")
 	}
-	return a.lang.text("Local candidates.")
+	return a.lang.Text("Local candidates.")
 }
 
 func (a app) chooseNumberedNamespace(candidates activation.NamespaceCandidates, current string) (string, error) {
@@ -113,14 +113,14 @@ func (a app) chooseNumberedNamespace(candidates activation.NamespaceCandidates, 
 	if len(names) == 0 {
 		return "", errors.New("No matching namespaces")
 	}
-	u.heading(a.lang.text("Choose a namespace"))
+	u.heading(a.lang.Text("Choose a namespace"))
 	if slices.Contains(names, current) {
-		u.note(a.lang.text("* = current namespace"), uiPlain)
+		u.note(a.lang.Text("* = current namespace"), uiPlain)
 	}
 	for i, name := range names {
 		fmt.Fprintf(a.console.out, "%d. %1s %s\n", i+1, currentMark(name, current), display(name))
 	}
-	answer, err := a.console.ask(a.lang.text("Enter a number (q or Enter to cancel): "))
+	answer, err := a.console.ask(a.lang.Text("Enter a number (q or Enter to cancel): "))
 	if err != nil {
 		return "", err
 	}

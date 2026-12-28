@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
+	"github.com/hzhq1255/kubenav/internal/common/localfs"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/localfs"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 

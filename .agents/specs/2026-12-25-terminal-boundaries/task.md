@@ -82,7 +82,9 @@
 | [x] | B4 迁出 `importing`，归拢去重和刷新决策 | B3 | 新增、跳过、刷新、修复与假 SSH 取消；`TestImportResultRequiresSuccessfulTransaction` |
 | [x] | B5 迁出 `probe`，将批次执行与取消规则移出终端 | B3 | CLI/TUI 同一批次的结果顺序、部分结果和取消语义一致；`probe-loopback` |
 | [x] | B6 将 `transfer` 合入 `backup`，保留归档兼容 | B2 | `TestSnapshotFormatsAndRestore`、`TestBackupWaitsForConcurrentRefresh`、`backup-restore` |
-| [ ] | C1 迁移确有共享需求的技术能力，独立 `internal/tui` | B4–B6 | 移除 `terminalUI.backend app` 依赖；焦点、确认、取消、SSH 交接、非 TTY 与 Race 通过 |
+| [x] | C1a 提取 `common/locale`、`common/render` 与 `common/localfs` | B4–B6 | 语言、字格、路径及依赖正反例通过；机器输出保持一致 |
+| [ ] | C1b 迁入选择器布局及视觉基线 | C1a | 60/80/120/275 列、长标签、CJK、焦点与禁色验证 |
+| [ ] | C1 独立 `internal/tui` 与状态测试 | C1b | 移除 `terminalUI.backend app` 依赖；焦点、确认、取消、SSH 交接、非 TTY 与 Race 通过 |
 | [ ] | D1 用 `ls/show` 试点根注册与最小子命令结构 | C1 | 每个命令默认只含 `command.go` 和测试；帮助、筛选、表格、Schema、JSON/YAML 对照通过 |
 | [ ] | D2 迁移 `path/current`，再迁 `edit/rm/import/repair/probe/backup/restore` | D1 | 路径与提示符逐字节对照；预览写失败、拒绝、过期、脱敏和退出码回归通过 |
 | [ ] | D3 迁移 `use/ns/shell/run/tui` 及默认入口 | D2 | 裸命令、选择器、进程标准流、信号、会话、真实 zsh、补全及命令元数据通过 |

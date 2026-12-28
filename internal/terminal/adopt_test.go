@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -89,7 +90,7 @@ contexts:
 		t.Fatal(err)
 	}
 
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	var output bytes.Buffer
 	a.console.out = &output
 	a.out = &output

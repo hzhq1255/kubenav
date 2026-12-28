@@ -1,8 +1,8 @@
 package backup
 
 import (
+	"github.com/hzhq1255/kubenav/internal/common/localfs"
 	"github.com/hzhq1255/kubenav/internal/environment"
-	"github.com/hzhq1255/kubenav/internal/localfs"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 

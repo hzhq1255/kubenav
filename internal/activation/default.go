@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/localfs"
+	"github.com/hzhq1255/kubenav/internal/common/localfs"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 

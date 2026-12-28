@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 )
@@ -213,7 +214,7 @@ func TestSSHSelectionAndOpenFailureReleaseControl(t *testing.T) {
 
 func TestTUISSHCancelDuringContextSelection(t *testing.T) {
 	env, importer, _ := sshSourceFixture(t)
-	a := testApp(env, english)
+	a := testApp(env, locale.English)
 	a.importer = importer
 	d, quit := startTestUI(t, a)
 	d.expect("The library is empty")
@@ -300,7 +301,7 @@ func TestTUISSHScreenHandoff(t *testing.T) {
 	} {
 		mode := tc.mode
 		t.Run(mode, func(t *testing.T) {
-			u, err := newTerminalUI(testApp(isolate(t), english))
+			u, err := newTerminalUI(testApp(isolate(t), locale.English))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -341,7 +342,7 @@ func TestTUISSHScreenHandoff(t *testing.T) {
 
 func TestTUISSHRestoreFailureStopsAfterCleanup(t *testing.T) {
 	env, _, source := sshSourceFixture(t)
-	u, err := newTerminalUI(testApp(env, english))
+	u, err := newTerminalUI(testApp(env, locale.English))
 	if err != nil {
 		t.Fatal(err)
 	}

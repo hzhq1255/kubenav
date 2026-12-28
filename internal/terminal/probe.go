@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -91,15 +92,15 @@ func (a app) newProbeRow(name, id string, result kube.Result, err error) probeRo
 	if err != nil {
 		switch {
 		case errors.Is(err, probe.ErrConfigChanged):
-			err = errors.New(a.lang.text(probe.ErrConfigChanged.Error()))
+			err = errors.New(a.lang.Text(probe.ErrConfigChanged.Error()))
 		case errors.Is(err, activation.ErrSourceChanged):
-			err = errors.New(a.lang.text(activation.ErrSourceChanged.Error()))
+			err = errors.New(a.lang.Text(activation.ErrSourceChanged.Error()))
 		default:
 			message := "cannot probe this target"
 			if result.Status != "" {
 				message = "could not save probe history"
 			}
-			err = errors.New(a.lang.text(message))
+			err = errors.New(a.lang.Text(message))
 		}
 	}
 	return probeRow{name: name, id: id, result: result, err: err}
@@ -139,7 +140,7 @@ func (a app) probeResultError(result kube.Result) error {
 	if reason == "" {
 		return nil
 	}
-	return fmt.Errorf(a.lang.text("probe failed: %s"), a.lang.text(reason))
+	return fmt.Errorf(a.lang.Text("probe failed: %s"), a.lang.Text(reason))
 }
 
 type probeRow struct {
@@ -153,7 +154,7 @@ func (a app) writeProbeResults(rows []probeRow) {
 		return
 	}
 	u := newCLIUI(a.out, a.lang)
-	u.heading(a.lang.text("Probe results"))
+	u.heading(a.lang.Text("Probe results"))
 	names := make(map[string]int, len(rows))
 	for _, row := range rows {
 		names[display(row.name)]++
@@ -163,9 +164,9 @@ func (a app) writeProbeResults(rows []probeRow) {
 		if names[name] > 1 && row.id != "" {
 			name += " (" + display(row.id) + ")"
 		}
-		status := a.lang.probeStatusText(row.result.Status)
+		status := a.lang.ProbeStatusText(row.result.Status)
 		if status == "" {
-			status = a.lang.text("not checked")
+			status = a.lang.Text("not checked")
 		}
 		service := detailField{"Service", status, serviceRole(row.result.Status)}
 		version := field("Kubernetes version", row.result.Version)
@@ -176,9 +177,9 @@ func (a app) writeProbeResults(rows []probeRow) {
 		versionLine := versionPrefix + u.value(version.value)
 		const gap = "  "
 		var info []detailField
-		if cellWidth(nameLine+gap+statusLine) <= u.width {
+		if render.Width(nameLine+gap+statusLine) <= u.width {
 			line := uiIndent + u.paint(name, uiHeading) + gap + servicePrefix + u.paint(status, service.role)
-			if u.width >= uiWide && cellWidth(nameLine+gap+statusLine+gap+versionLine) <= u.width {
+			if u.width >= uiWide && render.Width(nameLine+gap+statusLine+gap+versionLine) <= u.width {
 				line += gap + versionLine
 			} else {
 				info = append(info, version)
@@ -189,26 +190,17 @@ func (a app) writeProbeResults(rows []probeRow) {
 			info = append(info, service, version)
 		}
 		identity := row.result.Identity
-		text := a.lang.text(identity)
+		text := a.lang.Text(identity)
 		if identity == kube.Authentication {
-			text = a.lang.text("identity authentication failed")
+			text = a.lang.Text("identity authentication failed")
 		}
 		info = append(info, detailField{"Identity check", text, identityRole(identity)},
 			field("Review API attempts", probeReviewText(row.result.ReviewAttempts, u.dumb)))
 		if row.err != nil {
-			info = append(info, detailField{"Problem", a.lang.localize(row.err).Error(), uiFailure})
+			info = append(info, detailField{"Problem", a.lang.Localize(row.err).Error(), uiFailure})
 		}
 		u.fields(uiIndent+uiIndent, info...)
 	}
-}
-
-func (l language) probeStatusText(status string) string {
-	if l == simplifiedChinese {
-		if text, ok := zhCNProbeStatus[status]; ok {
-			return text
-		}
-	}
-	return l.text(status)
 }
 
 func probeReviewText(attempts []kube.ReviewAttempt, dumb bool) string {

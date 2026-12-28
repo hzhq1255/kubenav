@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 B6 备份与恢复
+> 核对基准：2026-12-28 / 0.6.0 C1a 共享语言、字格和路径处理
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -82,7 +82,8 @@ CLI 和 TUI 的本地导入路径输入共用 `pathCompleter`。进程内最多�
 | `writeCLIImportPreview`、`writeCLIRemovalPreview`、`writeCLIRestorePreview` | 消费用例预览数据的 CLI 排版 |
 | `terminalUI`、`newTerminalUI`、`chooseOnScreen`、`chooseNamespaceOnScreen` | 全屏导航台与内联选择器 |
 | `writeCLIHelp`、`writeCommandMetadata`、`completeCommand` | 帮助与机器输出 |
-| `language`、`loadLanguage`、`localize` | 人读本地化；不用于机器字段 |
+| `loadLanguage` | 读取偏好并通过 [locale](locale.md) 选择语言；不用于机器字段 |
+| [render](render.md) | 人读文本的字格、折行和裁剪，调用方提供列预算和省略符 |
 
 ## 常见改动
 

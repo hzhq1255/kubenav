@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/rivo/tview"
@@ -43,7 +44,7 @@ func (p centeredDialog) Draw(screen tcell.Screen) {
 	screen.SetContent(x+w-1, y, '┐', nil, style)
 	screen.SetContent(x, y+h-1, '└', nil, style)
 	screen.SetContent(x+w-1, y+h-1, '┘', nil, style)
-	title := clipCells(display(p.title), w-6, false, "…")
+	title := render.Clip(display(p.title), w-6, false, "…")
 	tview.Print(screen, p.theme.paint(" "+title+" ", uiHeading), x+2, y, w-4, tview.AlignLeft, tcell.ColorDefault)
 }
 
@@ -57,7 +58,7 @@ func (u *terminalUI) dialog(title string, content tview.Primitive, height int, r
 	frame.Box = tview.NewBox()
 	frame.SetBorderPadding(1, 1, 2, 2).SetBackgroundColor(tcell.ColorDefault)
 	u.dialogKey = key
-	u.pages.AddPage("dialog", centeredDialog{frame, height, resize, u.backend.lang.text(title), u.theme}, true, true)
+	u.pages.AddPage("dialog", centeredDialog{frame, height, resize, u.backend.lang.Text(title), u.theme}, true, true)
 	u.focus(frame)
 }
 
@@ -159,7 +160,7 @@ func (u *terminalUI) inputDialog(title string, prompt tuiNote, initial string, c
 		field = plainPathField{f}
 	}
 	copyView := tuiText()
-	hint := u.footer(strings.TrimSpace(u.backend.lang.text(" Enter Continue    Esc Cancel")))
+	hint := u.footer(strings.TrimSpace(u.backend.lang.Text(" Enter Continue    Esc Cancel")))
 	layout := tuiDialogLayout().AddItem(copyView, 1, 0, false).
 		AddItem(field, 1, 0, true)
 	height := 8
@@ -204,7 +205,7 @@ const pathCompletionReadyKey tcell.Key = 0x7fff
 
 func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer *tview.TextView, layout *tview.Flex, completer *pathCompleter) (func(int), func(*tcell.EventKey) bool) {
 	l := u.backend.lang
-	primary := strings.TrimSpace(l.text(" Enter Continue    Esc Cancel"))
+	primary := strings.TrimSpace(l.Text(" Enter Continue    Esc Cancel"))
 	tab := tuiCopy(l, "Tab Complete path", "Tab 补全路径")
 	var names []string
 	var note tuiNote
@@ -342,9 +343,9 @@ func (u *terminalUI) menu(count, selected int, line func(i, width int) string) (
 func (u *terminalUI) confirmDialog(title string, doc tuiDocument, question, action, risk string, done func(bool, error)) {
 	l := u.backend.lang
 	body, resizeBody := u.document(doc)
-	options := []string{l.text("Cancel"), l.text(action)}
+	options := []string{l.Text("Cancel"), l.Text(action)}
 	choices, resizeChoices, _ := u.menu(len(options), 0, func(i, width int) string {
-		return u.theme.paint(clipCells(options[i], width, false, "…"), uiPlain)
+		return u.theme.paint(render.Clip(options[i], width, false, "…"), uiPlain)
 	})
 	finish := func(accepted bool) {
 		u.closeDialog()
@@ -361,7 +362,7 @@ func (u *terminalUI) confirmDialog(title string, doc tuiDocument, question, acti
 	u.dialog(title, layout, 20, func(w int) {
 		resizeBody(w)
 		resizeChoices(w)
-		lines := tuiWrap(l.text(question), w)
+		lines := tuiWrap(l.Text(question), w)
 		questionView.SetText(u.theme.paint(strings.Join(lines, "\n"), uiHeading))
 		layout.ResizeItem(questionView, len(lines), 0)
 		if risk != "" {
@@ -393,7 +394,7 @@ func (u *terminalUI) confirmDialog(title string, doc tuiDocument, question, acti
 
 func (u *terminalUI) pickDialog(title string, labels []string, selected int, done func(int, error)) {
 	choices, resize, _ := u.menu(len(labels), selected, func(i, width int) string {
-		return u.theme.paint(clipCells(display(labels[i]), width, false, "…"), uiPlain)
+		return u.theme.paint(render.Clip(display(labels[i]), width, false, "…"), uiPlain)
 	})
 	choices.SetSelectedFunc(func(row, _ int) {
 		u.closeDialog()
@@ -436,18 +437,18 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 		if option.Current {
 			current = "*"
 		}
-		name := clipCells(display(option.Name), min(max(width/2, 20), width-6), false, "…")
+		name := render.Clip(display(option.Name), min(max(width/2, 20), width-6), false, "…")
 		line := check + " " + current + " " + name
 		detail, role := option.Details.Server, uiPlain
 		if option.Problem != nil {
-			detail, role = l.localize(option.Problem).Error(), uiWarning
+			detail, role = l.Localize(option.Problem).Error(), uiWarning
 		}
-		if w := width - cellWidth(line) - 2; w >= 12 && detail != "" {
-			return u.theme.paint(line+"  ", uiPlain) + u.theme.paint(clipCells(display(detail), w, role == uiPlain, "…"), role)
+		if w := width - render.Width(line) - 2; w >= 12 && detail != "" {
+			return u.theme.paint(line+"  ", uiPlain) + u.theme.paint(render.Clip(display(detail), w, role == uiPlain, "…"), role)
 		}
 		return u.theme.paint(line, uiPlain)
 	})
-	label, legend := tuiText(), u.footer(l.text("* = source current context"))
+	label, legend := tuiText(), u.footer(l.Text("* = source current context"))
 	hint := tuiCopy(l, "Enter Continue  ·  Esc Cancel\n↑↓ Move  ·  Space Toggle  ·  a All", "Enter 继续  ·  Esc 取消\n↑↓ 移动  ·  空格勾选  ·  a 全选")
 	footer := u.footer(hint)
 	layout := tuiDialogLayout().AddItem(label, 1, 0, false).AddItem(legend, 1, 0, false).
@@ -455,7 +456,7 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 	u.dialog("Select contexts", layout, 18, func(w int) {
 		resizeMenu(w)
 		prefix := u.label("Source")
-		label.SetText(u.theme.paint(prefix+clipCells(display(source), w-cellWidth(prefix), true, "…"), uiPlain))
+		label.SetText(u.theme.paint(prefix+render.Clip(display(source), w-render.Width(prefix), true, "…"), uiPlain))
 	}, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
 		case tcell.KeyEscape:
@@ -526,8 +527,8 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 			}
 			f.SetLabel(tview.Escape(label + u.label(names[j])))
 		}
-		buttons.SetText(u.theme.cursor(current == 4) + u.theme.paint(l.text("Continue"), uiPlain) + "\n" +
-			u.theme.cursor(current == 5) + u.theme.paint(l.text("Cancel"), uiPlain))
+		buttons.SetText(u.theme.cursor(current == 4) + u.theme.paint(l.Text("Continue"), uiPlain) + "\n" +
+			u.theme.cursor(current == 5) + u.theme.paint(l.Text("Cancel"), uiPlain))
 		if current < len(fields) {
 			u.screen.SetFocus(fields[current])
 		} else {
@@ -544,7 +545,7 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 			Tags: parseTags(fields[2].GetText()), Description: strings.TrimSpace(fields[3].GetText()),
 		}
 		if err := meta.Validate(); err != nil {
-			footer.SetText(u.theme.paint(l.text("A name is required."), uiFailure))
+			footer.SetText(u.theme.paint(l.Text("A name is required."), uiFailure))
 			move(0)
 			return
 		}
@@ -565,7 +566,7 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 	}
 	u.dialog("Management info", layout, 12, func(w int) {
 		prefix := u.label("Context")
-		target.SetText(u.theme.paint(prefix+clipCells(display(context), w-cellWidth(prefix), false, "…"), uiPlain))
+		target.SetText(u.theme.paint(prefix+render.Clip(display(context), w-render.Width(prefix), false, "…"), uiPlain))
 	}, func(event *tcell.EventKey) *tcell.EventKey {
 		if current < len(fields) {
 			return event
@@ -723,8 +724,8 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 			}
 			lang := u.backend.lang
 			if err != nil {
-				msg := lang.localize(err).Error()
-				result.doc = append(tuiDocument{{title: tuiCopy(lang, "Could not complete "+strings.ToLower(title), "操作未完成："+lang.text(title)),
+				msg := lang.Localize(err).Error()
+				result.doc = append(tuiDocument{{title: tuiCopy(lang, "Could not complete "+strings.ToLower(title), "操作未完成："+lang.Text(title)),
 					titleRole: uiFailure, notes: []tuiNote{{msg, uiFailure}}}}, result.doc...)
 			}
 			if result.clearChecks {
@@ -740,7 +741,7 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 			}
 			u.notice = result.notice
 			u.renderKeys()
-			if len(result.doc) == 0 && cellWidth(display(result.notice.text)) > u.width-2 {
+			if len(result.doc) == 0 && render.Width(display(result.notice.text)) > u.width-2 {
 				result.doc = tuiDocument{{notes: []tuiNote{result.notice}}}
 			}
 			if len(result.doc) > 0 {

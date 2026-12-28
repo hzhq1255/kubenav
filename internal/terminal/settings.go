@@ -9,7 +9,8 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/localfs"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/localfs"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -19,10 +20,10 @@ type settings struct {
 	Language string `json:"language"`
 }
 
-func loadLanguage(root string) (language, error) {
+func loadLanguage(root string) (locale.Language, error) {
 	store, err := storage.New(root)
 	if err != nil {
-		return english, err
+		return locale.English, err
 	}
 	path := filepath.Join(store.Root, storage.SettingsFilename)
 	data, err := readSettings(path)
@@ -30,18 +31,18 @@ func loadLanguage(root string) (language, error) {
 		data, err = initializeSettings(store, path)
 	}
 	if err != nil {
-		return english, fmt.Errorf("读取配置 / read settings %q: %w", path, err)
+		return locale.English, fmt.Errorf("读取配置 / read settings %q: %w", path, err)
 	}
 	prefs := &settings{Language: "zh-CN"}
 	if err := json.Unmarshal(data, &prefs); err != nil {
-		return english, fmt.Errorf("配置 JSON 无效 / invalid settings JSON %q: %w", path, err)
+		return locale.English, fmt.Errorf("配置 JSON 无效 / invalid settings JSON %q: %w", path, err)
 	}
 	if prefs == nil {
-		return english, fmt.Errorf("配置必须是 JSON 对象 / settings must be a JSON object: %q", path)
+		return locale.English, fmt.Errorf("配置必须是 JSON 对象 / settings must be a JSON object: %q", path)
 	}
-	lang, err := selectLanguage(prefs.Language)
+	lang, err := locale.Select(prefs.Language)
 	if err != nil {
-		return english, fmt.Errorf("%s: %w", path, err)
+		return locale.English, fmt.Errorf("%s: %w", path, err)
 	}
 	return lang, nil
 }
