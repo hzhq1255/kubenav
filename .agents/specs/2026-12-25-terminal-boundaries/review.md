@@ -465,3 +465,5 @@ P2 为缺少 SSH 交接资格动态变化的回归。`TestTUIRechecksSSHForegrou
 36 包依赖检查通过，工作区规模检查退出 2，终端降至 2,999 行、23 个文件。`v0.5.2` 双语常规 114 组通过。另对照裸入口、显式切换、覆盖提示、接管外改和命名空间更新，覆盖中英文、60/80/120 列、彩色、空值 `NO_COLOR` 和 `TERM=dumb`。90 组伪终端合并输出、退出码、受管文件内容和生效命名空间均一致。
 
 `COVERAGE_BASE=b1d4574 make test race coverage` 和 `make check` 通过。E2E 15/15，跳过 0。综合 92.01%、Go 90.69%、存储 87.14%，变更块及 `commands/use`、`commands/ns` 综合覆盖率均为 100%。未匹配自动基线；综合较 E1h 提高 0.01 个百分点，E2E 语句覆盖率持平在 72.70%，低于 75% 目标。本机 `results/batch-20261228T133429Z-9i5pdyyz/coverage/` 保存报告与日志，`changes.diff` 与 `b1d4574` 到候选的 Go 差异逐字节一致。
+
+独立评审 `b1d4574..0d35566` 无 P0/P1。针对 P2，`TestUseReportsCommittedTargetBeforeNotice` 在全局与会话两种作用域下分别验证 `NoRelativeReferences`、`DirectoryRelative` 和 `ParentRelative` 从切换结果传给覆盖提示，保留原有提示顺序和输出分流断言。定向 Race 两轮和 `make check` 通过。仅改测试与记录，未重采全仓覆盖率；P3 继续跟踪 E2E 和自动基线。

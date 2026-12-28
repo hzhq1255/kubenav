@@ -24,6 +24,7 @@ func TestUseRejectsExtraArgsBeforeScopeAndSelection(t *testing.T) {
 
 type switchFixture struct {
 	scope              string
+	relative           kube.RelativeReferences
 	prepared, switched activation.SwitchTarget
 	warnings           bytes.Buffer
 	err                error
@@ -39,30 +40,32 @@ func (f *switchFixture) SwitchDefault(target activation.SwitchTarget) (activatio
 		panic("切换前应提示外部改动")
 	}
 	f.switched = target
-	return activation.SwitchResult{Entry: model.Entry{Name: "actual", ID: "id"}, RelativeReferences: kube.NoRelativeReferences}, f.err
+	return activation.SwitchResult{Entry: model.Entry{Name: "actual", ID: "id"}, RelativeReferences: f.relative}, f.err
 }
 
 func TestUseReportsCommittedTargetBeforeNotice(t *testing.T) {
 	for scope, label := range map[string]string{"global": "Switched global default", "session": "Switched session"} {
-		var out bytes.Buffer
-		f := &switchFixture{scope: scope}
-		want := label + ": actual (id)\n"
-		cmd := New(Options{
-			Runtime: f, Switcher: f, Local: scope != "global", Lang: locale.English, Out: &out, ErrOut: &f.warnings,
-			Choose: func(string, string) (activation.SwitchTarget, error) {
-				return activation.ViewedTarget("id", "selected", "digest"), nil
-			},
-			Notice: func(id string, relative kube.RelativeReferences) string {
-				if id != "id" || relative != kube.NoRelativeReferences || out.String() != want {
-					t.Fatalf("id=%q relative=%v output=%q", id, relative, out.String())
-				}
-				return "notice"
-			},
-		})
-		cmd.SetArgs([]string{"selected"})
-		if err := cmd.Execute(); err != nil || out.String() != want ||
-			f.warnings.String() != "Config changed; switching will use the current file.\nnotice\n" {
-			t.Fatalf("scope=%s err=%v output=%q warnings=%q", scope, err, out.String(), f.warnings.String())
+		for _, refs := range []kube.RelativeReferences{kube.NoRelativeReferences, kube.DirectoryRelative, kube.ParentRelative} {
+			var out bytes.Buffer
+			f := &switchFixture{scope: scope, relative: refs}
+			want := label + ": actual (id)\n"
+			cmd := New(Options{
+				Runtime: f, Switcher: f, Local: scope != "global", Lang: locale.English, Out: &out, ErrOut: &f.warnings,
+				Choose: func(string, string) (activation.SwitchTarget, error) {
+					return activation.ViewedTarget("id", "selected", "digest"), nil
+				},
+				Notice: func(id string, relative kube.RelativeReferences) string {
+					if id != "id" || relative != refs || out.String() != want {
+						t.Fatalf("scope=%s id=%q relative=%v want=%v output=%q", scope, id, relative, refs, out.String())
+					}
+					return "notice"
+				},
+			})
+			cmd.SetArgs([]string{"selected"})
+			if err := cmd.Execute(); err != nil || out.String() != want ||
+				f.warnings.String() != "Config changed; switching will use the current file.\nnotice\n" {
+				t.Fatalf("scope=%s err=%v output=%q warnings=%q", scope, err, out.String(), f.warnings.String())
+			}
 		}
 	}
 }
