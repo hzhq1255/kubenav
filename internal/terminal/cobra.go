@@ -15,6 +15,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/repair"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
 	"github.com/hzhq1255/kubenav/internal/commands/show"
+	"github.com/hzhq1255/kubenav/internal/commands/use"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -22,8 +23,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
-
-const useCommandName = "use"
 
 func (a app) executeCobra(args []string) error {
 	if len(args) > 0 && args[0] == "__kn_env" {
@@ -34,7 +33,7 @@ func (a app) executeCobra(args []string) error {
 		return a.completeCommand(args[1:])
 	}
 	if len(args) == 0 {
-		args = []string{useCommandName}
+		args = []string{use.Name}
 	}
 	if commands.Find(root, args[0]) == nil {
 		return cli.ErrSyntax
@@ -46,13 +45,12 @@ func (a app) executeCobra(args []string) error {
 }
 
 func (a app) cobraRoot() *cobra.Command {
-	use := cli.ExactCommand(useCommandName+" [NAME|ID]", "Switch the active session or global default", func(args []string) error {
-		if len(args) > 1 {
-			return cli.ErrSyntax
-		}
-		return a.use(strings.Join(args, ""))
-	})
 	root := commands.NewRoot(commands.Options{
+		Use: use.Options{
+			Runtime: a.runtime, Switcher: a.environment, Choose: a.chooseTarget,
+			Adopted: a.warnAdopted, Switched: a.switched,
+		},
+		TUI:     a.tui,
 		Path:    path.Options{Lookup: a.lookup, Directory: a.directory, Out: a.out},
 		Current: current.Options{Reader: a.environment, Out: a.out, Detail: a.writeCurrentDetails},
 		Edit: edit.Options{
@@ -85,8 +83,7 @@ func (a app) cobraRoot() *cobra.Command {
 		},
 	},
 		a.processCommand(false), a.processCommand(true),
-		use, a.newNamespaceCommand(),
-		a.newTUICommand(),
+		a.newNamespaceCommand(),
 	)
 	root.SetIn(a.console.in)
 	root.SetOut(a.out)
@@ -100,7 +97,7 @@ func (a app) cobraRoot() *cobra.Command {
 func commandDescription(lang locale.Language, cmd *cobra.Command) string {
 	description := lang.Text(cmd.Short)
 	switch cmd.Name() {
-	case useCommandName:
+	case use.Name:
 		return description + lang.Text(". Try full ID, then name, then fuzzy search (including tags). Choose among multiple matches.")
 	case "run", "path":
 		return description + lang.Text(". Targets must be a full ID or a unique exact name (case-sensitive).")

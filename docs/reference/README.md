@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 D2 探测命令
+> 核对基准：2026-12-28 / 0.6.0 D3a 默认切换与全屏入口
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -19,8 +19,8 @@
 | `restore` | `commands/restore`、`backup` | ✅ [restore](cli/restore.md) |
 | `rm` | `commands/rm`、`activation` | ✅ [rm：删除预览脱敏与确认](cli/rm.md) |
 | `show` | `commands/show`、`environment` | ✅ [show](cli/show.md) |
-| `tui` | `internal/terminal`、`internal/tui` | ✅ [全屏管理、批量编辑与目标失效提示](cli/tui.md) |
-| `use`、裸 `kubenav`、zsh `kn` | `activation` | ✅ [切换作用域、过期选择与终端覆盖提示](cli/use.md) |
+| `tui` | `commands/tui`、`terminal`、`tui` | ✅ [全屏管理、批量编辑与目标失效提示](cli/tui.md) |
+| `use`、裸 `kubenav`、zsh `kn` | `commands/use`、`activation` | ✅ [切换作用域、过期选择与终端覆盖提示](cli/use.md) |
 | `shell` | `activation` | ✅ [独立会话提示、编号选择与输入继承](cli/shell.md) |
 | `run` | `activation` | ✅ [run：目标与命令分隔](cli/run.md) |
 | `path` | `commands/path`、`environment`、`storage` | ✅ [path](cli/path.md) |
@@ -44,6 +44,8 @@
 | `internal/commands/repair` | 修复计划、预览确认与错误分类 | ✅ [repair](cli/repair.md) |
 | `internal/commands/import` | 来源参数、导入与刷新预览确认和结果计数 | ✅ [import](cli/import.md) |
 | `internal/commands/probe` | 探测目标选择、结果输出与逐项目标诊断 | ✅ [probe](cli/probe.md) |
+| `internal/commands/use` | 默认入口、作用域与目标切换 | ✅ [use](cli/use.md) |
+| `internal/commands/tui` | 全屏命令参数与启动 | ✅ [tui](cli/tui.md) |
 | `internal/cli` | 通用命令声明、语法错误和格式解析 | ✅ [cli](modules/cli.md) |
 | `internal/protocol` | 机器字段、JSON/YAML 编码与离线 Schema | ✅ [protocol](modules/protocol.md) |
 | `internal/tui` | 全屏状态、交互与任务 | ✅ [tui](modules/tui.md) |

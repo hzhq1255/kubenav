@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 D2 探测命令
+> 核对基准：2026-12-28 / 0.6.0 D3a 默认切换与全屏入口
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -30,6 +30,12 @@ flowchart TB
     commands --> editCommand["commands/edit"]
     commands --> rmCommand["commands/rm"]
     commands --> repairCommand["commands/repair"]
+    commands --> useCommand["commands/use"]
+    terminal --> useCommand
+    useCommand --> activation
+    useCommand --> cli
+    commands --> tuiCommand["commands/tui"]
+    tuiCommand --> cli
     commands --> probeCommand["commands/probe"]
     terminal --> probeCommand
     probeCommand --> cli
@@ -162,6 +168,8 @@ flowchart TB
 | `internal/commands` | 创建根命令，注册各子包命令和入口传入的其他命令，查找可见命令 | 不维护另一份参数清单 |
 | `internal/commands/backup`、`internal/commands/restore` | 解析归档路径和恢复目标，协调预览、确认与结果提示 | 分别使用 `backup.Backup`、`backup.Restore`，不直接读写归档或发布配置库 |
 | `internal/commands/repair` | 校验参数，调用专用修复计划，按阶段返回安全诊断 | 不经普通目录选择，不直接写入救援副本和受管文件 |
+| `internal/commands/use` | 按作用域选择目标，将同一份选择快照传给准备与切换步骤 | 写入与过期复核归 `activation`，选择器和提示排版归终端 |
+| `internal/commands/tui` | 校验无位置参数后调用启动函数 | 不持有屏幕或全屏交互状态 |
 | `internal/commands/probe` | 区分当前配置、指定目标与全部条目，协调结果输出、逐项诊断和退出判断 | 探测与历史保存交给 `probe`，机器字段投影与编码交给 `protocol` |
 | `internal/commands/import` | 解析来源、上下文与元数据选项，协调导入和刷新预览、确认，按实际提交的 ID 计数 | SSH 前台交接由终端负责，匹配、去重与提交由 `importing` 负责 |
 | `internal/commands/edit`、`internal/commands/rm` | 选择目标、收集编辑内容、展示预览、确认后调用编辑或删除用例 | 预览不完整或操作被阻断时不确认；锁内复核和写入由用例负责 |

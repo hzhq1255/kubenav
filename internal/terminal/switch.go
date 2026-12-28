@@ -70,42 +70,19 @@ func (a app) shortcutEnv(args []string) error {
 	return err
 }
 
-func (a app) use(query string) error {
-	title := "Global default · Choose a context"
-	scope, err := a.runtime.Scope()
-	if err != nil {
-		return err
-	}
-	if scope != "global" {
-		title = "Current session · Choose a context"
-	}
-	target, err := a.chooseTarget(query, title)
-	if err != nil {
-		return err
-	}
-	return a.switchDefault(target)
+func (a app) warnAdopted() {
+	newCLIUI(a.console.out, a.lang).note(a.lang.Text("Config changed; switching will use the current file."), presentation.Warning)
 }
 
-func (a app) switchDefault(target activation.SwitchTarget) error {
-	adopted, err := a.environment.PrepareSwitch(target)
-	if err != nil {
-		return err
+func (a app) switched(entry activation.SwitchResult) {
+	label := "Switched global default"
+	if a.local {
+		label = "Switched session"
 	}
-	if adopted {
-		newCLIUI(a.console.out, a.lang).note(a.lang.Text("Config changed; switching will use the current file."), presentation.Warning)
+	newCLIUI(a.out, a.lang).result(label, entry.Name+" ("+entry.ID+")", presentation.Success)
+	if notice := a.switchNotice(entry.ID, entry.RelativeReferences); notice != "" {
+		newCLIUI(a.console.out, a.lang).note(notice, presentation.Warning)
 	}
-	entry, err := a.environment.SwitchDefault(target)
-	if err == nil {
-		label := "Switched global default"
-		if a.local {
-			label = "Switched session"
-		}
-		newCLIUI(a.out, a.lang).result(label, entry.Name+" ("+entry.ID+")", presentation.Success)
-		if notice := a.switchNotice(entry.ID, entry.RelativeReferences); notice != "" {
-			newCLIUI(a.console.out, a.lang).note(notice, presentation.Warning)
-		}
-	}
-	return err
 }
 
 func (a app) switchNotice(id string, relative kube.RelativeReferences) string {

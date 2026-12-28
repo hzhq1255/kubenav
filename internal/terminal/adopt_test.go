@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
@@ -94,7 +93,7 @@ contexts:
 	var output bytes.Buffer
 	a.console.out = &output
 	a.out = &output
-	if err := a.switchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
+	if err := a.executeCobra([]string{"use", entry.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(output.String(), "Config changed; switching will use the current file.") {

@@ -1,6 +1,8 @@
 # `kubenav use`
 
-> 核对基准：2026-12-28 / 0.6.0 C1b 环境选择器
+> 核对基准：2026-12-28 / 0.6.0 D3a 默认切换与全屏入口
+
+裸 `kubenav` 与 `kubenav use` 共用 `internal/commands/use`。命令先读取作用域，再选择条目。若用户看过候选，准备和切换两步都携带所见名称和摘要，由 [activation](../modules/activation.md) 复核。
 
 `kubenav use [NAME|ID]` 切换当前作用域。裸 `kubenav`、`kubenav use` 和插件的 `kn` 都打开选择器。`kubenav NAME`、`-e`、`--env` 已移除；以连字符开头的名称写成 `kubenav use -- -e`。`kn help` 选择名为 `help` 的条目，`kn --help` 显示帮助。
 

@@ -149,7 +149,7 @@ func TestSwitchNoticeLayout(t *testing.T) {
 				a.out, a.console.out = &bytes.Buffer{}, stderr
 				draw := func() string {
 					stderr.Reset()
-					if err := a.switchDefault(activation.SwitchTarget{ID: id}); err != nil {
+					if err := a.executeCobra([]string{"use", id}); err != nil {
 						t.Fatal(err)
 					}
 					return stderr.String()
