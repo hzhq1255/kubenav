@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 E1u 选择器入口
+> 核对基准：2026-12-28 / 0.6.0 E1v 配置目录与活动库路径
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -79,7 +79,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 | 接口 | 用途 |
 | --- | --- |
 | `Execute(args, in, out, stderr) int` | 进程入口；执行分派并映射退出码 |
-| `run`、`paths`、`executeCobra` | 路径/语言/库组装、帮助旁路、Cobra 分派和裸调用简写 |
+| `run`、`executeCobra` | 调用 [settings.ResolvePaths](settings.md) 取得目录，按入口加载语言和组装活动库，处理帮助旁路、Cobra 分派和裸调用简写 |
 | `newApp`、`app` | 按能力组装用例；CLI 与 TUI 共用 |
 | `console.Console` | 从 `cli/console` 注入提问与确认能力；终端组装缓冲输入、stderr 和语言，按 shell 与 SSH 交接需要限制预读 |
 | `view.New`、`view.NewPreview` | CLI 字段、角色、折行、裁剪、颜色和预览完整性检查 |

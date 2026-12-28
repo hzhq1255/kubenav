@@ -15,37 +15,6 @@ import (
 
 const defaultSettings = "{\n  \"language\": \"zh-CN\"\n}\n"
 
-func TestLibraryRootKeepsExistingPaths(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	defaultRoot := filepath.Join(home, ".config", "kswitch")
-	xdg := filepath.Join(home, "xdg")
-	xdgRoot := filepath.Join(xdg, "kswitch")
-	legacy := filepath.Join(home, "legacy-library")
-	override := filepath.Join(home, "new-library")
-
-	for _, tc := range []struct {
-		name, xdgHome, kubenavHome, kswitchHome string
-		wantConfig, wantLibrary                 string
-	}{
-		{name: "home default", wantConfig: defaultRoot, wantLibrary: defaultRoot},
-		{name: "XDG default", xdgHome: xdg, wantConfig: xdgRoot, wantLibrary: xdgRoot},
-		{name: "legacy override", xdgHome: xdg, kswitchHome: legacy, wantConfig: xdgRoot, wantLibrary: legacy},
-		{name: "new override", kubenavHome: override, wantConfig: defaultRoot, wantLibrary: override},
-		{name: "new override takes precedence", kubenavHome: override, kswitchHome: legacy, wantConfig: defaultRoot, wantLibrary: override},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("XDG_CONFIG_HOME", tc.xdgHome)
-			t.Setenv("KUBENAV_HOME", tc.kubenavHome)
-			t.Setenv("KSWITCH_HOME", tc.kswitchHome)
-			_, configRoot, libraryRoot, err := paths()
-			if err != nil || configRoot != tc.wantConfig || libraryRoot != tc.wantLibrary {
-				t.Fatalf("paths = (config %q, library %q, %v), want (config %q, library %q)", configRoot, libraryRoot, err, tc.wantConfig, tc.wantLibrary)
-			}
-		})
-	}
-}
-
 func TestConcurrentSettingsInitialization(t *testing.T) {
 	root := filepath.Join(t.TempDir(), ".config", "kswitch")
 	const workers = 12

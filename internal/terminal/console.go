@@ -3,8 +3,6 @@ package terminal
 import (
 	"errors"
 	"io"
-	"os"
-	"path/filepath"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
@@ -63,29 +61,4 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 		u.Write(u.Paint("kubenav:", presentation.Failure)+" ", presentation.Indent, presentation.Display(line), presentation.Plain, u.Sized)
 	}
 	return 1
-}
-
-func paths() (home, configRoot, root string, err error) {
-	home, err = os.UserHomeDir()
-	if err != nil {
-		return "", "", "", err
-	}
-	configHome := os.Getenv("XDG_CONFIG_HOME")
-	if configHome == "" {
-		configHome = filepath.Join(home, ".config")
-	}
-	// 保留旧目录，已有配置库与语言设置无需迁移。
-	configRoot, err = filepath.Abs(filepath.Join(configHome, "kswitch"))
-	if err != nil {
-		return "", "", "", err
-	}
-	root = os.Getenv("KUBENAV_HOME")
-	if root == "" {
-		root = os.Getenv("KSWITCH_HOME")
-	}
-	if root == "" {
-		root = configRoot
-	}
-	root, err = filepath.Abs(root)
-	return home, configRoot, root, err
 }

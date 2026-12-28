@@ -1,6 +1,8 @@
-# 语言偏好
+# 配置目录与语言偏好
 
-> 核对基准：2026-12-28 / 0.6.0 E1r 语言偏好
+> 核对基准：2026-12-28 / 0.6.0 E1v 配置目录与活动库路径
+
+`settings.ResolvePaths` 先取得用户主目录，失败时直接返回错误。配置目录为 `$XDG_CONFIG_HOME/kswitch`，变量为空时使用 `$HOME/.config/kswitch`。活动库依次使用首个非空的 `KUBENAV_HOME`、`KSWITCH_HOME`，两者都为空时使用配置目录。相对路径按当前工作目录转为绝对路径。解析过程不创建目录或文件。
 
 [终端](terminal.md)决定何时加载偏好，并把配置目录传给 `settings.LoadLanguage`。默认文件为 `~/.config/kswitch/config.json`；设置 `XDG_CONFIG_HOME` 时使用其下的 `kswitch/config.json`。`KUBENAV_HOME` 和 `KSWITCH_HOME` 只影响活动库。
 
@@ -13,4 +15,4 @@
 
 ## 验证
 
-`go test -race ./internal/settings ./internal/terminal -run 'Settings|Language|LibraryRoot|Backup|Restore|ShellData'` 覆盖文件边界、并发初始化、配置目录与活动库分离、偏好保留和跳过加载的入口。
+`go test -race ./internal/settings ./internal/terminal -run 'ResolvePaths|Settings|Language|LibraryRoot|Backup|Restore|ShellData'` 覆盖路径优先级、相对目录、文件边界、并发初始化、配置目录与活动库分离、偏好保留和跳过加载的入口。

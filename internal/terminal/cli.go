@@ -25,7 +25,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 	if len(args) == 1 && args[0] == "path" {
 		return path.WriteEffective(out)
 	}
-	home, configRoot, root, err := paths()
+	home, configRoot, root, err := settings.ResolvePaths()
 	if err != nil {
 		return err
 	}
