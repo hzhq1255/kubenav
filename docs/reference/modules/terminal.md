@@ -8,7 +8,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 
 ## 职责
 
-SSH 导入和刷新由终端层检查前台进程组、输入及提示流。仅在满足交互条件时交出控制终端；TUI 在事件循环暂停和恢复屏幕。连接生命周期由 [importing](importing.md) 管理。
+SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入、输出和前台进程组，仅在满足交互条件时交出控制终端。`terminal` 为[全屏界面](tui.md)组装前台检查和终端属性恢复回调，`tui` 在事件循环中暂停和恢复屏幕。连接生命周期由 [importing](importing.md) 管理。
 
 [CLI 控制台](cli-console.md)和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()](presentation.md)。控制台只在前台交互终端临时切换输入模式，退出字段时恢复；TUI 使用现有输入弹窗。两者仍通过导入用例读取已提交的路径。
 
