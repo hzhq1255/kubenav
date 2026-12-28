@@ -237,3 +237,5 @@ P2 为缺少 SSH 交接资格动态变化的回归。`TestTUIRechecksSSHForegrou
 原 368 个普通测试中 367 个保留原名。`TestCLIAndTUIShareLocalImportPathSlot` 拆为 `TestCLIUsesSharedLocalImportPathSlot` 和 `TestTUIUsesSharedLocalImportPathSlot`，两个测试进程各自占用同一生产补全器再验证入口提示。探测诊断两项、删除预览一项分别保留两端断言，合计 372 个普通测试、1 个基准。两包各有 `TestMain` 用于假 SSH 子进程。全屏私有状态测试通过外部测试包注入真实 `terminal.Execute`；模拟屏幕使用测试组装，中文工作流显式传入中文，默认语言文件初始化另由终端设置测试验证。
 
 `COVERAGE_BASE=e44a662 make test race coverage` 通过，批次 `batch-20261228T103414Z-7b9n59ki` 基于 `e44a662` 加工作区差异，覆盖率差异与暂存代码逐字节一致。E2E 15/15，跳过 0。综合 91.48%、Go 90.02%、存储 87.14%、变更块 95.42%、全屏包综合 95.5%。工具未匹配自动基线；相较 C1e 综合下降 0.01 个百分点、Go 下降 0.05 个百分点，E2E 语句保持 72.52%，低于 75% 目标。
+
+独立评审 `e44a662..add9eb0`：无 P0/P1，认可全屏共享事件循环与状态的单包边界。P2 指出模拟屏幕绕过生产组装；新增 `TestTUIBackendUsesTerminalSettingsAndStreams`，从默认设置读入中文，检查 `app.tuiBackend()` 的语言传递、SSH 回调和输入输出重定向。P3 的单元素诊断循环改为直接断言。定向 Race 两轮、`make check` 通过。首次伪终端验证在执行器中超时，改用独立 Python 进程创建控制终端并运行编译后的测试，验证通过。仅改测试和记录，未重采覆盖率。

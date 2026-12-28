@@ -55,7 +55,6 @@ func TestProbeReloadDiagnosticKeepsResult(t *testing.T) {
 
 func TestProbeHumanDiagnosticsOmitPrivateErrors(t *testing.T) {
 	for _, result := range []kube.Result{{}, {Status: kube.Available}} {
-
 		a := app{lang: locale.English}
 		rows := []interaction.ProbeRow{interaction.NewProbeRow(a.lang, "first", "", result, errors.New("private-detail\nsecond"))}
 
@@ -64,10 +63,8 @@ func TestProbeHumanDiagnosticsOmitPrivateErrors(t *testing.T) {
 		if result.Status != "" {
 			want = "could not save probe history"
 		}
-		for _, text := range []string{fmt.Sprint(doc)} {
-			if strings.Contains(text, "private-detail") || !strings.Contains(text, want) {
-				t.Errorf("诊断未脱敏或缺少分类 %q", want)
-			}
+		if text := fmt.Sprint(doc); strings.Contains(text, "private-detail") || !strings.Contains(text, want) {
+			t.Errorf("诊断未脱敏或缺少分类 %q", want)
 		}
 	}
 }

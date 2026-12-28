@@ -3,6 +3,8 @@ package terminal
 import (
 	"bytes"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,6 +15,33 @@ func testApp(env sandbox, lang locale.Language) app {
 	a := newApp(env.home, env.store)
 	a.lang = lang
 	return a
+}
+
+func TestTUIBackendUsesTerminalSettingsAndStreams(t *testing.T) {
+	env := isolate(t)
+	put(t, env.settingsPath, defaultSettings)
+	lang, err := loadLanguage(filepath.Dir(env.settingsPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := testApp(env, lang)
+	a.stdin, a.out = os.Stdin, os.Stdout
+	b := a.tuiBackend()
+	if b.Lang != locale.SimplifiedChinese || b.CanAuthenticateSSH == nil {
+		t.Fatal("全屏入口未传递默认中文设置或 SSH 前台检查")
+	}
+	if b.CanAuthenticateSSH() != canAuthenticateSSH(os.Stdin, os.Stdout) {
+		t.Fatal("全屏 SSH 资格与进程终端不一致")
+	}
+	a.lang = locale.English
+	a.stdin = strings.NewReader("")
+	if redirected := a.tuiBackend(); redirected.Lang != locale.English || redirected.CanAuthenticateSSH() {
+		t.Fatal("全屏入口未传递英文设置或允许重定向输入认证")
+	}
+	a.stdin, a.out = os.Stdin, &bytes.Buffer{}
+	if a.tuiBackend().CanAuthenticateSSH() {
+		t.Fatal("全屏入口允许重定向输出认证")
+	}
 }
 
 func TestTUINonTTYOffersAlternativesWithoutControlSequences(t *testing.T) {
