@@ -1,8 +1,11 @@
 # KubeNav 路线图
 
-> 核对基准：2026-12-25 / 0.5.1 后的发布策略。本文是版本计划，已发布行为以[规格契约](reference/README.md)为准。
+> 核对基准：2026-12-28 / 0.5.2。本文是版本计划，已发布行为以[规格契约](reference/README.md)为准。
 
 ## 当前位置
+
+- [v0.5.2](https://github.com/hzhq1255/kubenav/releases/tag/v0.5.2) 已修复删除预览脱敏、确认前输出失败和命名空间候选一致性问题。
+- `0.6.0` 从 `d9a8c86` 开始[架构治理](../.agents/specs/2026-12-25-terminal-boundaries/plan.md)，按[任务清单](../.agents/specs/2026-12-25-terminal-boundaries/task.md)分批验证原有功能。
 
 - `0.4.1` 已交付 Skill 使用文档和终端集成说明。
 - [v0.5.1](https://github.com/hzhq1255/kubenav/releases/tag/v0.5.1) 已于 2026-12-25 发布，修复升级后的状态辨识和列表布局。

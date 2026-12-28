@@ -1,10 +1,10 @@
 # `internal/commands/importconfig`
 
-> 核对基准：2026-12-24 / 0.5.0 V03、V04
+> 核对基准：2026-12-28 / 0.6.0 B1 存储包迁移
 
 导入来源读取、单 context 转换、预览规划、按稳定 ID 刷新和提交。`import` 与 TUI 来源刷新共用这一套流程；SSH 读取也在这里实现。
 
-`Repairer.PlanRepair` 按完整 ID 校验损坏原件，复用本地来源解析并固定候选。`RepairPlan.Preview` 只提供展示字段；`Commit` 交给 [library](library.md) 复核目录与磁盘摘要，先保全原件再替换。正常接管摘要不走[修复](../cli/repair.md)。
+`Repairer.PlanRepair` 按完整 ID 校验损坏原件，复用本地来源解析并固定候选。`RepairPlan.Preview` 只提供展示字段；`Commit` 交给 [storage](storage.md) 复核目录与磁盘摘要，先保全原件再替换。正常接管摘要不走[修复](../cli/repair.md)。
 
 ## 职责
 

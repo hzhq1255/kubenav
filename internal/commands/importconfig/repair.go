@@ -6,8 +6,8 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/localfs"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 type Repairer interface {
@@ -38,8 +38,8 @@ type RepairPreview struct {
 var ErrRepairNotNeeded = errors.New("managed kubeconfig is valid; repair is unnecessary")
 
 type repairStore interface {
-	PrepareRepair(id string) (library.RepairTarget, []byte, error)
-	Repair(target library.RepairTarget, candidate []byte) error
+	PrepareRepair(id string) (storage.RepairTarget, []byte, error)
+	Repair(target storage.RepairTarget, candidate []byte) error
 }
 
 type repairer struct {
@@ -53,7 +53,7 @@ func NewRepairer(home string, store repairStore) Repairer {
 
 type repairPlan struct {
 	store     repairStore
-	target    library.RepairTarget
+	target    storage.RepairTarget
 	candidate []byte
 	preview   RepairPreview
 }

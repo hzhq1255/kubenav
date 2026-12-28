@@ -17,7 +17,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestNamespaceSelectionRejectsChangedContent(t *testing.T) {
@@ -77,7 +77,7 @@ func TestNamespaceSwitchPersistsIntoManagedEntry(t *testing.T) {
 	data := namespaceConfig("https://cluster.example.invalid", "")
 	entry := catalog.Entry{
 		ID: strings.Repeat("a", 32), Name: "prod", Group: "grp", Description: "desc",
-		Tags: []string{"prod"}, Context: "sample", Digest: library.Digest(data),
+		Tags: []string{"prod"}, Context: "sample", Digest: storage.Digest(data),
 		Source: catalog.Source{Kind: "local-file", Locator: "/sources/sample.yaml"},
 		Probe:  catalog.Probe{Status: kube.Available, Version: "v1.33.7"},
 	}
@@ -100,7 +100,7 @@ func TestNamespaceSwitchPersistsIntoManagedEntry(t *testing.T) {
 	if fresh.ID != entry.ID || !fresh.SameMetadata(entry) || fresh.Source != entry.Source {
 		t.Fatalf("切换改动了条目身份或元信息: %+v", fresh)
 	}
-	if fresh.Digest == entry.Digest || fresh.Digest != library.Digest(stored) {
+	if fresh.Digest == entry.Digest || fresh.Digest != storage.Digest(stored) {
 		t.Fatalf("digest = %s; want new digest matching stored data", fresh.Digest)
 	}
 	if fresh.Probe != entry.Probe {
@@ -147,7 +147,7 @@ func TestConcurrentDefaultSwitch(t *testing.T) {
 	data := namespaceConfig("https://cluster.example.invalid", "")
 	entries := []catalog.Entry{}
 	for _, name := range []string{"a", "b"} {
-		entry := catalog.Entry{ID: strings.Repeat(name, 32), Name: name, Context: "sample", Digest: library.Digest(data)}
+		entry := catalog.Entry{ID: strings.Repeat(name, 32), Name: name, Context: "sample", Digest: storage.Digest(data)}
 		applyManaged(t, store, entry, data)
 		entries = append(entries, entry)
 	}
@@ -172,7 +172,7 @@ func TestConcurrentDefaultSwitch(t *testing.T) {
 	}
 	for _, entry := range entries {
 		got, err := os.ReadFile(store.Path(entry.ID))
-		if err != nil || library.Digest(got) != entry.Digest {
+		if err != nil || storage.Digest(got) != entry.Digest {
 			t.Fatalf("config changed: %v", err)
 		}
 	}
@@ -182,7 +182,7 @@ func TestNamespaceSwitchRejectsInvalidName(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "")
 	entry := catalog.Entry{
-		ID: strings.Repeat("b", 32), Name: "prod", Context: "sample", Digest: library.Digest(data),
+		ID: strings.Repeat("b", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
@@ -202,7 +202,7 @@ func TestNamespaceSwitchAdoptsRacingExternalEdit(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "")
 	entry := catalog.Entry{
-		ID: strings.Repeat("c", 32), Name: "prod", Context: "sample", Digest: library.Digest(data),
+		ID: strings.Repeat("c", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
@@ -230,7 +230,7 @@ func TestNamespaceSwitchAdoptsRacingExternalEdit(t *testing.T) {
 	if err != nil || details.Namespace != "team-a" {
 		t.Fatalf("命名空间 = %q, %v; want team-a", details.Namespace, err)
 	}
-	if fresh.Digest != library.Digest(stored) {
+	if fresh.Digest != storage.Digest(stored) {
 		t.Fatal("接管后目录摘要未更新")
 	}
 }
@@ -239,7 +239,7 @@ func TestNamespaceAdoptsChangedManagedConfig(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "team-a")
 	entry := catalog.Entry{
-		ID: strings.Repeat("9", 32), Name: "alpha", Context: "sample", Digest: library.Digest(data),
+		ID: strings.Repeat("9", 32), Name: "alpha", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
@@ -277,7 +277,7 @@ func TestNamespaceAdoptsChangedManagedConfig(t *testing.T) {
 	if err != nil || details.Namespace != "team-a" {
 		t.Fatalf("命名空间 = %q, %v; want team-a", details.Namespace, err)
 	}
-	if fresh.Digest != library.Digest(stored) {
+	if fresh.Digest != storage.Digest(stored) {
 		t.Fatal("接管后目录摘要未更新")
 	}
 
@@ -311,14 +311,14 @@ func TestNamespaceCandidatesOnlineExactServerList(t *testing.T) {
 	} {
 		data := namespaceConfig(fmt.Sprintf("https://entries-%d.example.invalid", i), spec.namespace)
 		entry := catalog.Entry{
-			ID: strings.Repeat(spec.id, 32), Name: spec.id, Context: "sample", Digest: library.Digest(data),
+			ID: strings.Repeat(spec.id, 32), Name: spec.id, Context: "sample", Digest: storage.Digest(data),
 		}
 		applyManaged(t, store, entry, data)
 	}
 	// 当前命名空间不在服务端列表中，也不得补在候选前面。
 	data := namespaceConfig(server.URL, "team-a")
 	entry := catalog.Entry{
-		ID: strings.Repeat("a", 32), Name: "prod", Context: "sample", Digest: library.Digest(data),
+		ID: strings.Repeat("a", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
@@ -353,7 +353,7 @@ func TestNamespaceCandidatesOfflineUnion(t *testing.T) {
 	} {
 		data := namespaceConfig(fmt.Sprintf("https://entries-%d.example.invalid", i), spec.namespace)
 		entry := catalog.Entry{
-			ID: strings.Repeat(spec.id, 32), Name: spec.id, Context: "sample", Digest: library.Digest(data),
+			ID: strings.Repeat(spec.id, 32), Name: spec.id, Context: "sample", Digest: storage.Digest(data),
 		}
 		applyManaged(t, store, entry, data)
 	}
@@ -365,7 +365,7 @@ func TestNamespaceCandidatesOfflineUnion(t *testing.T) {
 	listener.Close()
 	data := namespaceConfig("http://"+address, "live-ns")
 	entry := catalog.Entry{
-		ID: strings.Repeat("a", 32), Name: "prod", Context: "sample", Digest: library.Digest(data),
+		ID: strings.Repeat("a", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
@@ -402,14 +402,14 @@ func TestNamespaceLocalCandidatesOfflineUnion(t *testing.T) {
 	} {
 		data := namespaceConfig(fmt.Sprintf("https://entries-%d.example.invalid", i), spec.namespace)
 		entry := catalog.Entry{
-			ID: strings.Repeat(spec.id, 32), Name: spec.id, Context: "sample", Digest: library.Digest(data),
+			ID: strings.Repeat(spec.id, 32), Name: spec.id, Context: "sample", Digest: storage.Digest(data),
 		}
 		applyManaged(t, store, entry, data)
 	}
 	// 当前命名空间的服务器不可达，但本地候选不得尝试访问集群。
 	data := namespaceConfig(server.URL, "live-ns")
 	entry := catalog.Entry{
-		ID: strings.Repeat("a", 32), Name: "prod", Context: "sample", Digest: library.Digest(data),
+		ID: strings.Repeat("a", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
@@ -607,21 +607,21 @@ func TestNamespaceCandidatesRejectsUnmanagedConfig(t *testing.T) {
 
 // countingStore 统计候选计算对受管库的访问次数。
 type countingStore struct {
-	library.Store
+	storage.Store
 	transactions int
 }
 
-func (s *countingStore) InTransaction(fn func(library.Transaction) error) error {
+func (s *countingStore) InTransaction(fn func(storage.Transaction) error) error {
 	s.transactions++
 	return s.Store.InTransaction(fn)
 }
 
 // managedNamespaceFixture 写入并切换到单个受管条目，返回其生效配置所在的 HOME。
-func managedNamespaceFixture(t *testing.T, data []byte, id string) (string, library.Store) {
+func managedNamespaceFixture(t *testing.T, data []byte, id string) (string, storage.Store) {
 	t.Helper()
 	home, store := namespaceFixture(t)
 	entry := catalog.Entry{
-		ID: strings.Repeat(id, 32), Name: "prod", Context: "sample", Digest: library.Digest(data),
+		ID: strings.Repeat(id, 32), Name: "prod", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
 	if _, err := activation.New(home, store).SwitchDefault(activation.SwitchTarget{ID: entry.ID}); err != nil {
@@ -632,12 +632,12 @@ func managedNamespaceFixture(t *testing.T, data []byte, id string) (string, libr
 
 // racingStore 在指定的事务调用前执行一次外部改写，用于测试读取与写入之间的窗口。
 type racingStore struct {
-	library.Store
+	storage.Store
 	edit  func()
 	calls int
 }
 
-func (s *racingStore) InTransaction(fn func(library.Transaction) error) error {
+func (s *racingStore) InTransaction(fn func(storage.Transaction) error) error {
 	s.calls++
 	if s.calls == 2 && s.edit != nil {
 		s.edit()
@@ -645,30 +645,30 @@ func (s *racingStore) InTransaction(fn func(library.Transaction) error) error {
 	return s.Store.InTransaction(fn)
 }
 
-func namespaceFixture(t *testing.T) (string, library.Store) {
+func namespaceFixture(t *testing.T) (string, storage.Store) {
 	t.Helper()
 	home := t.TempDir()
-	store, err := library.New(filepath.Join(home, "library"))
+	store, err := storage.New(filepath.Join(home, "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return home, store
 }
 
-func applyManaged(t *testing.T, store library.Store, entry catalog.Entry, data []byte) {
+func applyManaged(t *testing.T, store storage.Store, entry catalog.Entry, data []byte) {
 	t.Helper()
-	if err := store.With(func(tx *library.Session) error {
-		return tx.Apply([]library.Change{{Entry: entry, Data: data}})
+	if err := store.With(func(tx *storage.Session) error {
+		return tx.Apply([]storage.Change{{Entry: entry, Data: data}})
 	}); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func readManaged(t *testing.T, store library.Store, id string) (catalog.Entry, []byte) {
+func readManaged(t *testing.T, store storage.Store, id string) (catalog.Entry, []byte) {
 	t.Helper()
 	var entry catalog.Entry
 	var data []byte
-	err := store.With(func(tx *library.Session) error {
+	err := store.With(func(tx *storage.Session) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
@@ -730,8 +730,8 @@ func TestRemoveAdoptsExternalEdit(t *testing.T) {
 	home, store := namespaceFixture(t)
 	alphaData := namespaceConfig("https://a.example.invalid", "default")
 	betaData := namespaceConfig("https://b.example.invalid", "ns-b")
-	alpha := catalog.Entry{ID: strings.Repeat("8", 32), Name: "alpha", Context: "sample", Digest: library.Digest(alphaData)}
-	beta := catalog.Entry{ID: strings.Repeat("7", 32), Name: "beta", Context: "sample", Digest: library.Digest(betaData)}
+	alpha := catalog.Entry{ID: strings.Repeat("8", 32), Name: "alpha", Context: "sample", Digest: storage.Digest(alphaData)}
+	beta := catalog.Entry{ID: strings.Repeat("7", 32), Name: "beta", Context: "sample", Digest: storage.Digest(betaData)}
 	applyManaged(t, store, alpha, alphaData)
 	applyManaged(t, store, beta, betaData)
 	environment := activation.New(home, store)
@@ -753,7 +753,7 @@ func TestRemoveAdoptsExternalEdit(t *testing.T) {
 	if _, err := os.Stat(store.Path(alpha.ID)); !os.IsNotExist(err) {
 		t.Fatalf("alpha file still exists: %v", err)
 	}
-	if err := store.With(func(tx *library.Session) error {
+	if err := store.With(func(tx *storage.Session) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
@@ -770,7 +770,7 @@ func TestRemoveAdoptsExternalEdit(t *testing.T) {
 func TestPrepareSwitchAdoptsExternalEdit(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "default")
-	entry := catalog.Entry{ID: strings.Repeat("6", 32), Name: "alpha", Context: "sample", Digest: library.Digest(data)}
+	entry := catalog.Entry{ID: strings.Repeat("6", 32), Name: "alpha", Context: "sample", Digest: storage.Digest(data)}
 	applyManaged(t, store, entry, data)
 	edited := namespaceConfig("https://cluster.example.invalid", "team-a")
 	if err := os.WriteFile(store.Path(entry.ID), edited, 0600); err != nil {
@@ -786,12 +786,12 @@ func TestPrepareSwitchAdoptsExternalEdit(t *testing.T) {
 	if err != nil || adopted {
 		t.Fatalf("second prepare = %v, %v; want no adoption", adopted, err)
 	}
-	if err := store.With(func(tx *library.Session) error {
+	if err := store.With(func(tx *storage.Session) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
 		}
-		if entries[0].Digest != library.Digest(edited) {
+		if entries[0].Digest != storage.Digest(edited) {
 			return os.ErrInvalid
 		}
 		return nil

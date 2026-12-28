@@ -2,9 +2,9 @@ package transfer
 
 import (
 	"github.com/hzhq1255/kubenav/internal/backup"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/localfs"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 type Backup interface {
@@ -22,9 +22,9 @@ type Transfer interface {
 
 type recoveryStore interface {
 	backup.SnapshotSource
-	InTransaction(func(library.Transaction) error) error
+	InTransaction(func(storage.Transaction) error) error
 	CheckRestoreTarget() error
-	NewRestoreStage() (library.RestoreStage, error)
+	NewRestoreStage() (storage.RestoreStage, error)
 	RootPath() string
 }
 
@@ -44,7 +44,7 @@ func (u useCase) Backup(path string) (string, error) {
 		return "", err
 	}
 	// 归档前先接管磁盘上的当前内容，避免一个外部修改让整库备份失败。
-	if err := u.store.InTransaction(func(tx library.Transaction) error {
+	if err := u.store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
@@ -78,7 +78,7 @@ func (u useCase) Restore(path, root string, confirm func(RestorePreview) error) 
 		if err != nil {
 			return "", err
 		}
-		destination, err := library.New(target)
+		destination, err := storage.New(target)
 		if err != nil {
 			return "", err
 		}

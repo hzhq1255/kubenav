@@ -14,8 +14,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 const repairOriginal = `apiVersion: v1
@@ -54,7 +54,7 @@ contexts:
 type repairFixture struct {
 	home, path, file string
 	entry            catalog.Entry
-	store            library.Store
+	store            storage.Store
 	repairer         importconfig.Repairer
 }
 
@@ -71,18 +71,18 @@ func newRepairFixture(t *testing.T, disk string) repairFixture {
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("KUBECONFIG", "")
-	store, err := library.New(filepath.Join(home, "library"))
+	store, err := storage.New(filepath.Join(home, "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	entry := catalog.Entry{
-		ID: strings.Repeat("a", 32), Digest: library.Digest([]byte(repairOriginal)), Context: "east",
+		ID: strings.Repeat("a", 32), Digest: storage.Digest([]byte(repairOriginal)), Context: "east",
 		Name: "office", Group: "ops", Tags: []string{"keep"}, Description: "original",
 		Source: catalog.Source{Kind: "ssh", Locator: "unused.invalid", Path: "old"},
 		Probe:  catalog.Probe{Time: time.Unix(100, 0).UTC(), Status: "ok", Version: "v1"},
 	}
-	if err := store.InTransaction(func(tx library.Transaction) error {
-		return tx.Apply([]library.Change{{Entry: entry, Data: []byte(repairOriginal)}})
+	if err := store.InTransaction(func(tx storage.Transaction) error {
+		return tx.Apply([]storage.Change{{Entry: entry, Data: []byte(repairOriginal)}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func newRepairFixture(t *testing.T, disk string) repairFixture {
 
 func (f repairFixture) checkState(t *testing.T, entry catalog.Entry, disk string) {
 	t.Helper()
-	if err := f.store.InTransaction(func(tx library.Transaction) error {
+	if err := f.store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
@@ -175,7 +175,7 @@ func TestRepairPreviewAndCommit(t *testing.T) {
 			}
 			want := f.entry
 			want.Probe = catalog.Probe{}
-			want.Digest = library.Digest(data)
+			want.Digest = storage.Digest(data)
 			f.checkState(t, want, string(data))
 		})
 	}
@@ -258,7 +258,7 @@ func TestRepairLeavesValidEditsForReconcile(t *testing.T) {
 			t.Fatal("valid file was not refused")
 		}
 		f.checkState(t, f.entry, disk)
-		if err := f.store.InTransaction(func(tx library.Transaction) error {
+		if err := f.store.InTransaction(func(tx storage.Transaction) error {
 			_, _, adopted, err := managed.Reconcile(tx, f.entry)
 			if err == nil && adopted != (disk != repairOriginal) {
 				return errors.New("unexpected adoption result")
@@ -268,7 +268,7 @@ func TestRepairLeavesValidEditsForReconcile(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := f.entry
-		want.Digest = library.Digest([]byte(disk))
+		want.Digest = storage.Digest([]byte(disk))
 		f.checkState(t, want, disk)
 	}
 }

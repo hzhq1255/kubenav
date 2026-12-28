@@ -6,11 +6,11 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 	"os"
 )
 
-func newApp(home string, store library.Store) app {
+func newApp(home string, store storage.Store) app {
 	marker, ok := os.LookupEnv("KUBENAV_SESSION")
 	if ok && marker == "" {
 		marker = "invalid"

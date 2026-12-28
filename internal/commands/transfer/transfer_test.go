@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 const backupConfig = `apiVersion: v1
@@ -26,16 +26,16 @@ contexts:
 
 func TestBackupAdoptsExternalEdit(t *testing.T) {
 	home := t.TempDir()
-	store, err := library.New(filepath.Join(home, "library"))
+	store, err := storage.New(filepath.Join(home, "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	entry := catalog.Entry{
 		ID: strings.Repeat("f", 32), Name: "alpha", Context: "ctx-a",
-		Digest: library.Digest([]byte(backupConfig)),
+		Digest: storage.Digest([]byte(backupConfig)),
 	}
-	if err := store.With(func(tx *library.Session) error {
-		return tx.Apply([]library.Change{{Entry: entry, Data: []byte(backupConfig)}})
+	if err := store.With(func(tx *storage.Session) error {
+		return tx.Apply([]storage.Change{{Entry: entry, Data: []byte(backupConfig)}})
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 # `internal/localfs`
 
-> 核对基准：2026-12-23 / 0.5.0 V02
+> 核对基准：2026-12-28 / 0.6.0 B1 存储包迁移
 
 文件系统基础操作，供导入、备份、恢复和全局切换复用。
 
@@ -16,7 +16,7 @@
 
 - `Absolute` 只展开 `~/`，家目录由调用方提供。相对路径补当前工作目录，单独的 `~` 和 `~user` 不展开。保留 `..` 供文件系统逐段解析，不读取配置或解析软链。
 - `SyncDirectory` 需要真实目录路径，使用 `O_DIRECTORY|O_NONBLOCK` 打开后 `Sync`。错误原样返回，`ENOENT` 是否可忽略由调用方决定。
-- 不拥有归档格式、库布局或锁；这些分别属于 `internal/backup` 和 `internal/library`。
+- 不拥有归档格式、库布局或锁；这些分别属于 `internal/backup` 和 `internal/storage`。
 - 不依赖任何业务包，新增函数也应保持这一方向。
 
 ## 接口
@@ -45,5 +45,5 @@
 
 - [架构设计：包职责与依赖](../../architecture.md#包职责与依赖)
 - [架构设计：已知实现差距](../../architecture.md#已知实现差距)
-- [`internal/library`](library.md)
+- [`internal/storage`](storage.md)
 - [`internal/backup`](backup.md)

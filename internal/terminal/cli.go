@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/hzhq1255/kubenav/internal/backup"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 	"golang.org/x/term"
 )
 
@@ -62,7 +62,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 		writeCLIHelp(out, lang, helpRoot)
 		return nil
 	}
-	store, err := library.New(root)
+	store, err := storage.New(root)
 	if err != nil {
 		return err
 	}

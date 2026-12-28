@@ -1,8 +1,8 @@
 # `internal/backup`
 
-> 核对基准：2026-12-24 / 0.5.0 V05
+> 核对基准：2026-12-28 / 0.6.0 B1 存储包迁移
 
-`MigrationBackup` 接收已锁定的快照读取能力，复用 v1 创建和恢复校验，不再获取库锁。验证通过后由 `library` 提交活动库升级。
+`MigrationBackup` 接收已锁定的快照读取能力，复用 v1 创建和恢复校验，不再获取库锁。验证通过后由 `storage` 提交活动库升级。
 
 版本化整库归档格式、成员校验和恢复前解包。定义 v1、v2 归档成员与限额，消费库快照并准备私有暂存内容；不决定活动库布局或发布方式。
 
@@ -31,11 +31,11 @@
 | 接口 | 用途 |
 | --- | --- |
 | `Archive`、`New` | `Create(SnapshotSource, output)` 和 `PrepareRestore(input, RestoreDestination)` |
-| `SnapshotSource` | `WithSnapshot(func(library.SnapshotReader) error)`；由 `library.Store` 满足 |
-| `RestoreDestination` | 暂存区路径、读取条目和 `Seal`；由 `library.RestoreStage` 满足 |
+| `SnapshotSource` | `WithSnapshot(func(storage.SnapshotReader) error)`；由 `storage.Store` 满足 |
+| `RestoreDestination` | 暂存区路径、读取条目和 `Seal`；由 `storage.RestoreStage` 满足 |
 | `Preview` | 恢复数量和各依赖出现次数 |
 
-普通备份写入 `version: 2`，对应 `library.SnapshotProbe`，包含最近一次探测的整体结论。迁移备份仅写入和回读 `version: 1`，对应 `library.SnapshotLegacy`。恢复按清单选择快照格式，拒绝未知版本和格式错配。
+普通备份写入 `version: 2`，对应 `storage.SnapshotProbe`，包含最近一次探测的整体结论。迁移备份仅写入和回读 `version: 1`，对应 `storage.SnapshotLegacy`。恢复按清单选择快照格式，拒绝未知版本和格式错配。
 
 ## 常见改动
 
@@ -51,12 +51,12 @@
 
 - `go test ./internal/backup -count=1`
 - 覆盖：重复/缺失/多余成员、错误大小与校验和、尾随 gzip 数据、非私有输入、非空目标之外的格式错误、旧 v1 固定样例
-- 与 `internal/library` 的恢复协作在 `internal/commands/transfer` 和 `internal/library` 测试中验证
+- 与 `internal/storage` 的恢复协作在 `internal/commands/transfer` 和 `internal/storage` 测试中验证
 
 ## 相关文档
 
 - [架构设计：配置库与外部文件](../../architecture.md#配置库与外部文件)
 - [架构设计：兼容契约](../../architecture.md#兼容契约)
-- [`internal/library`](library.md)
+- [`internal/storage`](storage.md)
 - [`internal/commands/transfer`](transfer.md)
 - [`internal/localfs`](localfs.md)

@@ -7,8 +7,8 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 type Observation interface {
@@ -34,7 +34,7 @@ func FailureReason(result kube.Result) string {
 
 type store interface {
 	Path(string) string
-	InTransaction(func(library.Transaction) error) error
+	InTransaction(func(storage.Transaction) error) error
 }
 
 type activeReader interface {
@@ -79,7 +79,7 @@ func (o observation) ProbeEntry(ctx context.Context, id string, timeout time.Dur
 	}
 	var selected catalog.Entry
 	var contents []byte
-	err := o.store.InTransaction(func(tx library.Transaction) error {
+	err := o.store.InTransaction(func(tx storage.Transaction) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -114,7 +114,7 @@ func (o observation) saveProbe(ctx context.Context, selected catalog.Entry, resu
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return o.store.InTransaction(func(tx library.Transaction) error {
+	return o.store.InTransaction(func(tx storage.Transaction) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -145,6 +145,6 @@ func (o observation) saveProbe(ctx context.Context, selected catalog.Entry, resu
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		return tx.Apply([]library.Change{{Entry: fresh}})
+		return tx.Apply([]storage.Change{{Entry: fresh}})
 	})
 }

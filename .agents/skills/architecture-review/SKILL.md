@@ -47,7 +47,7 @@ git diff --name-only <base>...HEAD
 python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 ```
 
-脚本用 `go list` 检查依赖方向：`catalog` 只依赖标准库，`localfs` 不依赖业务包，命令包不互相 import、不反向依赖 `terminal`，仅 `library` 可直接导入 SQL 和 SQLite 驱动，`managed`/`kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
+脚本用 `go list` 检查依赖方向：`catalog` 只依赖标准库，`localfs` 不依赖业务包，命令包不互相 import、不反向依赖 `terminal`，仅 `storage` 可直接导入 SQL 和 SQLite 驱动，`managed`/`kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
 
 ### 4. 按视角逐项检查
 
@@ -56,7 +56,7 @@ python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 | 依赖方向 | 调用是否只朝 `terminal → commands → 领域包` 单向流动 | 命令包 import 另一个命令包；业务包 import `terminal`；`catalog` 引入文件/网络依赖 |
 | 职责归属 | 代码是否放在架构表指定的包；有没有为单个命令造新包 | 把目录规则塞进 `terminal`；把库写入放进命令包 |
 | 用例复用 | CLI 与 TUI 是否走同一用例；是否复制了一套逻辑 | TUI 自己拼 `FlagSet`；两边各写一份校验 |
-| 写入路径 | 是否经 `library` 事务；是否在锁内复核；锁顺序是否正确 | 直接写 `configs/*.yaml`；持库锁等网络；先写文件后校验 |
+| 写入路径 | 是否经 `storage` 事务；是否在锁内复核；锁顺序是否正确 | 直接写 `configs/*.yaml`；持库锁等网络；先写文件后校验 |
 | 交互边界 | 预览、确认、提交是否分离；结构化数据是否替代 CLI 输出解析 | 截取 `ls` 文本当确认正文；确认后不复核摘要 |
 | 兼容性 | CLI、退出码、机器协议、库/备份格式、旧值是否保留 | 改 `__complete` 顺序；删除旧中文状态值；无迁移改 schema |
 | 完整性 | 受影响的入口、帮助、README、docs、skills 是否同步 | 只改 CLI 不改 TUI；新 flag 不进补全/帮助 |

@@ -18,7 +18,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestManagedContextMismatchCannotBeUsedAsAnEntry(t *testing.T) {
@@ -30,20 +30,20 @@ func TestManagedContextMismatchCannotBeUsedAsAnEntry(t *testing.T) {
 	defer server.Close()
 
 	home := t.TempDir()
-	store, err := library.New(filepath.Join(home, "library"))
+	store, err := storage.New(filepath.Join(home, "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	w := activation.New(home, store)
 	data := testConfig(server.URL)
 	entry := catalog.Entry{
-		ID: strings.Repeat("a", 32), Name: "managed", Context: "sample", Digest: library.Digest(data),
+		ID: strings.Repeat("a", 32), Name: "managed", Context: "sample", Digest: storage.Digest(data),
 		Probe: catalog.Probe{Status: "historical outcome"},
 	}
 	write := func(contents []byte) {
 		t.Helper()
-		if err := store.With(func(tx *library.Session) error {
-			return tx.Apply([]library.Change{{Entry: entry, Data: contents}})
+		if err := store.With(func(tx *storage.Session) error {
+			return tx.Apply([]storage.Change{{Entry: entry, Data: contents}})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +77,7 @@ func TestManagedContextMismatchCannotBeUsedAsAnEntry(t *testing.T) {
 
 func TestRefreshPlanStaysBoundToSelectedID(t *testing.T) {
 	home := t.TempDir()
-	store, err := library.New(filepath.Join(home, "library"))
+	store, err := storage.New(filepath.Join(home, "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,11 +90,11 @@ func TestRefreshPlanStaysBoundToSelectedID(t *testing.T) {
 		t.Helper()
 		data := testConfig("https://stored.example.invalid")
 		entry := catalog.Entry{
-			ID: strings.Repeat(digit, 32), Name: digit, Context: "sample", Digest: library.Digest(data),
+			ID: strings.Repeat(digit, 32), Name: digit, Context: "sample", Digest: storage.Digest(data),
 			Source: catalog.Source{Kind: string(importconfig.LocalFile), Locator: source},
 		}
-		if err := store.With(func(tx *library.Session) error {
-			return tx.Apply([]library.Change{{Entry: entry, Data: data}})
+		if err := store.With(func(tx *storage.Session) error {
+			return tx.Apply([]storage.Change{{Entry: entry, Data: data}})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -127,17 +127,17 @@ func TestRefreshPlanStaysBoundToSelectedID(t *testing.T) {
 
 func TestCancelledProbeLeavesHistoryUntouched(t *testing.T) {
 	home := t.TempDir()
-	store, err := library.New(filepath.Join(home, "library"))
+	store, err := storage.New(filepath.Join(home, "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	data := testConfig("https://source.example.invalid")
 	entry := catalog.Entry{
-		ID: strings.Repeat("a", 32), Name: "managed", Context: "sample", Digest: library.Digest(data),
+		ID: strings.Repeat("a", 32), Name: "managed", Context: "sample", Digest: storage.Digest(data),
 		Probe: catalog.Probe{Status: "historic"},
 	}
-	if err := store.With(func(tx *library.Session) error {
-		return tx.Apply([]library.Change{{Entry: entry, Data: data}})
+	if err := store.With(func(tx *storage.Session) error {
+		return tx.Apply([]storage.Change{{Entry: entry, Data: data}})
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -10,9 +10,9 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/localfs"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 	api "k8s.io/client-go/tools/clientcmd/api"
 )
 
@@ -24,7 +24,7 @@ type Importer interface {
 }
 
 type transactionStore interface {
-	InTransaction(func(library.Transaction) error) error
+	InTransaction(func(storage.Transaction) error) error
 }
 
 type defaultGuard interface {
@@ -298,7 +298,7 @@ func (opened openSource) prepare(ctx context.Context, contexts []string, metadat
 			problems = append(problems, ImportProblem{source.Label(), name, err})
 			continue
 		}
-		entry := catalog.Entry{Digest: library.Digest(data), Context: name, Source: source.origin}
+		entry := catalog.Entry{Digest: storage.Digest(data), Context: name, Source: source.origin}
 		entry.SetMetadata(metadata)
 		if entry.Name == "" {
 			entry.Name = source.suggested
@@ -354,7 +354,7 @@ type importPlan struct {
 func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []catalog.Metadata, error) {
 	plan := &importPlan{store: i.store, defaults: i.defaults, candidates: slices.Clone(draft.items()), refresh: refresh}
 	var metadata []catalog.Metadata
-	err := plan.transaction(func(tx library.Transaction) error {
+	err := plan.transaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
@@ -400,7 +400,7 @@ func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []cat
 func (i importer) PlanRefresh(ctx context.Context, id string) (result ImportPlan, problems []ImportProblem, err error) {
 	plan := &importPlan{store: i.store, defaults: i.defaults, byID: true, refresh: true}
 	var target catalog.Entry
-	if err := plan.transaction(func(tx library.Transaction) error {
+	if err := plan.transaction(func(tx storage.Transaction) error {
 		var err error
 		target, err = managed.Find(tx, id)
 		if err != nil {
@@ -492,7 +492,7 @@ func (p *importPlan) EditNew(index int, metadata catalog.Metadata) error {
 
 func (p *importPlan) Commit() (int, error) {
 	var count int
-	err := p.transaction(func(tx library.Transaction) error {
+	err := p.transaction(func(tx storage.Transaction) error {
 		fresh, err := tx.List()
 		if err != nil {
 			return err
@@ -507,7 +507,7 @@ func (p *importPlan) Commit() (int, error) {
 				return errStaleImport
 			}
 		}
-		var changes []library.Change
+		var changes []storage.Change
 		for i, decision := range p.decisions {
 			item := p.candidates[i]
 			switch decision.Action {
@@ -515,11 +515,11 @@ func (p *importPlan) Commit() (int, error) {
 				if err := item.entry.Metadata().Validate(); err != nil {
 					return err
 				}
-				item.entry.ID, err = library.NewID()
+				item.entry.ID, err = storage.NewID()
 				if err != nil {
 					return err
 				}
-				changes = append(changes, library.Change{Entry: item.entry, Data: item.data})
+				changes = append(changes, storage.Change{Entry: item.entry, Data: item.data})
 			case catalog.ImportRefresh:
 				target := p.targets[decision.ID]
 				index := slices.IndexFunc(fresh, func(e catalog.Entry) bool { return e.ID == decision.ID })
@@ -533,7 +533,7 @@ func (p *importPlan) Commit() (int, error) {
 				if !target.matches(fresh[index], current.inspect(tx, fresh[index]), global) {
 					return errStaleImport
 				}
-				changes = append(changes, library.NewRefreshChange(fresh[index], target.diskDigest, item.data))
+				changes = append(changes, storage.NewRefreshChange(fresh[index], target.diskDigest, item.data))
 			}
 		}
 		if err := tx.Apply(changes); err != nil {
@@ -554,13 +554,13 @@ type inspectedConfig struct {
 	err     error
 }
 
-func inspectConfig(tx library.Transaction, entry catalog.Entry) inspectedConfig {
+func inspectConfig(tx storage.Transaction, entry catalog.Entry) inspectedConfig {
 	var config inspectedConfig
 	config.details, config.digest, config.err = managed.InspectCurrent(tx, entry)
 	return config
 }
 
-func (s importSnapshot) inspect(tx library.Transaction, entry catalog.Entry) inspectedConfig {
+func (s importSnapshot) inspect(tx storage.Transaction, entry catalog.Entry) inspectedConfig {
 	if config, ok := s[entry.ID]; ok {
 		return config
 	}
@@ -569,7 +569,7 @@ func (s importSnapshot) inspect(tx library.Transaction, entry catalog.Entry) ins
 	return config
 }
 
-func (s importSnapshot) decide(tx library.Transaction, items []candidate, entries []catalog.Entry, refresh bool) ([]catalog.ImportDecision, error) {
+func (s importSnapshot) decide(tx storage.Transaction, items []candidate, entries []catalog.Entry, refresh bool) ([]catalog.ImportDecision, error) {
 	input := make([]catalog.ImportCandidate, 0, len(items))
 	for _, item := range items {
 		input = append(input, catalog.ImportCandidate{

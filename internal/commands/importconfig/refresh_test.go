@@ -14,7 +14,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 const refreshYAML = `apiVersion: v1
@@ -32,7 +32,7 @@ contexts:
 `
 
 type refreshFixture struct {
-	store         library.Store
+	store         storage.Store
 	runtime       activation.Runtime
 	importer      importconfig.Importer
 	target, other catalog.Entry
@@ -41,7 +41,7 @@ type refreshFixture struct {
 func newRefreshFixture(t *testing.T) refreshFixture {
 	t.Helper()
 	home := t.TempDir()
-	store, err := library.New(filepath.Join(home, "library"))
+	store, err := storage.New(filepath.Join(home, "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func newRefreshFixture(t *testing.T) refreshFixture {
 	f.target = catalog.Entry{
 		ID: strings.Repeat("b", 32), Context: "ctx", Name: "custom", Group: "team", Tags: []string{"keep"}, Description: "managed",
 		Source: catalog.Source{Kind: "file", Locator: filepath.Join(home, "source.yaml")},
-		Digest: library.Digest([]byte(refreshYAML)), Probe: catalog.Probe{Status: "available", Version: "v1"},
+		Digest: storage.Digest([]byte(refreshYAML)), Probe: catalog.Probe{Status: "available", Version: "v1"},
 	}
 	f.other = f.target
 	f.other.ID = strings.Repeat("a", 32)
@@ -58,8 +58,8 @@ func newRefreshFixture(t *testing.T) refreshFixture {
 	if err := os.WriteFile(f.target.Source.Locator, []byte(refreshYAML), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.InTransaction(func(tx library.Transaction) error {
-		return tx.Apply([]library.Change{{Entry: f.target, Data: []byte(refreshYAML)}, {Entry: f.other, Data: []byte(refreshYAML)}})
+	if err := store.InTransaction(func(tx storage.Transaction) error {
+		return tx.Apply([]storage.Change{{Entry: f.target, Data: []byte(refreshYAML)}, {Entry: f.other, Data: []byte(refreshYAML)}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ type refreshState struct {
 func (f refreshFixture) state(t *testing.T) refreshState {
 	t.Helper()
 	s := refreshState{global: f.runtime.DefaultID(), disk: map[string]string{}}
-	if err := f.store.InTransaction(func(tx library.Transaction) error {
+	if err := f.store.InTransaction(func(tx storage.Transaction) error {
 		var err error
 		s.entries, err = tx.List()
 		if err != nil {
@@ -126,7 +126,7 @@ func (f refreshFixture) state(t *testing.T) refreshState {
 			if err != nil {
 				return err
 			}
-			s.disk[e.ID] = library.Digest(data)
+			s.disk[e.ID] = storage.Digest(data)
 		}
 		return nil
 	}); err != nil {
@@ -352,8 +352,8 @@ func TestRefreshRejectsChangedTarget(t *testing.T) {
 			case "delete", "rename":
 				e := f.target
 				e.Name = "renamed"
-				err = f.store.InTransaction(func(tx library.Transaction) error {
-					return tx.Apply([]library.Change{{Entry: e, Delete: kind == "delete"}})
+				err = f.store.InTransaction(func(tx storage.Transaction) error {
+					return tx.Apply([]storage.Change{{Entry: e, Delete: kind == "delete"}})
 				})
 			}
 			if err != nil {
@@ -565,7 +565,7 @@ func TestImportDuplicateAfterExternalEdit(t *testing.T) {
 				t.Fatalf("确认时重复导入或遗漏同来源刷新: %d, %v", n, err)
 			}
 			after := f.state(t)
-			if len(after.entries) != 2 || after.disk[f.other.ID] != library.Digest(canonical) {
+			if len(after.entries) != 2 || after.disk[f.other.ID] != storage.Digest(canonical) {
 				t.Fatal("重复新增或改写了另一来源")
 			}
 			for _, e := range after.entries {
@@ -627,11 +627,11 @@ func TestRefreshBatchRetainedDigests(t *testing.T) {
 					t.Fatalf("批量提交: %d, %v", n, err)
 				}
 				after := f.state(t)
-				if len(after.entries) != 1+count || after.disk[f.target.ID] != library.Digest(c) || after.disk[f.other.ID] != before.disk[f.other.ID] {
+				if len(after.entries) != 1+count || after.disk[f.target.ID] != storage.Digest(c) || after.disk[f.other.ID] != before.disk[f.other.ID] {
 					t.Fatal("刷新未按原 ID 替换或改变了独立条目")
 				}
 				for _, e := range after.entries {
-					if e.ID != f.target.ID && e.ID != f.other.ID && (e.Source.Locator != path || e.Digest != library.Digest(b) || after.disk[e.ID] != e.Digest) {
+					if e.ID != f.target.ID && e.ID != f.other.ID && (e.Source.Locator != path || e.Digest != storage.Digest(b) || after.disk[e.ID] != e.Digest) {
 						t.Fatal("新来源未保留被替换前的配置")
 					}
 				}

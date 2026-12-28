@@ -12,7 +12,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
@@ -21,13 +21,13 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	put(t, path, config("https://backup.example.invalid", "test-original"))
 	invoke(t, "y\n", "import", "--no-edit", "--group", "lab", "--tags", "warm,one", "--description", "backup case", path)
 	invoke(t, "", "use", "source")
-	if err := env.store.With(func(tx *library.Session) error {
+	if err := env.store.With(func(tx *storage.Session) error {
 		all, err := tx.List()
 		if err != nil {
 			return err
 		}
 		all[0].Probe = catalog.Probe{Time: time.Date(2026, 11, 26, 1, 2, 3, 0, time.UTC), Status: "available", Version: "v1.32.0"}
-		return tx.Apply([]library.Change{{Entry: all[0]}})
+		return tx.Apply([]storage.Change{{Entry: all[0]}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -89,11 +89,11 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	for _, state := range []string{"absent", "empty-dir", "settings-only", "empty-initialized"} {
 		t.Run(state, func(t *testing.T) {
 			root := filepath.Join(env.home, state)
-			store, err := library.New(root)
+			store, err := storage.New(root)
 			if err != nil {
 				t.Fatal(err)
 			}
-			settingsPath := filepath.Join(root, library.SettingsFilename)
+			settingsPath := filepath.Join(root, storage.SettingsFilename)
 			const preferences = `{"language":"en","keep":"original"}`
 			switch state {
 			case "empty-dir":
@@ -157,22 +157,22 @@ func TestBackupWaitsForConcurrentRefresh(t *testing.T) {
 	locked, release := make(chan struct{}), make(chan struct{})
 	refreshResult := make(chan error, 1)
 	go func() {
-		refreshResult <- env.store.With(func(tx *library.Session) error {
+		refreshResult <- env.store.With(func(tx *storage.Session) error {
 			close(locked)
 			<-release
 			all, err := tx.List()
 			if err != nil {
 				return err
 			}
-			var changes []library.Change
+			var changes []storage.Change
 			for _, item := range all {
 				data, err := tx.Read(item)
 				if err != nil {
 					return err
 				}
 				data = bytes.Replace(data, []byte("test-old-"), []byte("test-new-"), 1)
-				item.Digest = library.Digest(data)
-				changes = append(changes, library.Change{Entry: item, Data: data})
+				item.Digest = storage.Digest(data)
+				changes = append(changes, storage.Change{Entry: item, Data: data})
 			}
 			return tx.Apply(changes)
 		})
@@ -199,11 +199,11 @@ func TestBackupWaitsForConcurrentRefresh(t *testing.T) {
 	}
 	root := filepath.Join(env.home, "restored")
 	invoke(t, "y\n", "restore", "--to", root, path)
-	store, err := library.New(root)
+	store, err := storage.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.With(func(tx *library.Session) error {
+	if err := store.With(func(tx *storage.Session) error {
 		restored, err := tx.List()
 		if err != nil {
 			return err

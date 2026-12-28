@@ -1,6 +1,6 @@
-# `internal/library`
+# `internal/storage`
 
-> 核对基准：2026-12-24 / 0.5.0 V05
+> 核对基准：2026-12-28 / 0.6.0 B1 存储包迁移
 
 `kswitch.db` 使用 `modernc.org/sqlite` 单连接。活动库 v1、v2 在库锁内先恢复事务。v2 仍有活跃会话时拒绝升级。通过 `MigrationBackup` 生成并回读迁前 v1 归档，复核文件后在同一事务中依次升级到 v3。旧记录的 `probe_success` 为 NULL，失败和通过分别为 0、1。
 
@@ -11,6 +11,8 @@
 配置库的持久化层：活动库布局、SQLite 目录、私有受管 YAML、库锁、摘要校验和跨资源事务恢复都由本包独占。
 
 ## 职责
+
+`store.go` 管理库入口、锁和会话。`schema.go` 定义数据库布局，`records.go` 读写目录记录，`snapshot.go` 处理逻辑快照，`files.go` 校验私有文件、摘要和权限。跨资源提交与恢复仍由 `transaction.go` 协调。
 
 | 负责 | 不负责 |
 | --- | --- |
@@ -82,8 +84,8 @@
 
 ## 验证
 
-- `go test ./internal/library -count=1`
-- 涉及并发、锁或恢复时补 `go test -race ./internal/library`
+- `go test ./internal/storage -count=1`
+- 涉及并发、锁或恢复时补 `go test -race ./internal/storage`
 - 覆盖：旧库打开、schema 不符、摘要不匹配、纯元数据改摘要、接管摘要与磁盘不一致、事务中断两侧、恢复目标非空/含偏好文件、快照完整性
 - 旧库、旧备份和中断状态用固定样例验证，见[编码规则：验证](../../coding-rules.md#验证)
 

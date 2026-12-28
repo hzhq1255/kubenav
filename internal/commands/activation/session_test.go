@@ -8,7 +8,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestRemovalRechecksSessionCountAndIdentity(t *testing.T) {
@@ -17,7 +17,7 @@ func TestRemovalRechecksSessionCountAndIdentity(t *testing.T) {
 	r := activation.NewRuntime(home, store, "", "")
 	data := namespaceConfig("https://dev.invalid", "dev")
 	e := catalog.Entry{ID: strings.Repeat("2", 32), Name: "dev", Context: "sample"}
-	e.Digest = library.Digest(data)
+	e.Digest = storage.Digest(data)
 	applyManaged(t, store, e, data)
 	plan := func() activation.RemovalPlan {
 		p, err := r.PlanRemoval(e.ID, ":"+store.Path(e.ID))
@@ -84,7 +84,7 @@ func TestSwitchViewedRechecksTargetInBothScopes(t *testing.T) {
 	}
 	before := readCopy()
 	data := namespaceConfig("https://other.invalid", "prod")
-	other := catalog.Entry{ID: strings.Repeat("b", 32), Name: "prod", Context: "sample", Digest: library.Digest(data)}
+	other := catalog.Entry{ID: strings.Repeat("b", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data)}
 	applyManaged(t, store, other, data)
 	viewed := activation.ViewedTarget(other.ID, other.Name, other.Digest)
 	if _, err := global.PrepareSwitch(viewed); err != nil {
@@ -92,7 +92,7 @@ func TestSwitchViewedRechecksTargetInBothScopes(t *testing.T) {
 	}
 	// 在准备和提交之间刷新同名的第二个条目，入口和副本都应保持原状。
 	data = namespaceConfig("https://new.invalid", "prod")
-	other.Digest = library.Digest(data)
+	other.Digest = storage.Digest(data)
 	applyManaged(t, store, other, data)
 	reject := func(target activation.SwitchTarget, reason string) {
 		t.Helper()
@@ -119,8 +119,8 @@ func TestSwitchViewedRechecksTargetInBothScopes(t *testing.T) {
 	applyManaged(t, store, other, data)
 	reject(viewed, "target changed")
 	viewed = activation.ViewedTarget(other.ID, other.Name, other.Digest)
-	if err := store.With(func(tx *library.Session) error {
-		return tx.Apply([]library.Change{{Entry: other, Delete: true}})
+	if err := store.With(func(tx *storage.Session) error {
+		return tx.Apply([]storage.Change{{Entry: other, Delete: true}})
 	}); err != nil {
 		t.Fatal(err)
 	}

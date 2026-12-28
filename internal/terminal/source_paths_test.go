@@ -11,7 +11,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func linkedSandbox(t *testing.T) sandbox {
@@ -136,8 +136,8 @@ func TestImportRotatedLinkPrefersStoredLocator(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "--name", "A", "--group", "keep", "config")
 	a := entries(t, env.store)[0]
 	a.Probe = catalog.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: "available", Version: "v1.30.0"}
-	if err := env.store.With(func(tx *library.Session) error {
-		return tx.Apply([]library.Change{{Entry: a}})
+	if err := env.store.With(func(tx *storage.Session) error {
+		return tx.Apply([]storage.Change{{Entry: a}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestImportRotatedLinkPrefersStoredLocator(t *testing.T) {
 		}
 		got := after[i]
 		data, err := os.ReadFile(env.store.Path(entry.ID))
-		if err != nil || library.Digest(data) != got.Digest {
+		if err != nil || storage.Digest(data) != got.Digest {
 			t.Fatal("managed file does not match its directory digest")
 		}
 		if entry.ID == a.ID {
@@ -199,7 +199,7 @@ func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 模拟预览后出现另一个使用旧拼写的同来源条目。
-	if err := env.store.With(func(tx *library.Session) error {
+	if err := env.store.With(func(tx *storage.Session) error {
 		all, err := tx.List()
 		if err != nil {
 			return err
@@ -207,7 +207,7 @@ func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
 		for _, e := range all {
 			if e.Source.Locator == env.home+"/config" {
 				e.Source.Locator = env.home + "/./link//../config"
-				return tx.Apply([]library.Change{{Entry: e}})
+				return tx.Apply([]storage.Change{{Entry: e}})
 			}
 		}
 		return os.ErrNotExist
@@ -467,7 +467,7 @@ func TestBackupRestoreSymlinkParent(t *testing.T) {
 		invoke(t, "", "backup", "other/input")
 		put(t, "input", "decoy")
 		invoke(t, "y\n", "restore", "--to", "restored", "~/link/../input")
-		store, err := library.New("restored")
+		store, err := storage.New("restored")
 		if err != nil {
 			t.Fatal(err)
 		}

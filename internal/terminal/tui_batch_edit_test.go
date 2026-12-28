@@ -14,7 +14,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 const batchFixtureName = "研发 e\u0301"
@@ -49,8 +49,8 @@ func batchEditFixture(t *testing.T) (sandbox, catalog.Entry, catalog.Entry, map[
 		}
 	}
 	front.Probe = catalog.Probe{Time: time.Unix(20, 0).UTC(), Status: "available", Version: "v1.36.0", Outcome: catalog.ProbePassed}
-	if err := env.store.With(func(tx *library.Session) error {
-		return tx.Apply([]library.Change{{Entry: front}})
+	if err := env.store.With(func(tx *storage.Session) error {
+		return tx.Apply([]storage.Change{{Entry: front}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -221,17 +221,17 @@ func TestTUIBatchEditFocusAtMinimumSize(t *testing.T) {
 	const query = "wide-search-only-on-global-default-0123456789"
 	const group = "long-group-for-minimum-terminal-0123456789"
 	data := []byte(config("https://batch.example.invalid", "synthetic"))
-	var changes []library.Change
+	var changes []storage.Change
 	for i := 0; i < 11; i++ {
-		entry := catalog.Entry{ID: fmt.Sprintf("%032x", i+1), Digest: library.Digest(data), Context: "shared",
+		entry := catalog.Entry{ID: fmt.Sprintf("%032x", i+1), Digest: storage.Digest(data), Context: "shared",
 			Name: fmt.Sprintf("Other %02d", i)}
 		if i == 0 {
 			entry.Name, entry.Group, entry.Tags = "Focus", group, []string{query}
 			entry.Probe = catalog.Probe{Time: time.Unix(20, 0).UTC(), Status: "available", Outcome: catalog.ProbePassed}
 		}
-		changes = append(changes, library.Change{Entry: entry, Data: data})
+		changes = append(changes, storage.Change{Entry: entry, Data: data})
 	}
-	if err := env.store.With(func(tx *library.Session) error { return tx.Apply(changes) }); err != nil {
+	if err := env.store.With(func(tx *storage.Session) error { return tx.Apply(changes) }); err != nil {
 		t.Fatal(err)
 	}
 	invoke(t, "", "use", changes[0].Entry.ID)

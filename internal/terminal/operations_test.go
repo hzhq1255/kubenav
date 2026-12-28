@@ -19,7 +19,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
@@ -123,7 +123,7 @@ func TestCurrentWaitsForAtomicDefaultSwitch(t *testing.T) {
 		err error
 	}
 	done := make(chan outcome, 1)
-	if err := library.Lock(filepath.Join(env.home, ".kswitch-default.guard"), func() error {
+	if err := storage.Lock(filepath.Join(env.home, ".kswitch-default.guard"), func() error {
 		go func() {
 			out, err := attempt("", "current")
 			done <- outcome{out, err}
@@ -357,7 +357,7 @@ exec /bin/sh -c "${10}"
 		t.Fatalf("failed remote refresh: %v\n%s", err, output)
 	}
 	retained, err := os.ReadFile(env.store.Path(first[0].ID))
-	if err != nil || library.Digest(data) != library.Digest(retained) || len(entries(t, env.store)) != 1 {
+	if err != nil || storage.Digest(data) != storage.Digest(retained) || len(entries(t, env.store)) != 1 {
 		t.Fatal("failed SSH refresh modified the existing entry")
 	}
 	if _, err := os.Stat(trace); err != nil {

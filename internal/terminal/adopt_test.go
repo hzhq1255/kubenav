@@ -8,7 +8,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestUseWarnsWhenAdoptingExternalChange(t *testing.T) {
@@ -28,10 +28,10 @@ contexts:
 `)
 	entry := catalog.Entry{
 		ID: strings.Repeat("e", 32), Name: "alpha", Context: "ctx-a",
-		Digest: library.Digest(contents),
+		Digest: storage.Digest(contents),
 	}
-	if err := env.store.With(func(tx *library.Session) error {
-		return tx.Apply([]library.Change{{Entry: entry, Data: contents}})
+	if err := env.store.With(func(tx *storage.Session) error {
+		return tx.Apply([]storage.Change{{Entry: entry, Data: contents}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -77,10 +77,10 @@ contexts:
 `)
 	entry := catalog.Entry{
 		ID: strings.Repeat("f", 32), Name: "alpha", Context: "ctx-a",
-		Digest: library.Digest(contents),
+		Digest: storage.Digest(contents),
 	}
-	if err := env.store.With(func(tx *library.Session) error {
-		return tx.Apply([]library.Change{{Entry: entry, Data: contents}})
+	if err := env.store.With(func(tx *storage.Session) error {
+		return tx.Apply([]storage.Change{{Entry: entry, Data: contents}})
 	}); err != nil {
 		t.Fatal(err)
 	}

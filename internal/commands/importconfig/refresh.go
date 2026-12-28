@@ -6,7 +6,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 var errStaleImport = errors.New("directory changed after preview; re-run import")
@@ -48,7 +48,7 @@ func (t refreshTarget) diff(after kube.Details) RefreshDiff {
 }
 
 // 仅在刷新时同时持有两把锁。读取来源和等待确认均在回调之外。
-func (p *importPlan) transaction(fn func(library.Transaction) error) error {
+func (p *importPlan) transaction(fn func(storage.Transaction) error) error {
 	if !p.refresh {
 		return p.store.InTransaction(fn)
 	}

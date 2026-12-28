@@ -8,8 +8,8 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 type Reference struct {
@@ -42,7 +42,7 @@ func (w activation) PlanRemoval(id, env string) (RemovalPlan, error) {
 	var entry catalog.Entry
 	var server string
 	var copies int
-	err := w.store.InTransaction(func(tx library.Transaction) error {
+	err := w.store.InTransaction(func(tx storage.Transaction) error {
 		var err error
 		entry, err = managed.Find(tx, id)
 		if err == nil {
@@ -92,7 +92,7 @@ func (w activation) removalReferences(path, env string) ([]Reference, error) {
 
 func (w activation) remove(original catalog.Entry, previewCount int) error {
 	return w.defaultLock(func() error {
-		return w.store.InTransaction(func(tx library.Transaction) error {
+		return w.store.InTransaction(func(tx storage.Transaction) error {
 			fresh, err := managed.Find(tx, original.ID)
 			if err != nil {
 				return err
@@ -117,7 +117,7 @@ func (w activation) remove(original catalog.Entry, previewCount int) error {
 			if err := syncDefault(w.defaultPath()); err != nil {
 				return fmt.Errorf("cannot make default entry durable before deletion: %w", err)
 			}
-			return tx.Apply([]library.Change{{Entry: fresh, Delete: true}})
+			return tx.Apply([]storage.Change{{Entry: fresh, Delete: true}})
 		})
 	})
 }

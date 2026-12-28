@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/localfs"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 const defaultSettings = "{\n  \"language\": \"zh-CN\"\n}\n"
@@ -20,11 +20,11 @@ type settings struct {
 }
 
 func loadLanguage(root string) (language, error) {
-	store, err := library.New(root)
+	store, err := storage.New(root)
 	if err != nil {
 		return english, err
 	}
-	path := filepath.Join(store.Root, library.SettingsFilename)
+	path := filepath.Join(store.Root, storage.SettingsFilename)
 	data, err := readSettings(path)
 	if errors.Is(err, os.ErrNotExist) {
 		data, err = initializeSettings(store, path)

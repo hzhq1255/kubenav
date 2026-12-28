@@ -22,7 +22,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/rivo/tview"
 )
 
@@ -384,7 +384,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	if strings.Contains(original, "Renamed") || !strings.Contains(original, "bootstrap") {
 		t.Fatalf("CLI did not see TUI deletion:\n%s", original)
 	}
-	store, err := library.New(restored)
+	store, err := storage.New(restored)
 	if err != nil {
 		t.Fatal(err)
 	}

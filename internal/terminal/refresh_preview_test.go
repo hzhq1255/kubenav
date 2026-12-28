@@ -12,7 +12,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/rivo/tview"
 )
 
@@ -73,7 +73,7 @@ func TestRefreshPreviewIdentifiesManagedTarget(t *testing.T) {
 			}
 			for _, entry := range after {
 				data, err := os.ReadFile(env.store.Path(entry.ID))
-				if err != nil || library.Digest(data) != entry.Digest || entry.Name != name {
+				if err != nil || storage.Digest(data) != entry.Digest || entry.Name != name {
 					t.Fatalf("确认后条目 %s 的文件、摘要或名称不一致", entry.ID)
 				}
 				if entry.ID == target.ID {
@@ -101,8 +101,8 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 	invoke(t, "", "ns", "local-only")
 	before := entries(t, env.store)[0]
 	before.Probe = catalog.Probe{Status: kube.Available, Version: "v1.35.0"}
-	if err := env.store.InTransaction(func(tx library.Transaction) error {
-		return tx.Apply([]library.Change{{Entry: before}})
+	if err := env.store.InTransaction(func(tx storage.Transaction) error {
+		return tx.Apply([]storage.Change{{Entry: before}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestRefreshRequiresCompletePreview(t *testing.T) {
 		input := strings.NewReader("y\n")
 		code := Execute(args, input, &out, w)
 		data, err := os.ReadFile(env.store.Path(before.ID))
-		if !w.failed || code != 1 || input.Len() != 2 || err != nil || library.Digest(data) != before.Digest ||
+		if !w.failed || code != 1 || input.Len() != 2 || err != nil || storage.Digest(data) != before.Digest ||
 			entries(t, env.store)[0].Digest != before.Digest {
 			t.Fatalf("%s: failed=%v exit=%d unread=%d err=%v", label, w.failed, code, input.Len(), err)
 		}

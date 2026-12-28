@@ -81,9 +81,12 @@ class QualityTests(unittest.TestCase):
     def test_dependency_gate(self):
         prefix = boundaries.INTERNAL
         for pkg, dep, status in [
-            ("commands/directory", prefix + "library", 0),
+            ("commands/directory", prefix + "storage", 0),
             ("commands/directory", prefix + "commands/activation", 1),
-            ("library", prefix + "terminal", 1),
+            ("storage", "database/sql", 0),
+            ("storage", "modernc.org/sqlite", 0),
+            ("storage", prefix + "commands/directory", 1),
+            ("storage", prefix + "terminal", 1),
             ("commands/probe", "database/sql", 1),
             ("terminal", "modernc.org/sqlite", 1),
             ("catalog", "example.com/lib", 1),
@@ -98,7 +101,7 @@ class QualityTests(unittest.TestCase):
             (root / "toolchain.json").write_text('{"GOOS":"linux","GOARCH":"amd64"}')
             for name in ("unit", "e2e", "zsh"):
                 (root / f"{name}.out").write_text(
-                    "mode: set\ninternal/library/a.go:1.1,2.1 9 1\ninternal/library/a.go:3.1,4.1 1 0\n")
+                    "mode: set\ninternal/storage/a.go:1.1,2.1 9 1\ninternal/storage/a.go:3.1,4.1 1 0\n")
             with redirect_stdout(io.StringIO()) as log:
                 self.assertEqual(coverage.report(root, strict=True), 0)
             self.assertIn("Changed blocks: N/A", log.getvalue())
@@ -116,7 +119,7 @@ class QualityTests(unittest.TestCase):
                     coverage.evaluate({"Combined": .90}, old)
                 self.assertEqual("dropped" in log.getvalue(), warn)
             diff = root / "diff"
-            diff.write_text("+++ b/internal/library/a.go\n@@ -0,0 +3 @@\n+x\n")
+            diff.write_text("+++ b/internal/storage/a.go\n@@ -0,0 +3 @@\n+x\n")
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(coverage.report(root, diff=diff), 0)
                 self.assertEqual(coverage.report(root, diff=diff, strict=True), 1)

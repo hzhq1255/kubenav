@@ -5,8 +5,8 @@ import (
 	"slices"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 var ErrMetadataChanged = errors.New("management info changed after selection; re-run edit")
@@ -88,7 +88,7 @@ func (w directory) EditBatch(changes []MetadataChange) error {
 }
 
 func (w directory) applyMetadata(changes []MetadataChange, skipUnchanged bool) error {
-	return w.store.InTransaction(func(tx library.Transaction) error {
+	return w.store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
@@ -97,7 +97,7 @@ func (w directory) applyMetadata(changes []MetadataChange, skipUnchanged bool) e
 		for i := range entries {
 			byID[entries[i].ID] = &entries[i]
 		}
-		pending := make([]library.Change, 0, len(changes))
+		pending := make([]storage.Change, 0, len(changes))
 		for _, change := range changes {
 			current := byID[change.Original.ID]
 			if current == nil {
@@ -112,7 +112,7 @@ func (w directory) applyMetadata(changes []MetadataChange, skipUnchanged bool) e
 			if skipUnchanged && current.SameMetadata(entry) {
 				continue
 			}
-			pending = append(pending, library.Change{Entry: entry})
+			pending = append(pending, storage.Change{Entry: entry})
 		}
 		if len(pending) == 0 {
 			return nil

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 type failPreviewAt struct {
@@ -75,7 +75,7 @@ func TestRemovalPreviewOmitsServerPath(t *testing.T) {
 			}
 		}
 		data, err := os.ReadFile(env.store.Path(entry.ID))
-		if err != nil || library.Digest(data) != entry.Digest || len(entries(t, env.store)) != 1 {
+		if err != nil || storage.Digest(data) != entry.Digest || len(entries(t, env.store)) != 1 {
 			t.Fatal("取消或拒绝删除后原件或目录发生变化")
 		}
 	}
@@ -120,7 +120,7 @@ func TestWriteRequiresCompletePreview(t *testing.T) {
 			if got := entries(t, env.store); len(got) != 1 || got[0].Name != entry.Name || got[0].Digest != entry.Digest {
 				t.Error("预览失败仍修改了目录")
 			}
-			if data, err := os.ReadFile(env.store.Path(entry.ID)); err != nil || library.Digest(data) != entry.Digest {
+			if data, err := os.ReadFile(env.store.Path(entry.ID)); err != nil || storage.Digest(data) != entry.Digest {
 				t.Error("预览失败后原件丢失或被改写")
 			}
 			if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {

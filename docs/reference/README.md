@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.5.2 安全修复
+> 核对基准：2026-12-28 / 0.6.0 B1 存储包迁移
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -23,7 +23,7 @@
 | `use`、裸 `kubenav`、zsh `kn` | `commands/activation` | ✅ [切换作用域、过期选择与终端覆盖提示](cli/use.md) |
 | `shell` | `commands/activation` | ✅ [独立会话提示、编号选择与输入继承](cli/shell.md) |
 | `run` | `commands/activation` | ✅ [run：目标与命令分隔](cli/run.md) |
-| `path` | `catalog`、`library` | ✅ [path](cli/path.md) |
+| `path` | `catalog`、`storage` | ✅ [path](cli/path.md) |
 | `--help`、`--schema`、`__complete`、`__command_metadata` | `internal/terminal` | ✅ [帮助、离线 Schema 和补全](cli/help.md) |
 
 ## 模块
@@ -38,7 +38,7 @@
 | `internal/commands/probe` | 探测判定、取消与历史保存 | ✅ [probe](modules/probe.md) |
 | `internal/commands/transfer` | 整库备份、校验与恢复 | ✅ [transfer](modules/transfer.md) |
 | `internal/catalog` | 条目、来源、搜索与冲突规则（纯目录） | ✅ [catalog](modules/catalog.md) |
-| `internal/library` | SQLite 迁移、私有 YAML、会话归属与回收、锁、摘要、事务恢复 | ✅ [library](modules/library.md) |
+| `internal/storage` | SQLite 迁移、私有 YAML、会话归属与回收、锁、摘要、事务恢复 | ✅ [storage](modules/storage.md) |
 | `internal/managed` | 按 ID 读取并校验受管条目 | ✅ [managed](modules/managed.md) |
 | `internal/kube` | kubeconfig 解析、合并、引用校验、API 探测 | ✅ [kube](modules/kube.md) |
 | `internal/backup` | v1、v2 归档格式与校验 | ✅ [backup](modules/backup.md) |

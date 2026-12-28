@@ -12,19 +12,19 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 type sandbox struct {
 	home, root, settingsPath string
-	store                    library.Store
+	store                    storage.Store
 }
 
 func isolate(t *testing.T) sandbox {
 	t.Helper()
 	home := t.TempDir()
 	root := filepath.Join(home, "library")
-	store, err := library.New(root)
+	store, err := storage.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func isolate(t *testing.T) sandbox {
 	t.Setenv("KUBENAV_HOME", root)
 	t.Setenv("KSWITCH_HOME", "")
 	t.Setenv("KUBECONFIG", "")
-	settingsPath := filepath.Join(home, ".config", "kswitch", library.SettingsFilename)
+	settingsPath := filepath.Join(home, ".config", "kswitch", storage.SettingsFilename)
 	put(t, settingsPath, `{"language":"en"}`)
 	return sandbox{home, root, settingsPath, store}
 }
@@ -63,10 +63,10 @@ func put(t *testing.T, path, data string) {
 	}
 }
 
-func entries(t *testing.T, store library.Store) []catalog.Entry {
+func entries(t *testing.T, store storage.Store) []catalog.Entry {
 	t.Helper()
 	var result []catalog.Entry
-	if err := store.With(func(tx *library.Session) error {
+	if err := store.With(func(tx *storage.Session) error {
 		var err error
 		result, err = tx.List()
 		return err
@@ -170,7 +170,7 @@ func TestImportPreviewDuplicatesRefreshAndLegacy(t *testing.T) {
 		t.Fatal("invalid refresh unexpectedly succeeded")
 	}
 	before, err := os.ReadFile(env.store.Path(old.ID))
-	if err != nil || library.Digest(before) != old.Digest {
+	if err != nil || storage.Digest(before) != old.Digest {
 		t.Fatal("failed refresh changed original config")
 	}
 	put(t, path, config(server, "test-refreshed"))

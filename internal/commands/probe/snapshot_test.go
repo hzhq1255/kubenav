@@ -13,16 +13,16 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 type waitingStore struct {
-	library.Store
+	storage.Store
 	waiting chan struct{}
 }
 
-func (s waitingStore) InTransaction(fn func(library.Transaction) error) error {
+func (s waitingStore) InTransaction(fn func(storage.Transaction) error) error {
 	close(s.waiting)
 	return s.Store.InTransaction(fn)
 }
@@ -30,8 +30,8 @@ func (s waitingStore) InTransaction(fn func(library.Transaction) error) error {
 func TestProbeEntryCanceledWhileWaitingForLibraryLock(t *testing.T) {
 	store, entry := probeFixture(t)
 	entry.Probe = catalog.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: kube.Available, Version: "v1.30.0", Outcome: catalog.ProbePassed}
-	if err := store.InTransaction(func(tx library.Transaction) error {
-		return tx.Apply([]library.Change{{Entry: entry}})
+	if err := store.InTransaction(func(tx storage.Transaction) error {
+		return tx.Apply([]storage.Change{{Entry: entry}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestProbeCurrentRejectsHistoryForDifferentCredentials(t *testing.T) {
 		if err := os.WriteFile(path, edited, 0600); err != nil {
 			return kube.Active{}, nil, err
 		}
-		err = store.InTransaction(func(tx library.Transaction) error {
+		err = store.InTransaction(func(tx storage.Transaction) error {
 			var err error
 			entry, _, _, err = managed.ReconcileContext(ctx, tx, entry)
 			return err
@@ -114,7 +114,7 @@ func TestProbeCurrentRejectsHistoryForDifferentCredentials(t *testing.T) {
 	got, err := o.ProbeCurrent(t.Context(), path, time.Second)
 	saved := readEntry(t, store, entry.ID)
 	if !requestedA || got.Status != kube.Available || got.ID != entry.ID || err == nil ||
-		saved.Digest != library.Digest(edited) || saved.Probe != (catalog.Probe{}) {
+		saved.Digest != storage.Digest(edited) || saved.Probe != (catalog.Probe{}) {
 		t.Fatalf("requested A=%v status=%q err=%v saved history=%+v", requestedA, got.Status, err, saved.Probe)
 	}
 }

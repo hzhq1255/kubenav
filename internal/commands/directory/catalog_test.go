@@ -9,7 +9,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 const catalogConfig = `apiVersion: v1
@@ -26,18 +26,18 @@ contexts:
   context: {cluster: c, user: u, namespace: default}
 `
 
-func catalogFixture(t *testing.T, probe catalog.Probe) (library.Store, catalog.Entry) {
+func catalogFixture(t *testing.T, probe catalog.Probe) (storage.Store, catalog.Entry) {
 	t.Helper()
-	store, err := library.New(filepath.Join(t.TempDir(), "library"))
+	store, err := storage.New(filepath.Join(t.TempDir(), "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	entry := catalog.Entry{
 		ID: strings.Repeat("d", 32), Name: "alpha", Context: "ctx-a",
-		Digest: library.Digest([]byte(catalogConfig)), Probe: probe,
+		Digest: storage.Digest([]byte(catalogConfig)), Probe: probe,
 	}
-	if err := store.With(func(tx *library.Session) error {
-		return tx.Apply([]library.Change{{Entry: entry, Data: []byte(catalogConfig)}})
+	if err := store.With(func(tx *storage.Session) error {
+		return tx.Apply([]storage.Change{{Entry: entry, Data: []byte(catalogConfig)}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestCatalogAvailabilityAfterExternalEdit(t *testing.T) {
 				t.Fatalf("Catalog() returned %d items, err = %v", len(items), err)
 			}
 			item := items[0]
-			if item.ViewedDigest != library.Digest([]byte(tc.edited)) || item.Digest != entry.Digest || item.ViewedDigest == item.Digest {
+			if item.ViewedDigest != storage.Digest([]byte(tc.edited)) || item.Digest != entry.Digest || item.ViewedDigest == item.Digest {
 				t.Fatal("列表应分别保留当前文件摘要与原目录摘要")
 			}
 			if got := item.Availability(now); got != tc.want {
@@ -148,7 +148,7 @@ func TestCatalogShowsCurrentConfigWithoutAdopting(t *testing.T) {
 	if len(items) != 1 || items[0].ConfigProblem != nil || items[0].Namespace != "team-a" {
 		t.Fatalf("catalog = %+v; want current namespace without problem", items)
 	}
-	if err := store.With(func(tx *library.Session) error {
+	if err := store.With(func(tx *storage.Session) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err

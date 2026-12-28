@@ -11,7 +11,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 const reconcileConfig = `apiVersion: v1
@@ -28,21 +28,21 @@ contexts:
   context: {cluster: c, user: u, namespace: default}
 `
 
-func reconcileFixture(t *testing.T) (library.Store, catalog.Entry) {
+func reconcileFixture(t *testing.T) (storage.Store, catalog.Entry) {
 	t.Helper()
-	store, err := library.New(filepath.Join(t.TempDir(), "library"))
+	store, err := storage.New(filepath.Join(t.TempDir(), "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	entry := catalog.Entry{
 		ID: strings.Repeat("a", 32), Name: "alpha", Context: "ctx-a",
-		Digest: library.Digest([]byte(reconcileConfig)),
+		Digest: storage.Digest([]byte(reconcileConfig)),
 		Probe: catalog.Probe{
 			Time: time.Unix(1700000000, 0).UTC(), Status: kube.Available, Version: "v1.30.0", Outcome: catalog.ProbeFailed,
 		},
 	}
-	if err := store.With(func(tx *library.Session) error {
-		return tx.Apply([]library.Change{{Entry: entry, Data: []byte(reconcileConfig)}})
+	if err := store.With(func(tx *storage.Session) error {
+		return tx.Apply([]storage.Change{{Entry: entry, Data: []byte(reconcileConfig)}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -59,14 +59,14 @@ func TestReconcileAdoptsValidExternalEdit(t *testing.T) {
 	var adopted catalog.Entry
 	var namespace string
 	var changed bool
-	if err := store.With(func(tx *library.Session) error {
+	if err := store.With(func(tx *storage.Session) error {
 		updated, details, wasAdopted, err := Reconcile(tx, entry)
 		adopted, namespace, changed = updated, details.Namespace, wasAdopted
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !changed || adopted.Digest != library.Digest([]byte(edited)) || namespace != "team-a" {
+	if !changed || adopted.Digest != storage.Digest([]byte(edited)) || namespace != "team-a" {
 		t.Fatalf("adopted=%v digest=%s namespace=%s", changed, adopted.Digest, namespace)
 	}
 	want := entry.Probe
@@ -74,7 +74,7 @@ func TestReconcileAdoptsValidExternalEdit(t *testing.T) {
 	if adopted.Probe != want {
 		t.Fatalf("adopted history = %+v; want %+v", adopted.Probe, want)
 	}
-	if err := store.With(func(tx *library.Session) error {
+	if err := store.With(func(tx *storage.Session) error {
 		saved, err := Find(tx, entry.ID)
 		if err == nil && saved.Probe != want {
 			t.Errorf("saved history = %+v; want %+v", saved.Probe, want)
@@ -87,7 +87,7 @@ func TestReconcileAdoptsValidExternalEdit(t *testing.T) {
 
 func TestReconcilePreservesHistoryForMatchingDigest(t *testing.T) {
 	store, entry := reconcileFixture(t)
-	if err := store.With(func(tx *library.Session) error {
+	if err := store.With(func(tx *storage.Session) error {
 		got, _, changed, err := Reconcile(tx, entry)
 		if changed || got.Probe != entry.Probe {
 			t.Errorf("changed=%v history=%+v", changed, got.Probe)
@@ -99,7 +99,7 @@ func TestReconcilePreservesHistoryForMatchingDigest(t *testing.T) {
 }
 
 type cancelAfterRead struct {
-	library.Transaction
+	storage.Transaction
 	cancel context.CancelFunc
 }
 
@@ -116,7 +116,7 @@ func TestReconcileCanceledBeforeAdoption(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	if err := store.InTransaction(func(tx library.Transaction) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		_, _, adopted, err := ReconcileContext(ctx, cancelAfterRead{tx, cancel}, entry)
 		if adopted || !errors.Is(err, context.Canceled) {
 			t.Errorf("adopted=%v err=%v", adopted, err)
@@ -136,7 +136,7 @@ func TestReconcileRejectsBrokenConfig(t *testing.T) {
 	if err := os.WriteFile(store.Path(entry.ID), []byte("not-a-kubeconfig"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	err := store.With(func(tx *library.Session) error {
+	err := store.With(func(tx *storage.Session) error {
 		_, _, _, err := Reconcile(tx, entry)
 		return err
 	})

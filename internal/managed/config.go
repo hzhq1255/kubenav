@@ -8,7 +8,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 var ErrEntryMissing = errors.New("selected entry no longer exists")
@@ -32,7 +32,7 @@ func Find(tx entryLister, id string) (catalog.Entry, error) {
 
 type reconciler interface {
 	ReadCurrent(catalog.Entry) ([]byte, error)
-	Apply([]library.Change) error
+	Apply([]storage.Change) error
 }
 
 // InspectCurrent 读取磁盘上的当前内容并校验，不更新目录摘要。
@@ -45,7 +45,7 @@ func InspectCurrent(tx interface {
 		return kube.Details{}, "", err
 	}
 	details, err := kube.InspectManaged(data, entry.Context)
-	return details, library.Digest(data), err
+	return details, storage.Digest(data), err
 }
 
 // Reconcile 以磁盘上的当前文件为准读取条目。
@@ -65,7 +65,7 @@ func ReconcileContext(ctx context.Context, tx reconciler, entry catalog.Entry) (
 	if err != nil {
 		return entry, kube.Details{}, false, fmt.Errorf("managed entry is no longer a valid kubeconfig: %w", err)
 	}
-	digest := library.Digest(data)
+	digest := storage.Digest(data)
 	if digest == entry.Digest {
 		return entry, details, false, nil
 	}
@@ -76,7 +76,7 @@ func ReconcileContext(ctx context.Context, tx reconciler, entry catalog.Entry) (
 	if err := ctx.Err(); err != nil {
 		return entry, kube.Details{}, false, err
 	}
-	if err := tx.Apply([]library.Change{{Entry: updated, Adopt: true}}); err != nil {
+	if err := tx.Apply([]storage.Change{{Entry: updated, Adopt: true}}); err != nil {
 		return entry, kube.Details{}, false, err
 	}
 	return updated, details, true, nil

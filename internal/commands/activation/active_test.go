@@ -12,8 +12,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 const activeYAML = `apiVersion: v1
@@ -34,19 +34,19 @@ contexts:
   context: {cluster: c, user: u}
 `
 
-func activeFixture(t *testing.T) (activation, library.Store, string, string) {
+func activeFixture(t *testing.T) (activation, storage.Store, string, string) {
 	t.Helper()
 	home := t.TempDir()
-	store, err := library.New(filepath.Join(home, "library"))
+	store, err := storage.New(filepath.Join(home, "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	a, b := strings.Repeat("a", 32), strings.Repeat("b", 32)
-	if err := store.InTransaction(func(tx library.Transaction) error {
-		var changes []library.Change
+	if err := store.InTransaction(func(tx storage.Transaction) error {
+		var changes []storage.Change
 		for _, id := range []string{a, b} {
-			entry := catalog.Entry{ID: id, Name: id[:1], Context: "shared", Digest: library.Digest([]byte(activeYAML))}
-			changes = append(changes, library.Change{Entry: entry, Data: []byte(activeYAML)})
+			entry := catalog.Entry{ID: id, Name: id[:1], Context: "shared", Digest: storage.Digest([]byte(activeYAML))}
+			changes = append(changes, storage.Change{Entry: entry, Data: []byte(activeYAML)})
 		}
 		return tx.Apply(changes)
 	}); err != nil {
@@ -72,11 +72,11 @@ func (r waitingReader) ReadActive(ctx context.Context, env string) (kube.Active,
 }
 
 type waitingLibrary struct {
-	library.Store
+	storage.Store
 	wait chan struct{}
 }
 
-func (s waitingLibrary) InTransaction(fn func(library.Transaction) error) error {
+func (s waitingLibrary) InTransaction(fn func(storage.Transaction) error) error {
 	close(s.wait)
 	return s.Store.InTransaction(fn)
 }
@@ -86,13 +86,13 @@ func TestProbeCurrentCanceledBeforeAdoption(t *testing.T) {
 		t.Run(stage, func(t *testing.T) {
 			w, store, id, _ := activeFixture(t)
 			history := catalog.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: kube.Available, Version: "v1.30.0", Outcome: catalog.ProbePassed}
-			if err := store.InTransaction(func(tx library.Transaction) error {
+			if err := store.InTransaction(func(tx storage.Transaction) error {
 				entry, err := managed.Find(tx, id)
 				if err != nil {
 					return err
 				}
 				entry.Probe = history
-				return tx.Apply([]library.Change{{Entry: entry}})
+				return tx.Apply([]storage.Change{{Entry: entry}})
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -149,9 +149,9 @@ func TestProbeCurrentCanceledBeforeAdoption(t *testing.T) {
 			if loaded != (stage == "after-load") {
 				t.Errorf("unexpected loader invocation: loaded=%v", loaded)
 			}
-			if err := store.InTransaction(func(tx library.Transaction) error {
+			if err := store.InTransaction(func(tx storage.Transaction) error {
 				got, err := managed.Find(tx, id)
-				if got.Digest != library.Digest([]byte(activeYAML)) || got.Probe != history {
+				if got.Digest != storage.Digest([]byte(activeYAML)) || got.Probe != history {
 					t.Errorf("canceled probe changed digest or history: %+v", got.Probe)
 				}
 				return err
@@ -180,14 +180,14 @@ type beforeDigestReadStore struct {
 	change func() error
 }
 
-func (s beforeDigestReadStore) InTransaction(run func(library.Transaction) error) error {
-	return s.activationStore.InTransaction(func(tx library.Transaction) error {
+func (s beforeDigestReadStore) InTransaction(run func(storage.Transaction) error) error {
+	return s.activationStore.InTransaction(func(tx storage.Transaction) error {
 		return run(beforeDigestReadTx{tx, s.change})
 	})
 }
 
 type beforeDigestReadTx struct {
-	library.Transaction
+	storage.Transaction
 	change func() error
 }
 
@@ -262,10 +262,10 @@ func TestReadActiveRejectsRetargetedOrigin(t *testing.T) {
 			if err == nil || result.ID != "" || result.Status != "" {
 				t.Fatalf("retargeted origin: id=%q status=%q err=%v", result.ID, result.Status, err)
 			}
-			if err := store.InTransaction(func(tx library.Transaction) error {
+			if err := store.InTransaction(func(tx storage.Transaction) error {
 				entries, err := tx.List()
 				for _, entry := range entries {
-					if entry.Digest != library.Digest([]byte(activeYAML)) || entry.Probe != (catalog.Probe{}) {
+					if entry.Digest != storage.Digest([]byte(activeYAML)) || entry.Probe != (catalog.Probe{}) {
 						t.Errorf("retargeted origin changed %s", entry.Name)
 					}
 				}
@@ -308,7 +308,7 @@ func TestReadActiveBindsOriginalTargetDuringLoad(t *testing.T) {
 }
 
 type failingAdoption struct {
-	library.Transaction
+	storage.Transaction
 	readErr, applyErr error
 }
 
@@ -319,15 +319,15 @@ func (tx failingAdoption) ReadCurrent(entry catalog.Entry) ([]byte, error) {
 	return tx.Transaction.ReadCurrent(entry)
 }
 
-func (tx failingAdoption) Apply([]library.Change) error { return tx.applyErr }
+func (tx failingAdoption) Apply([]storage.Change) error { return tx.applyErr }
 
 type adoptionStore struct {
-	library.Store
+	storage.Store
 	readErr, applyErr error
 }
 
-func (s adoptionStore) InTransaction(fn func(library.Transaction) error) error {
-	return s.Store.InTransaction(func(tx library.Transaction) error {
+func (s adoptionStore) InTransaction(fn func(storage.Transaction) error) error {
+	return s.Store.InTransaction(func(tx storage.Transaction) error {
 		return fn(failingAdoption{tx, s.readErr, s.applyErr})
 	})
 }

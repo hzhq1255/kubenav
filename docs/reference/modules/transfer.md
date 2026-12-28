@@ -1,6 +1,6 @@
 # `internal/commands/transfer`
 
-> 核对基准：2026-12-24 / 0.5.0 V05
+> 核对基准：2026-12-28 / 0.6.0 B1 存储包迁移
 
 显式 `--to` 目标与默认库使用相同的迁移备份能力；归档输入由 `backup` 按 v1 或 v2 验证，恢复后的活动库使用 v3。
 
@@ -22,7 +22,7 @@
 - **输出不覆盖。** 本包只展开路径并调用归档创建；同名输出拒绝、临时文件和硬链接发布由 `internal/backup` 负责。
 - **恢复先校验后询问。** `Restore` 创建私有暂存区，`PrepareRestore` 解包并校验清单、校验和、SQLite 快照及每个受管 kubeconfig；成功后调用 `CheckRestoreTarget`。归档损坏不会进入确认。
 - **确认不持锁。** `confirm` 回调只接收 `RestorePreview{Target, Count, Dependencies}`；在用户确认期间不持有库锁，确认后 `Install` 重新检查目标。
-- **只接受空目标。** 目标非空时在确认前阻断；提交时再次检查，目标在确认期间出现内容则失败。目标库中单独的偏好文件 `config.json` 由 `library` 保留，不计入非空判定。
+- **只接受空目标。** 目标非空时在确认前阻断；提交时再次检查，目标在确认期间出现内容则失败。目标库中单独的偏好文件 `config.json` 由 `storage` 保留，不计入非空判定。
 - **不切换作用域。** 备份不含语言偏好；恢复不修改全局默认、当前 shell 或 `KUBECONFIG`。探测记录随快照恢复，但只是历史。
 - **失败仍给出目标。** 暂存区创建、校验或安装失败时返回目标库根路径，便于界面说明失败位置；临时暂存目录由 `Close` 清理。
 
@@ -52,12 +52,12 @@
 
 - `go test ./internal/commands/transfer -count=1`
 - 覆盖：外部修改后仍可备份、输出已存在、归档损坏、目标非空、确认期间目标变化、目标含偏好文件、取消确认
-- 与归档格式相关的边界在 `internal/backup` 测试中验证；与目标库布局相关的边界在 `internal/library` 测试中验证
+- 与归档格式相关的边界在 `internal/backup` 测试中验证；与目标库布局相关的边界在 `internal/storage` 测试中验证
 
 ## 相关文档
 
 - [架构设计：配置库与外部文件](../../architecture.md#配置库与外部文件)
 - [架构设计：用例与界面](../../architecture.md#用例与界面)
 - [`internal/backup`](backup.md)
-- [`internal/library`](library.md)
+- [`internal/storage`](storage.md)
 - [`internal/managed`](managed.md)

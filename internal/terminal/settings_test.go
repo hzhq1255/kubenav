@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestLibraryRootKeepsExistingPaths(t *testing.T) {
@@ -55,7 +55,7 @@ func TestConcurrentSettingsInitialization(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	path := filepath.Join(root, library.SettingsFilename)
+	path := filepath.Join(root, storage.SettingsFilename)
 	got, err := os.ReadFile(path)
 	if err != nil || string(got) != defaultSettings {
 		t.Fatalf("unexpected default settings: %q, %v", got, err)
@@ -74,7 +74,7 @@ func TestSettingsUseXDGAndKeepExistingFiles(t *testing.T) {
 	env := isolate(t)
 	xdg := filepath.Join(env.home, "preferences")
 	t.Setenv("XDG_CONFIG_HOME", xdg)
-	path := filepath.Join(xdg, "kswitch", library.SettingsFilename)
+	path := filepath.Join(xdg, "kswitch", storage.SettingsFilename)
 	if out := invoke(t, "", "__complete"); out != "" {
 		t.Fatalf("unexpected completions for empty library: %q", out)
 	}
@@ -107,12 +107,12 @@ func TestSettingsUseXDGAndKeepExistingFiles(t *testing.T) {
 
 	for _, malformed := range []string{`{"language":`, `{"language":"fr"}`, `null`} {
 		put(t, path, malformed)
-		if _, err := attempt("", "ls"); err == nil || !strings.Contains(err.Error(), library.SettingsFilename) {
+		if _, err := attempt("", "ls"); err == nil || !strings.Contains(err.Error(), storage.SettingsFilename) {
 			t.Fatalf("missing configuration error: %v", err)
 		}
 		assertUnchanged(malformed)
 	}
-	if _, err := os.Lstat(filepath.Join(env.root, library.SettingsFilename)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(env.root, storage.SettingsFilename)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("KUBENAV_HOME unexpectedly contains preferences: %v", err)
 	}
 }
@@ -121,7 +121,7 @@ func TestSettingsDoNotFollowSymlink(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "original")
 	put(t, target, `{"language":"en"}`)
-	if err := os.Symlink(target, filepath.Join(root, library.SettingsFilename)); err != nil {
+	if err := os.Symlink(target, filepath.Join(root, storage.SettingsFilename)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := loadLanguage(root); err == nil {

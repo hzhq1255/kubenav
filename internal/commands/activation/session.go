@@ -8,18 +8,18 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/clientcmd/api"
 )
 
 type copyStore interface {
-	WithCopies(func(library.Copies) error) error
+	WithCopies(func(storage.Copies) error) error
 }
 
 // SessionCopy 保留创建副本时的显示名称和实际写入的命名空间，空值表示隐式 default。
 type SessionCopy struct {
-	library.Lease
+	storage.Lease
 	Name, Namespace string
 }
 
@@ -48,21 +48,21 @@ func NewRuntime(home string, store interface {
 
 var errConflict = errors.New("session marker and KUBECONFIG do not match; no changes made; exit the session and retry")
 
-func (w activation) bound(tx library.Copies) (library.Lease, []byte, error) {
+func (w activation) bound(tx storage.Copies) (storage.Lease, []byte, error) {
 	l, data, err := tx.ReadCopy(w.marker, w.env)
 	if err != nil || syscall.Kill(l.Owner, 0) != nil {
-		return library.Lease{}, nil, errConflict
+		return storage.Lease{}, nil, errConflict
 	}
 	if l.Edited {
 		if _, err := kube.InspectManaged(data, ""); err != nil {
-			return library.Lease{}, nil, errConflict
+			return storage.Lease{}, nil, errConflict
 		}
 	}
 	return l, data, nil
 }
 
 // 标记可能被启动脚本过滤。已登记的副本不能当作普通外部配置切换全局。
-func (w activation) checkUnmarked(tx library.Copies) error {
+func (w activation) checkUnmarked(tx storage.Copies) error {
 	if w.env == "" {
 		return nil
 	}
@@ -86,7 +86,7 @@ func (w activation) Scope() (string, error) {
 		return "global", nil
 	}
 	var scope string
-	err := w.copies.WithCopies(func(tx library.Copies) error {
+	err := w.copies.WithCopies(func(tx storage.Copies) error {
 		l, _, err := w.bound(tx)
 		scope = l.Scope
 		return err
@@ -145,7 +145,7 @@ func (w activation) Open(scope string, target SwitchTarget, namespace string) (s
 		_, err = w.changeCopy(target, namespace, nil)
 		return session, err
 	}
-	err = w.copies.WithCopies(func(tx library.Copies) error {
+	err = w.copies.WithCopies(func(tx storage.Copies) error {
 		if w.marker != "" {
 			_, _, err := w.bound(tx)
 			if err != nil {
@@ -174,20 +174,20 @@ func (w activation) Open(scope string, target SwitchTarget, namespace string) (s
 }
 
 func (w activation) Attach(l SessionCopy, pid int) error {
-	return w.copies.WithCopies(func(tx library.Copies) error { return tx.SetCopyOwner(l.Lease, pid) })
+	return w.copies.WithCopies(func(tx storage.Copies) error { return tx.SetCopyOwner(l.Lease, pid) })
 }
 
 func (w activation) Close(l SessionCopy) error {
-	return w.copies.WithCopies(func(tx library.Copies) error { return tx.CloseCopy(l.Lease) })
+	return w.copies.WithCopies(func(tx storage.Copies) error { return tx.CloseCopy(l.Lease) })
 }
 
 func (w activation) changeCopy(target SwitchTarget, namespace string, expected *NamespaceTarget) (entry catalog.Entry, err error) {
-	err = w.copies.WithCopies(func(tx library.Copies) error {
+	err = w.copies.WithCopies(func(tx storage.Copies) error {
 		l, data, err := w.bound(tx)
 		if err != nil {
 			return err
 		}
-		if expected != nil && *expected != (NamespaceTarget{l.EntryID, library.Digest(data)}) {
+		if expected != nil && *expected != (NamespaceTarget{l.EntryID, storage.Digest(data)}) {
 			return errNamespaceChanged
 		}
 		base := filepath.Dir(l.Path)

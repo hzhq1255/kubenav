@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestPreviewBatch(t *testing.T) {
@@ -69,23 +69,23 @@ func TestBatchRejectsInvalidChanges(t *testing.T) {
 }
 
 type countedStore struct {
-	library.Store
+	storage.Store
 	transactions, applies, writes int
 }
 
 type countedTransaction struct {
-	library.Transaction
+	storage.Transaction
 	store *countedStore
 }
 
-func (s *countedStore) InTransaction(run func(library.Transaction) error) error {
+func (s *countedStore) InTransaction(run func(storage.Transaction) error) error {
 	s.transactions++
-	return s.Store.InTransaction(func(tx library.Transaction) error {
+	return s.Store.InTransaction(func(tx storage.Transaction) error {
 		return run(countedTransaction{tx, s})
 	})
 }
 
-func (tx countedTransaction) Apply(changes []library.Change) error {
+func (tx countedTransaction) Apply(changes []storage.Change) error {
 	tx.store.applies++
 	tx.store.writes += len(changes)
 	return tx.Transaction.Apply(changes)
@@ -111,8 +111,8 @@ func TestEditBatchTransaction(t *testing.T) {
 			if scenario == "refresh" {
 				b.Group, b.Tags = "old", []string{"keep"}
 			}
-			if err := store.InTransaction(func(tx library.Transaction) error {
-				return tx.Apply([]library.Change{{Entry: b, Data: []byte(catalogConfig)}})
+			if err := store.InTransaction(func(tx storage.Transaction) error {
+				return tx.Apply([]storage.Change{{Entry: b, Data: []byte(catalogConfig)}})
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -126,10 +126,10 @@ func TestEditBatchTransaction(t *testing.T) {
 			switch scenario {
 			case "refresh":
 				data = strings.Replace(catalogConfig, "default", "next", 1)
-				a.Digest = library.Digest([]byte(data))
+				a.Digest = storage.Digest([]byte(data))
 				a.Probe = catalog.Probe{Time: time.Unix(1000, 0).UTC(), Status: "available", Version: "v1", Outcome: catalog.ProbePassed}
-				if err := store.InTransaction(func(tx library.Transaction) error {
-					return tx.Apply([]library.Change{{Entry: a, Data: []byte(data)}})
+				if err := store.InTransaction(func(tx storage.Transaction) error {
+					return tx.Apply([]storage.Change{{Entry: a, Data: []byte(data)}})
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -141,8 +141,8 @@ func TestEditBatchTransaction(t *testing.T) {
 				}
 				b.SetMetadata(m)
 			case "delete":
-				if err := store.InTransaction(func(tx library.Transaction) error {
-					return tx.Apply([]library.Change{{Entry: b, Delete: true}})
+				if err := store.InTransaction(func(tx storage.Transaction) error {
+					return tx.Apply([]storage.Change{{Entry: b, Delete: true}})
 				}); err != nil {
 					t.Fatal(err)
 				}

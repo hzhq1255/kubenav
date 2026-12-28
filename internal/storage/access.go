@@ -1,4 +1,4 @@
-package library
+package storage
 
 import "github.com/hzhq1255/kubenav/internal/catalog"
 

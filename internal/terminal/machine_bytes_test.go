@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestShortcutEnvironmentProtocol(t *testing.T) {
@@ -46,7 +46,7 @@ func TestV011MachineOutputBytes(t *testing.T) {
 	t.Setenv("_KSWITCH_ZSH_WRAPPER", "")
 	root := filepath.Join(env.home, "library space\n第二行")
 	t.Setenv("KUBENAV_HOME", root)
-	store, err := library.New(root)
+	store, err := storage.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}

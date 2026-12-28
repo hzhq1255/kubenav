@@ -10,8 +10,8 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 // Namespace 提供当前生效受管条目的命名空间候选和切换。
@@ -110,13 +110,13 @@ func (w activation) activeManaged(env string) (kube.Active, NamespaceTarget, err
 	if w.marker != "" {
 		var active kube.Active
 		var target NamespaceTarget
-		err := w.copies.WithCopies(func(tx library.Copies) error {
+		err := w.copies.WithCopies(func(tx storage.Copies) error {
 			l, data, err := w.bound(tx)
 			if err != nil {
 				return err
 			}
 			// 来源、摘要和在线请求配置必须来自同一次读取，不能重新打开路径。
-			target = NamespaceTarget{l.EntryID, library.Digest(data)}
+			target = NamespaceTarget{l.EntryID, storage.Digest(data)}
 			active.Config, active.Details, err = kube.ParseManaged(data, "")
 			if err == nil {
 				resolveCopyPaths(active.Config, filepath.Dir(l.Path))
@@ -144,7 +144,7 @@ func (w activation) offlineCandidates(current string) ([]string, error) {
 	if current != "" {
 		offline[current] = struct{}{}
 	}
-	err := w.store.InTransaction(func(tx library.Transaction) error {
+	err := w.store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
@@ -203,7 +203,7 @@ func (w activation) switchNamespace(env, namespace string, expected *NamespaceTa
 		return NamespaceChange{Name: entry.Name, ID: entry.ID, Namespace: namespace}, err
 	}
 	err = w.defaultLock(func() error {
-		return w.store.InTransaction(func(tx library.Transaction) error {
+		return w.store.InTransaction(func(tx storage.Transaction) error {
 			origins := w.managedOrigins(env)
 			active, err := w.loader.CurrentBound(w.defaultPath(), env, origins)
 			if err != nil {
@@ -235,9 +235,9 @@ func (w activation) switchNamespace(env, namespace string, expected *NamespaceTa
 				return errors.New("cannot serialize managed kubeconfig")
 			}
 			probe := fresh.Probe
-			fresh.ReplaceConfig(library.Digest(updated))
+			fresh.ReplaceConfig(storage.Digest(updated))
 			fresh.Probe = probe
-			if err := tx.Apply([]library.Change{{Entry: fresh, Data: updated}}); err != nil {
+			if err := tx.Apply([]storage.Change{{Entry: fresh, Data: updated}}); err != nil {
 				return err
 			}
 			change = NamespaceChange{Name: fresh.Name, ID: fresh.ID, Namespace: namespace}

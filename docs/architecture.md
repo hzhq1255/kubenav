@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-24 / 0.5.0 发布准备
+> 核对基准：2026-12-28 / 0.6.0 B1 存储包迁移
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -25,17 +25,17 @@ flowchart TB
     terminal --> commands["commands：按命令职责组织的用例"]
     commands --> catalog["catalog：纯目录规则"]
     commands --> managed["managed：受管条目读取与校验"]
-    commands --> library["library：库锁与事务"]
+    commands --> storage["storage：库锁与事务"]
     commands --> kube["kube：配置解析与探测"]
     commands --> backup["backup：版本化归档"]
     commands --> localfs["localfs：文件系统操作"]
     managed --> kube
-    library --> catalog
-    backup --> library
+    storage --> catalog
+    backup --> storage
     backup --> kube
 
     sources["本地及旧版 kubeconfig / SSH"] -. 导入 .-> commands
-    library -. 一致性读写 .-> store["SQLite 与私有 YAML"]
+    storage -. 一致性读写 .-> store["SQLite 与私有 YAML"]
     terminal -. 读写语言偏好 .-> settings["config.json：不随库备份"]
     backup -. 归档读写 .-> archive["备份文件"]
     kube -. 探测 .-> api["Kubernetes API"]
@@ -53,7 +53,7 @@ flowchart TB
 | `internal/commands` | 命令用例与结构化结果 | 按下表分组；不解析 shell 参数，不反向依赖终端 |
 | `internal/catalog` | 条目、管理信息、来源、搜索规则和导入冲突判定 | 只依赖标准库；规则由传入的数据决定，无文件、数据库、网络和界面依赖 |
 | `internal/managed` | 按 ID 读条目、核对受管 YAML、接管合法外改 | 复用库事务和 kubeconfig 校验；接管时更新目录摘要、重置探测整体结论，不重写 YAML，没有自己的命令 |
-| `internal/library` | SQLite、私有 YAML、库锁、摘要校验、快照清单及事务恢复 | 活动库布局和发布由这里独占；恢复提交在锁内复核目标并保留共存的偏好文件 |
+| `internal/storage` | SQLite、私有 YAML、库锁、摘要校验、快照清单及事务恢复 | 活动库布局和发布由这里独占；恢复提交在锁内复核目标并保留共存的偏好文件 |
 | `internal/kube` | kubeconfig 解析、拆分、合并、引用校验和 Kubernetes API 探测 | 集中处理 Kubernetes 格式和探测协议；不感知配置库 |
 | `internal/backup` | 版本化归档格式、归档成员及校验 | 定义 v1、v2 归档成员名和限额，消费库快照、准备恢复内容；不决定活动库布局和安装方式 |
 | `internal/localfs` | 文件系统基础操作，例如目录同步 | 不依赖任何业务包 |
@@ -63,16 +63,16 @@ flowchart TB
 | 命令 | 用例包 | 同包原因 |
 | --- | --- | --- |
 | `use`、`shell`、`run`、`current`、`rm` | `commands/activation` | 管理作用域和副本生命周期；删除提交在锁内复核引用。进程标准流与退出状态由终端适配 |
-| `path` | `library`、`catalog` | 只读目录，精确定位；无目标直接输出进程配置入口 |
+| `path` | `storage`、`catalog` | 只读目录，精确定位；无目标直接输出进程配置入口 |
 | `ls`、`show`、`edit` | `commands/directory` | 共享目录读模型、候选筛选和按 ID 的管理信息更新 |
-| `repair`、TUI 损坏条目修复 | `commands/importconfig` | 复用本地来源和 context 校验；`library` 复核原件、保存救援副本并提交事务 |
+| `repair`、TUI 损坏条目修复 | `commands/importconfig` | 复用本地来源和 context 校验；`storage` 复核原件、保存救援副本并提交事务 |
 | `import`、TUI 来源刷新 | `commands/importconfig` | 共享来源读取、转换和提交；刷新按稳定 ID 绑定目标 |
 | `probe` | `commands/probe` | 负责读取配置、执行探测、取消和历史结果保存 |
 | `backup`、`restore` | `commands/transfer` | 共享整库快照、归档和恢复确认边界 |
 
 `tui`、帮助和 `__complete` 是终端入口，不另建业务包。`terminal/wiring.go` 按能力组装接口，不再有一个合并全部业务的 `workspace`。探测通过自己定义的生效配置读取接口复用 `activation`，两个包不直接互相 import。导入草稿、写入计划和存储会话也通过接口使用；数据和纯规则不为此再套接口。
 
-子命令不是划包的硬要求。`catalog`、`managed`、`library` 和 `kube` 都有独立职责或多个调用方，不需要造同名命令。仅给导入使用的 SSH 读取则和导入实现放在一起。
+子命令不是划包的硬要求。`catalog`、`managed`、`storage` 和 `kube` 都有独立职责或多个调用方，不需要造同名命令。仅给导入使用的 SSH 读取则和导入实现放在一起。
 
 ## 用例与界面
 
@@ -88,7 +88,7 @@ flowchart TB
 | --- | --- | --- |
 | 新增 kubeconfig 来源 | 在 `commands/importconfig` 接入来源识别、读取和引用解析，复用生成单 context、预览与提交的流程；界面补对应输入 | 先定义可持久化的来源标识和刷新匹配规则；同步核对 CLI、TUI（含来源刷新）和 zsh 补全；传输方式变化不应单独推动库格式升级 |
 | 新增查询字段或展示方式 | 对应的用例包提供必要的结构化数据，界面决定字段顺序、选项和本地化 | 只改展示时不改搜索、来源识别或持久化；现有命令与 zsh 输出不随新增视图改变 |
-| 新增会写库的操作，例如受管配置修复 | 在职责相近的用例包开发，或在有独立边界时新增包；写入沿用 `library` 的事务 | 保护原数据，提交时复核，保持 ID、文件路径和其他操作的一致性；CLI/TUI 不各自实现写入 |
+| 新增会写库的操作，例如受管配置修复 | 在职责相近的用例包开发，或在有独立边界时新增包；写入沿用 `storage` 的事务 | 保护原数据，提交时复核，保持 ID、文件路径和其他操作的一致性；CLI/TUI 不各自实现写入 |
 | 增加同进程界面 | 依赖相应的用例接口，界面负责输入、取消和结果展示 | `internal` 不是公开 Go SDK。若以后需要跨进程集成，再单独定义和验证协议 |
 
 现有本地、旧版批量和 SSH 来源已共用导入流程，没必要提前做插件注册机制。新增实现如果只需一处分派，继续使用既有结构；实际出现独立调用方或重复规则时，再提取职责。可替换数据库、可动态加载来源和跨进程界面均不是当前承诺。
@@ -96,8 +96,8 @@ flowchart TB
 ## 配置库与外部文件
 
 - 库内以稳定 ID 标识条目。同名 context、同名显示名称或同一 API 地址都不能作为唯一键。重复导入和按来源、context 刷新由目录规则判定；刷新保留 ID、路径和管理信息，清除不再代表新配置的探测记录。
-- SQLite 存目录记录和摘要，不存凭据正文。每个条目的凭据正文在 `configs/<id>.yaml`，文件权限为 `0600`。管理信息更新只提交数据库变更；更换凭据时通过 `library` 一起更新文件、摘要及目录记录。
-- 库锁协调 KubeNav 进程；SQLite 和 YAML 的跨资源写入走同一套可恢复事务。不直接绕过 `library` 修改受管文件。需要同时持有全局默认锁和库锁时，先取全局默认锁。
+- SQLite 存目录记录和摘要，不存凭据正文。每个条目的凭据正文在 `configs/<id>.yaml`，文件权限为 `0600`。管理信息更新只提交数据库变更；更换凭据时通过 `storage` 一起更新文件、摘要及目录记录。
+- 库锁协调 KubeNav 进程；SQLite 和 YAML 的跨资源写入走同一套可恢复事务。不直接绕过 `storage` 修改受管文件。需要同时持有全局默认锁和库锁时，先取全局默认锁。
 - `ls` 通过 `managed.InspectCurrent` 校验磁盘上的单 context 和引用，不接管外改、不更新目录摘要。切换、指定条目探测和整库归档会接管合法外改；`current` 查询实际生效环境，能认领时同步目录摘要。
 - 原始本地 kubeconfig、远端文件和旧版 `config-*` 是导入来源，导入不改写它们。外部工具可能通过全局软链或 `KUBECONFIG` 改写受管 YAML。接管时更新目录摘要，保留上次探测时间、服务状态和版本，将整体结论重置为未知；校验失败时拒绝接管。
 - 整库备份使用同一时点的 SQLite 与 YAML，保留版本和完整性校验。恢复先校验后发布，只接受空目标，保留条目 ID；备份不含语言偏好，也不会接管默认入口或当前 shell。备份包含凭据，输出权限为 `0600`。
@@ -121,7 +121,7 @@ flowchart TB
 ## 活动库迁移与备份适配
 
 1. **独立版本化。** 程序版本、活动库 Schema 和备份格式分别演进。打开活动库时按数据库版本判断，读取备份时按归档清单版本判断，不从程序版本推断格式。
-2. **活动库增量迁移，备份按版本适配。** `library` 负责按顺序迁移活动库、校验和生成 SQLite 快照、发布恢复结果。`backup` 负责归档版本识别和格式适配。各版本适配器通过统一的逻辑快照交换条目及其受管配置，不为每对版本编写转换器。读取旧格式与导出旧格式分别定义和验证；遇到未知版本或无法无损导出的数据，明确报错。
+2. **活动库增量迁移，备份按版本适配。** `storage` 负责按顺序迁移活动库、校验和生成 SQLite 快照、发布恢复结果。`backup` 负责归档版本识别和格式适配。各版本适配器通过统一的逻辑快照交换条目及其受管配置，不为每对版本编写转换器。读取旧格式与导出旧格式分别定义和验证；遇到未知版本或无法无损导出的数据，明确报错。
 3. **只备份可迁移的持久化业务数据。** 逻辑快照保留同一时点的条目 ID、元数据、摘要和受管 YAML，排除运行时会话、临时副本、进程及锁状态。恢复不重建会话。归档格式所需的内部结构由对应版本规则决定，不直接继承活动库的全部内容。
 
 ## 兼容契约

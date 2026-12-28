@@ -10,19 +10,19 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestImportPlanRejectsAStalePreviewWithoutWriting(t *testing.T) {
 	home := t.TempDir()
-	store, err := library.New(filepath.Join(home, "library"))
+	store, err := storage.New(filepath.Join(home, "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	importer := importconfig.New(home, store, activation.NewRuntime(home, store, "", ""))
 	entries := func() ([]catalog.Entry, error) {
 		var entries []catalog.Entry
-		err := store.InTransaction(func(tx library.Transaction) error {
+		err := store.InTransaction(func(tx storage.Transaction) error {
 			var err error
 			entries, err = tx.List()
 			return err
@@ -97,7 +97,7 @@ contexts:
 
 func TestRefreshAdoptsExternalEdit(t *testing.T) {
 	home := t.TempDir()
-	store, err := library.New(filepath.Join(home, "library"))
+	store, err := storage.New(filepath.Join(home, "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ contexts:
 	}
 
 	var original catalog.Entry
-	if err := store.InTransaction(func(tx library.Transaction) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
@@ -163,7 +163,7 @@ contexts:
 	if diff := refresh.Items()[0].Refresh; diff.Before.Namespace != "team-a" || diff.After.Namespace != "default" || diff.After.NamespaceImplicit {
 		t.Fatal("刷新未使用磁盘当前命名空间与来源的显式 default")
 	}
-	if err := store.InTransaction(func(tx library.Transaction) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil || len(entries) != 1 || entries[0].Digest != original.Digest {
 			t.Fatal("预览提前接管了外部修改")
@@ -175,7 +175,7 @@ contexts:
 	if _, err := refresh.Commit(); err != nil {
 		t.Fatalf("refresh commit: %v", err)
 	}
-	if err := store.InTransaction(func(tx library.Transaction) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err

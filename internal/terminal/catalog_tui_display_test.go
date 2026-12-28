@@ -8,7 +8,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/directory"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
@@ -21,14 +21,14 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 		"很长的名称集群共享前缀测试节点-01", "很长的名称集群共享前缀测试节点-02",
 		"重复条目", "重复条目",
 	}
-	var changes []library.Change
+	var changes []storage.Change
 	for i, name := range names {
-		changes = append(changes, library.Change{Entry: catalog.Entry{
-			ID: fmt.Sprintf("%032x", i+1), Digest: library.Digest(data), Context: "shared",
+		changes = append(changes, storage.Change{Entry: catalog.Entry{
+			ID: fmt.Sprintf("%032x", i+1), Digest: storage.Digest(data), Context: "shared",
 			Name: name, Group: "platform", Tags: []string{"core", "prod"},
 		}, Data: data})
 	}
-	if err := env.store.With(func(tx *library.Session) error { return tx.Apply(changes) }); err != nil {
+	if err := env.store.With(func(tx *storage.Session) error { return tx.Apply(changes) }); err != nil {
 		t.Fatal(err)
 	}
 	d, quit := startTestUI(t, testApp(env, simplifiedChinese))

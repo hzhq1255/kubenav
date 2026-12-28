@@ -11,16 +11,16 @@ import (
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
-	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestRestoreRechecksDestinationAfterConfirmation(t *testing.T) {
 	dir := t.TempDir()
-	source, err := library.New(filepath.Join(dir, "source"))
+	source, err := storage.New(filepath.Join(dir, "source"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := library.New(filepath.Join(dir, "target"))
+	target, err := storage.New(filepath.Join(dir, "target"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,18 +66,18 @@ func TestRestoreRechecksDestinationAfterConfirmation(t *testing.T) {
 
 func TestRestorePreservesPreferencesCreatedDuringConfirmation(t *testing.T) {
 	dir := t.TempDir()
-	source, err := library.New(filepath.Join(dir, "source"))
+	source, err := storage.New(filepath.Join(dir, "source"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	config := []byte("apiVersion: v1\nkind: Config\ncurrent-context: demo\nclusters:\n- name: demo\n  cluster: {server: https://demo.invalid}\ncontexts:\n- name: demo\n  context: {cluster: demo}\n")
-	entry := catalog.Entry{ID: strings.Repeat("a", 32), Name: "demo", Context: "demo", Digest: library.Digest(config)}
-	if err := source.InTransaction(func(tx library.Transaction) error {
-		return tx.Apply([]library.Change{{Entry: entry, Data: config}})
+	entry := catalog.Entry{ID: strings.Repeat("a", 32), Name: "demo", Context: "demo", Digest: storage.Digest(config)}
+	if err := source.InTransaction(func(tx storage.Transaction) error {
+		return tx.Apply([]storage.Change{{Entry: entry, Data: config}})
 	}); err != nil {
 		t.Fatal(err)
 	}
-	target, err := library.New(filepath.Join(dir, "target"))
+	target, err := storage.New(filepath.Join(dir, "target"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestRestorePreservesPreferencesCreatedDuringConfirmation(t *testing.T) {
 	if err := backup.New().Create(source, input); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(target.Root, library.SettingsFilename)
+	path := filepath.Join(target.Root, storage.SettingsFilename)
 	const preferences = "{\"language\":\"en\",\"custom\":true}\n"
 	if _, err := transfer.New(dir, target).Restore(input, "", func(transfer.RestorePreview) error {
 		if err := os.Mkdir(target.Root, 0700); err != nil {

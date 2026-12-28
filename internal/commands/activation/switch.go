@@ -9,9 +9,9 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/localfs"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 // ErrEntryMissing 表示切换时所选 ID 已不在配置库中。
@@ -32,7 +32,7 @@ type Environment interface {
 type activationStore interface {
 	Path(string) string
 	IDForPath(string) string
-	InTransaction(func(library.Transaction) error) error
+	InTransaction(func(storage.Transaction) error) error
 }
 
 func New(home string, store activationStore) Environment { return newActivation(home, store) }
@@ -57,7 +57,7 @@ type activation struct {
 	defaultConfig, guard string
 }
 
-func validatedEntry(ctx context.Context, tx library.Transaction, id string) (catalog.Entry, kube.Details, bool, error) {
+func validatedEntry(ctx context.Context, tx storage.Transaction, id string) (catalog.Entry, kube.Details, bool, error) {
 	entry, err := managed.Find(tx, id)
 	if err != nil {
 		return catalog.Entry{}, kube.Details{}, false, err
@@ -70,7 +70,7 @@ func (w activation) PrepareSwitch(target SwitchTarget) (adopted bool, err error)
 	if scope, err := w.Scope(); err != nil || scope != "global" {
 		return false, err
 	}
-	err = w.store.InTransaction(func(tx library.Transaction) error {
+	err = w.store.InTransaction(func(tx storage.Transaction) error {
 		_, adopted, err = target.validate(tx)
 		return err
 	})
@@ -93,7 +93,7 @@ func ViewedTarget(id, name, digest string) SwitchTarget {
 	return SwitchTarget{ID: id, name: name, digest: digest, viewed: true}
 }
 
-func (t SwitchTarget) validate(tx library.Transaction) (SwitchResult, bool, error) {
+func (t SwitchTarget) validate(tx storage.Transaction) (SwitchResult, bool, error) {
 	entry, details, adopted, err := validatedEntry(context.Background(), tx, t.ID)
 	if err == nil && t.viewed && (entry.Name != t.name || entry.Digest != t.digest) {
 		return SwitchResult{}, adopted, errors.New("switch target changed; select it again")
@@ -107,7 +107,7 @@ func (w activation) SwitchDefault(target SwitchTarget) (entry SwitchResult, err 
 		return entry, err
 	}
 	err = w.defaultLock(func() error {
-		commit := func(tx library.Transaction) error {
+		commit := func(tx storage.Transaction) error {
 			entry, _, err = target.validate(tx)
 			if err != nil {
 				return err
@@ -115,7 +115,7 @@ func (w activation) SwitchDefault(target SwitchTarget) (entry SwitchResult, err 
 			return replaceDefault(w.defaultPath(), w.store.Path(target.ID))
 		}
 		if w.env != "" && w.copies != nil {
-			return w.copies.WithCopies(func(tx library.Copies) error {
+			return w.copies.WithCopies(func(tx storage.Copies) error {
 				if err := w.checkUnmarked(tx); err != nil {
 					return err
 				}
@@ -149,7 +149,7 @@ func replaceDefault(path, target string) error {
 	if samePath(path, target) {
 		return syncDefault(path)
 	}
-	id, err := library.NewID()
+	id, err := storage.NewID()
 	if err != nil {
 		return err
 	}
@@ -311,7 +311,7 @@ func (w activation) effective(ctx context.Context, env string, mode effectiveMod
 			globalID = w.DefaultID()
 		}
 		origins := w.managedOrigins(env)
-		read := func(tx library.Transaction, copyID string) error {
+		read := func(tx storage.Transaction, copyID string) error {
 			state.active, err = w.loader.CurrentBound(w.defaultPath(), env, origins)
 			if err != nil {
 				return err
@@ -348,7 +348,7 @@ func (w activation) effective(ctx context.Context, env string, mode effectiveMod
 			return nil
 		}
 		if w.marker != "" && env == w.env {
-			return w.copies.WithCopies(func(tx library.Copies) error {
+			return w.copies.WithCopies(func(tx storage.Copies) error {
 				if err := ctx.Err(); err != nil {
 					return err
 				}
@@ -365,7 +365,7 @@ func (w activation) effective(ctx context.Context, env string, mode effectiveMod
 			state.entryErr = errNotManaged
 			return err
 		}
-		return w.store.InTransaction(func(tx library.Transaction) error {
+		return w.store.InTransaction(func(tx storage.Transaction) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -392,7 +392,7 @@ func (w activation) managedOrigins(env string) map[string]string {
 
 var errNotManaged = errors.New("current kubeconfig is not a managed entry; switch to a managed entry first")
 
-func (w activation) activeEntry(ctx context.Context, tx library.Transaction, active kube.Active, origins map[string]string) (*catalog.Entry, error) {
+func (w activation) activeEntry(ctx context.Context, tx storage.Transaction, active kube.Active, origins map[string]string) (*catalog.Entry, error) {
 	if len(active.Origins) == 0 {
 		return nil, errNotManaged
 	}
@@ -467,5 +467,5 @@ func (w activation) defaultPath() string { return w.defaultConfig }
 
 func (w activation) defaultLock(fn func() error) error {
 	// 全局锁不使用库锁的 .lock 后缀，避免路径重合。
-	return library.Lock(w.guard, fn)
+	return storage.Lock(w.guard, fn)
 }

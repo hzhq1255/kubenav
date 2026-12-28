@@ -14,8 +14,8 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 type staticProber struct {
@@ -65,33 +65,33 @@ contexts:
   context: {cluster: c, user: u, namespace: default}
 `
 
-func probeFixture(t *testing.T) (library.Store, catalog.Entry) {
+func probeFixture(t *testing.T) (storage.Store, catalog.Entry) {
 	t.Helper()
 	return probeFixtureWithConfig(t, contents)
 }
 
-func probeFixtureWithConfig(t *testing.T, data string) (library.Store, catalog.Entry) {
+func probeFixtureWithConfig(t *testing.T, data string) (storage.Store, catalog.Entry) {
 	t.Helper()
-	store, err := library.New(filepath.Join(t.TempDir(), "library"))
+	store, err := storage.New(filepath.Join(t.TempDir(), "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	entry := catalog.Entry{
 		ID: strings.Repeat("b", 32), Name: "alpha", Context: "ctx-a",
-		Digest: library.Digest([]byte(data)),
+		Digest: storage.Digest([]byte(data)),
 	}
-	if err := store.With(func(tx *library.Session) error {
-		return tx.Apply([]library.Change{{Entry: entry, Data: []byte(data)}})
+	if err := store.With(func(tx *storage.Session) error {
+		return tx.Apply([]storage.Change{{Entry: entry, Data: []byte(data)}})
 	}); err != nil {
 		t.Fatal(err)
 	}
 	return store, entry
 }
 
-func readEntry(t *testing.T, store library.Store, id string) catalog.Entry {
+func readEntry(t *testing.T, store storage.Store, id string) catalog.Entry {
 	t.Helper()
 	var entry catalog.Entry
-	if err := store.InTransaction(func(tx library.Transaction) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		var err error
 		entry, err = managed.Find(tx, id)
 		return err
@@ -173,7 +173,7 @@ func TestProbeAdoptsExternalEdit(t *testing.T) {
 		t.Fatalf("probe = %+v, %v; want available", result, err)
 	}
 	saved := readEntry(t, store, entry.ID)
-	if saved.Digest != library.Digest([]byte(edited)) || saved.Probe.Status != kube.Available || saved.Probe.Outcome != catalog.ProbePassed {
+	if saved.Digest != storage.Digest([]byte(edited)) || saved.Probe.Status != kube.Available || saved.Probe.Outcome != catalog.ProbePassed {
 		t.Fatalf("probe 接管/保存失败: digest=%s probe=%+v", saved.Digest, saved.Probe)
 	}
 }
@@ -215,7 +215,7 @@ func TestProbeKeepsResultWhenDiskChangesDuringRequest(t *testing.T) {
 }
 
 type cancelOnRead struct {
-	library.Transaction
+	storage.Transaction
 	cancel context.CancelFunc
 }
 
@@ -226,12 +226,12 @@ func (tx cancelOnRead) Read(entry catalog.Entry) ([]byte, error) {
 }
 
 type cancelBeforePublish struct {
-	library.Store
+	storage.Store
 	cancel context.CancelFunc
 }
 
-func (s cancelBeforePublish) InTransaction(fn func(library.Transaction) error) error {
-	return s.Store.InTransaction(func(tx library.Transaction) error {
+func (s cancelBeforePublish) InTransaction(fn func(storage.Transaction) error) error {
+	return s.Store.InTransaction(func(tx storage.Transaction) error {
 		return fn(cancelOnRead{tx, s.cancel})
 	})
 }

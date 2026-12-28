@@ -8,8 +8,8 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 // Directory 集中列表、详情与管理信息编辑使用的目录操作。
@@ -24,7 +24,7 @@ type Directory interface {
 
 type entryStore interface {
 	Path(string) string
-	InTransaction(func(library.Transaction) error) error
+	InTransaction(func(storage.Transaction) error) error
 }
 
 type directory struct{ store entryStore }
@@ -71,7 +71,7 @@ func (item Item) Availability(now time.Time) catalog.ProbeOutcome {
 func (w directory) ConfigPath(id string) string { return w.store.Path(id) }
 
 func (w directory) Entries() (entries []catalog.Entry, err error) {
-	err = w.store.InTransaction(func(tx library.Transaction) error {
+	err = w.store.InTransaction(func(tx storage.Transaction) error {
 		entries, err = tx.List()
 		return err
 	})
@@ -79,7 +79,7 @@ func (w directory) Entries() (entries []catalog.Entry, err error) {
 }
 
 func (w directory) Catalog() (items []Item, err error) {
-	err = w.store.InTransaction(func(tx library.Transaction) error {
+	err = w.store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
@@ -96,7 +96,7 @@ func (w directory) Catalog() (items []Item, err error) {
 }
 
 func (w directory) Item(id string) (item Item, err error) {
-	err = w.store.InTransaction(func(tx library.Transaction) error {
+	err = w.store.InTransaction(func(tx storage.Transaction) error {
 		entry, err := managed.Find(tx, id)
 		if err != nil {
 			return err
@@ -107,7 +107,7 @@ func (w directory) Item(id string) (item Item, err error) {
 	return item, err
 }
 
-func describeEntry(tx library.Transaction, entry catalog.Entry) Item {
+func describeEntry(tx storage.Transaction, entry catalog.Entry) Item {
 	details, digest, problem := managed.InspectCurrent(tx, entry)
 	return Item{
 		ViewedDigest: digest,
