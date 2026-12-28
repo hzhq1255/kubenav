@@ -8,6 +8,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
@@ -62,7 +63,7 @@ func (u *terminalUI) editChecked() {
 	}
 	hidden, _ := u.checkedOutsideView()
 	u.batchEditForm(originals, func(changes []environment.MetadataChange, formErr error) {
-		if errors.Is(formErr, errCancelled) {
+		if errors.Is(formErr, interaction.ErrCancelled) {
 			u.showCancelled()
 			return
 		}
@@ -110,7 +111,7 @@ func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environm
 				done(nil, err)
 				return
 			}
-			edit.RemoveTags = parseTags(remove)
+			edit.RemoveTags = interaction.ParseTags(remove)
 			changes, err := environment.PreviewBatch(originals, edit)
 			if errors.Is(err, environment.ErrTagConflict) {
 				// 仅回到冲突字段，保留其他字段和当前输入。
@@ -126,7 +127,7 @@ func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environm
 				done(nil, err)
 				return
 			}
-			edit.AddTags = parseTags(add)
+			edit.AddTags = interaction.ParseTags(add)
 			askRemove("", presentation.Note{Text: tr("Separate tags with commas. Leave blank to remove none."), Role: presentation.Plain})
 		})
 	}
@@ -172,14 +173,14 @@ func batchEditDocument(lang locale.Language, changes []environment.MetadataChang
 	changed := 0
 	for _, change := range changes {
 		original := change.Original
-		fields := []detailField{field("ID", original.ID), field("Context", original.Context)}
+		fields := []interaction.DetailField{interaction.Field("ID", original.ID), interaction.Field("Context", original.Context)}
 		updated := original
 		updated.SetMetadata(change.Updated)
 		if original.SameMetadata(updated) {
-			fields = append(fields, field("Changes", lang.Text("None")))
+			fields = append(fields, interaction.Field("Changes", lang.Text("None")))
 		} else {
 			changed++
-			fields = append(fields, metadataChanges(lang, "—", original.Metadata(), change.Updated)...)
+			fields = append(fields, interaction.MetadataChanges(lang, "—", original.Metadata(), change.Updated)...)
 		}
 		doc = append(doc, tuiSection{title: orDash(original.Name), fields: fields})
 	}

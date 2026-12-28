@@ -12,6 +12,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -59,7 +60,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	damaged[len(damaged)-7] ^= 0xff // 破坏 tar 条目之后的 gzip CRC 尾部。
 	put(t, corrupt, string(damaged))
 	cancelled := filepath.Join(env.home, "cancelled")
-	if out, err := attempt("n\n", "restore", "--to", cancelled, bundle); !errors.Is(err, errCancelled) ||
+	if out, err := attempt("n\n", "restore", "--to", cancelled, bundle); !errors.Is(err, interaction.ErrCancelled) ||
 		!strings.Contains(out, "Entries: 1") {
 		t.Fatalf("restore cancellation: %v\n%s", err, out)
 	}
@@ -102,7 +103,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 				}
 			case "settings-only":
 				put(t, settingsPath, preferences)
-				if _, err := attempt("n\n", "restore", "--to", root, bundle); !errors.Is(err, errCancelled) {
+				if _, err := attempt("n\n", "restore", "--to", root, bundle); !errors.Is(err, interaction.ErrCancelled) {
 					t.Fatalf("restore to settings-only target did not allow cancellation: %v", err)
 				}
 				if items, err := os.ReadDir(root); err != nil || len(items) != 1 {

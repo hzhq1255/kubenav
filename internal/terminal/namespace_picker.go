@@ -11,6 +11,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
@@ -117,7 +118,7 @@ func (a app) chooseNamespaceOnScreen(screen tcell.Screen, names []string, active
 		return "", fmt.Errorf("terminal selection failed: %w", err)
 	}
 	if selected == "" {
-		return "", errCancelled
+		return "", interaction.ErrCancelled
 	}
 	return selected, nil
 }
@@ -253,7 +254,7 @@ func (v *namespacePicker) Draw(screen tcell.Screen) {
 		}
 		name := v.visible[row]
 		if width > selectorMarkerX {
-			printSelectorCell(screen, currentMark(name, v.active), markStyle, x+selectorMarkerX, y, 1)
+			printSelectorCell(screen, interaction.CurrentMark(name, v.active), markStyle, x+selectorMarkerX, y, 1)
 		}
 		printSelectorCell(screen, presentation.Display(name), nameStyle, x+selectorNameX, y, width-selectorNameX)
 	}

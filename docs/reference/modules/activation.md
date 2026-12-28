@@ -1,6 +1,6 @@
 # `internal/activation`
 
-> 核对基准：2026-12-28 / 0.6.0 B5 探测与连接
+> 核对基准：2026-12-28 / 0.6.0 C1e 共用交互
 
 生效环境、全局/会话切换、安全删除和命名空间切换。`use`、`current`、`rm` 和 `ns` 共用这里的环境读取、引用保护和写入锁。
 
@@ -31,7 +31,7 @@
 - **删除预览脱敏。** `PlanRemoval` 用 `kube.ServerOrigin` 提取 API 来源，CLI 和 TUI 都不接收 API 路径。
 - **取消优先。** `CandidatesContext` 在调用方取消或超时时返回 `ctx.Err()`，不用离线候选掩盖取消；只有列表请求自身失败且上下文仍有效时才回退。
 - **错误不带凭据。** 只返回固定分类和可操作原因；不返回 kubeconfig 正文、token 或下游原始响应。
-- **视图数据在终端层。** `Current` 和 `RemovalPreview` 是稳定数据；`currentDetailFields`、删除预览的字段顺序和文案由 `internal/terminal` 生成，本包不返回 `detailField` 或 TUI 文档。
+- **视图数据在终端层。** `Current` 和 `RemovalPreview` 是稳定数据。[interaction](interaction.md) 组织当前环境的详情字段，CLI 和全屏界面分别排版删除预览。
 
 ## 接口
 

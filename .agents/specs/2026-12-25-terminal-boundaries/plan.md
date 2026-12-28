@@ -44,6 +44,7 @@ internal/
 │   ├── import/  repair/  probe/  backup/  restore/
 │   └── tui/                        TTY 检查与全屏启动入口
 ├── tui/                            全屏事件、视图、任务与状态
+├── interaction/                    两端共用的业务字段、诊断和交互回调
 ├── presentation/                   CLI 与全屏共用的呈现规则和路径补全
 ├── protocol/                       对外机器输出类型、投影与 Schema
 ├── environment/                    环境身份、元数据、查询与生命周期
@@ -100,6 +101,7 @@ internal/
 cmd/kubenav → commands 根入口 → commands/<命令>
 commands/tui → tui
 commands/<命令>、tui → 所需业务用例与共享呈现能力
+interaction → 业务数据与用例接口、presentation、locale
 CLI 机器输出适配 → protocol
 environment → storage 的事务接口、kube、environment/model
 activation、importing、probe、backup → 各自使用的能力接口和数据类型

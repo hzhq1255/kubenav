@@ -3,6 +3,7 @@ package terminal
 import (
 	"bytes"
 	"fmt"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/rivo/tview"
@@ -177,7 +179,7 @@ func TestImportFocusWithHiddenAPIPath(t *testing.T) {
 	put(t, path, config(origin+"/private", "test"))
 	a := testApp(env, locale.English)
 	source := importing.ImportSource{Kind: importing.LocalFile, Locator: env.home + "/./focus.yaml"}
-	draft, problems, err := collectImport(t.Context(), a.importer, source, model.Metadata{}, importSelection{all: true})
+	draft, problems, err := interaction.CollectImport(t.Context(), a.importer, source, model.Metadata{}, interaction.ImportSelection{All: true})
 	if err != nil || len(problems) != 0 {
 		t.Fatalf("导入来源读取失败: %v，问题数 %d", err, len(problems))
 	}
@@ -245,7 +247,7 @@ func TestTUIRefreshPreviewResponsive(t *testing.T) {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", tc.lang, width), func(t *testing.T) {
 				t.Setenv("NO_COLOR", "")
-				u := terminalUI{backend: tuiBackend{lang: tc.lang}, theme: tuiTheme{plain: plainColors()}}
+				u := terminalUI{backend: tuiBackend{lang: tc.lang}, theme: tuiTheme{plain: presentation.PlainColors()}}
 				dialogContent := min(width, dialogWidth) - 4
 				rendered := u.documentText(importDocument(tc.lang, source, []importing.ImportItem{item}, nil), dialogContent)
 				for _, want := range append(append([]string{}, tc.want...), path, item.Context, item.ExistingID, "研发 [red[]", item.Refresh.After.Server) {

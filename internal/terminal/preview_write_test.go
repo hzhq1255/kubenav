@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -31,7 +32,7 @@ func (w *failPreviewAt) Write(p []byte) (int, error) {
 }
 
 func TestRepairRequiresCompletePreview(t *testing.T) {
-	for _, label := range []string{"Original rescue path", repairQuestion} {
+	for _, label := range []string{"Original rescue path", interaction.RepairQuestion} {
 		t.Run(label, func(t *testing.T) {
 			env, entry, candidate := repairCLIFixture(t)
 			w := &failPreviewAt{label: label}
@@ -62,7 +63,7 @@ func TestRemovalPreviewOmitsServerPath(t *testing.T) {
 			invoke(t, "", "use", entry.ID)
 		}
 		cli, err := attempt("n\n", "rm", entry.ID)
-		if err == nil || errors.Is(err, errCancelled) == blocked {
+		if err == nil || errors.Is(err, interaction.ErrCancelled) == blocked {
 			t.Fatalf("blocked=%v: %v", blocked, err)
 		}
 		plan, err := a.environment.PlanRemoval(entry.ID, "")

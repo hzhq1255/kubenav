@@ -1,18 +1,12 @@
 package terminal
 
 import (
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"io"
 	"os"
 
 	"golang.org/x/term"
 )
-
-func currentMark(id, defaultID string) string {
-	if id != "" && id == defaultID {
-		return "*"
-	}
-	return ""
-}
 
 // 表格也会写入 TUI 弹窗的缓冲区，此时宽度由弹窗而非 stdout 决定。
 type tableOutput struct {
@@ -35,7 +29,7 @@ func tableOutputWidth(out io.Writer) int {
 }
 
 func colorEnabled(out io.Writer) bool {
-	if plainColors() {
+	if presentation.PlainColors() {
 		return false
 	}
 	if tty, ok := out.(interface{ isTTY() bool }); ok {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
@@ -54,9 +55,9 @@ func (a app) restoreTo(path, root string) error {
 
 func writeCLIRestorePreview(u cliUI, preview backup.RestorePreview) {
 	u.heading(u.lang.Text("Restore preview"))
-	fields := []detailField{field("Target library", preview.Target), field("Entries", fmt.Sprint(preview.Count))}
+	fields := []interaction.DetailField{interaction.Field("Target library", preview.Target), interaction.Field("Entries", fmt.Sprint(preview.Count))}
 	for _, dependency := range slices.SortedFunc(maps.Keys(preview.Dependencies), cmp.Compare[string]) {
-		fields = append(fields, field(dependency, fmt.Sprint(preview.Dependencies[dependency])))
+		fields = append(fields, interaction.Field(dependency, fmt.Sprint(preview.Dependencies[dependency])))
 	}
 	u.fields(presentation.Indent, fields...)
 	u.note(u.lang.Text("Probe results are historical. Global default and KUBECONFIG will not change."), presentation.Plain)

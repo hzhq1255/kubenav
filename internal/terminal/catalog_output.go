@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"sigs.k8s.io/yaml"
 )
 
@@ -90,7 +91,7 @@ func catalogObjects(items []environment.Item, defaultID string, configPath func(
 			User:              item.User,
 			Namespace:         item.Namespace,
 			NamespaceImplicit: item.NamespaceImplicit,
-			GlobalDefault:     currentMark(item.ID, defaultID) != "",
+			GlobalDefault:     interaction.CurrentMark(item.ID, defaultID) != "",
 			Status:            item.Status(),
 			ConfigProblem:     problem,
 			ConfigPath:        configPath(item.ID),

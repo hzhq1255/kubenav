@@ -4,12 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
-	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
@@ -111,40 +109,7 @@ func (a app) switchDefault(target activation.SwitchTarget) error {
 }
 
 func (a app) switchNotice(id string, relative kube.RelativeReferences) string {
-	return switchNotice(a.lang, a.local, a.directory, a.environment, id, relative)
-}
-
-type defaultOverrideChecker interface {
-	OverridesDefault(env, target string, relative kube.RelativeReferences) bool
-}
-
-func switchNotice(lang locale.Language, local bool, directory environment.Directory, checker defaultOverrideChecker, id string, relative kube.RelativeReferences) string {
-	env := os.Getenv("KUBECONFIG")
-	if local || env == "" {
-		return ""
-	}
-	target := directory.ConfigPath(id)
-	if !checker.OverridesDefault(env, target, relative) {
-		return ""
-	}
-	if strings.ContainsRune(env, os.PathListSeparator) {
-		return lang.Text("This shell still uses the KUBECONFIG list. Check kubenav current.")
-	}
-	notice := lang.Text("KUBECONFIG still overrides the global default in this shell.")
-	// 插件只导出受管路径，没有来源标记。即使完全匹配，也只能给条件式建议。
-	if filepath.Dir(env) != filepath.Dir(target) {
-		return notice
-	}
-	entries, err := directory.Entries()
-	if err != nil {
-		return notice
-	}
-	for _, entry := range entries {
-		if env == directory.ConfigPath(entry.ID) {
-			return notice + " " + lang.Text("If you used your zsh shortcut with -e, use the same shortcut with --unset.")
-		}
-	}
-	return notice
+	return interaction.SwitchNotice(a.lang, a.local, a.directory, a.environment, id, relative)
 }
 
 type currentOutput string
@@ -269,7 +234,7 @@ func (a app) current(mode currentOutput) error {
 		_, err := fmt.Fprintln(a.out, presentation.Display(value))
 		return err
 	}
-	title, groups := currentDetailFields(a.lang, active, active.GlobalID(), os.Getenv("KUBECONFIG") != "")
+	title, groups := interaction.CurrentDetailFields(a.lang, active, active.GlobalID(), os.Getenv("KUBECONFIG") != "")
 	ui := newCLIUI(a.out, a.lang)
 	if ui.sized && ui.width < presentation.Narrow {
 		scope, refs, sources := groups[0], groups[1], groups[2]
@@ -277,8 +242,8 @@ func (a app) current(mode currentOutput) error {
 		paths, origins := sources[:len(active.Sources)], sources[len(active.Sources):]
 		for i, origin := range origins {
 			for _, path := range paths {
-				if path.value != "" && origin.value == path.value {
-					origins[i].value = path.label
+				if path.Value != "" && origin.Value == path.Value {
+					origins[i].Value = path.Label
 					break
 				}
 			}
@@ -289,47 +254,4 @@ func (a app) current(mode currentOutput) error {
 	}
 	ui.detail(title, groups...)
 	return nil
-}
-
-func currentDetailFields(lang locale.Language, active activation.Current, defaultID string, fromEnv bool) (string, [][]detailField) {
-	d := active.Details
-	scope := []detailField{field("Scope", lang.Text("Outside the library"))}
-	if active.Managed != nil {
-		scope = []detailField{field("Managed entry", active.Managed.Name), field("ID", active.Managed.ID)}
-	}
-	origin := lang.Text("Global default")
-	if fromEnv {
-		origin = "KUBECONFIG"
-	}
-	if active.Scope == "session" {
-		origin = lang.Text("Isolated shell")
-	}
-	if active.Scope == "run" {
-		origin = lang.Text("Isolated command")
-	}
-	scope = append(scope, field("Activation", origin))
-	defaultValue := defaultID
-	switch {
-	case defaultID == "":
-		defaultValue = lang.Text("Outside the library or unset")
-	case active.Managed != nil && active.Managed.ID == defaultID:
-		defaultValue = lang.Text("Matches the effective entry")
-	}
-	scope = append(scope, field("Global default", defaultValue))
-	if active.Managed != nil {
-		scope = append(scope, probeHistoryFields(lang, active.Managed.Probe)...)
-	}
-	refs := []detailField{field("Context", d.Context), field("User", d.User), field("Cluster", d.Cluster),
-		field("Namespace", namespaceLabel(lang, d.Namespace, d.NamespaceImplicit)), field("API Server", d.Server)}
-	var sources []detailField
-	if len(active.Sources) > 0 {
-		for i, source := range active.Sources {
-			sources = append(sources, field(fmt.Sprintf(lang.Text("Config source %d"), i+1), source))
-		}
-	}
-	sources = append(sources, field("Effective context from", active.ContextSource), field("Cluster from", active.ClusterSource))
-	if d.User != "" {
-		sources = append(sources, field("User from", active.UserSource))
-	}
-	return d.Context, [][]detailField{scope, refs, sources}
 }

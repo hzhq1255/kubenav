@@ -12,6 +12,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
@@ -19,6 +20,7 @@ import (
 type names []string
 
 func (n *names) String() string { return strings.Join(*n, ", ") }
+
 func (n *names) Set(value string) error {
 	*n = append(*n, value)
 	return nil
@@ -60,7 +62,7 @@ func (a app) newImportCommand() *cobra.Command {
 			case len(args) > 0 && args[0] != "":
 				request.source.Kind, request.source.Locator = importing.LocalFile, args[0]
 			}
-			request.metadata.Tags = parseTags(*tags)
+			request.metadata.Tags = interaction.ParseTags(*tags)
 			return a.runImport(request)
 		}
 	})
@@ -76,7 +78,7 @@ func (a app) runImport(request importRequest) error {
 	}
 	draft, problems, err := a.collectCLIImport(request)
 	if errors.Is(err, context.Canceled) {
-		return errCancelled
+		return interaction.ErrCancelled
 	}
 	if err != nil {
 		return err
@@ -87,7 +89,7 @@ func (a app) runImport(request importRequest) error {
 	}
 	tr := a.lang.Text
 	if !request.noEdit {
-		if err := editImport(plan, existing, a.form); err != nil {
+		if err := interaction.EditImport(plan, existing, a.form); err != nil {
 			return err
 		}
 	}
@@ -119,122 +121,18 @@ func (a app) runImport(request importRequest) error {
 	return err
 }
 
-type importSelection struct {
-	names  []string
-	all    bool
-	choose func(string, []importing.SourceContext) ([]string, error)
-}
-
-type importSourceLister interface {
-	ImportSources(importing.ImportSource) ([]importing.Source, error)
-}
-
-func collectImport(ctx context.Context, importer importSourceLister, input importing.ImportSource, metadata model.Metadata, selection importSelection) (importing.ImportDraft, []importing.ImportProblem, error) {
-	draft := importing.NewImportDraft()
-	sources, err := importer.ImportSources(input)
-	if err != nil {
-		return draft, nil, err
-	}
-	var problems []importing.ImportProblem
-	for _, source := range sources {
-		if err := ctx.Err(); err != nil {
-			return draft, nil, err
-		}
-		opened, err := source.Open(ctx)
-		if err != nil {
-			if ctx.Err() != nil {
-				return draft, nil, ctx.Err()
-			}
-			if errors.Is(err, context.Canceled) {
-				return draft, nil, err
-			}
-			problems = append(problems, importing.ImportProblem{Source: source.Label(), Err: err})
-			continue
-		}
-		issues, err := selection.add(ctx, draft, opened, source.Label(), metadata)
-		if err != nil {
-			return draft, nil, err
-		}
-		problems = append(problems, issues...)
-	}
-	return draft, problems, ctx.Err()
-}
-
-func (selection importSelection) add(ctx context.Context, draft importing.ImportDraft, opened importing.OpenSource, label string, metadata model.Metadata) (problems []importing.ImportProblem, err error) {
-	defer func() {
-		if closeErr := opened.Close(); closeErr != nil {
-			err = closeErr
-		}
-	}()
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	contexts := selection.names
-	if len(contexts) == 0 {
-		options := opened.Contexts()
-		if !selection.all && len(options) > 1 {
-			contexts, err = selection.choose(label, options)
-			if err != nil {
-				return nil, err
-			}
-		} else {
-			for _, option := range options {
-				contexts = append(contexts, option.Name)
-			}
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	return draft.Add(ctx, opened, contexts, metadata), nil
-}
-
-func editImport(plan importing.ImportPlan, existing []model.Metadata, edit func(string, *model.Metadata, suggestions) error) error {
-	var values suggestions
-	for _, metadata := range existing {
-		values.add(metadata)
-	}
-	for i, item := range plan.Items() {
-		if item.Action != importing.ImportAdd {
-			continue
-		}
-		metadata := item.Metadata
-		if err := edit(item.Context, &metadata, values); err != nil {
-			return err
-		}
-		if err := plan.EditNew(i, metadata); err != nil {
-			return err
-		}
-		values.add(metadata)
-	}
-	return nil
-}
-
-var importActions = [...]string{
-	importing.ImportAdd: "add", importing.ImportSkip: "skip",
-	importing.ImportRefresh: "refresh", importing.ImportUnchanged: "unchanged",
-}
-
-var importReasons = [...]string{
-	importing.ImportNew:               "new entry",
-	importing.ImportIdentical:         "identical to",
-	importing.ImportSameBatch:         "identical to an earlier item in this import",
-	importing.ImportSameServerInBatch: "new entry; also uses an API Server shown above",
-	importing.ImportRequiresRefresh:   "source changed; use --refresh for",
-}
-
 func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) {
 	tr := u.lang.Text
 	title := "Import preview"
-	if onlyRefreshItems(items) {
+	if interaction.OnlyRefreshItems(items) {
 		title = "Refresh preview"
 		source = importing.ImportSource{}
 	}
 	u.heading(tr(title))
-	u.fields(presentation.Indent, field("Target", tr("Active library")))
+	u.fields(presentation.Indent, interaction.Field("Target", tr("Active library")))
 	switch source.Kind {
 	case importing.LocalFile:
-		u.fields(presentation.Indent, field("Local kubeconfig file", source.Locator))
+		u.fields(presentation.Indent, interaction.Field("Local kubeconfig file", source.Locator))
 	case importing.LegacyFiles:
 		u.note(tr("Legacy ~/.kube/config-* files"), presentation.Plain)
 	case importing.SSHHost:
@@ -242,37 +140,37 @@ func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []impor
 		if path == "" {
 			path = importing.DefaultRemotePath
 		}
-		u.fields(presentation.Indent, field("SSH host", source.Locator), field("Source path", path))
+		u.fields(presentation.Indent, interaction.Field("SSH host", source.Locator), interaction.Field("Source path", path))
 	}
 	writeItem := func(item importing.ImportItem) {
 		role := presentation.Plain
 		if item.Action == importing.ImportAdd || item.Action == importing.ImportRefresh {
 			role = presentation.Focus
 		}
-		u.result(importActions[item.Action], item.Metadata.Name, role)
+		u.result(interaction.ImportActionLabel(item.Action), item.Metadata.Name, role)
 		if item.Action == importing.ImportRefresh {
-			fields, notes := refreshPreview(u.lang, item)
+			fields, notes := interaction.RefreshPreview(u.lang, item)
 			u.fields(presentation.Indent, fields...)
 			for _, note := range notes {
 				u.note(note, presentation.Plain)
 			}
 			return
 		}
-		reason := tr(importReasons[item.Reason])
+		reason := tr(interaction.ImportReasonLabel(item.Reason))
 		if item.ExistingID != "" {
 			reason += " " + item.ExistingID
 		}
-		fields := []detailField{field("Context", item.Context), field("API Server", item.Server), field("Reason", reason)}
+		fields := []interaction.DetailField{interaction.Field("Context", item.Context), interaction.Field("API Server", item.Server), interaction.Field("Reason", reason)}
 		if item.Action == importing.ImportAdd {
-			for _, f := range []detailField{field("Group", item.Metadata.Group), field("Tags", strings.Join(item.Metadata.Tags, ", ")),
-				field("Description", item.Metadata.Description)} {
-				if f.value != "" {
+			for _, f := range []interaction.DetailField{interaction.Field("Group", item.Metadata.Group), interaction.Field("Tags", strings.Join(item.Metadata.Tags, ", ")),
+				interaction.Field("Description", item.Metadata.Description)} {
+				if f.Value != "" {
 					fields = append(fields, f)
 				}
 			}
 		}
 		if len(item.Dependencies) > 0 {
-			fields = append(fields, field("Dependencies", u.lang.Dependencies(item.Dependencies)))
+			fields = append(fields, interaction.Field("Dependencies", u.lang.Dependencies(item.Dependencies)))
 		}
 		u.fields(presentation.Indent, fields...)
 		if item.Action == importing.ImportAdd && item.ExistingServer {
@@ -285,11 +183,11 @@ func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []impor
 	}
 	for _, problem := range problems {
 		u.result("Invalid", problem.Source, presentation.Warning)
-		var fields []detailField
+		var fields []interaction.DetailField
 		if problem.Context != "" {
-			fields = append(fields, field("Context", problem.Context))
+			fields = append(fields, interaction.Field("Context", problem.Context))
 		}
-		fields = append(fields, field("Reason", u.lang.Localize(problem.Err).Error()))
+		fields = append(fields, interaction.Field("Reason", u.lang.Localize(problem.Err).Error()))
 		u.fields(presentation.Indent, fields...)
 	}
 }
@@ -313,7 +211,7 @@ func (a app) sourcePrompt() (importing.ImportSource, error) {
 	case "3", "ssh":
 		kind = importing.SSHHost
 	case "", "q":
-		return importing.ImportSource{}, errCancelled
+		return importing.ImportSource{}, interaction.ErrCancelled
 	default:
 		return importing.ImportSource{}, errors.New("unknown source")
 	}
@@ -321,34 +219,7 @@ func (a app) sourcePrompt() (importing.ImportSource, error) {
 	if kind == importing.LocalFile {
 		ask = a.askLocalImportPath
 	}
-	return readImportSource(kind, a.lang, ask)
-}
-
-func readImportSource(kind importing.SourceKind, lang locale.Language, ask func(string) (string, error)) (importing.ImportSource, error) {
-	tr := lang.Text
-	source := importing.ImportSource{Kind: kind}
-	var err error
-	switch kind {
-	case importing.LocalFile:
-		source.Locator, err = ask(tr("Local kubeconfig path (empty to cancel): "))
-	case importing.LegacyFiles:
-		return source, nil
-	case importing.SSHHost:
-		source.Locator, err = ask(tr("SSH alias, address or user@host (empty to cancel): "))
-	}
-	if err != nil {
-		return source, err
-	}
-	if source.Locator == "" {
-		return source, errCancelled
-	}
-	if source.Kind == importing.SSHHost {
-		source.Path, err = ask(fmt.Sprintf(tr("Remote kubeconfig path [%s] (/cancel to cancel): "), importing.DefaultRemotePath))
-		if source.Path == "/cancel" && err == nil {
-			return source, errCancelled
-		}
-	}
-	return source, err
+	return interaction.ReadImportSource(kind, a.lang, ask)
 }
 
 type contextOption struct {
@@ -372,7 +243,7 @@ func importContextOptions(lang locale.Language, contexts []importing.SourceConte
 func (a app) chooseContexts(source string, contexts []importing.SourceContext) ([]string, error) {
 	u := newCLIUI(a.console.out, a.lang)
 	u.heading(a.lang.Text("Select contexts"))
-	u.fields(presentation.Indent, field("Source", source))
+	u.fields(presentation.Indent, interaction.Field("Source", source))
 	defaultChoice := ""
 	var names []string
 	for i, option := range contexts {
@@ -383,10 +254,10 @@ func (a app) chooseContexts(source string, contexts []importing.SourceContext) (
 		}
 		u.heading(fmt.Sprintf("%d. %s%s", i+1, presentation.Display(option.Name), mark))
 		if option.Problem != nil {
-			u.fields(presentation.Indent, detailField{"Problem", a.lang.Localize(option.Problem).Error(), presentation.Warning})
+			u.fields(presentation.Indent, interaction.DetailField{Label: "Problem", Value: a.lang.Localize(option.Problem).Error(), Role: presentation.Warning})
 		} else {
-			u.fields(presentation.Indent, field("API Server", option.Details.Server),
-				field("User", option.Details.User), field("Namespace", namespaceLabel(a.lang, option.Details.Namespace, option.Details.NamespaceImplicit)))
+			u.fields(presentation.Indent, interaction.Field("API Server", option.Details.Server),
+				interaction.Field("User", option.Details.User), interaction.Field("Namespace", interaction.NamespaceLabel(a.lang, option.Details.Namespace, option.Details.NamespaceImplicit)))
 		}
 		names = append(names, option.Name)
 	}
@@ -404,7 +275,7 @@ func (a app) chooseContexts(source string, contexts []importing.SourceContext) (
 	case "all", "a":
 		return names, nil
 	case "", "q":
-		return nil, errCancelled
+		return nil, interaction.ErrCancelled
 	}
 	var chosen []string
 	for _, part := range strings.Split(answer, ",") {

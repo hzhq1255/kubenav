@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -118,7 +119,7 @@ func TestImportPreviewDuplicatesRefreshAndLegacy(t *testing.T) {
 	put(t, path, config(server, "test-original")+`- name: secondary
   context: {cluster: cluster, user: operator, namespace: other}
 `)
-	if out, err := attempt("all\n\n\n\n\n/cancel\n", "import", path); !errors.Is(err, errCancelled) || strings.Contains(out, "Saved") {
+	if out, err := attempt("all\n\n\n\n\n/cancel\n", "import", path); !errors.Is(err, interaction.ErrCancelled) || strings.Contains(out, "Saved") {
 		t.Fatalf("form cancellation: %v\n%s", err, out)
 	}
 	if _, err := os.Stat(env.root); !errors.Is(err, os.ErrNotExist) {
@@ -174,7 +175,7 @@ func TestImportPreviewDuplicatesRefreshAndLegacy(t *testing.T) {
 		t.Fatal("failed refresh changed original config")
 	}
 	put(t, path, config(server, "test-refreshed"))
-	if _, err := attempt("n\n", "import", "--refresh", "--no-edit", path); !errors.Is(err, errCancelled) {
+	if _, err := attempt("n\n", "import", "--refresh", "--no-edit", path); !errors.Is(err, interaction.ErrCancelled) {
 		t.Fatalf("refresh confirmation: %v", err)
 	}
 	invoke(t, "y\n", "import", "--refresh", "--no-edit", "--name", "not applied", path)
@@ -214,7 +215,7 @@ func TestSearchAmbiguityAndEffectiveCurrent(t *testing.T) {
 	if out := invoke(t, "", "ls", "--group", "BLUE", "bl nonexistent"); strings.Contains(out, "Shared") {
 		t.Fatalf("search should exclude entries that match the group but not the query:\n%s", out)
 	}
-	if out, err := attempt("q\n", "use", "Shared"); !errors.Is(err, errCancelled) || !strings.Contains(out, "Ambiguous") {
+	if out, err := attempt("q\n", "use", "Shared"); !errors.Is(err, interaction.ErrCancelled) || !strings.Contains(out, "Ambiguous") {
 		t.Fatalf("ambiguous name: %v\n%s", err, out)
 	}
 	if _, err := os.Lstat(filepath.Join(env.home, ".kube", "config")); !errors.Is(err, os.ErrNotExist) {

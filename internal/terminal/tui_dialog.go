@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
@@ -104,8 +105,8 @@ func (u *terminalUI) message(title string, doc tuiDocument) {
 	layout := tuiDialogLayout().AddItem(body, 0, 1, true).AddItem(hint, 1, 0, false)
 	u.dialog(title, layout, 20, func(w int) {
 		resize(w)
-		hint.SetText(u.theme.paint(strings.Join(tuiWrap(text, w), "\n"), presentation.Plain))
-		layout.ResizeItem(hint, len(tuiWrap(text, w)), 0)
+		hint.SetText(u.theme.paint(strings.Join(presentation.Wrap(text, w), "\n"), presentation.Plain))
+		layout.ResizeItem(hint, len(presentation.Wrap(text, w)), 0)
 	}, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
 		case tcell.KeyEscape, tcell.KeyEnter:
@@ -138,6 +139,7 @@ func (u *terminalUI) inputRaw(title, prompt, initial string, done func(string, e
 }
 
 type plainPathField struct{ *tview.InputField }
+
 type plainFieldScreen struct{ tcell.Screen }
 
 func (f plainPathField) Draw(screen tcell.Screen) {
@@ -177,7 +179,7 @@ func (u *terminalUI) inputDialog(title string, prompt presentation.Note, initial
 	}
 	layout.AddItem(hint, 1, 0, false)
 	u.dialog(title, layout, height, func(w int) {
-		lines := tuiWrap(presentation.Display(prompt.Text), w)
+		lines := presentation.Wrap(presentation.Display(prompt.Text), w)
 		copyView.SetText(u.theme.paint(strings.Join(lines, "\n"), prompt.Role))
 		layout.ResizeItem(copyView, len(lines), 0)
 		if resizeCompletion != nil {
@@ -190,7 +192,7 @@ func (u *terminalUI) inputDialog(title string, prompt presentation.Note, initial
 		switch event.Key() {
 		case tcell.KeyEscape:
 			u.closeDialog()
-			done("", errCancelled)
+			done("", interaction.ErrCancelled)
 			return nil
 		case tcell.KeyEnter:
 			u.closeDialog()
@@ -215,7 +217,7 @@ func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer
 	refresh := func() {
 		var lines []string
 		if note.Text != "" {
-			for _, line := range tuiWrap(note.Text, width) {
+			for _, line := range presentation.Wrap(note.Text, width) {
 				lines = append(lines, u.theme.paint(line, note.Role))
 			}
 		}
@@ -230,7 +232,7 @@ func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer
 		if len(names) > 0 {
 			hint += presentation.Bilingual(l, " · PgUp/PgDn Scroll matches", " · PgUp/PgDn 翻看匹配项")
 		}
-		lines = append(tuiWrap(primary, width), tuiWrap(hint, width)...)
+		lines = append(presentation.Wrap(primary, width), presentation.Wrap(hint, width)...)
 		footer.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Plain))
 		layout.ResizeItem(footer, len(lines), 0)
 	}
@@ -363,11 +365,11 @@ func (u *terminalUI) confirmDialog(title string, doc tuiDocument, question, acti
 	u.dialog(title, layout, 20, func(w int) {
 		resizeBody(w)
 		resizeChoices(w)
-		lines := tuiWrap(l.Text(question), w)
+		lines := presentation.Wrap(l.Text(question), w)
 		questionView.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Heading))
 		layout.ResizeItem(questionView, len(lines), 0)
 		if risk != "" {
-			lines := tuiWrap(risk, w)
+			lines := presentation.Wrap(risk, w)
 			riskView.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Warning))
 			layout.ResizeItem(riskView, len(lines), 0)
 		}
@@ -406,13 +408,13 @@ func (u *terminalUI) pickDialog(title string, labels []string, selected int, don
 	layout := tuiDialogLayout().AddItem(choices, 0, 1, true).AddItem(footer, 1, 0, false)
 	u.dialog(title, layout, min(20, len(labels)+4), func(w int) {
 		resize(w)
-		lines := tuiWrap(hint, w)
+		lines := presentation.Wrap(hint, w)
 		footer.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Plain))
 		layout.ResizeItem(footer, len(lines), 0)
 	}, func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyEscape {
 			u.closeDialog()
-			done(0, errCancelled)
+			done(0, interaction.ErrCancelled)
 			return nil
 		}
 		return event
@@ -462,7 +464,7 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 		switch event.Key() {
 		case tcell.KeyEscape:
 			u.closeDialog()
-			done(nil, errCancelled)
+			done(nil, interaction.ErrCancelled)
 			return nil
 		case tcell.KeyEnter:
 			var names []string
@@ -501,15 +503,15 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 	})
 }
 
-func (u *terminalUI) metadataDialog(context string, original model.Metadata, values suggestions, done func(model.Metadata, error)) {
+func (u *terminalUI) metadataDialog(context string, original model.Metadata, values interaction.Suggestions, done func(model.Metadata, error)) {
 	l := u.backend.lang
 	names := []string{"Name", "Group", "Tags (comma-separated)", "Description"}
 	var fields []*tview.InputField
 	for _, value := range []string{original.Name, original.Group, strings.Join(original.Tags, ", "), original.Description} {
 		fields = append(fields, u.textField("", value))
 	}
-	addSuggestions(fields[1], values.groups, false)
-	addSuggestions(fields[2], values.tags, true)
+	addSuggestions(fields[1], values.Groups, false)
+	addSuggestions(fields[2], values.Tags, true)
 	hint := presentation.Bilingual(l, "Tab Next · Enter Continue · Esc Cancel", "Tab 下项 · Enter 继续 · Esc 取消")
 	target, footer := tuiText(), u.footer(hint)
 	layout := tuiDialogLayout().AddItem(target, 1, 0, false)
@@ -538,12 +540,12 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 	}
 	cancel := func() {
 		u.closeDialog()
-		done(original, errCancelled)
+		done(original, interaction.ErrCancelled)
 	}
 	save := func() {
 		meta := model.Metadata{
 			Name: strings.TrimSpace(fields[0].GetText()), Group: strings.TrimSpace(fields[1].GetText()),
-			Tags: parseTags(fields[2].GetText()), Description: strings.TrimSpace(fields[3].GetText()),
+			Tags: interaction.ParseTags(fields[2].GetText()), Description: strings.TrimSpace(fields[3].GetText()),
 		}
 		if err := meta.Validate(); err != nil {
 			footer.SetText(u.theme.paint(l.Text("A name is required."), presentation.Failure))
@@ -665,12 +667,12 @@ func (u *terminalUI) confirm(title string, doc tuiDocument, question, action, ri
 		u.confirmDialog(title, doc, question, action, risk, done)
 	})
 	if !accepted && err == nil {
-		return errCancelled
+		return interaction.ErrCancelled
 	}
 	return err
 }
 
-func (u *terminalUI) editMetadata(context string, metadata *model.Metadata, values suggestions) error {
+func (u *terminalUI) editMetadata(context string, metadata *model.Metadata, values interaction.Suggestions) error {
 	edited, err := interact(u, func(done func(model.Metadata, error)) {
 		// 读取已结束；等待用户编辑时保留任务互斥，只清除进度提示。
 		u.setBusy("")
@@ -719,7 +721,7 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 				u.screen.Stop()
 				return
 			}
-			if errors.Is(err, errCancelled) || errors.Is(err, context.Canceled) {
+			if errors.Is(err, interaction.ErrCancelled) || errors.Is(err, context.Canceled) {
 				u.showCancelled()
 				return
 			}

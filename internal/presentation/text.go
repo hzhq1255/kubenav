@@ -1,10 +1,12 @@
 package presentation
 
 import (
+	"os"
 	"strings"
 	"unicode"
 
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/render"
 )
 
 const (
@@ -28,6 +30,24 @@ const (
 type Note struct {
 	Text string
 	Role Role
+}
+
+func PlainColors() bool {
+	_, disabled := os.LookupEnv("NO_COLOR")
+	return disabled || os.Getenv("TERM") == "dumb"
+}
+
+func Wrap(text string, width int) []string {
+	width = max(2, width)
+	var lines []string
+	for {
+		line, rest := render.Split(text, width)
+		lines = append(lines, line)
+		if rest == "" {
+			return lines
+		}
+		text = rest
+	}
 }
 
 func Bilingual(lang locale.Language, en, zh string) string {

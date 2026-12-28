@@ -16,6 +16,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/probe"
 )
@@ -24,12 +25,12 @@ func TestProbeDiagnosticUsesErrorIdentity(t *testing.T) {
 	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		a := app{lang: lang}
 		for _, reason := range []error{activation.ErrSourceChanged, probe.ErrConfigChanged} {
-			row := newProbeRow(a.lang, "", "", kube.Result{}, fmt.Errorf("private-detail: %w", reason))
-			if row.err == nil || row.err.Error() != lang.Text(reason.Error()) {
+			row := interaction.NewProbeRow(a.lang, "", "", kube.Result{}, fmt.Errorf("private-detail: %w", reason))
+			if row.Err == nil || row.Err.Error() != lang.Text(reason.Error()) {
 				t.Error("包装后的错误只应显示固定诊断")
 			}
-			row = newProbeRow(a.lang, "", "", kube.Result{}, errors.New(reason.Error()))
-			if row.err == nil || row.err.Error() != lang.Text("cannot probe this target") {
+			row = interaction.NewProbeRow(a.lang, "", "", kube.Result{}, errors.New(reason.Error()))
+			if row.Err == nil || row.Err.Error() != lang.Text("cannot probe this target") {
 				t.Error("不能通过下游错误文案推断错误类型")
 			}
 		}
@@ -110,7 +111,7 @@ func TestProbeTargetReadDiagnostics(t *testing.T) {
 		cmd := a.newProbeCommand()
 		cmd.SilenceErrors, cmd.SilenceUsage = true, true
 		cmd.SetArgs(args)
-		if err := cmd.Execute(); err != errProbeTargets {
+		if err := cmd.Execute(); err != interaction.ErrProbeTargets {
 			t.Fatalf("目标读取未返回安全诊断：%v", args)
 		}
 	}
@@ -143,7 +144,7 @@ func TestProbeHumanDiagnosticsOmitPrivateErrors(t *testing.T) {
 	for _, result := range []kube.Result{{}, {Status: kube.Available}} {
 		var out bytes.Buffer
 		a := app{out: &out, lang: locale.English}
-		rows := []probeRow{newProbeRow(a.lang, "first", "", result, errors.New("private-detail\nsecond"))}
+		rows := []interaction.ProbeRow{interaction.NewProbeRow(a.lang, "first", "", result, errors.New("private-detail\nsecond"))}
 		err := a.finishProbes(rows, catalogOutputTable, false)
 		doc := (&terminalUI{backend: a.tuiBackend()}).probeDocument(rows, 1)
 		want := "cannot probe this target"
@@ -203,7 +204,7 @@ func TestProbeMachineStatusCodes(t *testing.T) {
 		kube.Invalid: "invalidConfig", kube.TLSError: "tlsError", kube.Timeout: "timeout",
 		kube.Network: "networkUnavailable", kube.ExternalAuth: "externalAuthenticationRequired",
 	} {
-		item := probeObject(probeRow{result: kube.Result{Status: status}})
+		item := probeObject(interaction.ProbeRow{Result: kube.Result{Status: status}})
 		services = append(services, item.Service.Status)
 		if item.Service.Status != code || item.Success != (status == kube.Available) {
 			t.Errorf("服务状态 %q: %+v", status, item)
@@ -216,7 +217,7 @@ func TestProbeMachineStatusCodes(t *testing.T) {
 		kube.InvalidReviewResponse: "invalidReviewResponse", kube.ReviewServerError: "reviewServerError",
 		kube.UnexpectedReviewStatus: "unexpectedReviewStatus",
 	} {
-		item := probeObject(probeRow{result: kube.Result{Status: kube.Available, Identity: status}})
+		item := probeObject(interaction.ProbeRow{Result: kube.Result{Status: kube.Available, Identity: status}})
 		identities = append(identities, item.Authentication.Status)
 		if item.Authentication.Status != code || item.Success != (status != kube.Authentication) {
 			t.Errorf("认证状态 %q: %+v", status, item)

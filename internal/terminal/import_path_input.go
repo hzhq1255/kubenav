@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2/terminfo"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/uniseg"
 	"golang.org/x/sys/unix"
@@ -63,13 +64,13 @@ func (c console) editLocalImportPath(in, out *os.File, prompt string) (value str
 		if restoreErr != nil || (modeErr != nil && err == nil) {
 			value, err = "", errors.New(presentation.Bilingual(c.lang, "Cannot restore the terminal after local path editing.", "编辑本地路径后无法恢复终端。"))
 		} else if err == nil && ctx.Err() != nil {
-			value, err = "", errCancelled
+			value, err = "", interaction.ErrCancelled
 		}
 	}()
 	if enable != "" {
 		if _, err := io.WriteString(pathTerminalOutput{outFD, ctx.Err}, enable); err != nil {
 			if ctx.Err() != nil {
-				return "", errCancelled
+				return "", interaction.ErrCancelled
 			}
 			return "", err
 		}
@@ -83,7 +84,7 @@ func (c console) readLocalImportTerminal(ctx context.Context, in *os.File, outFD
 	c.out = pathTerminalOutput{outFD, ctx.Err}
 	value, err := c.readLocalImportPath(ctx, bufio.NewReader(r), r.ready, prompt, presentation.LocalPathCompleter())
 	if ctx.Err() != nil {
-		return "", errCancelled
+		return "", interaction.ErrCancelled
 	}
 	return value, err
 }
@@ -296,13 +297,13 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 	}
 	finish := func(value string, err error) (string, error) {
 		if ctx.Err() != nil {
-			return "", errCancelled
+			return "", interaction.ErrCancelled
 		}
 		if _, outputErr := fmt.Fprintln(out); outputErr != nil {
 			return "", outputErr
 		}
 		if ctx.Err() != nil {
-			return "", errCancelled
+			return "", interaction.ErrCancelled
 		}
 		return value, err
 	}
@@ -320,7 +321,7 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 		for _, name := range candidates {
 			for _, line := range presentation.PathCandidateLines(name, u.width) {
 				if ctx.Err() != nil {
-					return errCancelled
+					return interaction.ErrCancelled
 				}
 				if _, err := fmt.Fprintln(out, line); err != nil {
 					return err
@@ -332,7 +333,7 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 	}
 	readFailure := func(err error) (string, error) {
 		if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
-			return finish("", errCancelled)
+			return finish("", interaction.ErrCancelled)
 		}
 		return finish("", errors.New(presentation.Bilingual(c.lang, "Cannot read the local path.", "无法读取本地路径。")))
 	}
@@ -340,7 +341,7 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 	defer request.Discard()
 	for {
 		if ctx.Err() != nil {
-			return finish("", errCancelled)
+			return finish("", interaction.ErrCancelled)
 		}
 		if in.Buffered() == 0 {
 			available, err := ready(40)
@@ -372,10 +373,10 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 		case '\r', '\n':
 			return finish(value, nil)
 		case 3, 26: // Ctrl+C、Ctrl+Z：不在终端仍处于 raw 模式时挂起。
-			return finish("", errCancelled)
+			return finish("", interaction.ErrCancelled)
 		case 4: // Ctrl+D
 			if value == "" {
-				return finish("", errCancelled)
+				return finish("", interaction.ErrCancelled)
 			}
 		case 27:
 			seq, err := readPathEscape(in, ready)
@@ -383,7 +384,7 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 				return readFailure(err)
 			}
 			if seq == "" {
-				return finish("", errCancelled)
+				return finish("", interaction.ErrCancelled)
 			}
 			if seq == pathPasteStart {
 				request.Discard()

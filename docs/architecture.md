@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 C1d 共享呈现与本地路径补全
+> 核对基准：2026-12-28 / 0.6.0 C1e 共用交互
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -44,6 +44,14 @@ flowchart TB
     locale --> kube
     terminal --> render["common/render：字格与折行"]
     terminal --> presentation["presentation：共享呈现与本地路径补全"]
+    terminal --> interaction["interaction：共用交互步骤和详情字段"]
+    interaction --> presentation
+    interaction --> activation
+    interaction --> importing
+    interaction --> environment
+    interaction --> probe
+    interaction --> kube
+    interaction --> locale
     presentation --> locale
     presentation --> render
     presentation --> localfs
@@ -75,6 +83,7 @@ flowchart TB
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
 | `internal/terminal` | 组装与注册、命令专属 CLI 参数、TUI 交互、本地化和 zsh 数据输出 | 根只做通用分派和兼容路由；两种界面都调用用例接口 |
 | `internal/presentation` | CLI 和全屏共用的提示、样式角色、显示文本处理、路径候选与扫描请求 | 不操作屏幕和标准流，不调用命令或读写受管库；目录扫描只服务于输入补全 |
+| `internal/interaction` | 从业务数据生成两端共用的详情、预览与诊断；通过回调收集来源、上下文和元数据 | 不依赖具体命令、屏幕、存储或机器协议；导入决策、批次执行、事务和写入仍归业务用例 |
 | `internal/activation` | 默认入口、生效配置、切换、命名空间、隔离会话和删除复核 | 复用环境读取和存储事务，先默认锁再库锁；不依赖命令或终端层 |
 | `internal/environment/model` | 条目、管理信息、来源、探测历史和配置状态转换 | 只依赖标准库，不读文件或调用业务用例 |
 | `internal/environment` | 目录、筛选、精确定位、元数据编辑、受管文件校验与外改接管 | 查询只读，接管复用调用方事务和 kubeconfig 校验；更新目录摘要、重置探测整体结论，不重写 YAML |

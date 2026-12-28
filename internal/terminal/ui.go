@@ -9,37 +9,13 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
-	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 var cliStyles = [...]string{
 	presentation.Heading: sgrBold, presentation.Focus: "\x1b[36m", presentation.Success: sgrGreen,
 	presentation.Warning: sgrYellow, presentation.Failure: sgrRed, presentation.Decoration: sgrDim,
-}
-
-func serviceRole(status string) presentation.Role {
-	switch status {
-	case kube.Available:
-		return presentation.Success
-	case "", "not probed":
-		return presentation.Plain
-	default:
-		return presentation.Failure
-	}
-}
-
-func identityRole(status string) presentation.Role {
-	switch status {
-	case "":
-		return presentation.Plain
-	case kube.Verified:
-		return presentation.Success
-	case kube.Authentication:
-		return presentation.Failure
-	default:
-		return presentation.Warning
-	}
 }
 
 type cliUI struct {
@@ -95,11 +71,6 @@ func widthOrDefault(width int) int {
 	return width
 }
 
-func plainColors() bool {
-	_, disabled := os.LookupEnv("NO_COLOR")
-	return disabled || os.Getenv("TERM") == "dumb"
-}
-
 func (u cliUI) paint(value string, role presentation.Role) string {
 	if style := cliStyles[role]; u.ansi && value != "" && style != "" {
 		return style + value + sgrReset
@@ -150,26 +121,11 @@ func (u cliUI) labelGap() string {
 	return " "
 }
 
-// 字段是视图数据；样式和换行只由各端的渲染器决定。
-type detailField struct {
-	label, value string
-	role         presentation.Role
-}
-
-func field(label, value string) detailField { return detailField{label: label, value: value} }
-
-func namespaceLabel(lang locale.Language, namespace string, implicit bool) string {
-	if implicit {
-		return lang.Text("default (implicit)")
-	}
-	return namespace
-}
-
-func (u cliUI) fields(indent string, fields ...detailField) {
+func (u cliUI) fields(indent string, fields ...interaction.DetailField) {
 	u.fieldsWithVerbatimValues(indent, 0, fields...)
 }
 
-func (u cliUI) fieldsWithVerbatimValues(indent string, verbatim int, fields ...detailField) {
+func (u cliUI) fieldsWithVerbatimValues(indent string, verbatim int, fields ...interaction.DetailField) {
 	if len(fields) == 0 {
 		return
 	}
@@ -177,35 +133,35 @@ func (u cliUI) fieldsWithVerbatimValues(indent string, verbatim int, fields ...d
 	limit := min(budget/3, budget-26)
 	labelWidth := 0
 	for _, f := range fields {
-		width := render.Width(u.label(f.label))
+		width := render.Width(u.label(f.Label))
 		if width <= limit {
 			labelWidth = max(labelWidth, width)
 		}
 	}
 	for i, f := range fields {
-		label := u.label(f.label)
+		label := u.label(f.Label)
 		width := render.Width(label)
-		value := u.value(f.value)
+		value := u.value(f.Value)
 		keepSpaces := i < verbatim
 		switch {
 		case width > limit:
 			u.write(indent, indent+presentation.Indent, label, presentation.Plain, true)
-			u.writeValue(indent+presentation.Indent, indent+presentation.Indent, value, f.role, u.sized, keepSpaces)
+			u.writeValue(indent+presentation.Indent, indent+presentation.Indent, value, f.Role, u.sized, keepSpaces)
 		case u.width < presentation.Wide:
-			u.writeValue(indent+label+u.labelGap(), indent+presentation.Indent, value, f.role, u.sized, keepSpaces)
+			u.writeValue(indent+label+u.labelGap(), indent+presentation.Indent, value, f.Role, u.sized, keepSpaces)
 		default:
 			prefix := indent + label + strings.Repeat(" ", labelWidth-width+2)
-			u.writeValue(prefix, strings.Repeat(" ", render.Width(prefix)), value, f.role, u.sized, keepSpaces)
+			u.writeValue(prefix, strings.Repeat(" ", render.Width(prefix)), value, f.Role, u.sized, keepSpaces)
 		}
 	}
 }
 
-func (u cliUI) detail(title string, groups ...[]detailField) {
+func (u cliUI) detail(title string, groups ...[]interaction.DetailField) {
 	u.detailWithLeadingVerbatimValues(title, 0, groups...)
 }
 
 // 首组的前 verbatim 个值按字格折行，不把值中的空格当成排版分隔符。
-func (u cliUI) detailWithLeadingVerbatimValues(title string, verbatim int, groups ...[]detailField) {
+func (u cliUI) detailWithLeadingVerbatimValues(title string, verbatim int, groups ...[]interaction.DetailField) {
 	u.heading(title)
 	for i, group := range groups {
 		if len(group) == 0 {

@@ -15,6 +15,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
@@ -208,7 +209,7 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 	if interactive {
 		a.writeShellPrompt(func(u cliUI) {
 			u.result("Entered isolated shell", l.Name, presentation.Success)
-			u.fields(presentation.Indent, field("Namespace", namespaceLabel(a.lang, l.Namespace, l.Namespace == "")))
+			u.fields(presentation.Indent, interaction.Field("Namespace", interaction.NamespaceLabel(a.lang, l.Namespace, l.Namespace == "")))
 			u.note(a.lang.Text("use and ns affect only this copy. Type exit to return."), presentation.Plain)
 		})
 	}

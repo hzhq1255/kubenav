@@ -6,6 +6,7 @@
 
 - `cmd/kubenav` 只保留 `main.go`。`internal/terminal` 负责 CLI/TUI 适配、注册和组装。业务用例按职责组织，不要求对应子命令。
 - CLI 和 TUI 复用同一用例；新交互用结构化数据，别借用 CLI 参数或输出。需要用户确认的操作先预览，确认后在锁内复核写入条件。
+- `interaction` 负责两端共用的交互步骤与业务数据展示，不依赖命令、屏幕、机器协议或存储。具体输入和绘制留在各自入口。
 - `presentation` 保存 CLI 和全屏共用的呈现规则与路径补全，`common/locale` 和 `common/render` 供界面翻译和排版，领域包不得依赖这些界面能力。`common/localfs` 只处理路径与目录同步。
 - `environment/model` 只依赖标准库，定义唯一的条目模型。`environment` 负责查询、编辑和外改接管；`storage` 不得反向依赖环境用例。只读检查不得接管摘要。
 - `importing` 负责来源、去重、导入、刷新、修复与 SSH。事务成功后按预览顺序返回实际写入的 ID，界面不能靠名称或脱敏字段推断。

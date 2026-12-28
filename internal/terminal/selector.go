@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
@@ -157,7 +158,7 @@ func (a app) chooseOnScreen(screen tcell.Screen, rows []environment.Item, title 
 		return environment.Item{}, fmt.Errorf("terminal selection failed: %w", err)
 	}
 	if !confirmed {
-		return environment.Item{}, errCancelled
+		return environment.Item{}, interaction.ErrCancelled
 	}
 	return selected, nil
 }
@@ -293,7 +294,7 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 	}
 	if !selectorRoom(width, height) {
 		screen.HideCursor()
-		for _, part := range tuiWrap(tr("Enlarge to at least 36 × 12."), width) {
+		for _, part := range presentation.Wrap(tr("Enlarge to at least 36 × 12."), width) {
 			// 能显示两行时，至少把取消键留在屏幕上。
 			if height > 1 && y == bottom-1 {
 				break
@@ -331,7 +332,7 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 	}
 	printSelectorLine(screen, tview.Escape(footer), x, bottom, width)
 	if len(v.visible) == 0 {
-		for _, part := range tuiWrap(tr("No matching contexts. Edit the search or press Ctrl-U to clear it."), width) {
+		for _, part := range presentation.Wrap(tr("No matching contexts. Edit the search or press Ctrl-U to clear it."), width) {
 			line(tview.Escape(part))
 		}
 		return
@@ -347,7 +348,7 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 	end := min(len(v.visible), v.first+v.pageSize)
 	info := fmt.Sprintf("%d–%d / %d", v.first+1, end, len(v.visible))
 	for _, index := range v.visible {
-		if currentMark(v.rows[index].ID, v.defaultID) != "" {
+		if interaction.CurrentMark(v.rows[index].ID, v.defaultID) != "" {
 			legend := tr("* = global default")
 			if render.Width(info+"  "+legend) <= width {
 				info += "  " + legend
@@ -372,7 +373,7 @@ func (v *selectorView) drawTable(screen tcell.Screen, x, y, width, end int) {
 	for i := v.first; i < end; i++ {
 		nameStyle, detailStyle := v.drawGutter(screen, x, y, width, i, end)
 		item := v.rows[v.visible[i]]
-		printSelectorCell(screen, currentMark(item.ID, v.defaultID), detailStyle, x+selectorMarkerX, y, 1)
+		printSelectorCell(screen, interaction.CurrentMark(item.ID, v.defaultID), detailStyle, x+selectorMarkerX, y, 1)
 		columnX = x + selectorNameX
 		for j, col := range v.columns {
 			style := detailStyle
@@ -414,16 +415,16 @@ func selectorValue(value string) string {
 func selectorStyle(role presentation.Role) string {
 	switch role {
 	case presentation.Focus:
-		if !plainColors() {
+		if !presentation.PlainColors() {
 			return "[aqua::b]"
 		}
 		return "[::b]"
 	case presentation.Warning:
-		if !plainColors() {
+		if !presentation.PlainColors() {
 			return "[yellow]"
 		}
 	case presentation.Failure:
-		if !plainColors() {
+		if !presentation.PlainColors() {
 			return "[red]"
 		}
 	case presentation.Heading:

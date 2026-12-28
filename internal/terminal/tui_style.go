@@ -5,6 +5,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
@@ -76,19 +77,6 @@ func orDash(value string) string {
 	return value
 }
 
-func tuiWrap(text string, width int) []string {
-	width = max(2, width)
-	var lines []string
-	for {
-		line, rest := render.Split(text, width)
-		lines = append(lines, line)
-		if rest == "" {
-			return lines
-		}
-		text = rest
-	}
-}
-
 func tuiPack(items []string, width int) []string {
 	var lines []string
 	line := ""
@@ -112,13 +100,13 @@ func tuiPack(items []string, width int) []string {
 type tuiSection struct {
 	title     string
 	titleRole presentation.Role
-	fields    []detailField
+	fields    []interaction.DetailField
 	notes     []presentation.Note
 }
 
 type tuiDocument []tuiSection
 
-func tuiFields(title string, groups ...[]detailField) tuiDocument {
+func tuiFields(title string, groups ...[]interaction.DetailField) tuiDocument {
 	doc := tuiDocument{{title: title, titleRole: presentation.Heading}}
 	for _, group := range groups {
 		if len(group) > 0 {
@@ -153,12 +141,12 @@ func (u *terminalUI) documentText(doc tuiDocument, width int) string {
 			add(section.title, role, "", presentation.Indent)
 		}
 		for _, f := range section.fields {
-			label := u.label(f.label)
+			label := u.label(f.Label)
 			if render.Width(label) > min(width/3, width-26) {
 				add(strings.TrimSpace(label), presentation.Plain, presentation.Indent, presentation.Indent)
-				add(orDash(f.value), f.role, presentation.Indent+presentation.Indent, presentation.Indent+presentation.Indent)
+				add(orDash(f.Value), f.Role, presentation.Indent+presentation.Indent, presentation.Indent+presentation.Indent)
 			} else {
-				add(orDash(f.value), f.role, presentation.Indent+label, presentation.Indent+presentation.Indent)
+				add(orDash(f.Value), f.Role, presentation.Indent+label, presentation.Indent+presentation.Indent)
 			}
 		}
 		for _, note := range section.notes {

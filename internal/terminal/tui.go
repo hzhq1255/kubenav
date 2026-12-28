@@ -12,6 +12,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
@@ -92,7 +93,7 @@ func (a app) tui() error {
 }
 
 func newTerminalUI(a tuiBackend) (*terminalUI, error) {
-	u := &terminalUI{backend: a, theme: tuiTheme{plainColors()}, screen: tview.NewApplication().EnablePaste(true),
+	u := &terminalUI{backend: a, theme: tuiTheme{presentation.PlainColors()}, screen: tview.NewApplication().EnablePaste(true),
 		pages: tview.NewPages(), checked: make(map[string]model.Entry), rowFocus: -1, sideFocus: -1}
 	u.pages.SetBackgroundColor(tcell.ColorDefault)
 	u.header, u.filter, u.details, u.legend, u.keys = tuiText(), tuiText(), tuiText(), tuiText(), tuiText()
@@ -350,7 +351,7 @@ func (u *terminalUI) renderRows(prefer []string) {
 		if len(u.rows) == 0 {
 			text = "The library is empty. Press a or choose Import to add kubeconfigs."
 		}
-		for i, line := range tuiWrap(tr(text), width) {
+		for i, line := range presentation.Wrap(tr(text), width) {
 			u.table.SetCell(i, 0, tuiCell(u.theme.paint(line, presentation.Plain)).SetSelectable(false))
 		}
 		u.table.Select(0, 0)
@@ -364,21 +365,21 @@ func (u *terminalUI) renderRows(prefer []string) {
 
 	widths, columns := u.catalogColumns(width)
 	var heading catalogListValues
-	for i, col := range catalogListColumns {
-		heading[i] = tr(col.label)
+	for i, col := range interaction.CatalogListColumns() {
+		heading[i] = tr(col.Label)
 	}
 	u.table.SetCell(0, 0, tuiCell("    "+u.catalogLine(heading, widths, columns, presentation.Plain, true, "   ")).SetSelectable(false))
-	names := catalogDisplayNames(u.rows, widths[catalogListName])
+	names := catalogDisplayNames(u.rows, widths[interaction.CatalogListName])
 	var marked bool
 	byID := make(map[string]int, len(u.visible))
 	row := 1
 	for i, item := range u.visible {
 		status := item.Status()
 		values := catalogListValues{
-			names[item.ID], selectorNamespace(item, u.backend.lang), tr(status),
+			names[item.ID], interaction.SelectorNamespace(item, u.backend.lang), tr(status),
 			kube.ServerOrigin(item.Server), item.Group, strings.Join(item.Tags, ", "),
 		}
-		mark := currentMark(item.ID, u.globalID)
+		mark := interaction.CurrentMark(item.ID, u.globalID)
 		marked = marked || mark != ""
 		if mark == "" {
 			mark = " "
@@ -387,13 +388,13 @@ func (u *terminalUI) renderRows(prefer []string) {
 		if _, checked := u.checked[item.ID]; checked {
 			check = "[x]"
 		}
-		text := u.theme.paint(mark+" ", presentation.Heading) + u.catalogLine(values, widths, columns, catalogListStatusRole(status), false, check)
+		text := u.theme.paint(mark+" ", presentation.Heading) + u.catalogLine(values, widths, columns, interaction.CatalogListStatusRole(status), false, check)
 		u.table.SetCell(row, 0, tuiCell(u.theme.cursor(false)+text).SetReference(text))
 		u.rowIndex[row], byID[item.ID] = i, row
 		row++
-		if !slices.Contains(columns, catalogListProbe) {
-			for _, line := range tuiWrap(u.label("Status")+tr(status), width-4) {
-				u.table.SetCell(row, 0, tuiCell("    "+u.theme.paint(line, catalogListStatusRole(status))).SetSelectable(false))
+		if !slices.Contains(columns, interaction.CatalogListProbe) {
+			for _, line := range presentation.Wrap(u.label("Status")+tr(status), width-4) {
+				u.table.SetCell(row, 0, tuiCell("    "+u.theme.paint(line, interaction.CatalogListStatusRole(status))).SetSelectable(false))
 				row++
 			}
 		}
@@ -426,7 +427,7 @@ func (u *terminalUI) renderLegend(width int, marked bool) {
 	if marked {
 		legend = defaultMark + "  ·  " + legend
 	}
-	lines := tuiWrap(legend, width)
+	lines := presentation.Wrap(legend, width)
 	budget := u.catalogNoteRows() - u.filterRows
 	if len(lines) > budget {
 		// 行高不足时保留焦点与筛选计数，图例优先说明可见条目上的 *。
@@ -440,10 +441,10 @@ func (u *terminalUI) renderLegend(width int, marked bool) {
 	u.catalog.ResizeItem(u.legend, u.legendRows, 0)
 }
 
-func (u *terminalUI) catalogColumns(width int) (widths [catalogListColumnCount]int, columns []int) {
+func (u *terminalUI) catalogColumns(width int) (widths [interaction.CatalogListColumnCount]int, columns []int) {
 	const marks = 8 // 光标、默认标记，以及名称右侧的勾选栏。
 	lang := u.backend.lang
-	columns = []int{catalogListName, catalogListProbe}
+	columns = []int{interaction.CatalogListName, interaction.CatalogListProbe}
 	remaining := width - marks - 2
 	statusWidth := render.Width(lang.Text("Status"))
 	for _, item := range u.visible {
@@ -451,25 +452,25 @@ func (u *terminalUI) catalogColumns(width int) (widths [catalogListColumnCount]i
 	}
 	if remaining-statusWidth < 12 {
 		// 小于常用屏宽时，不截断错误状态，改到续行。
-		return [catalogListColumnCount]int{catalogListName: width - marks}, []int{catalogListName}
+		return [interaction.CatalogListColumnCount]int{interaction.CatalogListName: width - marks}, []int{interaction.CatalogListName}
 	}
 	nameIdeal := max(12, render.Width(lang.Text("Name")))
 	for _, item := range u.visible {
 		nameIdeal = max(nameIdeal, render.Width(presentation.Display(item.Name)))
 	}
 	nameWidth := min(nameIdeal, 30, remaining-statusWidth)
-	widths[catalogListName], widths[catalogListProbe] = nameWidth, statusWidth
+	widths[interaction.CatalogListName], widths[interaction.CatalogListProbe] = nameWidth, statusWidth
 	remaining -= nameWidth + statusWidth
 	add := func(col, minWidth, maxWidth int, value func(environment.Item) string) {
 		ideal := 0
 		for _, item := range u.visible {
 			ideal = max(ideal, render.Width(presentation.Display(value(item))))
 		}
-		if ideal == 0 && col != catalogListNamespace {
+		if ideal == 0 && col != interaction.CatalogListNamespace {
 			return
 		}
-		ideal = max(ideal, render.Width(lang.Text(catalogListColumns[col].label)))
-		minWidth = min(ideal, max(minWidth, render.Width(lang.Text(catalogListColumns[col].label))))
+		ideal = max(ideal, render.Width(lang.Text(interaction.CatalogListColumns()[col].Label)))
+		minWidth = min(ideal, max(minWidth, render.Width(lang.Text(interaction.CatalogListColumns()[col].Label))))
 		if remaining >= minWidth+2 {
 			widths[col] = min(ideal, maxWidth, remaining-2)
 			remaining -= widths[col] + 2
@@ -477,36 +478,38 @@ func (u *terminalUI) catalogColumns(width int) (widths [catalogListColumnCount]i
 		}
 	}
 	if u.width >= presentation.Narrow {
-		add(catalogListNamespace, 10, 20, func(item environment.Item) string { return selectorNamespace(item, lang) })
+		add(interaction.CatalogListNamespace, 10, 20, func(item environment.Item) string { return interaction.SelectorNamespace(item, lang) })
 	}
 	if u.width >= presentation.Wide {
-		add(catalogListAPI, 23, 42, func(item environment.Item) string { return kube.ServerOrigin(item.Server) })
-		add(catalogListGroup, 8, 14, func(item environment.Item) string { return item.Group })
-		add(catalogListTags, 10, 18, func(item environment.Item) string { return strings.Join(item.Tags, ", ") })
+		add(interaction.CatalogListAPI, 23, 42, func(item environment.Item) string { return kube.ServerOrigin(item.Server) })
+		add(interaction.CatalogListGroup, 8, 14, func(item environment.Item) string { return item.Group })
+		add(interaction.CatalogListTags, 10, 18, func(item environment.Item) string { return strings.Join(item.Tags, ", ") })
 	}
-	widths[catalogListName] += min(remaining, 30-widths[catalogListName])
+	widths[interaction.CatalogListName] += min(remaining, 30-widths[interaction.CatalogListName])
 	return widths, columns
 }
 
-func (u *terminalUI) catalogLine(values catalogListValues, widths [catalogListColumnCount]int, columns []int, statusRole presentation.Role, heading bool, check string) string {
+type catalogListValues [interaction.CatalogListColumnCount]string
+
+func (u *terminalUI) catalogLine(values catalogListValues, widths [interaction.CatalogListColumnCount]int, columns []int, statusRole presentation.Role, heading bool, check string) string {
 	var text strings.Builder
 	for i, col := range columns {
 		if i > 0 {
 			text.WriteString("  ")
 		}
-		value := render.Clip(presentation.Display(orDash(values[col])), widths[col], col == catalogListAPI, "…")
+		value := render.Clip(presentation.Display(orDash(values[col])), widths[col], col == interaction.CatalogListAPI, "…")
 		role := presentation.Plain
 		switch {
 		case heading:
 			role = presentation.Heading
-		case col == catalogListProbe:
+		case col == interaction.CatalogListProbe:
 			role = statusRole
 		}
 		text.WriteString(u.theme.paint(value, role))
-		if i < len(columns)-1 || col == catalogListName {
+		if i < len(columns)-1 || col == interaction.CatalogListName {
 			text.WriteString(strings.Repeat(" ", widths[col]-render.Width(value)))
 		}
-		if col == catalogListName {
+		if col == interaction.CatalogListName {
 			text.WriteString(" " + u.theme.paint(check, presentation.Plain))
 		}
 	}
@@ -536,10 +539,10 @@ func (u *terminalUI) renderFilters(width int) {
 		lines[i] = u.theme.paint(lines[i], presentation.Plain)
 	}
 	var active []string
-	for _, f := range []detailField{field("Search", u.query), field("Group", u.group), field("Probe", u.backend.lang.Text(u.probeStatus))} {
-		if f.value != "" {
-			label := u.label(f.label)
-			active = append(active, label+render.Clip(presentation.Display(f.value), width-render.Width(label), false, "…"))
+	for _, f := range []interaction.DetailField{interaction.Field("Search", u.query), interaction.Field("Group", u.group), interaction.Field("Probe", u.backend.lang.Text(u.probeStatus))} {
+		if f.Value != "" {
+			label := u.label(f.Label)
+			active = append(active, label+render.Clip(presentation.Display(f.Value), width-render.Width(label), false, "…"))
 		}
 	}
 	for _, row := range tuiPack(active, width) {
@@ -550,9 +553,9 @@ func (u *terminalUI) renderFilters(width int) {
 	u.catalog.ResizeItem(u.filter, u.filterRows, 0)
 }
 
-func (u *terminalUI) entryFields(item environment.Item) [][]detailField {
+func (u *terminalUI) entryFields(item environment.Item) [][]interaction.DetailField {
 	item.Server = kube.ServerOrigin(item.Server)
-	return entryDetails(u.backend.lang, item, u.globalID, u.backend.directory.ConfigPath(item.ID))
+	return interaction.EntryDetails(u.backend.lang, item, u.globalID, u.backend.directory.ConfigPath(item.ID))
 }
 
 func (u *terminalUI) renderDetails() {
@@ -566,14 +569,14 @@ func (u *terminalUI) renderDetails() {
 	title := u.label("Selected context")
 	lines := []string{u.theme.paint(title, presentation.Heading) + u.theme.paint(render.Clip(presentation.Display(item.Name), width-render.Width(title), false, "…"), presentation.Plain)}
 	groups := u.entryFields(item)
-	fields := []detailField{groups[1][0], groups[1][3], groups[1][1], groups[1][4]}
+	fields := []interaction.DetailField{groups[1][0], groups[1][3], groups[1][1], groups[1][4]}
 	if u.width < presentation.Narrow {
 		fields[0], fields[1] = fields[1], fields[0]
 	}
 	var summaries []string
 	for _, f := range fields {
-		label := u.label(f.label)
-		summaries = append(summaries, label+render.Clip(presentation.Display(orDash(f.value)), width-render.Width(label), f.label == "API Server", "…"))
+		label := u.label(f.Label)
+		summaries = append(summaries, label+render.Clip(presentation.Display(orDash(f.Value)), width-render.Width(label), f.Label == "API Server", "…"))
 	}
 	for _, line := range tuiPack(summaries, width) {
 		lines = append(lines, u.theme.paint(line, presentation.Plain))
@@ -837,34 +840,34 @@ func (u *terminalUI) inspect() {
 func (u *terminalUI) help() {
 	l := u.backend.lang
 	u.message("Keyboard shortcuts", tuiDocument{
-		{title: presentation.Bilingual(l, "Navigation", "导航"), fields: []detailField{
-			field("Tab / ← →", presentation.Bilingual(l, "Move between actions and catalog (wide screens)", "在操作栏和目录之间切换（宽屏）")),
-			field("↑ ↓ / PgUp PgDn", presentation.Bilingual(l, "Move or scroll", "移动或翻页")),
-			field("Enter", presentation.Bilingual(l, "Open details or activate the selected action", "打开详情或执行所选操作")),
+		{title: presentation.Bilingual(l, "Navigation", "导航"), fields: []interaction.DetailField{
+			interaction.Field("Tab / ← →", presentation.Bilingual(l, "Move between actions and catalog (wide screens)", "在操作栏和目录之间切换（宽屏）")),
+			interaction.Field("↑ ↓ / PgUp PgDn", presentation.Bilingual(l, "Move or scroll", "移动或翻页")),
+			interaction.Field("Enter", presentation.Bilingual(l, "Open details or activate the selected action", "打开详情或执行所选操作")),
 		}},
-		{title: presentation.Bilingual(l, "Search and filters", "搜索与筛选"), fields: []detailField{
-			field("/", presentation.Bilingual(l, "Search names, groups and tags", "搜索名称、分组和标签")),
-			field("g / s / x", presentation.Bilingual(l, "Filter group / filter probe status / clear filters", "筛选分组 / 筛选探测状态 / 清除筛选")),
+		{title: presentation.Bilingual(l, "Search and filters", "搜索与筛选"), fields: []interaction.DetailField{
+			interaction.Field("/", presentation.Bilingual(l, "Search names, groups and tags", "搜索名称、分组和标签")),
+			interaction.Field("g / s / x", presentation.Bilingual(l, "Filter group / filter probe status / clear filters", "筛选分组 / 筛选探测状态 / 清除筛选")),
 		}},
-		{title: presentation.Bilingual(l, "Entries", "条目"), fields: []detailField{
-			field("c", l.Text("Current context")),
-			field("e / u / d", presentation.Bilingual(l, "Edit / switch session or default / delete", "编辑 / 切换会话或全局默认 / 删除")),
-			field("p / P", presentation.Bilingual(l, "Probe selected / probe all", "探测所选条目 / 探测全部")),
-			field("R", l.Text("Refresh source")),
-			field("F", l.Text("Repair damaged entry")),
+		{title: presentation.Bilingual(l, "Entries", "条目"), fields: []interaction.DetailField{
+			interaction.Field("c", l.Text("Current context")),
+			interaction.Field("e / u / d", presentation.Bilingual(l, "Edit / switch session or default / delete", "编辑 / 切换会话或全局默认 / 删除")),
+			interaction.Field("p / P", presentation.Bilingual(l, "Probe selected / probe all", "探测所选条目 / 探测全部")),
+			interaction.Field("R", l.Text("Refresh source")),
+			interaction.Field("F", l.Text("Repair damaged entry")),
 		}, notes: []presentation.Note{{Text: l.Text("* = global default"), Role: presentation.Plain}}},
-		{title: l.Text("Batch selection"), fields: []detailField{
-			field("Space", l.Text("Check or uncheck the focused entry")),
-			field("E", l.Text("Batch edit checked entries, including entries hidden by filters")),
-			field("X", l.Text("Clear checked entries without clearing filters")),
+		{title: l.Text("Batch selection"), fields: []interaction.DetailField{
+			interaction.Field("Space", l.Text("Check or uncheck the focused entry")),
+			interaction.Field("E", l.Text("Batch edit checked entries, including entries hidden by filters")),
+			interaction.Field("X", l.Text("Clear checked entries without clearing filters")),
 		}},
-		{title: presentation.Bilingual(l, "Library", "配置库"), fields: []detailField{
-			field("a / b / r", presentation.Bilingual(l, "Import / backup / restore", "导入 / 备份 / 恢复")),
+		{title: presentation.Bilingual(l, "Library", "配置库"), fields: []interaction.DetailField{
+			interaction.Field("a / b / r", presentation.Bilingual(l, "Import / backup / restore", "导入 / 备份 / 恢复")),
 		}},
-		{title: presentation.Bilingual(l, "Close and quit", "关闭与退出"), fields: []detailField{
-			field("?", l.Text("Help")),
-			field("Esc / Ctrl-C", presentation.Bilingual(l, "Close, cancel or quit", "关闭、取消或退出")),
-			field("q", l.Text("Quit")),
+		{title: presentation.Bilingual(l, "Close and quit", "关闭与退出"), fields: []interaction.DetailField{
+			interaction.Field("?", l.Text("Help")),
+			interaction.Field("Esc / Ctrl-C", presentation.Bilingual(l, "Close, cancel or quit", "关闭、取消或退出")),
+			interaction.Field("q", l.Text("Quit")),
 		}},
 	})
 }

@@ -1,4 +1,4 @@
-package terminal
+package interaction
 
 import (
 	"slices"
@@ -7,34 +7,34 @@ import (
 	"github.com/hzhq1255/kubenav/internal/importing"
 )
 
-func onlyRefreshItems(items []importing.ImportItem) bool {
+func OnlyRefreshItems(items []importing.ImportItem) bool {
 	return len(items) > 0 && !slices.ContainsFunc(items, func(item importing.ImportItem) bool {
 		return item.Action != importing.ImportRefresh
 	})
 }
 
 // 刷新展示受管条目及其保存的来源，而不是本次命令输入的别名或预填的管理信息。
-func refreshPreview(l locale.Language, item importing.ImportItem) ([]detailField, []string) {
+func RefreshPreview(l locale.Language, item importing.ImportItem) ([]DetailField, []string) {
 	diff := item.Refresh
-	fields := []detailField{field("Context", item.Context), field("ID", item.ExistingID)}
+	fields := []DetailField{Field("Context", item.Context), Field("ID", item.ExistingID)}
 	if diff.Source.Kind == string(importing.SSHHost) {
-		fields = append(fields, field("SSH host", diff.Source.Locator), field("Source path", diff.Source.Path))
+		fields = append(fields, Field("SSH host", diff.Source.Locator), Field("Source path", diff.Source.Path))
 	} else {
-		fields = append(fields, field("Source path", diff.Source.Locator))
+		fields = append(fields, Field("Source path", diff.Source.Locator))
 	}
 	global := "Does not reference this file"
 	if diff.GlobalDefault {
 		global = "References this file"
 	}
 	fields = append(fields,
-		field("API Server before", diff.Before.Server),
-		field("API Server after", diff.After.Server),
-		field("Namespace before", namespaceLabel(l, diff.Before.Namespace, diff.Before.NamespaceImplicit)),
-		field("Namespace after", namespaceLabel(l, diff.After.Namespace, diff.After.NamespaceImplicit)),
-		field("Global default", l.Text(global)),
+		Field("API Server before", diff.Before.Server),
+		Field("API Server after", diff.After.Server),
+		Field("Namespace before", NamespaceLabel(l, diff.Before.Namespace, diff.Before.NamespaceImplicit)),
+		Field("Namespace after", NamespaceLabel(l, diff.After.Namespace, diff.After.NamespaceImplicit)),
+		Field("Global default", l.Text(global)),
 	)
 	if len(item.Dependencies) > 0 {
-		fields = append(fields, field("Dependencies", l.Dependencies(item.Dependencies)))
+		fields = append(fields, Field("Dependencies", l.Dependencies(item.Dependencies)))
 	}
 	var notes []string
 	if diff.PathChanged {

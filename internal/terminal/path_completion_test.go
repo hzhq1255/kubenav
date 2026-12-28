@@ -18,6 +18,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"golang.org/x/sys/unix"
 )
@@ -186,7 +187,7 @@ func TestCLIImportPathCancelDuringLookup(t *testing.T) {
 				if got.err != nil || got.value != "local" {
 					t.Fatalf("Enter waited for or used the unfinished result: %#v", got)
 				}
-			} else if !errors.Is(got.err, errCancelled) || got.value != "" {
+			} else if !errors.Is(got.err, interaction.ErrCancelled) || got.value != "" {
 				t.Fatalf("did not cancel before enumeration finished: %#v", got)
 			}
 			if strings.Contains(transcript.String(), "-wrong") {
@@ -244,7 +245,7 @@ func TestCLIImportPathRechecksCancellationOnEnter(t *testing.T) {
 	})}
 	in := bufio.NewReader(strings.NewReader("local\r"))
 	got, err := c.readLocalImportPath(ctx, in, func(int) (bool, error) { return true, nil }, "Path:", presentation.LocalPathCompleter())
-	if got != "" || !errors.Is(err, errCancelled) {
+	if got != "" || !errors.Is(err, interaction.ErrCancelled) {
 		t.Fatalf("path crossed the cancellation boundary: %q %v", got, err)
 	}
 }
@@ -335,7 +336,7 @@ func TestCLIImportPathDoesNotReadConfirmation(t *testing.T) {
 	if got != "local" || err != nil {
 		t.Fatalf("local path=%q err=%v", got, err)
 	}
-	if err := c.confirm("Write?"); !errors.Is(err, errCancelled) {
+	if err := c.confirm("Write?"); !errors.Is(err, interaction.ErrCancelled) {
 		t.Fatalf("confirmation must read ny, not y: %v", err)
 	}
 }
@@ -369,7 +370,7 @@ func TestTUILocalImportPathCancelDuringLookup(t *testing.T) {
 	d.press(tcell.KeyTab)
 	d.expect("> oldnew", "A directory lookup is still running.")
 	d.press(tcell.KeyEscape)
-	if err := awaitPathTest(t, result); !errors.Is(err, errCancelled) {
+	if err := awaitPathTest(t, result); !errors.Is(err, interaction.ErrCancelled) {
 		t.Fatalf("Esc did not cancel the field while enumeration was stuck: %v", err)
 	}
 	d.forbid("Local kubeconfig file", "-wrong")
@@ -407,7 +408,7 @@ func TestCLIImportPathBracketedPaste(t *testing.T) {
 	}
 	c := console{out: io.Discard}
 	in := bufio.NewReader(strings.NewReader("local\x1b[200~partial\nyes\n"))
-	if got, err := c.readLocalImportPath(t.Context(), in, func(int) (bool, error) { return true, nil }, "Path:", presentation.LocalPathCompleter()); got != "" || !errors.Is(err, errCancelled) {
+	if got, err := c.readLocalImportPath(t.Context(), in, func(int) (bool, error) { return true, nil }, "Path:", presentation.LocalPathCompleter()); got != "" || !errors.Is(err, interaction.ErrCancelled) {
 		t.Fatalf("unterminated paste must cancel: %q %v", got, err)
 	}
 }
@@ -502,7 +503,7 @@ func TestCLIImportPathEditing(t *testing.T) {
 	for _, input := range []string{"", "\x03", "\x04", "\x1b", "入口\t\x03"} {
 		c := console{out: io.Discard}
 		_, err := c.readLocalImportPath(t.Context(), bufio.NewReader(strings.NewReader(input)), ready, "Path:", presentation.LocalPathCompleter())
-		if !errors.Is(err, errCancelled) {
+		if !errors.Is(err, interaction.ErrCancelled) {
 			t.Errorf("input %q: %v", input, err)
 		}
 	}

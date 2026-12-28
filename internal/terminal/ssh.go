@@ -6,10 +6,9 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/signal"
-	"syscall"
 
 	"github.com/hzhq1255/kubenav/internal/importing"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
@@ -28,16 +27,12 @@ func canAuthenticateSSH(input io.Reader, output io.Writer) bool {
 	return err == nil && group == unix.Getpgrp()
 }
 
-func sshContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	return signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-}
-
 func (a app) collectCLIImport(request importRequest) (importing.ImportDraft, []importing.ImportProblem, error) {
 	ctx := context.Background()
 	if request.source.Kind == importing.SSHHost {
 		// 批量读取也会创建独立会话；只向 CLI 发信号时必须通过上下文回收 SSH。
 		var stop context.CancelFunc
-		ctx, stop = sshContext(ctx)
+		ctx, stop = interaction.SSHContext(ctx)
 		defer stop()
 		if canAuthenticateSSH(a.stdin, a.console.out) {
 			a.importer = a.importer.WithSSHHandoff(authenticateSSH)
@@ -47,8 +42,8 @@ func (a app) collectCLIImport(request importRequest) (importing.ImportDraft, []i
 			a.console.in = bufio.NewReader(sshChoiceReader{ctx, a.console.in, int(in.Fd())})
 		}
 	}
-	return collectImport(ctx, a.importer, request.source, request.metadata,
-		importSelection{names: request.contexts, all: request.all, choose: a.chooseContexts})
+	return interaction.CollectImport(ctx, a.importer, request.source, request.metadata,
+		interaction.ImportSelection{Names: request.contexts, All: request.all, Choose: a.chooseContexts})
 }
 
 type sshChoiceReader struct {
@@ -112,7 +107,7 @@ func (u *terminalUI) readSource(ctx context.Context, kind importing.SourceKind, 
 	importer := u.backend.importer
 	if kind == importing.SSHHost && u.backend.canAuthenticateSSH() {
 		var stop context.CancelFunc
-		ctx, stop = sshContext(ctx)
+		ctx, stop = interaction.SSHContext(ctx)
 		defer stop()
 		importer = importer.WithSSHHandoff(u.authenticateSSH)
 	}

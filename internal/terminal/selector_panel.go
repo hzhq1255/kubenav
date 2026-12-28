@@ -6,40 +6,41 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
 
-func (v *selectorView) selectedFields() []detailField {
+func (v *selectorView) selectedFields() []interaction.DetailField {
 	item := v.rows[v.visible[v.current]]
-	return []detailField{
-		field("Name", item.Name), field("API Server", selectorServer(item)), field("Context", item.Context),
-		field("Namespace", selectorNamespace(item, v.lang)), field("User", item.User),
-		{"Status", selectorStatus(item, v.lang), presentation.Failure},
-		field("Group", item.Group), field("Tags", strings.Join(item.Tags, ", ")),
+	return []interaction.DetailField{
+		interaction.Field("Name", item.Name), interaction.Field("API Server", selectorServer(item)), interaction.Field("Context", item.Context),
+		interaction.Field("Namespace", interaction.SelectorNamespace(item, v.lang)), interaction.Field("User", item.User),
+		{Label: "Status", Value: selectorStatus(item, v.lang), Role: presentation.Failure},
+		interaction.Field("Group", item.Group), interaction.Field("Tags", strings.Join(item.Tags, ", ")),
 	}
 }
 
-func (v *selectorView) fieldLine(f detailField) string {
+func (v *selectorView) fieldLine(f interaction.DetailField) string {
 	tr := v.lang.Text
-	return tr(f.label) + tr(":") + presentation.Bilingual(v.lang, " ", "") + selectorValue(f.value)
+	return tr(f.Label) + tr(":") + presentation.Bilingual(v.lang, " ", "") + selectorValue(f.Value)
 }
 
 func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int) {
 	tr := v.lang.Text
 	headingY := y
 	for _, f := range v.selectedFields() {
-		if f.value == "" || f.label == "Group" || f.label == "Tags" || f.label == "Status" {
+		if f.Value == "" || f.Label == "Group" || f.Label == "Tags" || f.Label == "Status" {
 			continue
 		}
 		visible := false
 		for i, col := range v.columns {
-			if col.label != f.label {
+			if col.label != f.Label {
 				continue
 			}
-			shown, full := v.cells[v.current][i], selectorValue(f.value)
+			shown, full := v.cells[v.current][i], selectorValue(f.Value)
 			// 序号本身不代表名称被截断。
-			if shown == full || (f.label == "Name" && shown == full+fmt.Sprintf(" #%d", v.visible[v.current]+1)) {
+			if shown == full || (f.Label == "Name" && shown == full+fmt.Sprintf(" #%d", v.visible[v.current]+1)) {
 				visible = true
 			}
 			break
@@ -47,7 +48,7 @@ func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int)
 		if visible {
 			continue
 		}
-		lines := tuiWrap(v.fieldLine(f), width-4)
+		lines := presentation.Wrap(v.fieldLine(f), width-4)
 		// 放不下的完整字段仍可在同一选中项的 Tab 详情中滚动查看。
 		if len(lines) >= height {
 			continue
@@ -71,7 +72,7 @@ func (v *selectorView) drawPanel(screen tcell.Screen, x, y, width, height int) {
 	tr := v.lang.Text
 	var lines []presentation.Note
 	add := func(text string, role presentation.Role) {
-		for _, part := range tuiWrap(text, width-2) {
+		for _, part := range presentation.Wrap(text, width-2) {
 			lines = append(lines, presentation.Note{Text: part, Role: role})
 		}
 	}
@@ -90,10 +91,10 @@ func (v *selectorView) drawPanel(screen tcell.Screen, x, y, width, height int) {
 		add(tr("Esc / Ctrl-C  Cancel"), presentation.Plain)
 	} else {
 		for _, f := range v.selectedFields() {
-			if f.value == "" && (f.label == "Status" || f.label == "Group" || f.label == "Tags") {
+			if f.Value == "" && (f.Label == "Status" || f.Label == "Group" || f.Label == "Tags") {
 				continue
 			}
-			add(v.fieldLine(f), f.role)
+			add(v.fieldLine(f), f.Role)
 		}
 	}
 	printSelectorCell(screen, title, selectorStyle(presentation.Heading), x, y, width)

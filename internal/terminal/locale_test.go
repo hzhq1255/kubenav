@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hzhq1255/kubenav/internal/interaction"
 )
 
 func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
@@ -28,7 +30,7 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
   context: {cluster: cluster, user: operator, namespace: other}
 `)
 	output, err := attempt("1\n"+source+"\nq\n", "import")
-	if !errors.Is(err, errCancelled) || err.Error() != "已取消" {
+	if !errors.Is(err, interaction.ErrCancelled) || err.Error() != "已取消" {
 		t.Fatalf("unexpected cancellation: %v", err)
 	}
 	assertOutput(output, "导入来源", "本地 kubeconfig 路径", "选择上下文")

@@ -54,6 +54,7 @@ python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 | 视角 | 要回答的问题 | 典型违规 |
 | --- | --- | --- |
 | 依赖方向 | 终端是否通过业务用例操作环境；共享呈现是否只使用自身和 `common` 下的翻译、排版、路径能力 | 业务包 import `terminal`、`tui`、`presentation` 或其子包；`presentation` 依赖业务包；全屏或子命令引用 `commands` 根包；`importing/decision.go` 引入文件/网络依赖 |
+| 共用交互 | `interaction` 是否只通过结构化数据和回调支持两端 | 反向依赖命令、屏幕、存储或协议；领域包引用 `interaction`；重复实现业务判定 |
 | 职责归属 | 代码是否放在架构表指定的包；有没有为单个命令造新包 | 把目录规则塞进 `terminal`；把库写入放进命令包 |
 | 用例复用 | CLI 与 TUI 是否走同一用例；是否复制了一套逻辑 | TUI 自己拼 `FlagSet`；两边各写一份校验 |
 | 写入路径 | 是否经 `storage` 事务；是否在锁内复核；锁顺序是否正确 | 直接写 `configs/*.yaml`；持库锁等网络；先写文件后校验 |

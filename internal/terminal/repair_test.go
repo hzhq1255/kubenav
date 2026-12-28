@@ -20,6 +20,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/storage"
@@ -235,7 +236,8 @@ type terminalRepairPlan struct {
 }
 
 func (p terminalRepairPlan) Preview() importing.RepairPreview { return p.preview }
-func (p terminalRepairPlan) Commit() error                    { return p.commit() }
+
+func (p terminalRepairPlan) Commit() error { return p.commit() }
 
 func TestRepairPreviewTerminalWidths(t *testing.T) {
 	allowTerminalColor(t)
@@ -251,7 +253,7 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 						repairer: repairerFunc(func(context.Context, string, string) (importing.RepairPlan, error) {
 							return terminalRepairPlan{preview: preview, commit: func() error { t.Fatal("empty input committed"); return nil }}, nil
 						})}
-					if err := a.repair(preview.ID, "candidate.yaml"); !errors.Is(err, errCancelled) {
+					if err := a.repair(preview.ID, "candidate.yaml"); !errors.Is(err, interaction.ErrCancelled) {
 						t.Fatal(err)
 					}
 					return diag.String()
@@ -267,7 +269,7 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 					}
 				}
 				for _, want := range []string{preview.Name, preview.ID, preview.BackupPath, preview.Context, lang.Text("Invalid kubeconfig references"),
-					lang.Text("Namespace") + lang.Text(":") + "—", lang.Text(repairRescueWarning)} {
+					lang.Text("Namespace") + lang.Text(":") + "—", lang.Text(interaction.RepairRescueWarning)} {
 					if !strings.Contains(withoutWhitespace(plain), withoutWhitespace(want)) {
 						t.Errorf("preview lost %q:\n%s", want, plain)
 					}
@@ -282,7 +284,7 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 	t.Setenv("TERM", "dumb")
 	var buf bytes.Buffer
 	u := newCLIUI(&buf, locale.English)
-	u.fields(presentation.Indent, repairFields(locale.English, preview)...)
+	u.fields(presentation.Indent, interaction.RepairFields(locale.English, preview)...)
 	if !strings.Contains(buf.String(), "Namespace: -") || !strings.Contains(buf.String(), preview.BackupPath) {
 		t.Error("dumb/non-TTY output did not preserve the placeholder and full path")
 	}

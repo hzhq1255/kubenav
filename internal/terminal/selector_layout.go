@@ -7,6 +7,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
@@ -77,7 +78,7 @@ func (v *selectorView) layout(width int) {
 			remaining -= max(col.width, render.Width(tr(col.label))) + selectorColumnGap
 		}
 		for _, col := range []selectorColumn{
-			{"Namespace", max(13, render.Width(tr("default (implicit)"))), 2, func(item environment.Item) string { return selectorNamespace(item, v.lang) }},
+			{"Namespace", max(13, render.Width(tr("default (implicit)"))), 2, func(item environment.Item) string { return interaction.SelectorNamespace(item, v.lang) }},
 			{"User", 14, 2, func(item environment.Item) string { return item.User }},
 			{"Group", 11, 1, func(item environment.Item) string { return item.Group }},
 			{"Tags", 12, 1, func(item environment.Item) string { return strings.Join(item.Tags, ", ") }},

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -279,7 +280,7 @@ func TestRemovePreviewAndGlobalGuard(t *testing.T) {
 	}
 	t.Setenv("KUBECONFIG", filepath.Join(env.home, "missing")+":"+alias)
 	out, err := attempt("n\n", "rm", item.ID)
-	if !errors.Is(err, errCancelled) || !strings.Contains(out, "Referenced by this session's KUBECONFIG") ||
+	if !errors.Is(err, interaction.ErrCancelled) || !strings.Contains(out, "Referenced by this session's KUBECONFIG") ||
 		!strings.Contains(out, target) || !strings.Contains(out, alias) {
 		t.Fatalf("cancellation or reference preview: %v\n%s", err, out)
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
@@ -63,7 +64,7 @@ func (a app) chooseNamespace(env string) (string, activation.NamespaceTarget, er
 	} else if err != nil {
 		return "", activation.NamespaceTarget{}, err
 	}
-	candidates, err := a.namespaces.Candidates(env, defaultProbeTimeout)
+	candidates, err := a.namespaces.Candidates(env, interaction.DefaultProbeTimeout)
 	if err != nil {
 		return "", activation.NamespaceTarget{}, err
 	}
@@ -85,7 +86,7 @@ func (a app) chooseInteractiveNamespace(screen tcell.Screen, env string) (string
 		current = "default"
 	}
 	name, err := a.chooseNamespaceOnScreen(screen, local.Names, current, func(ctx context.Context) (activation.NamespaceCandidates, error) {
-		return a.namespaces.CandidatesContext(ctx, env, defaultProbeTimeout, &local.Target)
+		return a.namespaces.CandidatesContext(ctx, env, interaction.DefaultProbeTimeout, &local.Target)
 	})
 	return name, local.Target, err
 }
@@ -119,14 +120,14 @@ func (a app) chooseNumberedNamespace(candidates activation.NamespaceCandidates, 
 		u.note(a.lang.Text("* = current namespace"), presentation.Plain)
 	}
 	for i, name := range names {
-		fmt.Fprintf(a.console.out, "%d. %1s %s\n", i+1, currentMark(name, current), presentation.Display(name))
+		fmt.Fprintf(a.console.out, "%d. %1s %s\n", i+1, interaction.CurrentMark(name, current), presentation.Display(name))
 	}
 	answer, err := a.console.ask(a.lang.Text("Enter a number (q or Enter to cancel): "))
 	if err != nil {
 		return "", err
 	}
 	if answer == "" || answer == "q" {
-		return "", errCancelled
+		return "", interaction.ErrCancelled
 	}
 	number, err := strconv.Atoi(answer)
 	if err != nil || number < 1 || number > len(names) {

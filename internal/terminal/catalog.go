@@ -9,9 +9,8 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
-	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
@@ -104,25 +103,25 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 	}
 	writeOption := func(i int, item environment.Item) {
 		header := fmt.Sprintf("%d. ", i)
-		if currentMark(item.ID, defaultID) != "" {
+		if interaction.CurrentMark(item.ID, defaultID) != "" {
 			header += "* "
 		}
 		u.heading(header + presentation.Display(item.Name))
-		fields := []detailField{field("API Server", selectorServer(item))}
+		fields := []interaction.DetailField{interaction.Field("API Server", selectorServer(item))}
 		if counts[presentation.Display(item.Name)] > 1 || item.Context != "" {
-			fields = append(fields, field("Context", item.Context))
+			fields = append(fields, interaction.Field("Context", item.Context))
 		}
 		if counts[presentation.Display(item.Name)] > 1 {
-			fields = append(fields, field("Namespace", selectorNamespace(item, a.lang)), field("User", item.User))
+			fields = append(fields, interaction.Field("Namespace", interaction.SelectorNamespace(item, a.lang)), interaction.Field("User", item.User))
 		}
 		if status := selectorStatus(item, a.lang); status != "" {
-			fields = append(fields, detailField{"Status", status, presentation.Failure})
+			fields = append(fields, interaction.DetailField{Label: "Status", Value: status, Role: presentation.Failure})
 		}
 		if item.Group != "" {
-			fields = append(fields, field("Group", item.Group))
+			fields = append(fields, interaction.Field("Group", item.Group))
 		}
 		if len(item.Tags) != 0 {
-			fields = append(fields, field("Tags", strings.Join(item.Tags, ", ")))
+			fields = append(fields, interaction.Field("Tags", strings.Join(item.Tags, ", ")))
 		}
 		u.fields(presentation.Indent, fields...)
 	}
@@ -135,7 +134,7 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 			if visible[i] {
 				writeOption(i+1, item)
 				count++
-				marked = marked || currentMark(item.ID, defaultID) != ""
+				marked = marked || interaction.CurrentMark(item.ID, defaultID) != ""
 			}
 		}
 		if count == 0 {
@@ -161,7 +160,7 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 			return environment.Item{}, err
 		}
 		if answer == "" || answer == "q" {
-			return environment.Item{}, errCancelled
+			return environment.Item{}, interaction.ErrCancelled
 		}
 		if strings.HasPrefix(answer, "/") {
 			hasOptions = render(answer[1:])
@@ -182,58 +181,14 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 	}
 }
 
-func selectorNamespace(item environment.Item, lang locale.Language) string {
-	return namespaceLabel(lang, item.Namespace, item.NamespaceImplicit)
-}
-
 func (a app) show(query string) error {
 	item, err := a.choose(query)
 	if err != nil {
 		return err
 	}
-	groups := entryDetails(a.lang, item, a.environment.DefaultID(), a.directory.ConfigPath(item.ID))
+	groups := interaction.EntryDetails(a.lang, item, a.environment.DefaultID(), a.directory.ConfigPath(item.ID))
 	newCLIUI(a.out, a.lang).detail(item.Name, groups...)
 	return nil
-}
-
-func entryDetails(lang locale.Language, item environment.Item, defaultID, path string) [][]detailField {
-	defaultState := "no"
-	if currentMark(item.ID, defaultID) != "" {
-		defaultState = "yes"
-	}
-	source := item.Source.Locator
-	if item.Source.Path != "" {
-		source += ":" + item.Source.Path
-	}
-	config := []detailField{field("Source type", lang.Text(item.Source.Kind)), field("Source", source), field("Config file", path)}
-	if item.ConfigProblem != nil {
-		config = append(config, detailField{"Config problem", lang.Localize(item.ConfigProblem).Error(), presentation.Failure})
-	}
-	if len(item.Dependencies) > 0 {
-		config = append(config, field("Dependencies", lang.Dependencies(item.Dependencies)))
-	}
-	return [][]detailField{
-		{field("ID", item.ID), field("Global default", lang.Text(defaultState)), field("Group", item.Group),
-			field("Tags", strings.Join(item.Tags, ", ")), field("Description", item.Description)},
-		{field("Context", item.Context), field("User", item.User), field("Cluster", item.Cluster),
-			field("Namespace", selectorNamespace(item, lang)), field("API Server", item.Server)},
-		config, probeHistoryFields(lang, item.Probe),
-	}
-}
-
-func probeHistoryFields(lang locale.Language, probe model.Probe) []detailField {
-	status := probe.Status
-	if status == "" {
-		status = "not probed"
-	}
-	history := []detailField{{"Last probe", lang.Text(status), serviceRole(status)}}
-	if probe.Version != "" {
-		history = append(history, field("Kubernetes version (last)", probe.Version))
-	}
-	if !probe.Time.IsZero() {
-		history = append(history, field("Last probed", probe.Time.Format("2006-01-02 15:04:05 MST")))
-	}
-	return history
 }
 
 // 暂保留原 TUI 详情布局；后续阶段直接接入字段模型。
@@ -272,9 +227,9 @@ func (a app) editItem(item environment.Item) error {
 	if err != nil {
 		return err
 	}
-	var values suggestions
+	var values interaction.Suggestions
 	for _, entry := range entries {
-		values.add(entry.Metadata())
+		values.Add(entry.Metadata())
 	}
 	edited := item.Entry.Metadata()
 	if err := a.form(item.Context, &edited, values); err != nil {
@@ -286,11 +241,11 @@ func (a app) editItem(item environment.Item) error {
 	updated.SetMetadata(edited)
 	changed := !original.SameMetadata(updated)
 	u.heading(a.lang.Text("Edit preview"))
-	u.fields(presentation.Indent, field("Name", item.Name), field("ID", item.ID))
+	u.fields(presentation.Indent, interaction.Field("Name", item.Name), interaction.Field("ID", item.ID))
 	if changed {
-		u.fields(presentation.Indent, metadataChanges(a.lang, u.blank(), original.Metadata(), edited)...)
+		u.fields(presentation.Indent, interaction.MetadataChanges(a.lang, u.blank(), original.Metadata(), edited)...)
 	} else {
-		u.fields(presentation.Indent, field("Changes", a.lang.Text("None")))
+		u.fields(presentation.Indent, interaction.Field("Changes", a.lang.Text("None")))
 	}
 	if err := output.check(); err != nil {
 		return err
@@ -339,7 +294,7 @@ type tagList []string
 func (t *tagList) String() string { return strings.Join(*t, ",") }
 
 func (t *tagList) Set(value string) error {
-	*t = append(*t, parseTags(value)...)
+	*t = append(*t, interaction.ParseTags(value)...)
 	return nil
 }
 

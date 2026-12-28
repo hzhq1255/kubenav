@@ -7,6 +7,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
@@ -41,8 +42,8 @@ func (a app) remove(query string) error {
 func writeCLIRemovalPreview(u cliUI, preview activation.RemovalPreview, includeReferences bool) {
 	tr := u.lang.Text
 	u.heading(tr("Delete entry"))
-	u.fields(presentation.Indent, field("Name", preview.Entry.Name), field("ID", preview.Entry.ID),
-		field("Config file", preview.Path), field("API Server", preview.Server))
+	u.fields(presentation.Indent, interaction.Field("Name", preview.Entry.Name), interaction.Field("ID", preview.Entry.ID),
+		interaction.Field("Config file", preview.Path), interaction.Field("API Server", preview.Server))
 	if !includeReferences {
 		return
 	}
@@ -55,7 +56,7 @@ func writeCLIRemovalPreview(u cliUI, preview activation.RemovalPreview, includeR
 		if ref.Err != nil {
 			label = "Could not check KUBECONFIG path"
 		}
-		u.fields(presentation.Indent, detailField{label, ref.Path, presentation.Warning})
+		u.fields(presentation.Indent, interaction.DetailField{Label: label, Value: ref.Path, Role: presentation.Warning})
 	}
 	u.note(tr("Other shells may still reference this config; they cannot be checked here."), presentation.Warning)
 }

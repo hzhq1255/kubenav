@@ -10,6 +10,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
@@ -20,46 +21,20 @@ const (
 )
 
 const (
-	catalogListName = iota
-	catalogListNamespace
-	catalogListProbe
-	catalogListAPI
-	catalogListGroup
-	catalogListTags
-	catalogListColumnCount
-)
-
-const (
-	catalogListVersion        = catalogListColumnCount // CLI 的历史版本列不进入 TUI 目录。
+	catalogListVersion        = interaction.CatalogListColumnCount // CLI 的历史版本列不进入 TUI 目录。
 	catalogListCLIColumnCount = catalogListVersion + 1
 )
 
-type catalogListColumnSpec struct {
-	label    string
-	min, max int
-}
-
-var catalogListColumns = [catalogListColumnCount]catalogListColumnSpec{
-	catalogListName:      {"Name", 14, 28},
-	catalogListNamespace: {"Namespace", 10, 20},
-	catalogListProbe:     {"Status", 17, 36},
-	catalogListAPI:       {"API Server", 24, 56},
-	catalogListGroup:     {"Group", 8, 18},
-	catalogListTags:      {"Tags", 10, 28},
-}
-
-func catalogListCLISpec(col int) catalogListColumnSpec {
+func catalogListCLISpec(col int) interaction.CatalogListColumnSpec {
 	switch col {
-	case catalogListProbe:
-		return catalogListColumnSpec{"Availability", 12, 44}
+	case interaction.CatalogListProbe:
+		return interaction.CatalogListColumnSpec{Label: "Availability", Min: 12, Max: 44}
 	case catalogListVersion:
-		return catalogListColumnSpec{"Kubernetes version", 18, 28}
+		return interaction.CatalogListColumnSpec{Label: "Kubernetes version", Min: 18, Max: 28}
 	default:
-		return catalogListColumns[col]
+		return interaction.CatalogListColumns()[col]
 	}
 }
-
-type catalogListValues [catalogListColumnCount]string
 
 type catalogListRow struct {
 	values [catalogListCLIColumnCount]string
@@ -75,7 +50,7 @@ type catalogListLayout struct {
 }
 
 func catalogListHeadingText(lang locale.Language, col int) string {
-	label := lang.Text(catalogListCLISpec(col).label)
+	label := lang.Text(catalogListCLISpec(col).Label)
 	if lang == locale.English {
 		label = strings.ToUpper(label)
 	}
@@ -95,10 +70,10 @@ func catalogListColumnsFit(lang locale.Language, columns []int, rows []catalogLi
 			valueWidth = max(valueWidth, render.Width(value))
 		}
 		spec := catalogListCLISpec(col)
-		requested := min(valueWidth, spec.max)
-		if col == catalogListAPI {
+		requested := min(valueWidth, spec.Max)
+		if col == interaction.CatalogListAPI {
 			// 宽屏可中截地址，只需预留最小预算；名称和其他列仍按完整宽度判断。
-			requested = min(requested, spec.min)
+			requested = min(requested, spec.Min)
 		}
 		total += requested
 	}
@@ -115,9 +90,9 @@ func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, i
 		u.note(lang.Text("No matching contexts. Change the query or filters."), presentation.Plain)
 		return
 	}
-	layout := catalogListLayout{cliUI: u, columns: []int{catalogListName, catalogListNamespace, catalogListProbe}}
+	layout := catalogListLayout{cliUI: u, columns: []int{interaction.CatalogListName, interaction.CatalogListNamespace, interaction.CatalogListProbe}}
 	if u.width < presentation.Narrow {
-		layout.columns = []int{catalogListName, catalogListProbe}
+		layout.columns = []int{interaction.CatalogListName, interaction.CatalogListProbe}
 	}
 	rows := make([]catalogListRow, 0, len(items))
 	var marked, hasGroup, hasTags, hasVersion bool
@@ -125,44 +100,44 @@ func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, i
 		label, role := catalogListStatus(item, now, lang)
 		row := catalogListRow{
 			values: [catalogListCLIColumnCount]string{
-				catalogListName:      item.Name,
-				catalogListNamespace: selectorNamespace(item, lang),
-				catalogListProbe:     label,
-				catalogListGroup:     item.Group,
-				catalogListTags:      strings.Join(item.Tags, ", "),
-				catalogListVersion:   item.Probe.Version,
-				catalogListAPI:       kube.ServerOrigin(item.Server),
+				interaction.CatalogListName:      item.Name,
+				interaction.CatalogListNamespace: interaction.SelectorNamespace(item, lang),
+				interaction.CatalogListProbe:     label,
+				interaction.CatalogListGroup:     item.Group,
+				interaction.CatalogListTags:      strings.Join(item.Tags, ", "),
+				catalogListVersion:               item.Probe.Version,
+				interaction.CatalogListAPI:       kube.ServerOrigin(item.Server),
 			},
-			mark: currentMark(item.ID, defaultID), role: role,
+			mark: interaction.CurrentMark(item.ID, defaultID), role: role,
 		}
 		for i, value := range row.values {
 			row.values[i] = presentation.Display(strings.TrimSpace(value))
 		}
 		marked = marked || row.mark != ""
-		hasGroup = hasGroup || row.values[catalogListGroup] != ""
-		hasTags = hasTags || row.values[catalogListTags] != ""
+		hasGroup = hasGroup || row.values[interaction.CatalogListGroup] != ""
+		hasTags = hasTags || row.values[interaction.CatalogListTags] != ""
 		hasVersion = hasVersion || row.values[catalogListVersion] != ""
 		rows = append(rows, row)
 	}
 	wide := u.width >= presentation.Wide
 	layout.details = !wide
 	if wide {
-		base := []int{catalogListName, catalogListNamespace, catalogListProbe}
+		base := []int{interaction.CatalogListName, interaction.CatalogListNamespace, interaction.CatalogListProbe}
 		var optional []int
 		if hasGroup {
-			optional = append(optional, catalogListGroup)
+			optional = append(optional, interaction.CatalogListGroup)
 		}
 		if hasTags {
-			optional = append(optional, catalogListTags)
+			optional = append(optional, interaction.CatalogListTags)
 		}
 		if hasVersion {
 			optional = append(optional, catalogListVersion)
 		}
 		columns := append(append([]int{}, base...), optional...)
-		columns = append(columns, catalogListAPI)
+		columns = append(columns, interaction.CatalogListAPI)
 		if len(optional) > 0 && !catalogListColumnsFit(lang, columns, rows, u.width) {
 			// 次列不能完整同排时移到续行，优先保留名称和地址。
-			layout.columns = append(base, catalogListAPI)
+			layout.columns = append(base, interaction.CatalogListAPI)
 			layout.details = true
 		} else {
 			layout.columns = columns
@@ -198,7 +173,7 @@ func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, i
 // 探测历史存在但当前不可判定时，明确标为「上次」，不把历史当作当前健康。
 func catalogListStatus(item environment.Item, now time.Time, lang locale.Language) (string, presentation.Role) {
 	if item.ConfigProblem != nil {
-		return lang.Text(kube.Invalid), catalogListStatusRole(kube.Invalid)
+		return lang.Text(kube.Invalid), interaction.CatalogListStatusRole(kube.Invalid)
 	}
 	switch item.Availability(now) {
 	case model.ProbePassed:
@@ -210,7 +185,7 @@ func catalogListStatus(item environment.Item, now time.Time, lang locale.Languag
 			status = kube.Authentication
 		}
 		if status != "" && status != "not probed" {
-			return lang.Text(status), catalogListStatusRole(status)
+			return lang.Text(status), interaction.CatalogListStatusRole(status)
 		}
 		return lang.Text("unavailable"), presentation.Failure
 	default:
@@ -220,7 +195,7 @@ func catalogListStatus(item environment.Item, now time.Time, lang locale.Languag
 			if item.Probe.Outcome == model.ProbeFailed && status == kube.Available {
 				status = kube.Authentication
 			}
-			return fmt.Sprintf(lang.Text("last: %s"), lang.Text(status)), catalogListStatusRole(status)
+			return fmt.Sprintf(lang.Text("last: %s"), lang.Text(status)), interaction.CatalogListStatusRole(status)
 		}
 		return lang.Text("unknown"), presentation.Plain
 	}
@@ -237,9 +212,9 @@ func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRo
 			width = max(width, render.Width(l.value(row.values[col])))
 		}
 		spec := catalogListCLISpec(col)
-		ideal[col] = min(width, spec.max)
-		l.widths[col] = min(ideal[col], spec.min)
-		if col == catalogListProbe {
+		ideal[col] = min(width, spec.Max)
+		l.widths[col] = min(ideal[col], spec.Min)
+		if col == interaction.CatalogListProbe {
 			l.widths[col] = ideal[col]
 		}
 		remaining -= l.widths[col]
@@ -250,14 +225,14 @@ func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRo
 		for _, col := range l.columns {
 			l.widths[col] = 0
 		}
-		probeWidth := min(ideal[catalogListProbe], remaining)
-		l.widths[catalogListProbe] = probeWidth
+		probeWidth := min(ideal[interaction.CatalogListProbe], remaining)
+		l.widths[interaction.CatalogListProbe] = probeWidth
 		remaining -= probeWidth
 		for _, col := range l.columns {
-			if col == catalogListProbe {
+			if col == interaction.CatalogListProbe {
 				continue
 			}
-			width := min(ideal[col], catalogListCLISpec(col).min, remaining)
+			width := min(ideal[col], catalogListCLISpec(col).Min, remaining)
 			l.widths[col] = width
 			remaining -= width
 		}
@@ -280,14 +255,14 @@ func (l catalogListLayout) writeRow(row catalogListRow, header bool) {
 	}
 	for i, col := range l.columns {
 		width := l.widths[col]
-		value := l.clip(l.value(row.values[col]), width, !header && col == catalogListAPI)
+		value := l.clip(l.value(row.values[col]), width, !header && col == interaction.CatalogListAPI)
 		var role presentation.Role
 		switch {
 		case header:
 			role = presentation.Heading
-		case col == catalogListName:
+		case col == interaction.CatalogListName:
 			role = presentation.Heading
-		case col == catalogListProbe:
+		case col == interaction.CatalogListProbe:
 			role = row.role
 		}
 		line.WriteString(l.paint(value, role))
@@ -304,13 +279,13 @@ func (l catalogListLayout) writeDetails(row catalogListRow) {
 	for _, col := range l.columns {
 		main[col] = true
 	}
-	if !main[catalogListNamespace] {
-		l.writeDetailLine(row, catalogListNamespace)
+	if !main[interaction.CatalogListNamespace] {
+		l.writeDetailLine(row, interaction.CatalogListNamespace)
 	}
 	// 宽屏把次列移到续行时，优先合并为一条紧凑续行。
-	if main[catalogListAPI] {
+	if main[interaction.CatalogListAPI] {
 		var compact []int
-		for _, col := range []int{catalogListGroup, catalogListTags, catalogListVersion} {
+		for _, col := range []int{interaction.CatalogListGroup, interaction.CatalogListTags, catalogListVersion} {
 			if !main[col] && row.values[col] != "" {
 				compact = append(compact, col)
 			}
@@ -320,7 +295,7 @@ func (l catalogListLayout) writeDetails(row catalogListRow) {
 		}
 	}
 	var metadata []int
-	for _, col := range []int{catalogListGroup, catalogListTags} {
+	for _, col := range []int{interaction.CatalogListGroup, interaction.CatalogListTags} {
 		if !main[col] && row.values[col] != "" {
 			metadata = append(metadata, col)
 		}
@@ -330,8 +305,8 @@ func (l catalogListLayout) writeDetails(row catalogListRow) {
 	if !main[catalogListVersion] && row.values[catalogListVersion] != "" {
 		last = append(last, catalogListVersion)
 	}
-	if !main[catalogListAPI] {
-		last = append(last, catalogListAPI)
+	if !main[interaction.CatalogListAPI] {
+		last = append(last, interaction.CatalogListAPI)
 	}
 	l.writeDetailLine(row, last...)
 }
@@ -347,7 +322,7 @@ func (l catalogListLayout) writeCompactDetailLine(row catalogListRow, cols []int
 		if i > 0 {
 			total += len(catalogListGap)
 		}
-		part := l.label(catalogListCLISpec(col).label) + l.labelGap() + l.value(row.values[col])
+		part := l.label(catalogListCLISpec(col).Label) + l.labelGap() + l.value(row.values[col])
 		total += render.Width(part)
 		if total > l.width {
 			return false
@@ -364,12 +339,12 @@ func (l catalogListLayout) writeDetailLine(row catalogListRow, cols ...int) {
 	}
 	indent := catalogListIndent + presentation.Indent
 	budget := l.width - len(indent)
-	label := func(col int) string { return l.label(catalogListCLISpec(col).label) + l.labelGap() }
+	label := func(col int) string { return l.label(catalogListCLISpec(col).Label) + l.labelGap() }
 	width := func(col int) int { return render.Width(label(col) + l.value(row.values[col])) }
 	format := func(col, limit int) string {
 		prefix := label(col)
 		return l.clip(prefix, limit, false) +
-			l.clip(l.value(row.values[col]), limit-render.Width(prefix), col == catalogListAPI)
+			l.clip(l.value(row.values[col]), limit-render.Width(prefix), col == interaction.CatalogListAPI)
 	}
 	left := cols[0]
 	if len(cols) == 1 {
@@ -378,7 +353,7 @@ func (l catalogListLayout) writeDetailLine(row catalogListRow, cols ...int) {
 	}
 	right := cols[1]
 	leftWidth, rightWidth := width(left), width(right)
-	if right == catalogListAPI && l.width < presentation.Narrow && leftWidth+len(catalogListGap)+rightWidth > budget {
+	if right == interaction.CatalogListAPI && l.width < presentation.Narrow && leftWidth+len(catalogListGap)+rightWidth > budget {
 		// 窄屏上地址放不下时单独一行，避免挤掉地址的识别部分。
 		fmt.Fprintln(l.out, indent+format(left, budget))
 		fmt.Fprintln(l.out, indent+format(right, budget))
@@ -391,15 +366,6 @@ func (l catalogListLayout) writeDetailLine(row catalogListRow, cols ...int) {
 		rightWidth = budget - leftWidth
 	}
 	fmt.Fprintln(l.out, indent+format(left, leftWidth)+catalogListGap+format(right, rightWidth))
-}
-
-func catalogListStatusRole(status string) presentation.Role {
-	switch status {
-	case kube.ExternalAuth, kube.Forbidden, kube.Unverified:
-		return presentation.Warning
-	default:
-		return serviceRole(status)
-	}
 }
 
 // 按完整字素裁剪；地址的省略号放在中间，以保留端口。

@@ -16,6 +16,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
@@ -28,7 +29,7 @@ func TestSwitchMenuShowsNamesWithoutFullIDs(t *testing.T) {
 		invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
 	}
 	output, err := attempt("q\n")
-	if !errors.Is(err, errCancelled) {
+	if !errors.Is(err, interaction.ErrCancelled) {
 		t.Fatalf("取消切换菜单: %v", err)
 	}
 	for _, want := range []string{"Global default", "1. alpha", "2. beta", "https://alpha.example.invalid", "https://beta.example.invalid"} {
@@ -78,7 +79,7 @@ func TestPickerFiltersRawValuesAndHandlesCancel(t *testing.T) {
 		}
 	}
 	for _, key := range []tcell.Key{tcell.KeyEscape, tcell.KeyCtrlC} {
-		if _, err := drivePicker(t, rows, append(typedRunes("aaaaaaa"), pickerKey(tcell.KeyEnter), pickerKey(key))...); !errors.Is(err, errCancelled) {
+		if _, err := drivePicker(t, rows, append(typedRunes("aaaaaaa"), pickerKey(tcell.KeyEnter), pickerKey(key))...); !errors.Is(err, interaction.ErrCancelled) {
 			t.Errorf("不按隐藏 ID 筛选，无匹配项不确认: %v", err)
 		}
 	}
@@ -239,7 +240,7 @@ func TestTinyPickerDoesNotConfirmInvisibleSelection(t *testing.T) {
 	rows := []environment.Item{{Entry: model.Entry{ID: "a", Name: "entry"}}}
 	screen := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 35, height: 11,
 		events: []tcell.Event{pickerKey(tcell.KeyEnter), pickerKey(tcell.KeyEscape)}}
-	if _, err := runPicker(t, rows, screen); !errors.Is(err, errCancelled) {
+	if _, err := runPicker(t, rows, screen); !errors.Is(err, interaction.ErrCancelled) {
 		t.Fatalf("极窄选择器不应接受确认: %v", err)
 	}
 }
@@ -439,7 +440,7 @@ func TestNarrowPickerScrollsDetailsWithoutClipping(t *testing.T) {
 		events:  []tcell.Event{pickerKey(tcell.KeyTab), pickerKey(tcell.KeyEnd), pickerKey(tcell.KeyEscape)},
 		capture: func(frame string) { frames = append(frames, frame) },
 	}
-	if _, err := runPicker(t, rows, screen); !errors.Is(err, errCancelled) || len(frames) < 3 {
+	if _, err := runPicker(t, rows, screen); !errors.Is(err, interaction.ErrCancelled) || len(frames) < 3 {
 		t.Fatalf("详情内应能滚动、取消: %v, %d 帧", err, len(frames))
 	}
 	if !strings.Contains(frames[0], "Tab Full details") ||

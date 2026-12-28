@@ -17,6 +17,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
@@ -57,10 +58,10 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 					wants []string
 				}{
 					{"show", func(out *layoutTTY) {
-						newCLIUI(out, lang).detail(entry.Name, entryDetails(lang, entry, id, path)...)
+						newCLIUI(out, lang).detail(entry.Name, interaction.EntryDetails(lang, entry, id, path)...)
 					}, []string{entry.Name, id, path, server, lang.Text("Config problem"), lang.Text("exec authentication program"), lang.Text("available"), "v1.35.0"}},
 					{"current", func(out *layoutTTY) {
-						title, fields := currentDetailFields(lang, activation.Current{
+						title, fields := interaction.CurrentDetailFields(lang, activation.Current{
 							Details:       kube.Details{Context: "研发", Cluster: "edge", Server: server, Namespace: "default", NamespaceImplicit: true},
 							Sources:       []string{path, "/fallback"},
 							ContextSource: path, ClusterSource: "/fallback",
@@ -70,12 +71,12 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						newCLIUI(out, lang).detail(title, fields...)
 					}, []string{id, path, "/fallback", "KUBECONFIG", lang.Text("Managed entry"), lang.Text("default (implicit)"), lang.Text("Cluster from"), lang.Text("Last probe"), lang.Text("available"), "v1.35.0"}},
 					{"probe", func(out *layoutTTY) {
-						app{out: out, lang: lang}.writeProbeResults([]probeRow{
-							{name: "测试e\u0301", id: "id-01", result: kube.Result{Status: kube.Available,
+						app{out: out, lang: lang}.writeProbeResults([]interaction.ProbeRow{
+							{Name: "测试e\u0301", ID: "id-01", Result: kube.Result{Status: kube.Available,
 								Identity: kube.Authentication, Version: "v1.35.0", ReviewAttempts: []kube.ReviewAttempt{
 									{Version: "v1", HTTPStatus: 404}, {Version: "v1beta1", HTTPStatus: 401},
 								}}},
-							{name: "测试e\u0301", id: "id-02", err: errors.New("selected entry no longer exists")},
+							{Name: "测试e\u0301", ID: "id-02", Err: errors.New("selected entry no longer exists")},
 						})
 					}, []string{"id-01", "id-02", lang.Text("Service"), lang.Text("available"), "v1.35.0",
 						lang.Text("identity authentication failed"), "v1:404 → v1beta1:401", lang.Text("selected entry no longer exists")}},

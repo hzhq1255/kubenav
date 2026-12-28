@@ -79,10 +79,13 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
         )]
     if name == "tui":
         bad += [INTERNAL + target for target in ("commands", "storage") if hit(INTERNAL + target)]
+    if name == "interaction":
+        bad += [INTERNAL + target for target in ("commands", "tui", "storage", "protocol") if hit(INTERNAL + target)]
+        bad += [imp for imp in imports if not imp.startswith(INTERNAL) and "." in imp.split("/")[0]]
     if name in (*domains, "environment"):
         bad += [INTERNAL + other for other in domains if other != name and hit(INTERNAL + other)]
     if name in (*domains, "environment", "storage", "kube"):
-        ui = ("presentation", "tui", "commands", "common/locale", "common/render")
+        ui = ("presentation", "interaction", "tui", "commands", "common/locale", "common/render")
         bad += [INTERNAL + target for target in ui if hit(INTERNAL + target)]
 
     # 只有 cmd 可以依赖 terminal。

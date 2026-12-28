@@ -15,6 +15,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/rivo/tview"
 )
@@ -209,7 +210,7 @@ func TestNamespaceNumberedMenu(t *testing.T) {
 					t.Errorf("error %v, switched %v; want %q without switch", err, switched, tc.wantError)
 				}
 			case tc.wantOutput == "":
-				if !errors.Is(err, errCancelled) || switched {
+				if !errors.Is(err, interaction.ErrCancelled) || switched {
 					t.Errorf("cancel: error %v, switched %v", err, switched)
 				}
 			default:
@@ -263,7 +264,7 @@ func TestNamespacePickerSearchAndCancel(t *testing.T) {
 			}()
 			select {
 			case got := <-done:
-				if tc.want == "" && !errors.Is(got.err, errCancelled) ||
+				if tc.want == "" && !errors.Is(got.err, interaction.ErrCancelled) ||
 					tc.want != "" && (got.err != nil || got.name != tc.want) {
 					t.Errorf("命名空间选择得到 %q, %v，期望 %q", got.name, got.err, tc.want)
 				}
@@ -376,8 +377,8 @@ func TestNamespacePickerRefreshDoesNotBlockOrResetSelection(t *testing.T) {
 			return activation.NamespaceCandidates{Names: []string{"default", "ops-local", "ops-team"}, Current: "ops-team"}, nil
 		},
 		candidatesContext: func(ctx context.Context, got string, timeout time.Duration) (activation.NamespaceCandidates, error) {
-			if got != env || timeout != defaultProbeTimeout {
-				t.Errorf("CandidatesContext(%q, %v), want (%q, %v)", got, timeout, env, defaultProbeTimeout)
+			if got != env || timeout != interaction.DefaultProbeTimeout {
+				t.Errorf("CandidatesContext(%q, %v), want (%q, %v)", got, timeout, env, interaction.DefaultProbeTimeout)
 			}
 			timer := time.NewTimer(2500 * time.Millisecond)
 			defer timer.Stop()
@@ -472,7 +473,7 @@ func TestNamespacePickerCancelDuringRefresh(t *testing.T) {
 					if result.name != "local" || result.err != nil {
 						t.Fatalf("选择本地候选：得到 %+v", result)
 					}
-				} else if !errors.Is(result.err, errCancelled) {
+				} else if !errors.Is(result.err, interaction.ErrCancelled) {
 					t.Fatalf("取消得到 %+v", result)
 				}
 			case <-deadline:
@@ -519,7 +520,7 @@ func TestNamespacePickerOfflineRefreshKeepsLocalResults(t *testing.T) {
 	p.press(t, tcell.KeyEscape)
 	select {
 	case got := <-p.done:
-		if !errors.Is(got.err, errCancelled) {
+		if !errors.Is(got.err, interaction.ErrCancelled) {
 			t.Fatalf("取消得到 %+v", got)
 		}
 	case <-deadline:

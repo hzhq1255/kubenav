@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 )
 
 func TestPickerBracketedPasteRemainsVisibleAndDoesNotConfirm(t *testing.T) {
@@ -60,7 +61,7 @@ func TestPickerBracketedPasteRemainsVisibleAndDoesNotConfirm(t *testing.T) {
 			if postErr != nil {
 				t.Fatalf("投递粘贴事件: %v", postErr)
 			}
-			if !errors.Is(err, errCancelled) || got.ID != "" {
+			if !errors.Is(err, interaction.ErrCancelled) || got.ID != "" {
 				t.Fatalf("粘贴不应确认，最后的 Esc 应取消：ID=%q, err=%v", got.ID, err)
 			}
 

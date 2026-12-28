@@ -3,6 +3,7 @@ package terminal
 import (
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/probe"
 )
@@ -40,8 +41,8 @@ var probeStatusCodes = map[string]string{
 	kube.UnexpectedReviewStatus: "unexpectedReviewStatus",
 }
 
-func probeObject(row probeRow) machineProbe {
-	r := row.result
+func probeObject(row interaction.ProbeRow) machineProbe {
+	r := row.Result
 	identity := probeStatusCodes[r.Identity]
 	if r.Identity == kube.Authentication {
 		identity = "failed"
@@ -54,12 +55,12 @@ func probeObject(row probeRow) machineProbe {
 		}
 	}
 	item := machineProbe{
-		Name: row.name, Service: machineProbeService{Status: probeStatusCodes[r.Status], Version: r.Version},
+		Name: row.Name, Service: machineProbeService{Status: probeStatusCodes[r.Status], Version: r.Version},
 		Authentication: machineProbeAuthentication{Status: identity, Attempts: attempts},
 		Success:        probe.FailureReason(r) == "",
 	}
-	if row.id != "" {
-		item.ID = &row.id
+	if row.ID != "" {
+		item.ID = &row.ID
 	}
 	return item
 }
@@ -69,21 +70,21 @@ type probeDiagnostics []string
 func (d probeDiagnostics) Error() string { return strings.Join(d, "\n") }
 
 // 一个目标未能读取时不虚构结果。历史保存失败不改变已经取得的探测结论。
-func (a app) writeMachineProbes(rows []probeRow, format catalogOutputFormat) error {
+func (a app) writeMachineProbes(rows []interaction.ProbeRow, format catalogOutputFormat) error {
 	items := make([]machineProbe, 0, len(rows))
 	var failures probeDiagnostics
 	for _, row := range rows {
-		failure := row.err
-		if row.result.Status != "" {
+		failure := row.Err
+		if row.Result.Status != "" {
 			items = append(items, probeObject(row))
 			if failure == nil {
-				failure = a.probeResultError(row.result)
+				failure = a.probeResultError(row.Result)
 			}
 		}
 		if failure != nil {
 			message := failure.Error()
-			if row.id != "" {
-				message = row.id + ": " + message
+			if row.ID != "" {
+				message = row.ID + ": " + message
 			}
 			failures = append(failures, message)
 		}

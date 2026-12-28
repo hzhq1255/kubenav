@@ -15,11 +15,10 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/importing"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/probe"
 )
-
-var errCancelled = errors.New("cancelled")
 
 type app struct {
 	console     console
@@ -65,7 +64,7 @@ func (c console) ask(prompt string) (string, error) {
 	line, err := c.in.ReadString('\n')
 	if err != nil && (err != io.EOF || line == "") {
 		if err == io.EOF {
-			return "", errCancelled
+			return "", interaction.ErrCancelled
 		}
 		return "", err
 	}
@@ -78,7 +77,7 @@ func (c console) confirm(prompt string) error {
 		return err
 	}
 	if !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") && !(c.lang == locale.SimplifiedChinese && answer == "是") {
-		return errCancelled
+		return interaction.ErrCancelled
 	}
 	return nil
 }
@@ -94,7 +93,7 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 		return int(status)
 	}
 	u := newCLIUI(stderr, locale.English)
-	if errors.Is(err, errCancelled) {
+	if errors.Is(err, interaction.ErrCancelled) {
 		u.write("kubenav: ", presentation.Indent, presentation.Display(err.Error()), presentation.Plain, u.sized)
 		return 2
 	}
