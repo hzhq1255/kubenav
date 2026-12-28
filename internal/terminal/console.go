@@ -12,6 +12,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
+	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
@@ -99,7 +100,7 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 		return 2
 	}
 	lines := []string{err.Error()}
-	var diagnostics probeDiagnostics
+	var diagnostics probecmd.Diagnostics
 	if errors.As(err, &diagnostics) {
 		lines = diagnostics
 	}

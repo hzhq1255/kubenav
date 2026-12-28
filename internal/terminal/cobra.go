@@ -61,6 +61,7 @@ func (a app) cobraRoot() *cobra.Command {
 		},
 		Remove: a.removalOptions(),
 		Import: a.importOptions(),
+		Probe:  a.probeOptions(),
 		Repair: repair.Options{
 			Repairer: a.repairer, Lang: a.lang, Preview: a.previewRepair,
 			Confirm: a.console.confirm, Repaired: a.repairSaved,
@@ -85,7 +86,7 @@ func (a app) cobraRoot() *cobra.Command {
 	},
 		a.processCommand(false), a.processCommand(true),
 		use, a.newNamespaceCommand(),
-		a.newProbeCommand(), a.newTUICommand(),
+		a.newTUICommand(),
 	)
 	root.SetIn(a.console.in)
 	root.SetOut(a.out)

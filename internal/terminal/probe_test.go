@@ -13,6 +13,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
+	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
@@ -44,6 +45,35 @@ type lateCancelProbe struct {
 	err    error
 }
 
+type probeTargets struct {
+	environment.Directory
+	entries []model.Entry
+}
+
+func (d probeTargets) Entries() ([]model.Entry, error) { return d.entries, nil }
+
+func runProbeBatch(ctx context.Context, a app, entries []model.Entry, format protocol.Format) error {
+	a.directory = probeTargets{entries: entries}
+	cmd := probecmd.New(a.probeOptions())
+	cmd.SilenceErrors, cmd.SilenceUsage = true, true
+	args := []string{"--all", "--timeout", "1s"}
+	if format == protocol.JSON {
+		args = append(args, "-o", "json")
+	}
+	cmd.SetArgs(args)
+	return cmd.ExecuteContext(ctx)
+}
+
+type fixedProbe struct {
+	probe.Observation
+	result kube.Result
+	err    error
+}
+
+func (p fixedProbe) ProbeEntry(context.Context, string, time.Duration) (kube.Result, error) {
+	return p.result, p.err
+}
+
 func TestProbeMachineInvalidOptions(t *testing.T) {
 	isolate(t)
 	for _, args := range [][]string{
@@ -64,7 +94,7 @@ func TestProbeMachineKeepsResultOnSaveFailure(t *testing.T) {
 	var out bytes.Buffer
 	a := app{observation: lateCancelProbe{cancel: cancel, err: errors.New("private-db-detail")}, out: &out, lang: locale.English}
 	id := strings.Repeat("c", 32)
-	err := a.probeEntries(ctx, []model.Entry{{ID: id, Name: "first"}}, time.Second, protocol.JSON)
+	err := runProbeBatch(ctx, a, []model.Entry{{ID: id, Name: "first"}}, protocol.JSON)
 	if err == nil || !strings.Contains(err.Error(), id) || !strings.Contains(err.Error(), "save probe history") ||
 		strings.Contains(err.Error()+out.String(), "private-db-detail") {
 		t.Fatal("保存错误必须按目标脱敏，且不能吞掉失败")
@@ -172,7 +202,7 @@ func TestProbeCancellationBeforeSaveKeepsResponse(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		var out bytes.Buffer
 		a := app{observation: lateCancelProbe{cancel: cancel, err: context.Canceled}, out: &out, lang: locale.English}
-		err := a.probeEntries(ctx, []model.Entry{{Name: "first"}, {Name: "second"}}, time.Second, format)
+		err := runProbeBatch(ctx, a, []model.Entry{{Name: "first"}, {Name: "second"}}, format)
 		cancel()
 		if err == nil || !strings.Contains(out.String(), "first") || strings.Contains(out.String(), "second") ||
 			!strings.Contains(out.String(), "available") || !strings.Contains(out.String()+err.Error(), "save probe history") {
@@ -200,8 +230,10 @@ func TestProbeResultExitDecision(t *testing.T) {
 		{"需要外部认证", kube.ExternalAuth, "", "探测失败：需要外部认证"},
 	} {
 		t.Run(test.label, func(t *testing.T) {
-			a := app{lang: locale.SimplifiedChinese}
-			err := a.probeResultError(kube.Result{Status: test.service, Identity: test.identity})
+			a := app{lang: locale.SimplifiedChinese, out: &bytes.Buffer{}, observation: fixedProbe{
+				result: kube.Result{Status: test.service, Identity: test.identity},
+			}}
+			err := runProbeBatch(t.Context(), a, []model.Entry{{Name: "first"}}, cli.Table)
 			if err == nil && test.failure != "" || err != nil && err.Error() != test.failure {
 				t.Fatalf("退出原因不匹配: got %v, want %q", err, test.failure)
 			}
@@ -238,7 +270,7 @@ func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 			defer cancel()
 			var out bytes.Buffer
 			a := app{observation: lateCancelProbe{cancel: cancel, err: test.writeErr}, out: &out, lang: locale.English}
-			err := a.probeEntries(ctx, test.targets, time.Second, cli.Table)
+			err := runProbeBatch(ctx, a, test.targets, cli.Table)
 			got := out.String()
 			if (err != nil) != (test.writeErr != nil) || errors.Is(err, context.Canceled) ||
 				!strings.Contains(got, "first") || !strings.Contains(got, test.want) || strings.Contains(got, "second") {
@@ -256,7 +288,7 @@ func TestCLIProbeTargetReadDiagnostics(t *testing.T) {
 	a := testApp(env, locale.English)
 	a.directory = failedProbeCatalog{}
 	for _, args := range [][]string{{"Alpha"}, {"--all"}, {"--all", "-o", "json"}} {
-		cmd := a.newProbeCommand()
+		cmd := probecmd.New(a.probeOptions())
 		cmd.SilenceErrors, cmd.SilenceUsage = true, true
 		cmd.SetArgs(args)
 		if err := cmd.Execute(); err != interaction.ErrProbeTargets {
@@ -268,9 +300,10 @@ func TestCLIProbeTargetReadDiagnostics(t *testing.T) {
 func TestCLIProbeHumanDiagnosticsOmitPrivateErrors(t *testing.T) {
 	for _, result := range []kube.Result{{}, {Status: kube.Available}} {
 		var out bytes.Buffer
-		a := app{out: &out, lang: locale.English}
-		rows := []interaction.ProbeRow{interaction.NewProbeRow(a.lang, "first", "", result, errors.New("private-detail\nsecond"))}
-		err := a.finishProbes(rows, cli.Table, false)
+		a := app{out: &out, lang: locale.English, observation: fixedProbe{
+			result: result, err: errors.New("private-detail\nsecond"),
+		}}
+		err := runProbeBatch(t.Context(), a, []model.Entry{{Name: "first"}}, cli.Table)
 		want := "cannot probe this target"
 		if result.Status != "" {
 			want = "could not save probe history"
