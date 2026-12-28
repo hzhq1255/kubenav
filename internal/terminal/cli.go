@@ -18,10 +18,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 	if handled, err := commands.OfflineSchema(out, args); handled {
 		return err
 	}
-	// 补全元数据不依赖配置库和语言偏好。
-	if len(args) > 1 && args[0] == "__command_metadata" &&
-		((len(args) == 2 && args[1] == "commands") || (len(args) == 3 && args[1] == "flags")) {
-		writeCommandMetadata(out, (app{}).cobraRoot(), args[1:])
+	if commands.WriteMetadata(out, args) {
 		return nil
 	}
 	if len(args) == 1 && args[0] == "path" {
@@ -41,8 +38,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 	defer func() { err = lang.Localize(err) }()
 
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		helpRoot := (app{}).cobraRoot()
-		writeCLIHelp(out, lang, helpRoot)
+		commands.WriteRootHelp(out, lang, commands.NewRoot(commands.Options{}))
 		return nil
 	}
 	store, err := storage.New(root)

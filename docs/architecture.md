@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 E1o 离线 Schema
+> 核对基准：2026-12-28 / 0.6.0 E1p 帮助与补全元数据
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -152,6 +152,9 @@ flowchart TB
     cliView --> render
     commands --> protocol["protocol：机器输出与 Schema"]
     commands --> cli
+    commands --> cliView
+    commands --> presentation
+    commands --> locale
     protocol --> environment
     protocol --> activation
     protocol --> probe
@@ -187,7 +190,7 @@ flowchart TB
     terminal --> localfs
     terminal --> locale["common/locale：语言与翻译"]
     locale --> kube
-    terminal --> render["common/render：字格与折行"]
+    render["common/render：字格与折行"]
     terminal --> presentation["presentation：共享呈现与本地路径补全"]
     terminal --> interaction["interaction：共用交互步骤和详情字段"]
     interaction --> presentation
@@ -227,7 +230,7 @@ flowchart TB
 | --- | --- | --- |
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
 | `internal/terminal` | 进程入口、用例组装、全屏启动条件、本地化、zsh 数据输出与子进程管理 | 注入命令依赖和呈现回调；离线注册不访问配置库 |
-| `internal/commands` | 创建根命令，注册全部公开子命令和离线 Schema 选项，查找可见命令 | 复用各命令的选项集识别离线请求，交给 `protocol` 生成 Schema，不访问存储 |
+| `internal/commands` | 注册公开命令和离线 Schema 选项，查找可见命令，生成帮助与补全元数据 | 复用各命令的选项集识别离线请求，交给 `protocol` 生成 Schema，不访问存储 |
 | `internal/commands/shell`、`internal/commands/run` | 校验副本命名空间、解析目标和子进程参数，调用共用启动函数 | 会话生命周期由 `activation` 管理，标准流、信号转发和退出状态留在终端层 |
 | `internal/commands/backup`、`internal/commands/restore` | 解析归档路径和恢复目标，排版结果与恢复预览，检查预览完整性后调用确认函数 | 分别使用 `backup.Backup`、`backup.Restore`，不直接读写归档或发布配置库 |
 | `internal/commands/repair` | 校验参数，调用专用修复计划，排版预览与结果，按阶段返回安全诊断 | 不经普通目录选择，不直接写入救援副本和受管文件 |
@@ -240,7 +243,7 @@ flowchart TB
 | `internal/commands/current`、`internal/commands/path` | 查询当前配置、提示符、单字段和路径；`current` 排版配置详情 | 裸 `path` 先于配置库初始化；提示符与单字段只读生效配置 |
 | `internal/commands/ls`、`internal/commands/show` | 声明选项、查询目录、排版列表和条目详情、分派机器输出 | 不依赖根包、兄弟命令、终端组装或存储 |
 | `internal/cli` | 复用命令声明、语法错误和输出格式解析 | 不引用具体命令和业务包 |
-| `internal/cli/view` | CLI 人读字段、颜色、宽度、折行与完整预览写入检查 | 只消费展示字段和呈现规则，不做业务决策，不处理机器协议或全屏绘制 |
+| `internal/cli/view` | CLI 人读字段、颜色、宽度、帮助行排版、折行与完整预览写入检查 | 只消费展示字段和呈现规则，不做业务决策，不处理机器协议或全屏绘制 |
 | `internal/cli/console` | 行式提问、确认、限制预读、管理信息表单、本地路径编辑与终端模式恢复 | 表单使用 `environment/model` 校验名称，路径扫描交给 `presentation`，不提交业务写入 |
 | `internal/cli/selector` | 环境与命名空间的屏幕选择器和编号菜单，管理输入、焦点、绘制与候选刷新 | 终端决定回退时机；选择器不写入配置，不依赖命令、终端组装、存储或全屏管理应用 |
 | `internal/tui` | 全屏事件循环、目录与焦点、输入与确认、任务取消、SSH 屏幕交接 | 通过 `Backend` 接收业务能力；不解析 CLI 参数或机器输出，不依赖存储 |
@@ -348,7 +351,7 @@ flowchart TB
 
 项目改名不迁移默认配置目录、数据库文件名、锁文件或备份包内的文件名。已有条目路径和全局软链继续可用。
 
-`internal/terminal` 调用 `commands.NewRoot` 注册命令，解析、分派、帮助和补全元数据共用同一棵命令树。选项可在目标前后，`--` 终止解析。`cli.FlagCommand` 复用既有 `FlagSet` 声明，不再单独解析。
+解析、分派、帮助和补全元数据均使用 `commands.NewRoot` 注册的命令和选项。全局帮助和补全元数据用空业务依赖构造命令树。选项可在目标前后，`--` 终止解析。`cli.FlagCommand` 复用既有 `FlagSet` 声明，不再单独解析。
 
 兼容的默认方向是新版本继续支持此前已发布的调用和数据格式。旧二进制能否打开新库或新备份、不同版本能否并发打开同一库，必须有对应版本的验证才可承诺。改格式、锁协议或对外协议前，写清支持方向、失败时如何保留旧数据，以及迁移后如何回退。同版本自测不能替代旧样例和跨版本验证。
 

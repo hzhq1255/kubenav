@@ -25,8 +25,8 @@ func (a app) shortcutEnv(args []string) error {
 		}
 		u := view.New(a.out, a.lang)
 		u.Heading(a.lang.Text("Zsh shortcut only"))
-		writeHelpLine(u, presentation.Indent, "-e, --env [NAME|ID]", a.lang.Text("Set KUBECONFIG in this shell (shared file)"))
-		writeHelpLine(u, presentation.Indent, "--unset", a.lang.Text("Clear KUBECONFIG in this shell"))
+		u.HelpLine(presentation.Indent, "-e, --env [NAME|ID]", a.lang.Text("Set KUBECONFIG in this shell (shared file)"))
+		u.HelpLine(presentation.Indent, "--unset", a.lang.Text("Clear KUBECONFIG in this shell"))
 		return nil
 	case "unset":
 		if len(args) != 0 {

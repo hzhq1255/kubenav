@@ -213,3 +213,18 @@ func StripStyle(s string) string {
 	}
 	return strings.ReplaceAll(s, sgrReset, "")
 }
+
+func (u UI) HelpLine(indent, name, description string) {
+	width := render.Width(indent + name)
+	descriptionX := 38
+	if u.Width < presentation.Wide {
+		descriptionX = 32
+	}
+	if u.Width >= presentation.Narrow && width+2 <= descriptionX {
+		prefix := indent + u.Paint(name, presentation.Focus) + strings.Repeat(" ", descriptionX-width)
+		u.Write(prefix, strings.Repeat(" ", descriptionX), description, presentation.Plain, true)
+		return
+	}
+	fmt.Fprintln(u.Out, indent+u.Paint(name, presentation.Focus))
+	u.Write(indent+presentation.Indent, indent+presentation.Indent, description, presentation.Plain, true)
+}

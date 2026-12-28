@@ -1,6 +1,6 @@
 # `internal/commands`
 
-> 核对基准：2026-12-28 / 0.6.0 E1o 离线 Schema
+> 核对基准：2026-12-28 / 0.6.0 E1p 帮助与补全元数据
 
 ## 职责
 
@@ -18,7 +18,9 @@
 
 ## 接口与边界
 
-注册时不读取目录、不访问终端。离线帮助、Schema 和补全元数据可用空业务依赖构造命令树。标准流绑定、帮助与退出码仍在终端层。
+注册时不读取目录、不访问终端。全局帮助、Schema 和补全元数据可用空业务依赖构造命令树。标准流绑定与退出码仍在终端层。
+
+`WriteRootHelp` 按使用场景分组，`WriteCommandHelp` 展示单个命令的用法和可见选项。两者与 zsh 快捷帮助共用[帮助行排版](cli-view.md)。`WriteMetadata` 只接收完整的 `__command_metadata commands` 或 `__command_metadata flags COMMAND` 请求。输出顺序、未知命令和机器字段见[帮助与补全](../cli/help.md)。
 
 `NewRoot` 为 `ls`、`show`、`current` 和 `probe` 注册 `--schema`。`OfflineSchema` 用各命令的选项集区分独立请求、选项值和 `--` 后的字面目标。独立请求由 [protocol.WriteSchema](protocol.md) 根据登记的实际输出类型生成，参数冲突返回 `cli.ErrSyntax`。详见[离线 Schema](../cli/help.md#离线-schema)。
 

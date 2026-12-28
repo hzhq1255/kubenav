@@ -59,7 +59,7 @@ func TestSchemaHelpWidths(t *testing.T) {
 		} {
 			for _, width := range []int{60, 80, 120} {
 				out := &layoutTTY{width: width}
-				writeCommandHelp(out, lang, commands.Find(root, name))
+				commands.WriteCommandHelp(out, lang, commands.Find(root, name))
 				help := out.String()
 				if strings.Contains(help, "\x1b") || !strings.Contains(withoutWhitespace(help), withoutWhitespace(lang.Text(usage))) {
 					t.Errorf("%s %d: %q", name, width, help)
