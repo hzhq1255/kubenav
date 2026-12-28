@@ -301,7 +301,7 @@ func TestTUISSHScreenHandoff(t *testing.T) {
 	} {
 		mode := tc.mode
 		t.Run(mode, func(t *testing.T) {
-			u, err := newTerminalUI(testApp(isolate(t), locale.English))
+			u, err := newTerminalUI(testApp(isolate(t), locale.English).tuiBackend())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -342,7 +342,7 @@ func TestTUISSHScreenHandoff(t *testing.T) {
 
 func TestTUISSHRestoreFailureStopsAfterCleanup(t *testing.T) {
 	env, _, source := sshSourceFixture(t)
-	u, err := newTerminalUI(testApp(env, locale.English))
+	u, err := newTerminalUI(testApp(env, locale.English).tuiBackend())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +377,7 @@ func TestSSHChoiceCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer in.Close()
-	if (app{stdin: in}).canAuthenticateSSH(out) {
+	if canAuthenticateSSH(in, out) {
 		t.Fatal("管道允许交互")
 	}
 	ctx, cancel := context.WithCancel(t.Context())

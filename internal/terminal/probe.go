@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
@@ -38,7 +39,7 @@ func (a app) newProbeCommand() *cobra.Command {
 		ctx := cmd.Context()
 		if !*all && len(args) == 0 {
 			report, err := a.observation.ProbeCurrent(ctx, os.Getenv("KUBECONFIG"), *timeout)
-			row := a.newProbeRow(report.Name, report.ID, report.Result, err)
+			row := newProbeRow(a.lang, report.Name, report.ID, report.Result, err)
 			if format == catalogOutputTable && report.Status == "" {
 				return row.err
 			}
@@ -80,37 +81,37 @@ func (a app) newProbeCommand() *cobra.Command {
 }
 
 func (a app) probeEntries(ctx context.Context, targets []model.Entry, timeout time.Duration, format catalogOutputFormat) error {
-	rows, err := a.collectProbes(ctx, targets, timeout)
+	rows, err := collectProbes(ctx, a.lang, a.observation, targets, timeout)
 	if len(rows) == 0 {
 		return err
 	}
 	return a.finishProbes(rows, format, len(targets) > 1)
 }
 
-func (a app) newProbeRow(name, id string, result kube.Result, err error) probeRow {
+func newProbeRow(lang locale.Language, name, id string, result kube.Result, err error) probeRow {
 	// 只展示固定诊断，不把存储错误中的路径或下游正文交给任何渲染器。
 	if err != nil {
 		switch {
 		case errors.Is(err, probe.ErrConfigChanged):
-			err = errors.New(a.lang.Text(probe.ErrConfigChanged.Error()))
+			err = errors.New(lang.Text(probe.ErrConfigChanged.Error()))
 		case errors.Is(err, activation.ErrSourceChanged):
-			err = errors.New(a.lang.Text(activation.ErrSourceChanged.Error()))
+			err = errors.New(lang.Text(activation.ErrSourceChanged.Error()))
 		default:
 			message := "cannot probe this target"
 			if result.Status != "" {
 				message = "could not save probe history"
 			}
-			err = errors.New(a.lang.Text(message))
+			err = errors.New(lang.Text(message))
 		}
 	}
 	return probeRow{name: name, id: id, result: result, err: err}
 }
 
-func (a app) collectProbes(ctx context.Context, targets []model.Entry, timeout time.Duration) ([]probeRow, error) {
-	results, err := probe.Batch(ctx, a.observation, targets, timeout)
+func collectProbes(ctx context.Context, lang locale.Language, observation probe.EntryProber, targets []model.Entry, timeout time.Duration) ([]probeRow, error) {
+	results, err := probe.Batch(ctx, observation, targets, timeout)
 	rows := make([]probeRow, len(results))
 	for i, item := range results {
-		rows[i] = a.newProbeRow(item.Name, item.ID, item.Result, item.Err)
+		rows[i] = newProbeRow(lang, item.Name, item.ID, item.Result, item.Err)
 	}
 	return rows, err
 }

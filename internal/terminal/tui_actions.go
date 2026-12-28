@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/probe"
 )
 
 func cancelledIfEmpty(err error) error {
@@ -119,7 +120,7 @@ func (u *terminalUI) switchSelected() {
 		var notes []tuiNote
 		if err == nil {
 			result.notice = u.resultNote(label, entry.Name, uiSuccess)
-			if warning := u.backend.switchNotice(entry.ID, entry.RelativeReferences); warning != "" {
+			if warning := switchNotice(u.backend.lang, u.backend.local, u.backend.directory, u.backend.environment, entry.ID, entry.RelativeReferences); warning != "" {
 				notes = append(notes, tuiNote{warning, uiWarning})
 			}
 		} else if errors.Is(err, activation.ErrEntryMissing) {
@@ -170,7 +171,7 @@ func (u *terminalUI) probeTargets(title, id string) {
 		}
 		var rows []probeRow
 		err = u.cancellable(tuiCopy(u.backend.lang, "Probing API servers…", "正在探测 API 服务…"), func(ctx context.Context) error {
-			rows, err = u.backend.collectProbes(ctx, targets, defaultProbeTimeout)
+			rows, err = collectProbes(ctx, u.backend.lang, u.backend.observation, targets, defaultProbeTimeout)
 			return err
 		})
 		if err != nil && len(rows) == 0 {
@@ -187,7 +188,7 @@ func (u *terminalUI) probeDocument(rows []probeRow, total int) tuiDocument {
 	failures := 0
 	for _, row := range rows {
 		names[display(row.name)]++
-		if row.err != nil || u.backend.probeResultError(row.result) != nil {
+		if row.err != nil || probe.FailureReason(row.result) != "" {
 			failures++
 		}
 	}

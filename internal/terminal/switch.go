@@ -9,6 +9,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/spf13/cobra"
 )
@@ -109,29 +110,37 @@ func (a app) switchDefault(target activation.SwitchTarget) error {
 }
 
 func (a app) switchNotice(id string, relative kube.RelativeReferences) string {
+	return switchNotice(a.lang, a.local, a.directory, a.environment, id, relative)
+}
+
+type defaultOverrideChecker interface {
+	OverridesDefault(env, target string, relative kube.RelativeReferences) bool
+}
+
+func switchNotice(lang locale.Language, local bool, directory environment.Directory, checker defaultOverrideChecker, id string, relative kube.RelativeReferences) string {
 	env := os.Getenv("KUBECONFIG")
-	if a.local || env == "" {
+	if local || env == "" {
 		return ""
 	}
-	target := a.directory.ConfigPath(id)
-	if !a.environment.OverridesDefault(env, target, relative) {
+	target := directory.ConfigPath(id)
+	if !checker.OverridesDefault(env, target, relative) {
 		return ""
 	}
 	if strings.ContainsRune(env, os.PathListSeparator) {
-		return a.lang.Text("This shell still uses the KUBECONFIG list. Check kubenav current.")
+		return lang.Text("This shell still uses the KUBECONFIG list. Check kubenav current.")
 	}
-	notice := a.lang.Text("KUBECONFIG still overrides the global default in this shell.")
+	notice := lang.Text("KUBECONFIG still overrides the global default in this shell.")
 	// 插件只导出受管路径，没有来源标记。即使完全匹配，也只能给条件式建议。
 	if filepath.Dir(env) != filepath.Dir(target) {
 		return notice
 	}
-	entries, err := a.directory.Entries()
+	entries, err := directory.Entries()
 	if err != nil {
 		return notice
 	}
 	for _, entry := range entries {
-		if env == a.directory.ConfigPath(entry.ID) {
-			return notice + " " + a.lang.Text("If you used your zsh shortcut with -e, use the same shortcut with --unset.")
+		if env == directory.ConfigPath(entry.ID) {
+			return notice + " " + lang.Text("If you used your zsh shortcut with -e, use the same shortcut with --unset.")
 		}
 	}
 	return notice

@@ -56,7 +56,7 @@ func TestRemovalPreviewOmitsServerPath(t *testing.T) {
 	entry := entries(t, env.store)[0]
 	a := newApp(env.home, env.store)
 	a.lang = locale.English
-	ui := &terminalUI{backend: a, theme: tuiTheme{plain: true}}
+	ui := &terminalUI{backend: a.tuiBackend(), theme: tuiTheme{plain: true}}
 	for _, blocked := range []bool{false, true} {
 		if blocked {
 			invoke(t, "", "use", entry.ID)

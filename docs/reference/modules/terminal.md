@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 C1b 环境选择器
+> 核对基准：2026-12-28 / 0.6.0 C1c 全屏依赖
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -29,8 +29,9 @@ CLI 和 TUI 的本地导入路径输入共用 `pathCompleter`。进程内最多�
 - `__kn_env` 复用 `Scope`、条目选择器和 `PrepareSwitch`；不调用 `SwitchDefault`。只有 zsh 快捷入口负责导出或清除父 Shell 的变量。见[机器协议](../cli/help.md#机器协议)。
 
 - `app` 持有 `activation.Environment`、`activation.Namespace`、`environment.Directory`、`importing.Importer`、`probe.Observation` 和 `backup.Transfer`，由 `wiring.go` 按能力组装。
+- `app.tuiBackend()` 给全屏界面传入目录、激活、导入、修复、探测、备份恢复能力和语言、作用域信息。全屏只查询会话作用域，只探测受管条目。SSH 交接前通过回调检查输入、输出与前台进程组。`terminalUI` 不持有完整 `app`、CLI 控制台或命令注册表。
 - CLI 和 TUI 调用同一用例方法；界面只决定输入方式、字段顺序、预览排版和结果呈现。TUI 不构造 CLI 参数，也不截取 CLI 输出作为业务判断依据。
-- 导入/刷新、删除和恢复直接消费 `ImportItem`、`ImportProblem`、`RemovalPreview`、`RestorePreview`；CLI 预览和 `tui_preview.go` 各自排版。编辑、切换、`current` 和探测在 TUI 中也使用结构化字段或文档。`tuiAdapter`、`writeDetails` 和若干 `write*Preview` 旧适配仍保留在代码中，但当前 TUI 不设置 `metadataFunc`，不会经它们取得业务结果。
+- 导入/刷新、删除和恢复直接消费 `ImportItem`、`ImportProblem`、`RemovalPreview`、`RestorePreview`；CLI 预览和 `tui_preview.go` 各自排版。编辑、切换、`current` 和探测在 TUI 中也使用结构化字段或文档。
 - 确认和提交是两步：预览数据来自用例，确认由 `console` 或 TUI 对话框完成，提交仍由用例在锁内复核。界面不缓存提交结果，也不因重绘或尺寸变化触发写操作。
 - CLI 的导入、修复、删除、编辑和恢复用 `previewWriter` 记录首次写入错误，包括短写。预览写入失败时，必须在读取确认前返回错误。
 

@@ -15,8 +15,8 @@ import (
 )
 
 // OpenSSH 从控制终端读取口令。后台进程、重定向和仅有伪造 Fd 的流都不能交接。
-func (a app) canAuthenticateSSH(output io.Writer) bool {
-	if !isTerminal(a.stdin) || !isTerminal(output) {
+func canAuthenticateSSH(input io.Reader, output io.Writer) bool {
+	if !isTerminal(input) || !isTerminal(output) {
 		return false
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
@@ -39,7 +39,7 @@ func (a app) collectCLIImport(request importRequest) (importing.ImportDraft, []i
 		var stop context.CancelFunc
 		ctx, stop = sshContext(ctx)
 		defer stop()
-		if a.canAuthenticateSSH(a.console.out) {
+		if canAuthenticateSSH(a.stdin, a.console.out) {
 			a.importer = a.importer.WithSSHHandoff(authenticateSSH)
 		}
 		// 监听信号期间，终端和管道中的编号选择都必须可中断。
@@ -110,7 +110,7 @@ func authenticateSSH(ctx context.Context, connect func(int) error) error {
 
 func (u *terminalUI) readSource(ctx context.Context, kind importing.SourceKind, read func(context.Context, importing.Importer) error) error {
 	importer := u.backend.importer
-	if kind == importing.SSHHost && u.backend.canAuthenticateSSH(u.backend.out) {
+	if kind == importing.SSHHost && u.backend.canAuthenticateSSH() {
 		var stop context.CancelFunc
 		ctx, stop = sshContext(ctx)
 		defer stop()

@@ -49,7 +49,7 @@ func TestRefreshPreviewIdentifiesManagedTarget(t *testing.T) {
 				}
 			}
 			if mode == "TUI" {
-				u := terminalUI{backend: testApp(env, locale.English), theme: tuiTheme{plain: true}}
+				u := terminalUI{backend: testApp(env, locale.English).tuiBackend(), theme: tuiTheme{plain: true}}
 				plan, problems, err := u.backend.importer.PlanRefresh(t.Context(), target.ID)
 				if err != nil || len(problems) != 0 {
 					t.Fatalf("刷新计划失败：%v，问题数 %d", err, len(problems))
@@ -245,7 +245,7 @@ func TestTUIRefreshPreviewResponsive(t *testing.T) {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", tc.lang, width), func(t *testing.T) {
 				t.Setenv("NO_COLOR", "")
-				u := terminalUI{backend: app{lang: tc.lang}, theme: tuiTheme{plain: plainColors()}}
+				u := terminalUI{backend: tuiBackend{lang: tc.lang}, theme: tuiTheme{plain: plainColors()}}
 				dialogContent := min(width, dialogWidth) - 4
 				rendered := u.documentText(importDocument(tc.lang, source, []importing.ImportItem{item}, nil), dialogContent)
 				for _, want := range append(append([]string{}, tc.want...), path, item.Context, item.ExistingID, "研发 [red[]", item.Refresh.After.Server) {

@@ -24,7 +24,7 @@ const (
 )
 
 type terminalUI struct {
-	backend         app
+	backend         tuiBackend
 	theme           tuiTheme
 	screen          *tview.Application
 	activeScreen    tcell.Screen
@@ -64,7 +64,7 @@ func (a app) tui() error {
 		fmt.Fprintln(a.console.out, hint)
 		return errors.New(a.lang.Text("tui requires an interactive terminal"))
 	}
-	ui, err := newTerminalUI(a)
+	ui, err := newTerminalUI(a.tuiBackend())
 	if err != nil {
 		return err
 	}
@@ -90,7 +90,7 @@ func (a app) tui() error {
 	return nil
 }
 
-func newTerminalUI(a app) (*terminalUI, error) {
+func newTerminalUI(a tuiBackend) (*terminalUI, error) {
 	u := &terminalUI{backend: a, theme: tuiTheme{plainColors()}, screen: tview.NewApplication().EnablePaste(true),
 		pages: tview.NewPages(), checked: make(map[string]model.Entry), rowFocus: -1, sideFocus: -1}
 	u.pages.SetBackgroundColor(tcell.ColorDefault)

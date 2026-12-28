@@ -146,7 +146,7 @@ type uiDriver struct {
 
 func startTestUI(t *testing.T, a app) (uiDriver, func()) {
 	t.Helper()
-	ui, err := newTerminalUI(a)
+	ui, err := newTerminalUI(a.tuiBackend())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -698,7 +698,7 @@ func TestTUILegacyPartialImport(t *testing.T) {
 }
 
 func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
-	a := &terminalUI{backend: app{lang: locale.English}, theme: tuiTheme{plain: true}}
+	a := &terminalUI{backend: tuiBackend{lang: locale.English}, theme: tuiTheme{plain: true}}
 	// 以不可分割的字素开头，确保换行后仍包含整个值和末尾。
 	path := "/" + strings.Repeat("研发e\u0301", 20) + "/config.yaml"
 	id := strings.Repeat("abc012", 15)
