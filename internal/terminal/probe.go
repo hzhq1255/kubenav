@@ -15,6 +15,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/probe"
 	"github.com/spf13/cobra"
 )
@@ -158,12 +159,12 @@ func (a app) writeProbeResults(rows []probeRow) {
 	u.heading(a.lang.Text("Probe results"))
 	names := make(map[string]int, len(rows))
 	for _, row := range rows {
-		names[display(row.name)]++
+		names[presentation.Display(row.name)]++
 	}
 	for _, row := range rows {
 		name := u.value(row.name)
 		if names[name] > 1 && row.id != "" {
-			name += " (" + display(row.id) + ")"
+			name += " (" + presentation.Display(row.id) + ")"
 		}
 		status := a.lang.ProbeStatusText(row.result.Status)
 		if status == "" {
@@ -173,21 +174,21 @@ func (a app) writeProbeResults(rows []probeRow) {
 		version := field("Kubernetes version", row.result.Version)
 		servicePrefix := u.label(service.label) + u.labelGap()
 		versionPrefix := u.label(version.label) + u.labelGap()
-		nameLine := uiIndent + name
+		nameLine := presentation.Indent + name
 		statusLine := servicePrefix + status
 		versionLine := versionPrefix + u.value(version.value)
 		const gap = "  "
 		var info []detailField
 		if render.Width(nameLine+gap+statusLine) <= u.width {
-			line := uiIndent + u.paint(name, uiHeading) + gap + servicePrefix + u.paint(status, service.role)
-			if u.width >= uiWide && render.Width(nameLine+gap+statusLine+gap+versionLine) <= u.width {
+			line := presentation.Indent + u.paint(name, presentation.Heading) + gap + servicePrefix + u.paint(status, service.role)
+			if u.width >= presentation.Wide && render.Width(nameLine+gap+statusLine+gap+versionLine) <= u.width {
 				line += gap + versionLine
 			} else {
 				info = append(info, version)
 			}
 			fmt.Fprintln(a.out, line)
 		} else {
-			u.write(uiIndent, uiIndent+uiIndent, name, uiHeading, u.sized)
+			u.write(presentation.Indent, presentation.Indent+presentation.Indent, name, presentation.Heading, u.sized)
 			info = append(info, service, version)
 		}
 		identity := row.result.Identity
@@ -198,9 +199,9 @@ func (a app) writeProbeResults(rows []probeRow) {
 		info = append(info, detailField{"Identity check", text, identityRole(identity)},
 			field("Review API attempts", probeReviewText(row.result.ReviewAttempts, u.dumb)))
 		if row.err != nil {
-			info = append(info, detailField{"Problem", a.lang.Localize(row.err).Error(), uiFailure})
+			info = append(info, detailField{"Problem", a.lang.Localize(row.err).Error(), presentation.Failure})
 		}
-		u.fields(uiIndent+uiIndent, info...)
+		u.fields(presentation.Indent+presentation.Indent, info...)
 	}
 }
 

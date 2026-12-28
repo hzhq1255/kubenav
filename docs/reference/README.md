@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 C1c 全屏依赖
+> 核对基准：2026-12-28 / 0.6.0 C1d 共享呈现与本地路径补全
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -32,6 +32,7 @@
 | --- | --- | --- |
 | `cmd/kubenav` | 进程入口，只做参数传递和退出码 | ✅ [cmd](modules/cmd.md) |
 | `internal/terminal` | CLI 参数与机器输出、全屏依赖组装和交互 | ✅ [terminal](modules/terminal.md) · [环境选择器视觉基线](modules/terminal/visual/selector.md) |
+| `internal/presentation` | 共用提示、显示文本处理和本地路径补全 | ✅ [presentation](modules/presentation.md) |
 | `internal/activation` | 生效环境、全局/会话切换、删除、命名空间 | ✅ [activation](modules/activation.md) |
 | `internal/environment` | 目录、搜索、编辑、校验与接管 | ✅ [environment](modules/environment.md) |
 | `internal/importing` | 来源读取、去重、刷新、修复与提交 | ✅ [importing](modules/importing.md) |

@@ -3,6 +3,7 @@ package terminal
 import (
 	"fmt"
 
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
@@ -22,7 +23,7 @@ func (a app) completeCommand(_ []string) error {
 		return err
 	}
 	for _, entry := range entries {
-		fmt.Fprintf(a.out, "%s\n%s\n", entry.ID, display(entry.Name))
+		fmt.Fprintf(a.out, "%s\n%s\n", entry.ID, presentation.Display(entry.Name))
 	}
 	return nil
 }

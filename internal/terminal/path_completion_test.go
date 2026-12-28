@@ -18,6 +18,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"golang.org/x/sys/unix"
 )
 
@@ -57,20 +58,20 @@ func TestCompleteLocalImportPath(t *testing.T) {
 		{"项目 A/二层/配置 文件.yaml/", "项目 A/二层/配置 文件.yaml/", nil, true},
 		{"\x1b", "\x1b", nil, true},
 	} {
-		got := scanLocalPath(t.Context(), tt.input)
-		if got.value != tt.value || !slices.Equal(got.candidates, tt.candidates) || got.unavailable != tt.unavailable {
+		got := presentation.ScanLocalPath(t.Context(), tt.input)
+		if got.Value != tt.value || !slices.Equal(got.Candidates, tt.candidates) || got.Unavailable != tt.unavailable {
 			t.Errorf("complete %q = %#v, want %q, %q, unavailable=%t", tt.input, got, tt.value, tt.candidates, tt.unavailable)
 		}
 	}
 	// 两个长文件名末段不同，窄屏折行不截断或合并任何字素。
 	name := strings.Repeat("宽 e\u0301 ", 20) + "区分.yaml "
-	lines := pathCandidateLines(name, 60)
+	lines := presentation.PathCandidateLines(name, 60)
 	var got strings.Builder
 	for _, line := range lines {
 		if render.Width(line) > 60 {
 			t.Errorf("too wide: %q", line)
 		}
-		got.WriteString(strings.TrimPrefix(line, uiIndent))
+		got.WriteString(strings.TrimPrefix(line, presentation.Indent))
 	}
 	if got.String() != `"`+name+`"` || len(lines) < 2 {
 		t.Fatalf("path wrap changed filename: %q", got.String())
@@ -86,8 +87,8 @@ func TestCompleteLocalImportPathTilde(t *testing.T) {
 
 	check := func(input, value string, candidates ...string) {
 		t.Helper()
-		got := scanLocalPath(t.Context(), input)
-		if got.value != value || !slices.Equal(got.candidates, candidates) || got.unavailable {
+		got := presentation.ScanLocalPath(t.Context(), input)
+		if got.Value != value || !slices.Equal(got.Candidates, candidates) || got.Unavailable {
 			t.Errorf("complete %q = %#v, want %q and %q", input, got, value, candidates)
 		}
 	}
@@ -112,9 +113,9 @@ func TestLocalImportPathCandidateLimit(t *testing.T) {
 		put(t, fmt.Sprintf("配置 alpha %02d.yaml", i), "")
 	}
 	put(t, "配置 beta.yaml", "")
-	got := scanLocalPath(t.Context(), "配")
-	if len(got.candidates) < 2 || len(got.candidates) >= 50 || got.value != "配置 " ||
-		!strings.Contains(got.feedback(locale.English, "配").text, "Some matches are not shown") {
+	got := presentation.ScanLocalPath(t.Context(), "配")
+	if len(got.Candidates) < 2 || len(got.Candidates) >= 50 || got.Value != "配置 " ||
+		!strings.Contains(got.Feedback(locale.English, "配").Text, "Some matches are not shown") {
 		t.Fatalf("want bounded matches, truncation notice and a prefix considering the omitted match; got %#v", got)
 	}
 }
@@ -128,39 +129,6 @@ func awaitPathTest[T any](t *testing.T, events <-chan T) T {
 		t.Fatal("timed out waiting for path input")
 		var zero T
 		return zero
-	}
-}
-
-func TestLocalImportPathDiscardsLateResult(t *testing.T) {
-	started, release := make(chan string, 2), make(chan struct{})
-	unblock := sync.OnceFunc(func() { close(release) })
-	defer unblock()
-	woke := make(chan struct{}, 1)
-	worker := newPathCompleter(func(_ context.Context, value string) pathCompletion {
-		started <- value
-		<-release // 模拟不能由 context 中断的目录系统调用。
-		return pathCompletion{value: value + "-late"}
-	})
-	stale := worker.start(t.Context(), "old", func() { woke <- struct{}{} })
-	staleResult := stale.result
-	if got := awaitPathTest(t, started); got != "old" {
-		t.Fatal(got)
-	}
-	stale.discard()
-	for range 8 {
-		if next := worker.start(t.Context(), "new", nil); next.result != nil {
-			next.discard()
-			t.Fatal("started a second scan while the canceled scan was still stuck")
-		}
-	}
-	unblock()
-	if result := awaitPathTest(t, staleResult); result.value != "" || len(woke) != 0 {
-		t.Fatalf("the stale result was published: %#v", result)
-	}
-	next := worker.start(t.Context(), "fresh", nil)
-	defer next.discard()
-	if result := awaitPathTest(t, next.result); result.value != "fresh-late" {
-		t.Fatalf("new scan not usable after the old one exits: %#v", result)
 	}
 }
 
@@ -178,10 +146,10 @@ func TestCLIImportPathCancelDuringLookup(t *testing.T) {
 			started, release := make(chan string, 1), make(chan struct{})
 			unblock := sync.OnceFunc(func() { close(release) })
 			defer unblock()
-			worker := newPathCompleter(func(_ context.Context, value string) pathCompletion {
+			worker := presentation.NewPathCompleter(func(_ context.Context, value string) presentation.PathCompletion {
 				started <- value
 				<-release
-				return pathCompletion{value: value + "-wrong"}
+				return presentation.PathCompletion{Value: value + "-wrong"}
 			})
 			var transcript bytes.Buffer
 			in := pathKeyReader{ctx, bufio.NewReader(input), input, int(input.Fd())}
@@ -275,7 +243,7 @@ func TestCLIImportPathRechecksCancellationOnEnter(t *testing.T) {
 		return out.Write(p)
 	})}
 	in := bufio.NewReader(strings.NewReader("local\r"))
-	got, err := c.readLocalImportPath(ctx, in, func(int) (bool, error) { return true, nil }, "Path:", localPathCompleter)
+	got, err := c.readLocalImportPath(ctx, in, func(int) (bool, error) { return true, nil }, "Path:", presentation.LocalPathCompleter())
 	if got != "" || !errors.Is(err, errCancelled) {
 		t.Fatalf("path crossed the cancellation boundary: %q %v", got, err)
 	}
@@ -322,14 +290,14 @@ func TestTUILocalImportPathCancelDuringLookup(t *testing.T) {
 	started, release := make(chan string, 1), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	defer unblock()
-	worker := newPathCompleter(func(_ context.Context, value string) pathCompletion {
+	worker := presentation.NewPathCompleter(func(_ context.Context, value string) presentation.PathCompletion {
 		started <- value
 		<-release
-		return pathCompletion{value: value + "-wrong"}
+		return presentation.PathCompletion{Value: value + "-wrong"}
 	})
 	result := make(chan error, 1)
 	d.ui.screen.QueueUpdateDraw(func() {
-		d.ui.inputDialog("Local kubeconfig file", tuiNote{"Path:", uiPlain}, "", worker, func(_ string, err error) { result <- err })
+		d.ui.inputDialog("Local kubeconfig file", presentation.Note{Text: "Path:", Role: presentation.Plain}, "", worker, func(_ string, err error) { result <- err })
 	})
 	d.expect("Tab Complete path")
 	d.typeText("old")
@@ -370,7 +338,7 @@ func TestCLIImportPathBracketedPaste(t *testing.T) {
 			var out bytes.Buffer
 			c := console{out: &out}
 			in := bufio.NewReader(strings.NewReader("./\x1b[200~" + tt.payload + "\x1b[201~\rnext\n"))
-			got, err := c.readLocalImportPath(t.Context(), in, func(int) (bool, error) { return true, nil }, "Path:", localPathCompleter)
+			got, err := c.readLocalImportPath(t.Context(), in, func(int) (bool, error) { return true, nil }, "Path:", presentation.LocalPathCompleter())
 			next, _ := in.ReadString('\n')
 			if got != tt.want || err != nil || next != "next\n" || strings.Contains(out.String(), "\x1b") {
 				t.Fatalf("value starts %.60q (%d bytes) err=%v next=%q transcript bytes=%d", got, len(got), err, next, out.Len())
@@ -379,7 +347,7 @@ func TestCLIImportPathBracketedPaste(t *testing.T) {
 	}
 	c := console{out: io.Discard}
 	in := bufio.NewReader(strings.NewReader("local\x1b[200~partial\nyes\n"))
-	if got, err := c.readLocalImportPath(t.Context(), in, func(int) (bool, error) { return true, nil }, "Path:", localPathCompleter); got != "" || !errors.Is(err, errCancelled) {
+	if got, err := c.readLocalImportPath(t.Context(), in, func(int) (bool, error) { return true, nil }, "Path:", presentation.LocalPathCompleter()); got != "" || !errors.Is(err, errCancelled) {
 		t.Fatalf("unterminated paste must cancel: %q %v", got, err)
 	}
 }
@@ -440,14 +408,14 @@ func TestCLIImportPathEditing(t *testing.T) {
 				c := console{out: tableOutput{&out, width}, lang: lang}
 				script := pathInputScript{out: &out, deadline: time.Now().Add(3 * time.Second), steps: []pathInputStep{
 					{"", "不存在/\t"},
-					{tuiCopy(lang, "Cannot list this local directory.", "无法列出此本地目录。"), "\x15./入\t"},
+					{presentation.Bilingual(lang, "Cannot list this local directory.", "无法列出此本地目录。"), "\x15./入\t"},
 					{`"入口 B/"`, "A\t"},
 					{"> ./入口 A/", "二\t"},
 					{"> ./入口 A/二层/", "配\t"},
 					{"> ./入口 A/二层/配置 文件.yaml", "\rnext\n"},
 				}}
 				in := bufio.NewReader(&script)
-				value, err := c.readLocalImportPath(t.Context(), in, script.ready, lang.Text("Local kubeconfig path (empty to cancel): "), localPathCompleter)
+				value, err := c.readLocalImportPath(t.Context(), in, script.ready, lang.Text("Local kubeconfig path (empty to cancel): "), presentation.LocalPathCompleter())
 				if value != "./入口 A/二层/配置 文件.yaml" || err != nil {
 					t.Fatalf("path=%q err=%v\n%s", value, err, &out)
 				}
@@ -455,8 +423,8 @@ func TestCLIImportPathEditing(t *testing.T) {
 					t.Fatalf("read beyond Enter: %q", next)
 				}
 				for _, want := range []string{
-					tuiCopy(lang, "Tab complete path", "Tab 补全路径"),
-					tuiCopy(lang, "Cannot list this local directory.", "无法列出此本地目录。"),
+					presentation.Bilingual(lang, "Tab complete path", "Tab 补全路径"),
+					presentation.Bilingual(lang, "Cannot list this local directory.", "无法列出此本地目录。"),
 					`"入口 A/"`, `"入口 B/"`,
 				} {
 					if !strings.Contains(out.String(), want) {
@@ -473,7 +441,7 @@ func TestCLIImportPathEditing(t *testing.T) {
 	}
 	for _, input := range []string{"", "\x03", "\x04", "\x1b", "入口\t\x03"} {
 		c := console{out: io.Discard}
-		_, err := c.readLocalImportPath(t.Context(), bufio.NewReader(strings.NewReader(input)), ready, "Path:", localPathCompleter)
+		_, err := c.readLocalImportPath(t.Context(), bufio.NewReader(strings.NewReader(input)), ready, "Path:", presentation.LocalPathCompleter())
 		if !errors.Is(err, errCancelled) {
 			t.Errorf("input %q: %v", input, err)
 		}
@@ -481,7 +449,7 @@ func TestCLIImportPathEditing(t *testing.T) {
 	var out bytes.Buffer
 	c := console{out: &out}
 	in := bufio.NewReader(strings.NewReader("./a\u0301\b\x1b[D入口\u202e \r"))
-	got, err := c.readLocalImportPath(t.Context(), in, ready, "Path:", localPathCompleter)
+	got, err := c.readLocalImportPath(t.Context(), in, ready, "Path:", presentation.LocalPathCompleter())
 	if got != "./入口 " || err != nil || strings.ContainsAny(out.String(), "\x1b\u202e") {
 		t.Fatalf("terminal chars leaked or editing failed: %q %v\n%s", got, err, &out)
 	}
@@ -548,7 +516,7 @@ func TestCLIImportPathNonTTY(t *testing.T) {
 
 func TestTUILocalImportPathCompletion(t *testing.T) {
 	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
-		t.Run(tuiCopy(lang, "English", "中文"), func(t *testing.T) {
+		t.Run(presentation.Bilingual(lang, "English", "中文"), func(t *testing.T) {
 			env := isolate(t)
 			t.Chdir(env.home)
 			t.Setenv("NO_COLOR", "")
@@ -563,18 +531,18 @@ func TestTUILocalImportPathCompletion(t *testing.T) {
 				d.typeText("a")
 				d.expect(lang.Text("Import source"))
 				d.press(tcell.KeyEnter)
-				d.expect(tuiCopy(lang, "Tab Complete path", "Tab 补全路径"))
+				d.expect(presentation.Bilingual(lang, "Tab Complete path", "Tab 补全路径"))
 			}
 			open()
 			d.typeText("不存在/")
 			d.press(tcell.KeyTab)
-			d.expect(tuiCopy(lang, "Cannot list this local directory.", "无法列出此本地目录。"))
+			d.expect(presentation.Bilingual(lang, "Cannot list this local directory.", "无法列出此本地目录。"))
 			d.press(tcell.KeyCtrlU)
 			d.typeText("./团")
 			d.press(tcell.KeyTab)
 			for _, width := range []int{60, 80, 120} {
 				d.resize(width, 24)
-				d.expect(`"团队 A/"`, `"团队 B/"`, "> ./团队 ", tuiCopy(lang, "Scroll matches", "翻看匹配项"))
+				d.expect(`"团队 A/"`, `"团队 B/"`, "> ./团队 ", presentation.Bilingual(lang, "Scroll matches", "翻看匹配项"))
 			}
 			if _, colored := d.snapshot(); colored {
 				d.ui.screen.QueueUpdate(func() {
@@ -592,7 +560,7 @@ func TestTUILocalImportPathCompletion(t *testing.T) {
 			d.press(tcell.KeyPgDn, tcell.KeyPgDn)
 			d.expect(`"团队 L/"`)
 			d.press(tcell.KeyEscape)
-			d.expect(tuiCopy(lang, "Cancelled.", "已取消。"))
+			d.expect(presentation.Bilingual(lang, "Cancelled.", "已取消。"))
 			open()
 			d.typeText("./团队 A")
 			d.press(tcell.KeyTab)
@@ -611,7 +579,7 @@ func TestTUILocalImportPathCompletion(t *testing.T) {
 			d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
 			d.expect(lang.Text("Import preview"), "> "+lang.Text("Cancel"))
 			d.press(tcell.KeyEnter)
-			d.expect(tuiCopy(lang, "Cancelled.", "已取消。"))
+			d.expect(presentation.Bilingual(lang, "Cancelled.", "已取消。"))
 			quit()
 			if _, err := os.Stat(env.root); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("cancel created a library: %v", err)

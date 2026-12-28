@@ -23,6 +23,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/probe"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/rivo/tview"
@@ -52,7 +53,7 @@ func TestTUIInputLabelUsesTerminalBackground(t *testing.T) {
 				for _, want := range label {
 					r, _, style, size := screen.GetContent(x, 0)
 					fg, bg, _ := style.Decompose()
-					if r != want || bg != tcell.ColorDefault || fg != u.theme.color(uiFocus) {
+					if r != want || bg != tcell.ColorDefault || fg != u.theme.color(presentation.Focus) {
 						t.Fatalf("标签 %q 第 %d 格 %q (宽度 %d, plain=%t)：前景 %v，背景 %v", label, x, r, width, plain, fg, bg)
 					}
 					x += max(1, size)
@@ -506,7 +507,7 @@ func TestTUIDirectoryResponsiveFocusAndEffectiveContext(t *testing.T) {
 	for _, size := range []struct{ w, h int }{{111, 18}, {112, 18}, {80, 18}, {71, 18}, {72, 18}, {60, 12}, {120, 24}} {
 		d.resize(size.w, size.h)
 		d.expect("Group: ops", ">   "+mixed, "not probed", "Enter Details")
-		if size.w >= uiWide {
+		if size.w >= presentation.Wide {
 			d.expect("Actions", "API Server")
 		} else {
 			d.forbid("Actions", "Tab Actions")

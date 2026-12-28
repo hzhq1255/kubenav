@@ -16,6 +16,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"sigs.k8s.io/yaml"
 )
 
@@ -90,7 +91,7 @@ func TestShellPromptThreadMask(t *testing.T) {
 		for _, fail := range []bool{false, true} {
 			w := &maskRecorder{fail: fail}
 			a := app{console: console{out: w}}
-			a.writeShellPrompt(func(u cliUI) { u.note("test", uiPlain) })
+			a.writeShellPrompt(func(u cliUI) { u.note("test", presentation.Plain) })
 			if w.err != nil || w.mask != blocked {
 				t.Errorf("写入时未单独屏蔽 SIGTTOU：%v %v", w.mask, w.err)
 			}
@@ -112,7 +113,7 @@ func TestShellPromptSkipsUnknownTerminalState(t *testing.T) {
 		t.Error("无法确认前台进程组时启用了会话提示")
 	}
 	// 即使启动时允许提示，写入前已无法读取终端状态也应跳过。
-	a.writeShellPrompt(func(u cliUI) { u.note("unexpected", uiPlain) })
+	a.writeShellPrompt(func(u cliUI) { u.note("unexpected", presentation.Plain) })
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}

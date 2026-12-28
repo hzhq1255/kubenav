@@ -7,6 +7,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 func parseTags(value string) []string {
@@ -36,9 +37,9 @@ func (s *suggestions) add(metadata model.Metadata) {
 func (a app) form(context string, metadata *model.Metadata, values suggestions) error {
 	u := newCLIUI(a.console.out, a.lang)
 	u.heading(a.lang.Text("Management info"))
-	u.fields(uiIndent, field("Context", context))
-	u.note(a.lang.Text("A name is required."), uiPlain)
-	u.note(a.lang.Text("Enter keeps the value, - clears optional fields, /cancel cancels. Use ?text to find groups or tags."), uiPlain)
+	u.fields(presentation.Indent, field("Context", context))
+	u.note(a.lang.Text("A name is required."), presentation.Plain)
+	u.note(a.lang.Text("Enter keeps the value, - clears optional fields, /cancel cancels. Use ?text to find groups or tags."), presentation.Plain)
 	var err error
 	if metadata.Name, err = a.field("Name", metadata.Name, nil); err != nil {
 		return err
@@ -95,7 +96,7 @@ func (a app) field(label, old string, choices []string) (string, error) {
 		if choices != nil && strings.HasPrefix(value, "?") {
 			for _, option := range choices {
 				if strings.Contains(strings.ToLower(option), strings.ToLower(value[1:])) {
-					fmt.Fprintln(a.console.out, display(option))
+					fmt.Fprintln(a.console.out, presentation.Display(option))
 				}
 			}
 			continue

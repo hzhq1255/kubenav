@@ -10,52 +10,35 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/kube"
-)
-
-const (
-	uiNarrow = 72
-	uiWide   = 112
-	uiIndent = "  "
-)
-
-type uiRole uint8
-
-const (
-	uiPlain uiRole = iota
-	uiHeading
-	uiFocus
-	uiSuccess
-	uiWarning
-	uiFailure
-	uiDecoration
+	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 var cliStyles = [...]string{
-	uiHeading: sgrBold, uiFocus: "\x1b[36m", uiSuccess: sgrGreen,
-	uiWarning: sgrYellow, uiFailure: sgrRed, uiDecoration: sgrDim,
+	presentation.Heading: sgrBold, presentation.Focus: "\x1b[36m", presentation.Success: sgrGreen,
+	presentation.Warning: sgrYellow, presentation.Failure: sgrRed, presentation.Decoration: sgrDim,
 }
 
-func serviceRole(status string) uiRole {
+func serviceRole(status string) presentation.Role {
 	switch status {
 	case kube.Available:
-		return uiSuccess
+		return presentation.Success
 	case "", "not probed":
-		return uiPlain
+		return presentation.Plain
 	default:
-		return uiFailure
+		return presentation.Failure
 	}
 }
 
-func identityRole(status string) uiRole {
+func identityRole(status string) presentation.Role {
 	switch status {
 	case "":
-		return uiPlain
+		return presentation.Plain
 	case kube.Verified:
-		return uiSuccess
+		return presentation.Success
 	case kube.Authentication:
-		return uiFailure
+		return presentation.Failure
 	default:
-		return uiWarning
+		return presentation.Warning
 	}
 }
 
@@ -117,7 +100,7 @@ func plainColors() bool {
 	return disabled || os.Getenv("TERM") == "dumb"
 }
 
-func (u cliUI) paint(value string, role uiRole) string {
+func (u cliUI) paint(value string, role presentation.Role) string {
 	if style := cliStyles[role]; u.ansi && value != "" && style != "" {
 		return style + value + sgrReset
 	}
@@ -135,7 +118,7 @@ func (u cliUI) value(value string) string {
 	if value == "" {
 		return u.blank()
 	}
-	return display(value)
+	return presentation.Display(value)
 }
 
 func (u cliUI) clip(value string, width int, middle bool) string {
@@ -147,15 +130,15 @@ func (u cliUI) clip(value string, width int, middle bool) string {
 }
 
 func (u cliUI) heading(title string) {
-	u.write("", "", display(title), uiHeading, u.sized)
+	u.write("", "", presentation.Display(title), presentation.Heading, u.sized)
 }
 
-func (u cliUI) note(text string, role uiRole) error {
-	return u.write("", uiIndent, display(text), role, true)
+func (u cliUI) note(text string, role presentation.Role) error {
+	return u.write("", presentation.Indent, presentation.Display(text), role, true)
 }
 
-func (u cliUI) result(label, object string, role uiRole) error {
-	return u.write(u.paint(u.label(label), role)+u.labelGap(), uiIndent, u.value(object), uiPlain, u.sized)
+func (u cliUI) result(label, object string, role presentation.Role) error {
+	return u.write(u.paint(u.label(label), role)+u.labelGap(), presentation.Indent, u.value(object), presentation.Plain, u.sized)
 }
 
 func (u cliUI) label(label string) string { return u.lang.Text(label) + u.lang.Text(":") }
@@ -170,7 +153,7 @@ func (u cliUI) labelGap() string {
 // 字段是视图数据；样式和换行只由各端的渲染器决定。
 type detailField struct {
 	label, value string
-	role         uiRole
+	role         presentation.Role
 }
 
 func field(label, value string) detailField { return detailField{label: label, value: value} }
@@ -206,10 +189,10 @@ func (u cliUI) fieldsWithVerbatimValues(indent string, verbatim int, fields ...d
 		keepSpaces := i < verbatim
 		switch {
 		case width > limit:
-			u.write(indent, indent+uiIndent, label, uiPlain, true)
-			u.writeValue(indent+uiIndent, indent+uiIndent, value, f.role, u.sized, keepSpaces)
-		case u.width < uiWide:
-			u.writeValue(indent+label+u.labelGap(), indent+uiIndent, value, f.role, u.sized, keepSpaces)
+			u.write(indent, indent+presentation.Indent, label, presentation.Plain, true)
+			u.writeValue(indent+presentation.Indent, indent+presentation.Indent, value, f.role, u.sized, keepSpaces)
+		case u.width < presentation.Wide:
+			u.writeValue(indent+label+u.labelGap(), indent+presentation.Indent, value, f.role, u.sized, keepSpaces)
 		default:
 			prefix := indent + label + strings.Repeat(" ", labelWidth-width+2)
 			u.writeValue(prefix, strings.Repeat(" ", render.Width(prefix)), value, f.role, u.sized, keepSpaces)
@@ -232,19 +215,19 @@ func (u cliUI) detailWithLeadingVerbatimValues(title string, verbatim int, group
 			fmt.Fprintln(u.out)
 		}
 		if i == 0 {
-			u.fieldsWithVerbatimValues(uiIndent, verbatim, group...)
+			u.fieldsWithVerbatimValues(presentation.Indent, verbatim, group...)
 		} else {
-			u.fields(uiIndent, group...)
+			u.fields(presentation.Indent, group...)
 		}
 	}
 }
 
 // label 可能已有样式；值始终先净化再排版。管道中的外部值保留完整行。
-func (u cliUI) write(prefix, continuation, text string, role uiRole, wrap bool) error {
+func (u cliUI) write(prefix, continuation, text string, role presentation.Role, wrap bool) error {
 	return u.writeValue(prefix, continuation, text, role, wrap, false)
 }
 
-func (u cliUI) writeValue(prefix, continuation, text string, role uiRole, wrap, keepSpaces bool) error {
+func (u cliUI) writeValue(prefix, continuation, text string, role presentation.Role, wrap, keepSpaces bool) error {
 	for {
 		if !wrap {
 			_, err := fmt.Fprintln(u.out, prefix+u.paint(text, role))

@@ -8,6 +8,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 func (u *terminalUI) toggleChecked() {
@@ -43,7 +44,7 @@ func (u *terminalUI) checkedOutsideView() (hidden, missing int) {
 func (u *terminalUI) editChecked() {
 	tr := u.backend.lang.Text
 	if len(u.checked) == 0 {
-		u.notice = tuiNote{tr("No entries checked. Use Space in the catalog."), uiPlain}
+		u.notice = presentation.Note{Text: tr("No entries checked. Use Space in the catalog."), Role: presentation.Plain}
 		u.renderKeys()
 		return
 	}
@@ -55,7 +56,7 @@ func (u *terminalUI) editChecked() {
 		}
 	}
 	if len(originals) != len(u.checked) {
-		u.notice = tuiNote{tr("Checked entries missing. Press X and check again."), uiWarning}
+		u.notice = presentation.Note{Text: tr("Checked entries missing. Press X and check again."), Role: presentation.Warning}
 		u.renderKeys()
 		return
 	}
@@ -71,8 +72,8 @@ func (u *terminalUI) editChecked() {
 			}
 			doc, changed := batchEditDocument(u.backend.lang, changes, hidden)
 			if changed == 0 {
-				note := tuiNote{tr("No changes to management info."), uiPlain}
-				return tuiOutcome{doc: append(tuiDocument{{notes: []tuiNote{note}}}, doc...)}, nil
+				note := presentation.Note{Text: tr("No changes to management info."), Role: presentation.Plain}
+				return tuiOutcome{doc: append(tuiDocument{{notes: []presentation.Note{note}}}, doc...)}, nil
 			}
 			question := fmt.Sprintf(tr("Save changes to %d of %d checked entries?"), changed, len(changes))
 			if err := u.confirm("Batch edit preview", doc, question, "Save batch changes", ""); err != nil {
@@ -88,11 +89,11 @@ func (u *terminalUI) editChecked() {
 				default:
 					return result, errors.New("Could not save changes. Check the library before retrying.")
 				}
-				result.doc = tuiDocument{{notes: []tuiNote{{tr("Press X in the catalog to clear checks, then check the entries again."), uiPlain}}}}
+				result.doc = tuiDocument{{notes: []presentation.Note{{Text: tr("Press X in the catalog to clear checks, then check the entries again."), Role: presentation.Plain}}}}
 				return result, err
 			}
 			return tuiOutcome{reload: true, clearChecks: true,
-				notice: tuiNote{fmt.Sprintf(tr("Entries updated: %d"), changed), uiSuccess}}, nil
+				notice: presentation.Note{Text: fmt.Sprintf(tr("Entries updated: %d"), changed), Role: presentation.Success}}, nil
 		})
 		u.setBusy("")
 	})
@@ -102,8 +103,8 @@ func (u *terminalUI) editChecked() {
 func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environment.MetadataChange, error)) {
 	tr := u.backend.lang.Text
 	var edit environment.BatchEdit
-	var askRemove func(string, tuiNote)
-	askRemove = func(initial string, prompt tuiNote) {
+	var askRemove func(string, presentation.Note)
+	askRemove = func(initial string, prompt presentation.Note) {
 		u.inputDialog("Remove tags", prompt, initial, nil, func(remove string, err error) {
 			if err != nil {
 				done(nil, err)
@@ -113,7 +114,7 @@ func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environm
 			changes, err := environment.PreviewBatch(originals, edit)
 			if errors.Is(err, environment.ErrTagConflict) {
 				// 仅回到冲突字段，保留其他字段和当前输入。
-				askRemove(remove, tuiNote{u.backend.lang.Localize(err).Error(), uiFailure})
+				askRemove(remove, presentation.Note{Text: u.backend.lang.Localize(err).Error(), Role: presentation.Failure})
 				return
 			}
 			done(changes, err)
@@ -126,7 +127,7 @@ func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environm
 				return
 			}
 			edit.AddTags = parseTags(add)
-			askRemove("", tuiNote{tr("Separate tags with commas. Leave blank to remove none."), uiPlain})
+			askRemove("", presentation.Note{Text: tr("Separate tags with commas. Leave blank to remove none."), Role: presentation.Plain})
 		})
 	}
 	var askGroup func()
@@ -166,7 +167,7 @@ func batchEditDocument(lang locale.Language, changes []environment.MetadataChang
 	var doc tuiDocument
 	if hidden > 0 {
 		note := fmt.Sprintf(lang.Text("Includes %d checked entries hidden by filters."), hidden)
-		doc = append(doc, tuiSection{notes: []tuiNote{{note, uiPlain}}})
+		doc = append(doc, tuiSection{notes: []presentation.Note{{Text: note, Role: presentation.Plain}}})
 	}
 	changed := 0
 	for _, change := range changes {

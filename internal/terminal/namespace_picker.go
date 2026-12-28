@@ -11,6 +11,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
 
@@ -193,7 +194,7 @@ func (v *namespacePicker) Draw(screen tcell.Screen) {
 		line(tview.Escape(tr("Esc Cancel")))
 		return
 	}
-	line(selectorStyle(uiHeading) + tview.Escape(tr("Choose a namespace")))
+	line(selectorStyle(presentation.Heading) + tview.Escape(tr("Choose a namespace")))
 	line(tview.Escape(tr("* = current namespace")))
 	bottom--
 	footer := tr("↑↓  Type to filter  Enter Select  Esc Cancel")
@@ -217,9 +218,9 @@ func (v *namespacePicker) Draw(screen tcell.Screen) {
 		y++
 	}
 	if v.hint != "" {
-		role := uiPlain
+		role := presentation.Plain
 		if v.warning {
-			role = uiWarning
+			role = presentation.Warning
 		}
 		text := v.hint
 		for bottom-y >= 2 && text != "" {
@@ -246,14 +247,14 @@ func (v *namespacePicker) Draw(screen tcell.Screen) {
 		nameStyle, markStyle := "", ""
 		if row == v.current {
 			if width > 2 {
-				printSelectorCell(screen, ">", selectorStyle(uiFocus), x+2, y, 1)
+				printSelectorCell(screen, ">", selectorStyle(presentation.Focus), x+2, y, 1)
 			}
-			nameStyle, markStyle = selectorStyle(uiFocus), selectorStyle(uiHeading)
+			nameStyle, markStyle = selectorStyle(presentation.Focus), selectorStyle(presentation.Heading)
 		}
 		name := v.visible[row]
 		if width > selectorMarkerX {
 			printSelectorCell(screen, currentMark(name, v.active), markStyle, x+selectorMarkerX, y, 1)
 		}
-		printSelectorCell(screen, display(name), nameStyle, x+selectorNameX, y, width-selectorNameX)
+		printSelectorCell(screen, presentation.Display(name), nameStyle, x+selectorNameX, y, width-selectorNameX)
 	}
 }

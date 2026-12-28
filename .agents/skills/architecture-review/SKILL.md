@@ -53,7 +53,7 @@ python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 
 | 视角 | 要回答的问题 | 典型违规 |
 | --- | --- | --- |
-| 依赖方向 | 终端是否通过业务用例操作环境 | 业务包 import `terminal`；`importing/decision.go` 引入文件/网络依赖 |
+| 依赖方向 | 终端是否通过业务用例操作环境；共享呈现是否脱离具体交互入口 | 业务包 import `terminal`、`tui`、`presentation`；`presentation` import 命令、`tui` 或 `storage`；`importing/decision.go` 引入文件/网络依赖 |
 | 职责归属 | 代码是否放在架构表指定的包；有没有为单个命令造新包 | 把目录规则塞进 `terminal`；把库写入放进命令包 |
 | 用例复用 | CLI 与 TUI 是否走同一用例；是否复制了一套逻辑 | TUI 自己拼 `FlagSet`；两边各写一份校验 |
 | 写入路径 | 是否经 `storage` 事务；是否在锁内复核；锁顺序是否正确 | 直接写 `configs/*.yaml`；持库锁等网络；先写文件后校验 |

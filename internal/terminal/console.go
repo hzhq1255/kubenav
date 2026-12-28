@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
@@ -16,6 +15,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/importing"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/probe"
 )
 
@@ -57,7 +57,7 @@ func (c console) ask(prompt string) (string, error) {
 		if _, err := fmt.Fprintln(c.out, prefix+head); err != nil {
 			return "", err
 		}
-		prefix, prompt = uiIndent, tail
+		prefix, prompt = presentation.Indent, tail
 	}
 	if _, err := fmt.Fprint(c.out, prefix+prompt); err != nil {
 		return "", err
@@ -83,16 +83,6 @@ func (c console) confirm(prompt string) error {
 	return nil
 }
 
-// 避免文件名、远端数据或元数据中的控制字符影响终端。
-func display(value string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return '�'
-		}
-		return r
-	}, value)
-}
-
 // Execute 执行命令并将结果转换为 shell 退出码。
 func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 	err := run(args, in, out, stderr)
@@ -105,7 +95,7 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 	}
 	u := newCLIUI(stderr, locale.English)
 	if errors.Is(err, errCancelled) {
-		u.write("kubenav: ", uiIndent, display(err.Error()), uiPlain, u.sized)
+		u.write("kubenav: ", presentation.Indent, presentation.Display(err.Error()), presentation.Plain, u.sized)
 		return 2
 	}
 	lines := []string{err.Error()}
@@ -114,7 +104,7 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 		lines = diagnostics
 	}
 	for _, line := range lines {
-		u.write(u.paint("kubenav:", uiFailure)+" ", uiIndent, display(line), uiPlain, u.sized)
+		u.write(u.paint("kubenav:", presentation.Failure)+" ", presentation.Indent, presentation.Display(line), presentation.Plain, u.sized)
 	}
 	return 1
 }

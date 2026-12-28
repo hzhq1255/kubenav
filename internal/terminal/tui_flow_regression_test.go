@@ -10,6 +10,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 // 用完成重绘的信号等待可见状态，不靠延时给后台任务让出执行机会。
@@ -104,30 +105,30 @@ func TestTUIBatchEditQueuedInputs(t *testing.T) {
 func TestTUILocalImportWaitsWithoutReadingNotice(t *testing.T) {
 	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		for _, width := range []int{60, 80, 120} {
-			t.Run(fmt.Sprintf("%s/%d", tuiCopy(lang, "en", "zh-CN"), width), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/%d", presentation.Bilingual(lang, "en", "zh-CN"), width), func(t *testing.T) {
 				env := isolate(t)
 				t.Setenv("NO_COLOR", "")
 				d, quit := startTestUI(t, testApp(env, lang))
 				next := watchTUIFrames(d)
 				d.resize(width, 16)
-				requireTUIFrame(t, next, tuiCopy(lang, "The library is empty", "配置库为空"))
+				requireTUIFrame(t, next, presentation.Bilingual(lang, "The library is empty", "配置库为空"))
 				d.typeText("a")
-				requireTUIFrame(t, next, tuiCopy(lang, "Import source", "导入来源"))
+				requireTUIFrame(t, next, presentation.Bilingual(lang, "Import source", "导入来源"))
 				d.press(tcell.KeyEnter)
-				prompt := tuiCopy(lang, "Local kubeconfig path", "本地 kubeconfig 路径")
+				prompt := presentation.Bilingual(lang, "Local kubeconfig path", "本地 kubeconfig 路径")
 				requireTUIFrame(t, next, prompt)
 				const path = "研发e\u0301.yaml"
 				d.typeText(path)
 				requireTUIFrame(t, next, "> "+path)
 				frame, colored := d.snapshot()
-				if strings.Contains(frame, tuiCopy(lang, "Reading…", "正在读取…")) {
+				if strings.Contains(frame, presentation.Bilingual(lang, "Reading…", "正在读取…")) {
 					t.Errorf("等待本地路径输入时仍显示读取中：\n%s", frame)
 				}
 				if colored {
 					t.Errorf("NO_COLOR 下的本地路径弹窗仍使用自定义颜色：\n%s", frame)
 				}
 				d.press(tcell.KeyEscape)
-				requireTUIFrame(t, next, tuiCopy(lang, "Cancelled.", "已取消。"), tuiCopy(lang, "a Import", "a 导入"))
+				requireTUIFrame(t, next, presentation.Bilingual(lang, "Cancelled.", "已取消。"), presentation.Bilingual(lang, "a Import", "a 导入"))
 				quit()
 				if len(entries(t, env.store)) != 0 {
 					t.Error("输入路径前取消仍写入了配置库")

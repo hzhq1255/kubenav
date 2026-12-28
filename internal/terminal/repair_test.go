@@ -21,6 +21,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -281,7 +282,7 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 	t.Setenv("TERM", "dumb")
 	var buf bytes.Buffer
 	u := newCLIUI(&buf, locale.English)
-	u.fields(uiIndent, repairFields(locale.English, preview)...)
+	u.fields(presentation.Indent, repairFields(locale.English, preview)...)
 	if !strings.Contains(buf.String(), "Namespace: -") || !strings.Contains(buf.String(), preview.BackupPath) {
 		t.Error("dumb/non-TTY output did not preserve the placeholder and full path")
 	}

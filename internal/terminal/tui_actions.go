@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/probe"
 )
 
@@ -19,8 +20,8 @@ func cancelledIfEmpty(err error) error {
 	return err
 }
 
-func (u *terminalUI) resultNote(label, value string, role uiRole) tuiNote {
-	return tuiNote{u.label(label) + value, role}
+func (u *terminalUI) resultNote(label, value string, role presentation.Role) presentation.Note {
+	return presentation.Note{Text: u.label(label) + value, Role: role}
 }
 
 func (u *terminalUI) currentContext() {
@@ -38,7 +39,7 @@ func (u *terminalUI) currentContext() {
 func (u *terminalUI) backup() {
 	u.runTask("Backup", func() (tuiOutcome, error) {
 		l := u.backend.lang
-		path, err := u.ask("Backup output path", tuiCopy(l, "Required. Leave blank to cancel.", "必填，留空取消。"))
+		path, err := u.ask("Backup output path", presentation.Bilingual(l, "Required. Leave blank to cancel.", "必填，留空取消。"))
 		if err != nil || path == "" {
 			return tuiOutcome{}, cancelledIfEmpty(err)
 		}
@@ -47,7 +48,7 @@ func (u *terminalUI) backup() {
 		if err != nil {
 			return tuiOutcome{}, err
 		}
-		return tuiOutcome{notice: u.resultNote("Private backup saved (unencrypted credentials)", target, uiSuccess)}, nil
+		return tuiOutcome{notice: u.resultNote("Private backup saved (unencrypted credentials)", target, presentation.Success)}, nil
 	})
 }
 
@@ -84,15 +85,15 @@ func (u *terminalUI) editSelected() {
 			fields = append(fields, field("Changes", l.Text("None")))
 		}
 		doc := tuiDocument{{title: original.Name, fields: fields}}
-		if err := u.confirm("Edit preview", doc, "Save this entry's management info?", tuiCopy(l, "Save", "保存"), ""); err != nil {
+		if err := u.confirm("Edit preview", doc, "Save this entry's management info?", presentation.Bilingual(l, "Save", "保存"), ""); err != nil {
 			return tuiOutcome{}, err
 		}
 		if err := u.backend.directory.Edit(original.Entry, metadata); err != nil {
 			return tuiOutcome{reload: true}, err
 		}
-		note := tuiNote{l.Text("No changes to management info."), uiPlain}
+		note := presentation.Note{Text: l.Text("No changes to management info."), Role: presentation.Plain}
 		if changed {
-			note = u.resultNote("Management info saved", metadata.Name, uiSuccess)
+			note = u.resultNote("Management info saved", metadata.Name, presentation.Success)
 		}
 		return tuiOutcome{notice: note, reload: true, focus: []string{item.ID}}, nil
 	})
@@ -108,30 +109,30 @@ func (u *terminalUI) switchSelected() {
 		task, label = "Session switch", "Switched session"
 	}
 	u.runTask(task, func() (tuiOutcome, error) {
-		reselect := tuiNote{tuiCopy(u.backend.lang, "Check the catalog and select the target again.", "请核对目录并重新选择目标。"), uiWarning}
+		reselect := presentation.Note{Text: presentation.Bilingual(u.backend.lang, "Check the catalog and select the target again.", "请核对目录并重新选择目标。"), Role: presentation.Warning}
 		target := activation.ViewedTarget(item.ID, item.Name, item.ViewedDigest)
 		adopted, err := u.backend.environment.PrepareSwitch(target)
 		if err != nil {
-			return tuiOutcome{reload: true, doc: tuiDocument{{notes: []tuiNote{reselect}}}}, err
+			return tuiOutcome{reload: true, doc: tuiDocument{{notes: []presentation.Note{reselect}}}}, err
 		}
 		u.writing()
 		entry, err := u.backend.environment.SwitchDefault(target)
 		result := tuiOutcome{reload: true}
-		var notes []tuiNote
+		var notes []presentation.Note
 		if err == nil {
-			result.notice = u.resultNote(label, entry.Name, uiSuccess)
+			result.notice = u.resultNote(label, entry.Name, presentation.Success)
 			if warning := switchNotice(u.backend.lang, u.backend.local, u.backend.directory, u.backend.environment, entry.ID, entry.RelativeReferences); warning != "" {
-				notes = append(notes, tuiNote{warning, uiWarning})
+				notes = append(notes, presentation.Note{Text: warning, Role: presentation.Warning})
 			}
 		} else if errors.Is(err, activation.ErrEntryMissing) {
 			notes = append(notes, reselect)
 		}
 		if adopted {
-			notes = append(notes, tuiNote{tuiCopy(u.backend.lang, "The managed file changed; its current contents were accepted.", "受管文件已变化，已接管文件的当前内容。"), uiWarning})
+			notes = append(notes, presentation.Note{Text: presentation.Bilingual(u.backend.lang, "The managed file changed; its current contents were accepted.", "受管文件已变化，已接管文件的当前内容。"), Role: presentation.Warning})
 		}
 		if len(notes) > 0 {
 			if err == nil {
-				notes = append([]tuiNote{result.notice}, notes...)
+				notes = append([]presentation.Note{result.notice}, notes...)
 			}
 			result.doc = tuiDocument{{notes: notes}}
 		}
@@ -167,10 +168,10 @@ func (u *terminalUI) probeTargets(title, id string) {
 			}
 		}
 		if len(targets) == 0 {
-			return tuiOutcome{notice: tuiNote{tuiCopy(u.backend.lang, "No entries to probe. Press a to import.", "没有可探测的条目。按 a 导入。"), uiPlain}}, nil
+			return tuiOutcome{notice: presentation.Note{Text: presentation.Bilingual(u.backend.lang, "No entries to probe. Press a to import.", "没有可探测的条目。按 a 导入。"), Role: presentation.Plain}}, nil
 		}
 		var rows []probeRow
-		err = u.cancellable(tuiCopy(u.backend.lang, "Probing API servers…", "正在探测 API 服务…"), func(ctx context.Context) error {
+		err = u.cancellable(presentation.Bilingual(u.backend.lang, "Probing API servers…", "正在探测 API 服务…"), func(ctx context.Context) error {
 			rows, err = collectProbes(ctx, u.backend.lang, u.backend.observation, targets, defaultProbeTimeout)
 			return err
 		})
@@ -187,17 +188,17 @@ func (u *terminalUI) probeDocument(rows []probeRow, total int) tuiDocument {
 	names := make(map[string]int, len(rows))
 	failures := 0
 	for _, row := range rows {
-		names[display(row.name)]++
+		names[presentation.Display(row.name)]++
 		if row.err != nil || probe.FailureReason(row.result) != "" {
 			failures++
 		}
 	}
-	var notes []tuiNote
+	var notes []presentation.Note
 	if len(rows) < total {
-		notes = append(notes, tuiNote{fmt.Sprintf(tuiCopy(l, "Probe cancelled. Showing %d of %d results.", "探测已取消，显示 %d/%d 项结果。"), len(rows), total), uiPlain})
+		notes = append(notes, presentation.Note{Text: fmt.Sprintf(presentation.Bilingual(l, "Probe cancelled. Showing %d of %d results.", "探测已取消，显示 %d/%d 项结果。"), len(rows), total), Role: presentation.Plain})
 	}
 	if failures > 0 {
-		notes = append(notes, tuiNote{fmt.Sprintf(tuiCopy(l, "%d checks did not succeed.", "%d 项探测未成功。"), failures), uiFailure})
+		notes = append(notes, presentation.Note{Text: fmt.Sprintf(presentation.Bilingual(l, "%d checks did not succeed.", "%d 项探测未成功。"), failures), Role: presentation.Failure})
 	}
 	var doc tuiDocument
 	if len(notes) > 0 {
@@ -220,9 +221,9 @@ func (u *terminalUI) probeDocument(rows []probeRow, total int) tuiDocument {
 			field("Review API attempts", probeReviewText(r.ReviewAttempts, false)),
 		}
 		if row.err != nil {
-			locals = append(locals, detailField{"Problem", l.Localize(row.err).Error(), uiFailure})
+			locals = append(locals, detailField{"Problem", l.Localize(row.err).Error(), presentation.Failure})
 		}
-		if names[display(row.name)] > 1 {
+		if names[presentation.Display(row.name)] > 1 {
 			locals = append([]detailField{field("ID", row.id)}, locals...)
 		}
 		doc = append(doc, tuiSection{title: orDash(row.name), fields: locals})

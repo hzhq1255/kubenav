@@ -8,6 +8,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 type selectorColumn struct {
@@ -59,9 +60,9 @@ func (v *selectorView) layout(width int) {
 	}
 	columns := []selectorColumn{name}
 	switch {
-	case width < uiNarrow:
+	case width < presentation.Narrow:
 		columns[0].width = budget
-	case width < uiWide:
+	case width < presentation.Wide:
 		nameWidth := 14
 		for _, index := range v.visible {
 			nameWidth = max(nameWidth, render.Width(selectorValue(v.rows[index].Name)))
@@ -109,7 +110,7 @@ func (v *selectorView) layout(width int) {
 		}
 		v.cells[row] = cells
 	}
-	if width >= uiWide {
+	if width >= presentation.Wide {
 		v.fitWideColumns(width-selectorNameX, names)
 	}
 	for row, cells := range v.cells {

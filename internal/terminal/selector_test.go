@@ -16,6 +16,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
 
@@ -115,14 +116,14 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 				assertPickerText(t, screen, selectorMarkerX, 4, "*")
 				assertPickerText(t, screen, selectorNameX, 4, "east[red]")
 				header := pickerText(screen, 0, 2, width)
-				if strings.Contains(header, lang.Text("Context")) != (width >= uiNarrow) ||
-					strings.Contains(header, lang.Text("API Server")) != (width >= uiWide) ||
+				if strings.Contains(header, lang.Text("Context")) != (width >= presentation.Narrow) ||
+					strings.Contains(header, lang.Text("API Server")) != (width >= presentation.Wide) ||
 					strings.Contains(header, lang.Text("Tags")) {
 					t.Errorf("候选列不符合断点或空列规则: %q", header)
 				}
 				row := pickerText(screen, 0, 3, width)
 				if !strings.Contains(row, "…") || strings.Contains(row, "│") ||
-					width >= uiWide && (!strings.Contains(row, "https://") || !strings.Contains(row, ":6443")) {
+					width >= presentation.Wide && (!strings.Contains(row, "https://") || !strings.Contains(row, ":6443")) {
 					t.Errorf("按字格中截地址或尾截名称，不画格线: %q", row)
 				}
 				assertFocus := func(want tcell.Color) {
@@ -177,7 +178,7 @@ func TestPickerFitsShortColumnsAndLongTags(t *testing.T) {
 			row := pickerText(screen, 0, 3, width)
 			hint := pickerText(screen, 0, 13, width)
 			if !strings.Contains(hint, v.lang.Text("Tab Full details")) ||
-				strings.Contains(hint, v.lang.Text("Selected context")) != (width < uiWide) {
+				strings.Contains(hint, v.lang.Text("Selected context")) != (width < presentation.Wide) {
 				t.Errorf("仅在有补充字段时显示摘要标题: %q", hint)
 			}
 			if width == 275 && (!strings.Contains(row, tags) || render.Width(strings.TrimRight(row, " ")) > 140) {

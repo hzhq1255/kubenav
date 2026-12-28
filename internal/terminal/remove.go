@@ -7,6 +7,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
@@ -33,36 +34,36 @@ func (a app) remove(query string) error {
 	if err := plan.Commit(); err != nil {
 		return err
 	}
-	newCLIUI(a.out, a.lang).result("Deleted entry and credential file", plan.Preview().Entry.Name, uiSuccess)
+	newCLIUI(a.out, a.lang).result("Deleted entry and credential file", plan.Preview().Entry.Name, presentation.Success)
 	return nil
 }
 
 func writeCLIRemovalPreview(u cliUI, preview activation.RemovalPreview, includeReferences bool) {
 	tr := u.lang.Text
 	u.heading(tr("Delete entry"))
-	u.fields(uiIndent, field("Name", preview.Entry.Name), field("ID", preview.Entry.ID),
+	u.fields(presentation.Indent, field("Name", preview.Entry.Name), field("ID", preview.Entry.ID),
 		field("Config file", preview.Path), field("API Server", preview.Server))
 	if !includeReferences {
 		return
 	}
-	u.note(tr("Global default: not referenced"), uiPlain)
+	u.note(tr("Global default: not referenced"), presentation.Plain)
 	if preview.Copies > 0 {
-		u.note(tr("Active sessions will keep using their copies after deletion."), uiWarning)
+		u.note(tr("Active sessions will keep using their copies after deletion."), presentation.Warning)
 	}
 	for _, ref := range preview.References {
 		label := "Referenced by this session's KUBECONFIG"
 		if ref.Err != nil {
 			label = "Could not check KUBECONFIG path"
 		}
-		u.fields(uiIndent, detailField{label, ref.Path, uiWarning})
+		u.fields(presentation.Indent, detailField{label, ref.Path, presentation.Warning})
 	}
-	u.note(tr("Other shells may still reference this config; they cannot be checked here."), uiWarning)
+	u.note(tr("Other shells may still reference this config; they cannot be checked here."), presentation.Warning)
 }
 
 func writeRemovalPreview(out io.Writer, lang locale.Language, preview activation.RemovalPreview, includeReferences bool) {
 	tr := lang.Text
 	fmt.Fprintf(out, tr("Delete %s (%s) | API Server: %s\nConfig: %s\n"),
-		display(preview.Entry.Name), preview.Entry.ID, display(preview.Server), display(preview.Path))
+		presentation.Display(preview.Entry.Name), preview.Entry.ID, presentation.Display(preview.Server), presentation.Display(preview.Path))
 	if !includeReferences {
 		return
 	}
@@ -72,9 +73,9 @@ func writeRemovalPreview(out io.Writer, lang locale.Language, preview activation
 	}
 	for _, ref := range preview.References {
 		if ref.Err != nil {
-			fmt.Fprintf(out, tr("Could not check KUBECONFIG path: %s\n"), display(ref.Path))
+			fmt.Fprintf(out, tr("Could not check KUBECONFIG path: %s\n"), presentation.Display(ref.Path))
 		} else {
-			fmt.Fprintf(out, tr("Current shell's KUBECONFIG references this entry via %s\n"), display(ref.Path))
+			fmt.Fprintf(out, tr("Current shell's KUBECONFIG references this entry via %s\n"), presentation.Display(ref.Path))
 		}
 	}
 	fmt.Fprintln(out, tr("Other shells may still reference this config; they cannot be checked here."))

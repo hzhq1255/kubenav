@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
 
@@ -31,7 +32,7 @@ func (p centeredDialog) Draw(screen tcell.Screen) {
 	}
 	p.Primitive.Draw(screen)
 	x, y, _, _ = p.GetRect()
-	style := tcell.StyleDefault.Foreground(p.theme.color(uiFocus))
+	style := tcell.StyleDefault.Foreground(p.theme.color(presentation.Focus))
 	for col := 1; col < w-1; col++ {
 		screen.SetContent(x+col, y, '─', nil, style)
 		screen.SetContent(x+col, y+h-1, '─', nil, style)
@@ -44,8 +45,8 @@ func (p centeredDialog) Draw(screen tcell.Screen) {
 	screen.SetContent(x+w-1, y, '┐', nil, style)
 	screen.SetContent(x, y+h-1, '└', nil, style)
 	screen.SetContent(x+w-1, y+h-1, '┘', nil, style)
-	title := render.Clip(display(p.title), w-6, false, "…")
-	tview.Print(screen, p.theme.paint(" "+title+" ", uiHeading), x+2, y, w-4, tview.AlignLeft, tcell.ColorDefault)
+	title := render.Clip(presentation.Display(p.title), w-6, false, "…")
+	tview.Print(screen, p.theme.paint(" "+title+" ", presentation.Heading), x+2, y, w-4, tview.AlignLeft, tcell.ColorDefault)
 }
 
 func (u *terminalUI) dialog(title string, content tview.Primitive, height int, resize func(int), key func(*tcell.EventKey) *tcell.EventKey) {
@@ -93,17 +94,17 @@ func (u *terminalUI) document(doc tuiDocument) (*tview.TextView, func(int)) {
 }
 
 func (u *terminalUI) footer(text string) *tview.TextView {
-	return tuiText().SetText(u.theme.paint(text, uiPlain))
+	return tuiText().SetText(u.theme.paint(text, presentation.Plain))
 }
 
 func (u *terminalUI) message(title string, doc tuiDocument) {
 	body, resize := u.document(doc)
-	text := tuiCopy(u.backend.lang, "Enter / Esc Close  ·  ↑↓ / PgUp PgDn Scroll", "Enter / Esc 关闭  ·  ↑↓ / PgUp PgDn 翻页")
+	text := presentation.Bilingual(u.backend.lang, "Enter / Esc Close  ·  ↑↓ / PgUp PgDn Scroll", "Enter / Esc 关闭  ·  ↑↓ / PgUp PgDn 翻页")
 	hint := u.footer(text)
 	layout := tuiDialogLayout().AddItem(body, 0, 1, true).AddItem(hint, 1, 0, false)
 	u.dialog(title, layout, 20, func(w int) {
 		resize(w)
-		hint.SetText(u.theme.paint(strings.Join(tuiWrap(text, w), "\n"), uiPlain))
+		hint.SetText(u.theme.paint(strings.Join(tuiWrap(text, w), "\n"), presentation.Plain))
 		layout.ResizeItem(hint, len(tuiWrap(text, w)), 0)
 	}, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
@@ -121,7 +122,7 @@ func (u *terminalUI) textField(label, initial string) *tview.InputField {
 		SetAutocompleteUseTags(false).
 		SetAutocompleteStyles(tcell.ColorDefault, tcell.StyleDefault, tcell.StyleDefault.Bold(true))
 	// 外层 Box 和内层 TextArea 各自绘制背景，标签继承内层背景。
-	f.SetFormAttributes(0, u.theme.color(uiFocus), tcell.ColorDefault, tcell.ColorDefault, tcell.ColorDefault)
+	f.SetFormAttributes(0, u.theme.color(presentation.Focus), tcell.ColorDefault, tcell.ColorDefault, tcell.ColorDefault)
 	f.SetBackgroundColor(tcell.ColorDefault)
 	return f
 }
@@ -133,7 +134,7 @@ func (u *terminalUI) input(title, prompt, initial string, done func(string, erro
 }
 
 func (u *terminalUI) inputRaw(title, prompt, initial string, done func(string, error)) {
-	u.inputDialog(title, tuiNote{prompt, uiPlain}, initial, nil, done)
+	u.inputDialog(title, presentation.Note{Text: prompt, Role: presentation.Plain}, initial, nil, done)
 }
 
 type plainPathField struct{ *tview.InputField }
@@ -153,7 +154,7 @@ func (s plainFieldScreen) SetContent(x, y int, mainc rune, combc []rune, style t
 	s.Screen.SetContent(x, y, mainc, combc, style.Foreground(tcell.ColorDefault).Background(tcell.ColorDefault))
 }
 
-func (u *terminalUI) inputDialog(title string, prompt tuiNote, initial string, completer *pathCompleter, done func(string, error)) {
+func (u *terminalUI) inputDialog(title string, prompt presentation.Note, initial string, completer *presentation.PathCompleter, done func(string, error)) {
 	f := u.textField("> ", initial)
 	var field tview.Primitive = f
 	if completer != nil && u.theme.plain {
@@ -176,8 +177,8 @@ func (u *terminalUI) inputDialog(title string, prompt tuiNote, initial string, c
 	}
 	layout.AddItem(hint, 1, 0, false)
 	u.dialog(title, layout, height, func(w int) {
-		lines := tuiWrap(display(prompt.text), w)
-		copyView.SetText(u.theme.paint(strings.Join(lines, "\n"), prompt.role))
+		lines := tuiWrap(presentation.Display(prompt.Text), w)
+		copyView.SetText(u.theme.paint(strings.Join(lines, "\n"), prompt.Role))
 		layout.ResizeItem(copyView, len(lines), 0)
 		if resizeCompletion != nil {
 			resizeCompletion(w)
@@ -203,37 +204,37 @@ func (u *terminalUI) inputDialog(title string, prompt tuiNote, initial string, c
 // 只用内部按键事件唤醒 tview；工作协程不读写任何控件，也不等待重绘。
 const pathCompletionReadyKey tcell.Key = 0x7fff
 
-func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer *tview.TextView, layout *tview.Flex, completer *pathCompleter) (func(int), func(*tcell.EventKey) bool) {
+func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer *tview.TextView, layout *tview.Flex, completer *presentation.PathCompleter) (func(int), func(*tcell.EventKey) bool) {
 	l := u.backend.lang
 	primary := strings.TrimSpace(l.Text(" Enter Continue    Esc Cancel"))
-	tab := tuiCopy(l, "Tab Complete path", "Tab 补全路径")
+	tab := presentation.Bilingual(l, "Tab Complete path", "Tab 补全路径")
 	var names []string
-	var note tuiNote
-	var request pathRequest
+	var note presentation.Note
+	var request presentation.PathRequest
 	width := 0
 	refresh := func() {
 		var lines []string
-		if note.text != "" {
-			for _, line := range tuiWrap(note.text, width) {
-				lines = append(lines, u.theme.paint(line, note.role))
+		if note.Text != "" {
+			for _, line := range tuiWrap(note.Text, width) {
+				lines = append(lines, u.theme.paint(line, note.Role))
 			}
 		}
 		for _, name := range names {
-			for _, line := range pathCandidateLines(name, width) {
-				lines = append(lines, u.theme.paint(line, uiPlain))
+			for _, line := range presentation.PathCandidateLines(name, width) {
+				lines = append(lines, u.theme.paint(line, presentation.Plain))
 			}
 		}
 		row, _ := candidates.GetScrollOffset()
 		candidates.SetText(strings.Join(lines, "\n")).ScrollTo(row, 0)
 		hint := tab
 		if len(names) > 0 {
-			hint += tuiCopy(l, " · PgUp/PgDn Scroll matches", " · PgUp/PgDn 翻看匹配项")
+			hint += presentation.Bilingual(l, " · PgUp/PgDn Scroll matches", " · PgUp/PgDn 翻看匹配项")
 		}
 		lines = append(tuiWrap(primary, width), tuiWrap(hint, width)...)
-		footer.SetText(u.theme.paint(strings.Join(lines, "\n"), uiPlain))
+		footer.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Plain))
 		layout.ResizeItem(footer, len(lines), 0)
 	}
-	setFeedback := func(next tuiNote, matches []string) {
+	setFeedback := func(next presentation.Note, matches []string) {
 		note, names = next, matches
 		candidates.ScrollToBeginning()
 		if width > 0 {
@@ -241,25 +242,25 @@ func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer
 		}
 	}
 	f.SetAcceptanceFunc(func(value string, _ rune) bool {
-		if !safePathText(value) {
-			setFeedback(unsafePathNote(l), nil)
+		if !presentation.SafePathText(value) {
+			setFeedback(presentation.UnsafePathNote(l), nil)
 			return false
 		}
 		return true
 	})
 	f.SetChangedFunc(func(string) {
-		request.discard()
-		if note.text != "" {
-			setFeedback(tuiNote{}, nil)
+		request.Discard()
+		if note.Text != "" {
+			setFeedback(presentation.Note{}, nil)
 		}
 	})
 	apply := func() {
-		if result, ok := request.take(); ok {
+		if result, ok := request.Take(); ok {
 			value := f.GetText()
-			if result.value != value {
-				f.SetText(result.value)
+			if result.Value != value {
+				f.SetText(result.Value)
 			}
-			setFeedback(result.feedback(l, value), result.candidates)
+			setFeedback(result.Feedback(l, value), result.Candidates)
 		}
 	}
 	return func(w int) {
@@ -272,23 +273,23 @@ func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer
 		}, func(event *tcell.EventKey) bool {
 			switch event.Key() {
 			case tcell.KeyEscape, tcell.KeyEnter:
-				request.discard()
+				request.Discard()
 			case pathCompletionReadyKey:
 				apply()
 				return true
 			case tcell.KeyTab:
-				if request.result != nil {
+				if request.Active() {
 					return true
 				}
 				screen := u.activeScreen
-				request = completer.start(context.Background(), f.GetText(), func() {
+				request = completer.Start(context.Background(), f.GetText(), func() {
 					// 队列满时，已有的事件也会重绘并检查结果。
 					_ = screen.PostEvent(tcell.NewEventKey(pathCompletionReadyKey, 0, tcell.ModNone))
 				})
-				if request.result != nil {
-					setFeedback(tuiNote{tuiCopy(l, "Looking for local paths…", "正在查找本地路径…"), uiPlain}, nil)
+				if request.Active() {
+					setFeedback(presentation.Note{Text: presentation.Bilingual(l, "Looking for local paths…", "正在查找本地路径…"), Role: presentation.Plain}, nil)
 				} else {
-					setFeedback(pathLookupBusy(l), nil)
+					setFeedback(presentation.PathLookupBusy(l), nil)
 				}
 				return true
 			case tcell.KeyPgUp, tcell.KeyPgDn:
@@ -297,8 +298,8 @@ func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer
 					return true
 				}
 			case tcell.KeyRune:
-				if !safePathText(string(event.Rune())) {
-					setFeedback(unsafePathNote(l), nil)
+				if !presentation.SafePathText(string(event.Rune())) {
+					setFeedback(presentation.UnsafePathNote(l), nil)
 					return true
 				}
 			}
@@ -345,29 +346,29 @@ func (u *terminalUI) confirmDialog(title string, doc tuiDocument, question, acti
 	body, resizeBody := u.document(doc)
 	options := []string{l.Text("Cancel"), l.Text(action)}
 	choices, resizeChoices, _ := u.menu(len(options), 0, func(i, width int) string {
-		return u.theme.paint(render.Clip(options[i], width, false, "…"), uiPlain)
+		return u.theme.paint(render.Clip(options[i], width, false, "…"), presentation.Plain)
 	})
 	finish := func(accepted bool) {
 		u.closeDialog()
 		if accepted && u.busy {
-			u.setBusy(tuiCopy(l, "Writing changes…", "正在写入变更…"))
+			u.setBusy(presentation.Bilingual(l, "Writing changes…", "正在写入变更…"))
 		}
 		done(accepted, nil)
 	}
 	choices.SetSelectedFunc(func(row, _ int) { finish(row == 1) })
 	riskView, questionView := tuiText(), tuiText()
-	hint := u.footer(tuiCopy(l, "Enter Select · Esc Cancel  [y/N]\n↑↓ Choose · PgUp/PgDn Review", "Enter 选择 · Esc 取消  [y/N]\n↑↓ 移动 · PgUp/PgDn 翻页"))
+	hint := u.footer(presentation.Bilingual(l, "Enter Select · Esc Cancel  [y/N]\n↑↓ Choose · PgUp/PgDn Review", "Enter 选择 · Esc 取消  [y/N]\n↑↓ 移动 · PgUp/PgDn 翻页"))
 	layout := tuiDialogLayout().AddItem(riskView, 0, 0, false).AddItem(body, 0, 1, false).
 		AddItem(questionView, 1, 0, false).AddItem(choices, 2, 0, true).AddItem(hint, 2, 0, false)
 	u.dialog(title, layout, 20, func(w int) {
 		resizeBody(w)
 		resizeChoices(w)
 		lines := tuiWrap(l.Text(question), w)
-		questionView.SetText(u.theme.paint(strings.Join(lines, "\n"), uiHeading))
+		questionView.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Heading))
 		layout.ResizeItem(questionView, len(lines), 0)
 		if risk != "" {
 			lines := tuiWrap(risk, w)
-			riskView.SetText(u.theme.paint(strings.Join(lines, "\n"), uiWarning))
+			riskView.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Warning))
 			layout.ResizeItem(riskView, len(lines), 0)
 		}
 	}, func(event *tcell.EventKey) *tcell.EventKey {
@@ -394,19 +395,19 @@ func (u *terminalUI) confirmDialog(title string, doc tuiDocument, question, acti
 
 func (u *terminalUI) pickDialog(title string, labels []string, selected int, done func(int, error)) {
 	choices, resize, _ := u.menu(len(labels), selected, func(i, width int) string {
-		return u.theme.paint(render.Clip(display(labels[i]), width, false, "…"), uiPlain)
+		return u.theme.paint(render.Clip(presentation.Display(labels[i]), width, false, "…"), presentation.Plain)
 	})
 	choices.SetSelectedFunc(func(row, _ int) {
 		u.closeDialog()
 		done(row, nil)
 	})
-	hint := tuiCopy(u.backend.lang, "Enter Continue  ·  Esc Cancel  ·  ↑↓ Choose", "Enter 继续  ·  Esc 取消  ·  ↑↓ 选择")
+	hint := presentation.Bilingual(u.backend.lang, "Enter Continue  ·  Esc Cancel  ·  ↑↓ Choose", "Enter 继续  ·  Esc 取消  ·  ↑↓ 选择")
 	footer := u.footer(hint)
 	layout := tuiDialogLayout().AddItem(choices, 0, 1, true).AddItem(footer, 1, 0, false)
 	u.dialog(title, layout, min(20, len(labels)+4), func(w int) {
 		resize(w)
 		lines := tuiWrap(hint, w)
-		footer.SetText(u.theme.paint(strings.Join(lines, "\n"), uiPlain))
+		footer.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Plain))
 		layout.ResizeItem(footer, len(lines), 0)
 	}, func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyEscape {
@@ -437,26 +438,26 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 		if option.Current {
 			current = "*"
 		}
-		name := render.Clip(display(option.Name), min(max(width/2, 20), width-6), false, "…")
+		name := render.Clip(presentation.Display(option.Name), min(max(width/2, 20), width-6), false, "…")
 		line := check + " " + current + " " + name
-		detail, role := option.Details.Server, uiPlain
+		detail, role := option.Details.Server, presentation.Plain
 		if option.Problem != nil {
-			detail, role = l.Localize(option.Problem).Error(), uiWarning
+			detail, role = l.Localize(option.Problem).Error(), presentation.Warning
 		}
 		if w := width - render.Width(line) - 2; w >= 12 && detail != "" {
-			return u.theme.paint(line+"  ", uiPlain) + u.theme.paint(render.Clip(display(detail), w, role == uiPlain, "…"), role)
+			return u.theme.paint(line+"  ", presentation.Plain) + u.theme.paint(render.Clip(presentation.Display(detail), w, role == presentation.Plain, "…"), role)
 		}
-		return u.theme.paint(line, uiPlain)
+		return u.theme.paint(line, presentation.Plain)
 	})
 	label, legend := tuiText(), u.footer(l.Text("* = source current context"))
-	hint := tuiCopy(l, "Enter Continue  ·  Esc Cancel\n↑↓ Move  ·  Space Toggle  ·  a All", "Enter 继续  ·  Esc 取消\n↑↓ 移动  ·  空格勾选  ·  a 全选")
+	hint := presentation.Bilingual(l, "Enter Continue  ·  Esc Cancel\n↑↓ Move  ·  Space Toggle  ·  a All", "Enter 继续  ·  Esc 取消\n↑↓ 移动  ·  空格勾选  ·  a 全选")
 	footer := u.footer(hint)
 	layout := tuiDialogLayout().AddItem(label, 1, 0, false).AddItem(legend, 1, 0, false).
 		AddItem(table, 0, 1, true).AddItem(footer, 2, 0, false)
 	u.dialog("Select contexts", layout, 18, func(w int) {
 		resizeMenu(w)
 		prefix := u.label("Source")
-		label.SetText(u.theme.paint(prefix+render.Clip(display(source), w-render.Width(prefix), true, "…"), uiPlain))
+		label.SetText(u.theme.paint(prefix+render.Clip(presentation.Display(source), w-render.Width(prefix), true, "…"), presentation.Plain))
 	}, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
 		case tcell.KeyEscape:
@@ -471,7 +472,7 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 				}
 			}
 			if len(names) == 0 {
-				footer.SetText(u.theme.paint(tuiCopy(l, "Select at least one context.\nSpace Toggle  ·  Esc Cancel", "请至少勾选一个上下文。\n空格勾选  ·  Esc 取消"), uiWarning))
+				footer.SetText(u.theme.paint(presentation.Bilingual(l, "Select at least one context.\nSpace Toggle  ·  Esc Cancel", "请至少勾选一个上下文。\n空格勾选  ·  Esc 取消"), presentation.Warning))
 			} else {
 				u.closeDialog()
 				done(names, nil)
@@ -493,7 +494,7 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 			default:
 				return event
 			}
-			footer.SetText(u.theme.paint(hint, uiPlain))
+			footer.SetText(u.theme.paint(hint, presentation.Plain))
 			return nil
 		}
 		return event
@@ -509,7 +510,7 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 	}
 	addSuggestions(fields[1], values.groups, false)
 	addSuggestions(fields[2], values.tags, true)
-	hint := tuiCopy(l, "Tab Next · Enter Continue · Esc Cancel", "Tab 下项 · Enter 继续 · Esc 取消")
+	hint := presentation.Bilingual(l, "Tab Next · Enter Continue · Esc Cancel", "Tab 下项 · Enter 继续 · Esc 取消")
 	target, footer := tuiText(), u.footer(hint)
 	layout := tuiDialogLayout().AddItem(target, 1, 0, false)
 	for i, f := range fields {
@@ -527,8 +528,8 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 			}
 			f.SetLabel(tview.Escape(label + u.label(names[j])))
 		}
-		buttons.SetText(u.theme.cursor(current == 4) + u.theme.paint(l.Text("Continue"), uiPlain) + "\n" +
-			u.theme.cursor(current == 5) + u.theme.paint(l.Text("Cancel"), uiPlain))
+		buttons.SetText(u.theme.cursor(current == 4) + u.theme.paint(l.Text("Continue"), presentation.Plain) + "\n" +
+			u.theme.cursor(current == 5) + u.theme.paint(l.Text("Cancel"), presentation.Plain))
 		if current < len(fields) {
 			u.screen.SetFocus(fields[current])
 		} else {
@@ -545,7 +546,7 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 			Tags: parseTags(fields[2].GetText()), Description: strings.TrimSpace(fields[3].GetText()),
 		}
 		if err := meta.Validate(); err != nil {
-			footer.SetText(u.theme.paint(l.Text("A name is required."), uiFailure))
+			footer.SetText(u.theme.paint(l.Text("A name is required."), presentation.Failure))
 			move(0)
 			return
 		}
@@ -566,7 +567,7 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 	}
 	u.dialog("Management info", layout, 12, func(w int) {
 		prefix := u.label("Context")
-		target.SetText(u.theme.paint(prefix+render.Clip(display(context), w-render.Width(prefix), false, "…"), uiPlain))
+		target.SetText(u.theme.paint(prefix+render.Clip(presentation.Display(context), w-render.Width(prefix), false, "…"), presentation.Plain))
 	}, func(event *tcell.EventKey) *tcell.EventKey {
 		if current < len(fields) {
 			return event
@@ -606,7 +607,7 @@ func addSuggestions(f *tview.InputField, values []string, tags bool) {
 		}
 		var options []string
 		for _, value := range values {
-			if display(value) == value && !strings.EqualFold(value, suffix) && strings.HasPrefix(strings.ToLower(value), strings.ToLower(suffix)) {
+			if presentation.Display(value) == value && !strings.EqualFold(value, suffix) && strings.HasPrefix(strings.ToLower(value), strings.ToLower(suffix)) {
 				options = append(options, prefix+value)
 			}
 		}
@@ -682,7 +683,7 @@ func (u *terminalUI) editMetadata(context string, metadata *model.Metadata, valu
 }
 
 type tuiOutcome struct {
-	notice      tuiNote
+	notice      presentation.Note
 	doc         tuiDocument
 	focus       []string
 	reload      bool
@@ -690,25 +691,25 @@ type tuiOutcome struct {
 }
 
 func (u *terminalUI) setBusy(text string) {
-	u.busyNotice = tuiNote{text, uiPlain}
+	u.busyNotice = presentation.Note{Text: text, Role: presentation.Plain}
 	u.renderKeys()
 }
 
 func (u *terminalUI) showCancelled() {
-	u.notice = tuiNote{}
+	u.notice = presentation.Note{}
 	u.cancelled = true
 	u.renderKeys()
 }
 
 func (u *terminalUI) clearNotice() {
-	u.notice = tuiNote{}
+	u.notice = presentation.Note{}
 	u.cancelled = false
 }
 
 func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error)) {
 	u.busy = true
 	u.clearNotice()
-	u.setBusy(tuiCopy(u.backend.lang, "Reading…", "正在读取…"))
+	u.setBusy(presentation.Bilingual(u.backend.lang, "Reading…", "正在读取…"))
 	go func() {
 		result, err := operation()
 		u.screen.QueueUpdateDraw(func() {
@@ -725,8 +726,8 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 			lang := u.backend.lang
 			if err != nil {
 				msg := lang.Localize(err).Error()
-				result.doc = append(tuiDocument{{title: tuiCopy(lang, "Could not complete "+strings.ToLower(title), "操作未完成："+lang.Text(title)),
-					titleRole: uiFailure, notes: []tuiNote{{msg, uiFailure}}}}, result.doc...)
+				result.doc = append(tuiDocument{{title: presentation.Bilingual(lang, "Could not complete "+strings.ToLower(title), "操作未完成："+lang.Text(title)),
+					titleRole: presentation.Failure, notes: []presentation.Note{{Text: msg, Role: presentation.Failure}}}}, result.doc...)
 			}
 			if result.clearChecks {
 				clear(u.checked)
@@ -736,13 +737,13 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 					u.renderRows(nil)
 				}
 				// 目录刷新是独立的读取步骤，失败不能误报为操作失败或暴露下游路径。
-				msg := tuiCopy(lang, "Could not reload the library. The list may be out of date.", "无法重新读取配置库，列表可能已过时。")
-				result.doc = append(tuiDocument{{notes: []tuiNote{{msg, uiFailure}}}}, result.doc...)
+				msg := presentation.Bilingual(lang, "Could not reload the library. The list may be out of date.", "无法重新读取配置库，列表可能已过时。")
+				result.doc = append(tuiDocument{{notes: []presentation.Note{{Text: msg, Role: presentation.Failure}}}}, result.doc...)
 			}
 			u.notice = result.notice
 			u.renderKeys()
-			if len(result.doc) == 0 && render.Width(display(result.notice.text)) > u.width-2 {
-				result.doc = tuiDocument{{notes: []tuiNote{result.notice}}}
+			if len(result.doc) == 0 && render.Width(presentation.Display(result.notice.Text)) > u.width-2 {
+				result.doc = tuiDocument{{notes: []presentation.Note{result.notice}}}
 			}
 			if len(result.doc) > 0 {
 				u.message(title, result.doc)
@@ -752,7 +753,9 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 }
 
 func (u *terminalUI) writing() {
-	u.screen.QueueUpdateDraw(func() { u.setBusy(tuiCopy(u.backend.lang, "Writing changes…", "正在写入变更…")) })
+	u.screen.QueueUpdateDraw(func() {
+		u.setBusy(presentation.Bilingual(u.backend.lang, "Writing changes…", "正在写入变更…"))
+	})
 }
 
 // 用例决定取消是否早于提交，不覆盖已经完成的结果。
@@ -766,7 +769,7 @@ func (u *terminalUI) cancellable(message string, operation func(context.Context)
 	err := operation(ctx)
 	u.screen.QueueUpdateDraw(func() {
 		u.cancelBusy = nil
-		u.setBusy(tuiCopy(u.backend.lang, "Reading…", "正在读取…"))
+		u.setBusy(presentation.Bilingual(u.backend.lang, "Reading…", "正在读取…"))
 	})
 	return err
 }

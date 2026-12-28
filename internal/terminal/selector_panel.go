@@ -6,6 +6,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
 
@@ -14,14 +15,14 @@ func (v *selectorView) selectedFields() []detailField {
 	return []detailField{
 		field("Name", item.Name), field("API Server", selectorServer(item)), field("Context", item.Context),
 		field("Namespace", selectorNamespace(item, v.lang)), field("User", item.User),
-		{"Status", selectorStatus(item, v.lang), uiFailure},
+		{"Status", selectorStatus(item, v.lang), presentation.Failure},
 		field("Group", item.Group), field("Tags", strings.Join(item.Tags, ", ")),
 	}
 }
 
 func (v *selectorView) fieldLine(f detailField) string {
 	tr := v.lang.Text
-	return tr(f.label) + tr(":") + tuiCopy(v.lang, " ", "") + selectorValue(f.value)
+	return tr(f.label) + tr(":") + presentation.Bilingual(v.lang, " ", "") + selectorValue(f.value)
 }
 
 func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int) {
@@ -60,7 +61,7 @@ func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int)
 	title, hint := tr("Selected context"), tr("Tab Full details")
 	heading := tview.Escape(hint)
 	if y > headingY && render.Width(title+"  ·  "+hint) <= width-2 {
-		heading = selectorStyle(uiHeading) + tview.Escape(title) + "[::-]  ·  " + heading
+		heading = selectorStyle(presentation.Heading) + tview.Escape(title) + "[::-]  ·  " + heading
 	}
 	printSelectorLine(screen, heading, x+2, headingY, width-2)
 }
@@ -68,25 +69,25 @@ func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int)
 func (v *selectorView) drawPanel(screen tcell.Screen, x, y, width, height int) {
 	screen.HideCursor()
 	tr := v.lang.Text
-	var lines []tuiNote
-	add := func(text string, role uiRole) {
+	var lines []presentation.Note
+	add := func(text string, role presentation.Role) {
 		for _, part := range tuiWrap(text, width-2) {
-			lines = append(lines, tuiNote{part, role})
+			lines = append(lines, presentation.Note{Text: part, Role: role})
 		}
 	}
 	title, footer := tr("Selected context"), tr("Tab Back")+"  "+tr("Esc Cancel")+"  "+tr("? Help")
 	if v.panel == selectorHelp {
 		title, footer = tr("Keyboard shortcuts"), tr("Esc Cancel")+"  "+tr("? Back")
-		add(tr("Navigation"), uiHeading)
-		add(tr("↑↓ / PgUp PgDn  Move or page"), uiPlain)
-		add(tr("Home/End  First/last in the list"), uiPlain)
-		add(tr("Enter Select"), uiPlain)
-		add(tr("Tab Full details"), uiPlain)
-		add(tr("Search and filters"), uiHeading)
-		add(tr("/ Search or type to filter"), uiPlain)
-		add(tr("Ctrl-U Clear and return to list"), uiPlain)
-		add(tr("Close and quit"), uiHeading)
-		add(tr("Esc / Ctrl-C  Cancel"), uiPlain)
+		add(tr("Navigation"), presentation.Heading)
+		add(tr("↑↓ / PgUp PgDn  Move or page"), presentation.Plain)
+		add(tr("Home/End  First/last in the list"), presentation.Plain)
+		add(tr("Enter Select"), presentation.Plain)
+		add(tr("Tab Full details"), presentation.Plain)
+		add(tr("Search and filters"), presentation.Heading)
+		add(tr("/ Search or type to filter"), presentation.Plain)
+		add(tr("Ctrl-U Clear and return to list"), presentation.Plain)
+		add(tr("Close and quit"), presentation.Heading)
+		add(tr("Esc / Ctrl-C  Cancel"), presentation.Plain)
 	} else {
 		for _, f := range v.selectedFields() {
 			if f.value == "" && (f.label == "Status" || f.label == "Group" || f.label == "Tags") {
@@ -95,13 +96,13 @@ func (v *selectorView) drawPanel(screen tcell.Screen, x, y, width, height int) {
 			add(v.fieldLine(f), f.role)
 		}
 	}
-	printSelectorCell(screen, title, selectorStyle(uiHeading), x, y, width)
+	printSelectorCell(screen, title, selectorStyle(presentation.Heading), x, y, width)
 	v.panelPage = height - 3
 	v.panelLimit = max(0, len(lines)-v.panelPage)
 	v.offset = min(v.offset, v.panelLimit)
 	end := min(len(lines), v.offset+v.panelPage)
 	for i, line := range lines[v.offset:end] {
-		printSelectorCell(screen, line.text, selectorStyle(line.role), x+2, y+1+i, width-2)
+		printSelectorCell(screen, line.Text, selectorStyle(line.Role), x+2, y+1+i, width-2)
 	}
 	if v.panelLimit > 0 {
 		info := fmt.Sprintf("↑↓  %d–%d / %d", v.offset+1, end, len(lines))

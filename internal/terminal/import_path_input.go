@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gdamore/tcell/v2/terminfo"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/uniseg"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
@@ -47,7 +48,7 @@ func (c console) editLocalImportPath(in, out *os.File, prompt string) (value str
 	outFD := int(out.Fd())
 	state, err := term.MakeRaw(fd)
 	if err != nil {
-		return "", errors.New(tuiCopy(c.lang, "Cannot start local path editing.", "无法开始编辑本地路径。"))
+		return "", errors.New(presentation.Bilingual(c.lang, "Cannot start local path editing.", "无法开始编辑本地路径。"))
 	}
 	enable, disable := pathPasteMode(os.Getenv("TERM"))
 	defer func() {
@@ -60,7 +61,7 @@ func (c console) editLocalImportPath(in, out *os.File, prompt string) (value str
 			_, modeErr = io.WriteString(pathTerminalOutput{outFD, cleanup.Err}, disable)
 		}
 		if restoreErr != nil || (modeErr != nil && err == nil) {
-			value, err = "", errors.New(tuiCopy(c.lang, "Cannot restore the terminal after local path editing.", "编辑本地路径后无法恢复终端。"))
+			value, err = "", errors.New(presentation.Bilingual(c.lang, "Cannot restore the terminal after local path editing.", "编辑本地路径后无法恢复终端。"))
 		} else if err == nil && ctx.Err() != nil {
 			value, err = "", errCancelled
 		}
@@ -80,7 +81,7 @@ func (c console) readLocalImportTerminal(ctx context.Context, in *os.File, outFD
 	r := pathKeyReader{ctx, c.in, in, int(in.Fd())}
 	// 写出和收尾只看取消状态，不能从下一条提示中预读输入。
 	c.out = pathTerminalOutput{outFD, ctx.Err}
-	value, err := c.readLocalImportPath(ctx, bufio.NewReader(r), r.ready, prompt, localPathCompleter)
+	value, err := c.readLocalImportPath(ctx, bufio.NewReader(r), r.ready, prompt, presentation.LocalPathCompleter())
 	if ctx.Err() != nil {
 		return "", errCancelled
 	}
@@ -193,7 +194,7 @@ func readPathPaste(in *bufio.Reader, budget int) (string, bool, error) {
 			matched++
 			if matched == len(pathPasteEnd) {
 				text := value.String()
-				return text, valid && safePathText(text), nil
+				return text, valid && presentation.SafePathText(text), nil
 			}
 			continue
 		}
@@ -276,17 +277,17 @@ func (w pathRawOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, ready func(int) (bool, error), prompt string, completer *pathCompleter) (string, error) {
+func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, ready func(int) (bool, error), prompt string, completer *presentation.PathCompleter) (string, error) {
 	out := pathRawOutput{c.out}
 	ui := func() cliUI {
 		u := newCLIUI(c.out, c.lang)
 		u.out, u.ansi = out, false
 		return u
 	}
-	if err := ui().note(tuiCopy(c.lang, "Enter continue · Esc / Ctrl+C cancel · Tab complete path", "Enter 继续 · Esc / Ctrl+C 取消 · Tab 补全路径"), uiPlain); err != nil {
+	if err := ui().note(presentation.Bilingual(c.lang, "Enter continue · Esc / Ctrl+C cancel · Tab complete path", "Enter 继续 · Esc / Ctrl+C 取消 · Tab 补全路径"), presentation.Plain); err != nil {
 		return "", err
 	}
-	if err := ui().note(strings.TrimSpace(prompt), uiPlain); err != nil {
+	if err := ui().note(strings.TrimSpace(prompt), presentation.Plain); err != nil {
 		return "", err
 	}
 	value := ""
@@ -306,18 +307,18 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 		return value, err
 	}
 	// 新行保留终端记录，在 NO_COLOR 下也不需要发送光标控制。
-	reprint := func(note tuiNote, candidates []string) error {
+	reprint := func(note presentation.Note, candidates []string) error {
 		if _, err := fmt.Fprintln(out); err != nil {
 			return err
 		}
 		u := ui()
-		if note.text != "" {
-			if err := u.note(note.text, note.role); err != nil {
+		if note.Text != "" {
+			if err := u.note(note.Text, note.Role); err != nil {
 				return err
 			}
 		}
 		for _, name := range candidates {
-			for _, line := range pathCandidateLines(name, u.width) {
+			for _, line := range presentation.PathCandidateLines(name, u.width) {
 				if ctx.Err() != nil {
 					return errCancelled
 				}
@@ -333,10 +334,10 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 		if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
 			return finish("", errCancelled)
 		}
-		return finish("", errors.New(tuiCopy(c.lang, "Cannot read the local path.", "无法读取本地路径。")))
+		return finish("", errors.New(presentation.Bilingual(c.lang, "Cannot read the local path.", "无法读取本地路径。")))
 	}
-	var request pathRequest
-	defer request.discard()
+	var request presentation.PathRequest
+	defer request.Discard()
 	for {
 		if ctx.Err() != nil {
 			return finish("", errCancelled)
@@ -347,12 +348,12 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 				return readFailure(err)
 			}
 			if !available {
-				if completed, ok := request.take(); ok {
-					note := completed.feedback(c.lang, value)
-					added := completed.value[len(value):]
-					value = completed.value
-					if note.text != "" {
-						err = reprint(note, completed.candidates)
+				if completed, ok := request.Take(); ok {
+					note := completed.Feedback(c.lang, value)
+					added := completed.Value[len(value):]
+					value = completed.Value
+					if note.Text != "" {
+						err = reprint(note, completed.Candidates)
 					} else {
 						_, err = fmt.Fprint(out, added)
 					}
@@ -385,13 +386,13 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 				return finish("", errCancelled)
 			}
 			if seq == pathPasteStart {
-				request.discard()
+				request.Discard()
 				text, valid, err := readPathPaste(in, maxPathBytes-len(value))
 				if err != nil {
 					return readFailure(err)
 				}
 				if !valid {
-					note := tuiNote{tuiCopy(c.lang, "Paste a single path without control characters (up to 4096 bytes).", "请粘贴不含控制字符的单行路径（最多 4096 字节）。"), uiWarning}
+					note := presentation.Note{Text: presentation.Bilingual(c.lang, "Paste a single path without control characters (up to 4096 bytes).", "请粘贴不含控制字符的单行路径（最多 4096 字节）。"), Role: presentation.Warning}
 					if err := reprint(note, nil); err != nil {
 						return "", err
 					}
@@ -403,17 +404,17 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 				}
 			}
 		case '\t':
-			if request.result == nil {
-				request = completer.start(ctx, value, nil)
-				if request.result == nil {
-					err = reprint(pathLookupBusy(c.lang), nil)
+			if !request.Active() {
+				request = completer.Start(ctx, value, nil)
+				if !request.Active() {
+					err = reprint(presentation.PathLookupBusy(c.lang), nil)
 				}
 			}
 		case 8, 127, 21: // Backspace、Delete（常见退格编码）、Ctrl+U
 			if value == "" {
 				continue
 			}
-			request.discard()
+			request.Discard()
 			end := 0
 			if key != 21 {
 				g := uniseg.NewGraphemes(value)
@@ -422,17 +423,17 @@ func (c console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 				}
 			}
 			value = value[:end]
-			err = reprint(tuiNote{}, nil)
+			err = reprint(presentation.Note{}, nil)
 		default:
 			if key < ' ' {
 				continue
 			}
-			if (key == utf8.RuneError && size == 1) || !safePathText(string(key)) {
-				err = reprint(unsafePathNote(c.lang), nil)
+			if (key == utf8.RuneError && size == 1) || !presentation.SafePathText(string(key)) {
+				err = reprint(presentation.UnsafePathNote(c.lang), nil)
 			} else if len(value)+size > maxPathBytes {
-				err = reprint(tuiNote{tuiCopy(c.lang, "Path is too long (up to 4096 bytes).", "路径过长（最多 4096 字节）。"), uiWarning}, nil)
+				err = reprint(presentation.Note{Text: presentation.Bilingual(c.lang, "Path is too long (up to 4096 bytes).", "路径过长（最多 4096 字节）。"), Role: presentation.Warning}, nil)
 			} else {
-				request.discard()
+				request.Discard()
 				value += string(key)
 				_, err = fmt.Fprint(out, string(key))
 			}

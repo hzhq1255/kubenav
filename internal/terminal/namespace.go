@@ -11,6 +11,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
@@ -40,13 +41,13 @@ func (a app) namespaceResult(change activation.NamespaceChange, err error) error
 		return err
 	}
 	u := newCLIUI(a.out, a.lang)
-	if err := u.result("Updated namespace", fmt.Sprintf(a.lang.Text("%s (%s)"), change.Namespace, change.Name), uiSuccess); err != nil {
+	if err := u.result("Updated namespace", fmt.Sprintf(a.lang.Text("%s (%s)"), change.Namespace, change.Name), presentation.Success); err != nil {
 		return err
 	}
 	if a.local {
-		return u.note(a.lang.Text("Only this session was updated."), uiPlain)
+		return u.note(a.lang.Text("Only this session was updated."), presentation.Plain)
 	}
-	return u.note(a.lang.Text("This updates the shared managed entry for all terminals that use it."), uiPlain)
+	return u.note(a.lang.Text("This updates the shared managed entry for all terminals that use it."), presentation.Plain)
 }
 
 func (a app) chooseNamespace(env string) (string, activation.NamespaceTarget, error) {
@@ -101,9 +102,9 @@ func (a app) namespaceHint(candidates activation.NamespaceCandidates) string {
 
 func (a app) chooseNumberedNamespace(candidates activation.NamespaceCandidates, current string) (string, error) {
 	u := newCLIUI(a.console.out, a.lang)
-	role := uiPlain
+	role := presentation.Plain
 	if !candidates.Online && candidates.Reason != "" {
-		role = uiWarning
+		role = presentation.Warning
 	}
 	hint := a.namespaceHint(candidates)
 	if hint != "" {
@@ -115,10 +116,10 @@ func (a app) chooseNumberedNamespace(candidates activation.NamespaceCandidates, 
 	}
 	u.heading(a.lang.Text("Choose a namespace"))
 	if slices.Contains(names, current) {
-		u.note(a.lang.Text("* = current namespace"), uiPlain)
+		u.note(a.lang.Text("* = current namespace"), presentation.Plain)
 	}
 	for i, name := range names {
-		fmt.Fprintf(a.console.out, "%d. %1s %s\n", i+1, currentMark(name, current), display(name))
+		fmt.Fprintf(a.console.out, "%d. %1s %s\n", i+1, currentMark(name, current), presentation.Display(name))
 	}
 	answer, err := a.console.ask(a.lang.Text("Enter a number (q or Enter to cancel): "))
 	if err != nil {

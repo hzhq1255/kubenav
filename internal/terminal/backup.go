@@ -10,6 +10,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
@@ -19,7 +20,7 @@ func (a app) backup(path string) error {
 		return err
 	}
 	u := newCLIUI(a.out, a.lang)
-	u.result("Private backup saved (unencrypted credentials)", path, uiSuccess)
+	u.result("Private backup saved (unencrypted credentials)", path, presentation.Success)
 	return nil
 }
 
@@ -47,7 +48,7 @@ func (a app) restoreTo(path, root string) error {
 	if err != nil {
 		return err
 	}
-	newCLIUI(a.out, a.lang).result("Restored library", target, uiSuccess)
+	newCLIUI(a.out, a.lang).result("Restored library", target, presentation.Success)
 	return nil
 }
 
@@ -57,13 +58,13 @@ func writeCLIRestorePreview(u cliUI, preview backup.RestorePreview) {
 	for _, dependency := range slices.SortedFunc(maps.Keys(preview.Dependencies), cmp.Compare[string]) {
 		fields = append(fields, field(dependency, fmt.Sprint(preview.Dependencies[dependency])))
 	}
-	u.fields(uiIndent, fields...)
-	u.note(u.lang.Text("Probe results are historical. Global default and KUBECONFIG will not change."), uiPlain)
+	u.fields(presentation.Indent, fields...)
+	u.note(u.lang.Text("Probe results are historical. Global default and KUBECONFIG will not change."), presentation.Plain)
 }
 
 func writeRestorePreview(out io.Writer, lang locale.Language, preview backup.RestorePreview) {
 	tr := lang.Text
-	fmt.Fprintf(out, tr("Restore preview\nEntries: %d\nTarget: %s\n"), preview.Count, display(preview.Target))
+	fmt.Fprintf(out, tr("Restore preview\nEntries: %d\nTarget: %s\n"), preview.Count, presentation.Display(preview.Target))
 	for _, dependency := range slices.SortedFunc(maps.Keys(preview.Dependencies), cmp.Compare[string]) {
 		fmt.Fprintf(out, "%s: %d\n", tr(dependency), preview.Dependencies[dependency])
 	}

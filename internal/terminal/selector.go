@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
 
@@ -306,7 +307,7 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 		v.drawPanel(screen, x, y, width, height)
 		return
 	}
-	line(selectorStyle(uiHeading) + tview.Escape(v.title))
+	line(selectorStyle(presentation.Heading) + tview.Escape(v.title))
 	infoY := y
 	y++
 	bottom--
@@ -379,7 +380,7 @@ func (v *selectorView) drawTable(screen tcell.Screen, x, y, width, end int) {
 			case "Name":
 				style = nameStyle
 			case "Status":
-				style = selectorStyle(uiFailure)
+				style = selectorStyle(presentation.Failure)
 			}
 			printSelectorCell(screen, v.cells[i][j], style, columnX, y, col.width)
 			columnX += col.width + selectorColumnGap
@@ -396,9 +397,9 @@ func (v *selectorView) drawGutter(screen tcell.Screen, x, y, width, row, end int
 	}
 	if row == v.current {
 		if width > 2 {
-			printSelectorCell(screen, ">", selectorStyle(uiFocus), x+2, y, 1)
+			printSelectorCell(screen, ">", selectorStyle(presentation.Focus), x+2, y, 1)
 		}
-		return selectorStyle(uiFocus) + "[::u]", selectorStyle(uiHeading)
+		return selectorStyle(presentation.Focus) + "[::u]", selectorStyle(presentation.Heading)
 	}
 	return "", ""
 }
@@ -407,25 +408,25 @@ func selectorValue(value string) string {
 	if strings.TrimSpace(value) == "" {
 		return "—"
 	}
-	return display(value)
+	return presentation.Display(value)
 }
 
-func selectorStyle(role uiRole) string {
+func selectorStyle(role presentation.Role) string {
 	switch role {
-	case uiFocus:
+	case presentation.Focus:
 		if !plainColors() {
 			return "[aqua::b]"
 		}
 		return "[::b]"
-	case uiWarning:
+	case presentation.Warning:
 		if !plainColors() {
 			return "[yellow]"
 		}
-	case uiFailure:
+	case presentation.Failure:
 		if !plainColors() {
 			return "[red]"
 		}
-	case uiHeading:
+	case presentation.Heading:
 		return "[::b]"
 	}
 	return ""

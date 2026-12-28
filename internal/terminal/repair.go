@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/importing"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
@@ -33,11 +34,11 @@ func (a app) repair(id, from string) error {
 	preview := plan.Preview()
 	u, output := newPreviewUI(a.console.out, a.lang)
 	u.heading(a.lang.Text("Repair preview"))
-	u.fields(uiIndent, repairFields(a.lang, preview)...)
+	u.fields(presentation.Indent, repairFields(a.lang, preview)...)
 	for _, note := range repairNotes(preview) {
-		u.note(a.lang.Text(note), uiWarning)
+		u.note(a.lang.Text(note), presentation.Warning)
 	}
-	u.note(a.lang.Text(repairRescueWarning), uiWarning)
+	u.note(a.lang.Text(repairRescueWarning), presentation.Warning)
 	if output.err != nil {
 		return errors.New("cannot display repair preview")
 	}
@@ -50,7 +51,7 @@ func (a app) repair(id, from string) error {
 	if err := plan.Commit(); err != nil {
 		return repairCommitError(err)
 	}
-	return newCLIUI(a.out, a.lang).result("Repaired entry", preview.Name, uiSuccess)
+	return newCLIUI(a.out, a.lang).result("Repaired entry", preview.Name, presentation.Success)
 }
 
 const (
@@ -70,7 +71,7 @@ func repairFields(lang locale.Language, preview importing.RepairPreview) []detai
 	}
 	return []detailField{
 		field("Name", preview.Name), field("ID", preview.ID), field("Context", preview.Context),
-		{"Config problem", fault, uiWarning},
+		{"Config problem", fault, presentation.Warning},
 		field("New API origin", preview.Server), field("Namespace", preview.Namespace),
 		field("Original rescue path", preview.BackupPath),
 	}
@@ -120,7 +121,7 @@ func (u *terminalUI) repairSelected() {
 			return tuiOutcome{}, locale.WithMessage(err, "cannot check the selected entry for repair")
 		}
 		if item.ConfigProblem == nil {
-			result := tuiOutcome{notice: tuiNote{l.Text("Repair is only for damaged entries."), uiPlain}}
+			result := tuiOutcome{notice: presentation.Note{Text: l.Text("Repair is only for damaged entries."), Role: presentation.Plain}}
 			if selected.ConfigProblem != nil {
 				result.reload = true
 				result.focus = []string{id}
@@ -144,7 +145,7 @@ func (u *terminalUI) repairSelected() {
 		preview := plan.Preview()
 		doc := tuiDocument{{fields: repairFields(l, preview)}}
 		for _, note := range repairNotes(preview) {
-			doc[0].notes = append(doc[0].notes, tuiNote{l.Text(note), uiWarning})
+			doc[0].notes = append(doc[0].notes, presentation.Note{Text: l.Text(note), Role: presentation.Warning})
 		}
 		if err := u.confirm("Repair preview", doc, repairQuestion, "Repair", l.Text(repairRescueWarning)); err != nil {
 			return tuiOutcome{}, err
@@ -152,6 +153,6 @@ func (u *terminalUI) repairSelected() {
 		if err := plan.Commit(); err != nil {
 			return tuiOutcome{reload: true, focus: []string{id}}, repairCommitError(err)
 		}
-		return tuiOutcome{notice: u.resultNote("Repaired entry", preview.Name, uiSuccess), reload: true, focus: []string{preview.ID}}, nil
+		return tuiOutcome{notice: u.resultNote("Repaired entry", preview.Name, presentation.Success), reload: true, focus: []string{preview.ID}}, nil
 	})
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
@@ -29,7 +30,7 @@ func (a app) list(filter environment.Filter, output string) error {
 			a.directory.ConfigPath, format)
 	}
 	if len(rows) == 0 {
-		newCLIUI(a.out, a.lang).note(a.lang.Text("The library is empty. Add an entry with kubenav import."), uiPlain)
+		newCLIUI(a.out, a.lang).note(a.lang.Text("The library is empty. Add an entry with kubenav import."), presentation.Plain)
 		return nil
 	}
 	writeCatalogList(a.out, a.lang, a.environment.DefaultID(), filter.Apply(rows))
@@ -94,28 +95,28 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 	u := newCLIUI(a.console.out, a.lang)
 	u.heading(a.lang.Text(title))
 	if query != "" {
-		u.note(a.lang.Text("Ambiguous match; choose a number or enter an ID."), uiPlain)
+		u.note(a.lang.Text("Ambiguous match; choose a number or enter an ID."), presentation.Plain)
 	}
 	defaultID := a.environment.DefaultID()
 	counts := make(map[string]int, len(rows))
 	for _, item := range rows {
-		counts[display(item.Name)]++
+		counts[presentation.Display(item.Name)]++
 	}
 	writeOption := func(i int, item environment.Item) {
 		header := fmt.Sprintf("%d. ", i)
 		if currentMark(item.ID, defaultID) != "" {
 			header += "* "
 		}
-		u.heading(header + display(item.Name))
+		u.heading(header + presentation.Display(item.Name))
 		fields := []detailField{field("API Server", selectorServer(item))}
-		if counts[display(item.Name)] > 1 || item.Context != "" {
+		if counts[presentation.Display(item.Name)] > 1 || item.Context != "" {
 			fields = append(fields, field("Context", item.Context))
 		}
-		if counts[display(item.Name)] > 1 {
+		if counts[presentation.Display(item.Name)] > 1 {
 			fields = append(fields, field("Namespace", selectorNamespace(item, a.lang)), field("User", item.User))
 		}
 		if status := selectorStatus(item, a.lang); status != "" {
-			fields = append(fields, detailField{"Status", status, uiFailure})
+			fields = append(fields, detailField{"Status", status, presentation.Failure})
 		}
 		if item.Group != "" {
 			fields = append(fields, field("Group", item.Group))
@@ -123,7 +124,7 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 		if len(item.Tags) != 0 {
 			fields = append(fields, field("Tags", strings.Join(item.Tags, ", ")))
 		}
-		u.fields(uiIndent, fields...)
+		u.fields(presentation.Indent, fields...)
 	}
 	visible := make([]bool, len(rows))
 	render := func(query string) bool {
@@ -138,18 +139,18 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 			}
 		}
 		if count == 0 {
-			u.note(a.lang.Text("No matching contexts. Try /keywords, / to clear, or q to cancel."), uiPlain)
+			u.note(a.lang.Text("No matching contexts. Try /keywords, / to clear, or q to cancel."), presentation.Plain)
 		} else {
 			info := fmt.Sprintf(a.lang.Text("Matches: %d"), count)
 			if marked {
 				info += "  ·  " + a.lang.Text("* = global default")
 			}
-			u.note(info, uiPlain)
+			u.note(info, presentation.Plain)
 		}
 		return count > 0
 	}
 	hasOptions := render("")
-	u.note(a.lang.Text("Numbers select shown entries only. A full ID ignores the menu filter."), uiPlain)
+	u.note(a.lang.Text("Numbers select shown entries only. A full ID ignores the menu filter."), presentation.Plain)
 	for {
 		prompt := "Number or full ID (/ search, q or Enter cancel): "
 		if !hasOptions {
@@ -177,7 +178,7 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 		if !a.terminal {
 			return environment.Item{}, errors.New("invalid selection")
 		}
-		u.note(a.lang.Text("Invalid selection. Use a shown number or a full ID."), uiPlain)
+		u.note(a.lang.Text("Invalid selection. Use a shown number or a full ID."), presentation.Plain)
 	}
 }
 
@@ -206,7 +207,7 @@ func entryDetails(lang locale.Language, item environment.Item, defaultID, path s
 	}
 	config := []detailField{field("Source type", lang.Text(item.Source.Kind)), field("Source", source), field("Config file", path)}
 	if item.ConfigProblem != nil {
-		config = append(config, detailField{"Config problem", lang.Localize(item.ConfigProblem).Error(), uiFailure})
+		config = append(config, detailField{"Config problem", lang.Localize(item.ConfigProblem).Error(), presentation.Failure})
 	}
 	if len(item.Dependencies) > 0 {
 		config = append(config, field("Dependencies", lang.Dependencies(item.Dependencies)))
@@ -243,9 +244,9 @@ func (a app) writeDetails(out io.Writer, item environment.Item) {
 		source += ":" + item.Source.Path
 	}
 	fmt.Fprintf(out, tr("Cluster: %s\nDescription: %s\nSource: %s %s\nConfig: %s\n"),
-		display(item.Cluster), display(item.Description), display(tr(item.Source.Kind)), display(source), display(a.directory.ConfigPath(item.ID)))
+		presentation.Display(item.Cluster), presentation.Display(item.Description), presentation.Display(tr(item.Source.Kind)), presentation.Display(source), presentation.Display(a.directory.ConfigPath(item.ID)))
 	if item.ConfigProblem != nil {
-		fmt.Fprintln(out, tr("Config problem:"), display(tr(item.ConfigProblem.Error())))
+		fmt.Fprintln(out, tr("Config problem:"), presentation.Display(tr(item.ConfigProblem.Error())))
 	}
 	if !item.Probe.Time.IsZero() {
 		fmt.Fprintln(out, tr("Last probed:"), item.Probe.Time.Format("2006-01-02 15:04:05 MST"))
@@ -285,11 +286,11 @@ func (a app) editItem(item environment.Item) error {
 	updated.SetMetadata(edited)
 	changed := !original.SameMetadata(updated)
 	u.heading(a.lang.Text("Edit preview"))
-	u.fields(uiIndent, field("Name", item.Name), field("ID", item.ID))
+	u.fields(presentation.Indent, field("Name", item.Name), field("ID", item.ID))
 	if changed {
-		u.fields(uiIndent, metadataChanges(a.lang, u.blank(), original.Metadata(), edited)...)
+		u.fields(presentation.Indent, metadataChanges(a.lang, u.blank(), original.Metadata(), edited)...)
 	} else {
-		u.fields(uiIndent, field("Changes", a.lang.Text("None")))
+		u.fields(presentation.Indent, field("Changes", a.lang.Text("None")))
 	}
 	if err := output.check(); err != nil {
 		return err
@@ -302,9 +303,9 @@ func (a app) editItem(item environment.Item) error {
 	}
 	result := newCLIUI(a.out, a.lang)
 	if changed {
-		result.result("Management info saved", edited.Name, uiSuccess)
+		result.result("Management info saved", edited.Name, presentation.Success)
 	} else {
-		result.note(a.lang.Text("No changes to management info."), uiPlain)
+		result.note(a.lang.Text("No changes to management info."), presentation.Plain)
 	}
 	return nil
 }

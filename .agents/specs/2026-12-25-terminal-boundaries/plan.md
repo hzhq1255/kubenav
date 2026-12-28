@@ -44,6 +44,7 @@ internal/
 │   ├── import/  repair/  probe/  backup/  restore/
 │   └── tui/                        TTY 检查与全屏启动入口
 ├── tui/                            全屏事件、视图、任务与状态
+├── presentation/                   CLI 与全屏共用的呈现规则和路径补全
 ├── protocol/                       对外机器输出类型、投影与 Schema
 ├── environment/                    环境身份、元数据、查询与生命周期
 │   └── model/                      跨领域共用的环境实体与纯规则

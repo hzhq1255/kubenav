@@ -16,6 +16,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
 )
@@ -171,7 +172,7 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 		return err
 	}
 	if scope == "session" && a.local {
-		return newCLIUI(a.out, a.lang).result("Switched session", target.ID, uiSuccess)
+		return newCLIUI(a.out, a.lang).result("Switched session", target.ID, presentation.Success)
 	}
 	interactive := a.interactiveShell(scope)
 	defer func() {
@@ -182,9 +183,9 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 					err = fmt.Errorf("Session cleanup failed: %w", e)
 				}
 			} else if interactive {
-				a.writeShellPrompt(func(u cliUI) { u.note(a.lang.Text("Session cleanup failed"), uiWarning) })
+				a.writeShellPrompt(func(u cliUI) { u.note(a.lang.Text("Session cleanup failed"), presentation.Warning) })
 			} else {
-				newCLIUI(a.console.out, a.lang).note(a.lang.Text("Session cleanup failed"), uiWarning)
+				newCLIUI(a.console.out, a.lang).note(a.lang.Text("Session cleanup failed"), presentation.Warning)
 			}
 		}
 	}()
@@ -206,9 +207,9 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 	l.Owner = cmd.Process.Pid
 	if interactive {
 		a.writeShellPrompt(func(u cliUI) {
-			u.result("Entered isolated shell", l.Name, uiSuccess)
-			u.fields(uiIndent, field("Namespace", namespaceLabel(a.lang, l.Namespace, l.Namespace == "")))
-			u.note(a.lang.Text("use and ns affect only this copy. Type exit to return."), uiPlain)
+			u.result("Entered isolated shell", l.Name, presentation.Success)
+			u.fields(presentation.Indent, field("Namespace", namespaceLabel(a.lang, l.Namespace, l.Namespace == "")))
+			u.note(a.lang.Text("use and ns affect only this copy. Type exit to return."), presentation.Plain)
 		})
 	}
 	done := make(chan error, 1)
@@ -219,7 +220,7 @@ func (a app) launch(scope string, target activation.SwitchTarget, ns string, arg
 			_ = cmd.Process.Signal(sig)
 		case err := <-done:
 			if interactive {
-				a.writeShellPrompt(func(u cliUI) { u.note(a.lang.Text("Returned to the parent shell."), uiPlain) })
+				a.writeShellPrompt(func(u cliUI) { u.note(a.lang.Text("Returned to the parent shell."), presentation.Plain) })
 			}
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) {

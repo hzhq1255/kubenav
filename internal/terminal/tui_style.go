@@ -4,18 +4,18 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
 
 type tuiTheme struct{ plain bool }
 
 var tuiColors = [...]tcell.Color{
-	uiFocus: tcell.ColorTeal, uiSuccess: tcell.ColorGreen, uiWarning: tcell.ColorYellow, uiFailure: tcell.ColorRed,
+	presentation.Focus: tcell.ColorTeal, presentation.Success: tcell.ColorGreen, presentation.Warning: tcell.ColorYellow, presentation.Failure: tcell.ColorRed,
 }
 
-func (theme tuiTheme) color(role uiRole) tcell.Color {
+func (theme tuiTheme) color(role presentation.Role) tcell.Color {
 	if theme.plain || tuiColors[role] == 0 {
 		return tcell.ColorDefault
 	}
@@ -23,13 +23,13 @@ func (theme tuiTheme) color(role uiRole) tcell.Color {
 }
 
 // 值在这里统一净化和转义，布局仍按未加标签的文本度量。
-func (theme tuiTheme) paint(text string, role uiRole) string {
+func (theme tuiTheme) paint(text string, role presentation.Role) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
-		lines[i] = tview.Escape(display(line))
+		lines[i] = tview.Escape(presentation.Display(line))
 	}
 	text = strings.Join(lines, "\n")
-	if role == uiHeading {
+	if role == presentation.Heading {
 		return "[-:-:b]" + text + "[-:-:-]"
 	}
 	if color := theme.color(role); color != tcell.ColorDefault {
@@ -40,16 +40,9 @@ func (theme tuiTheme) paint(text string, role uiRole) string {
 
 func (theme tuiTheme) cursor(focused bool) string {
 	if focused {
-		return theme.paint("> ", uiFocus)
+		return theme.paint("> ", presentation.Focus)
 	}
 	return "  "
-}
-
-func tuiCopy(lang locale.Language, en, zh string) string {
-	if lang == locale.SimplifiedChinese {
-		return zh
-	}
-	return en
 }
 
 func (u *terminalUI) label(key string) string {
@@ -57,7 +50,7 @@ func (u *terminalUI) label(key string) string {
 		return u.backend.lang.Text("Search: ")
 	}
 	l := u.backend.lang
-	return l.Text(key) + tuiCopy(l, ": ", "：")
+	return l.Text(key) + presentation.Bilingual(l, ": ", "：")
 }
 
 func tuiText() *tview.TextView {
@@ -116,22 +109,17 @@ func tuiPack(items []string, width int) []string {
 	return lines
 }
 
-type tuiNote struct {
-	text string
-	role uiRole
-}
-
 type tuiSection struct {
 	title     string
-	titleRole uiRole
+	titleRole presentation.Role
 	fields    []detailField
-	notes     []tuiNote
+	notes     []presentation.Note
 }
 
 type tuiDocument []tuiSection
 
 func tuiFields(title string, groups ...[]detailField) tuiDocument {
-	doc := tuiDocument{{title: title, titleRole: uiHeading}}
+	doc := tuiDocument{{title: title, titleRole: presentation.Heading}}
 	for _, group := range groups {
 		if len(group) > 0 {
 			doc = append(doc, tuiSection{fields: group})
@@ -142,8 +130,8 @@ func tuiFields(title string, groups ...[]detailField) tuiDocument {
 
 func (u *terminalUI) documentText(doc tuiDocument, width int) string {
 	var lines []string
-	add := func(text string, role uiRole, prefix, continuation string) {
-		text = display(text)
+	add := func(text string, role presentation.Role, prefix, continuation string) {
+		text = presentation.Display(text)
 		for {
 			line, rest := render.Split(text, max(2, width-render.Width(prefix)))
 			lines = append(lines, prefix+u.theme.paint(line, role))
@@ -159,22 +147,22 @@ func (u *terminalUI) documentText(doc tuiDocument, width int) string {
 		}
 		if section.title != "" {
 			role := section.titleRole
-			if role == uiPlain {
-				role = uiHeading
+			if role == presentation.Plain {
+				role = presentation.Heading
 			}
-			add(section.title, role, "", uiIndent)
+			add(section.title, role, "", presentation.Indent)
 		}
 		for _, f := range section.fields {
 			label := u.label(f.label)
 			if render.Width(label) > min(width/3, width-26) {
-				add(strings.TrimSpace(label), uiPlain, uiIndent, uiIndent)
-				add(orDash(f.value), f.role, uiIndent+uiIndent, uiIndent+uiIndent)
+				add(strings.TrimSpace(label), presentation.Plain, presentation.Indent, presentation.Indent)
+				add(orDash(f.value), f.role, presentation.Indent+presentation.Indent, presentation.Indent+presentation.Indent)
 			} else {
-				add(orDash(f.value), f.role, uiIndent+label, uiIndent+uiIndent)
+				add(orDash(f.value), f.role, presentation.Indent+label, presentation.Indent+presentation.Indent)
 			}
 		}
 		for _, note := range section.notes {
-			add(note.text, note.role, uiIndent, uiIndent)
+			add(note.Text, note.Role, presentation.Indent, presentation.Indent)
 		}
 	}
 	return strings.Join(lines, "\n")

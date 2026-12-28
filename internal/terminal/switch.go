@@ -11,6 +11,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
@@ -27,8 +28,8 @@ func (a app) shortcutEnv(args []string) error {
 		}
 		u := newCLIUI(a.out, a.lang)
 		u.heading(a.lang.Text("Zsh shortcut only"))
-		writeHelpLine(u, uiIndent, "-e, --env [NAME|ID]", a.lang.Text("Set KUBECONFIG in this shell (shared file)"))
-		writeHelpLine(u, uiIndent, "--unset", a.lang.Text("Clear KUBECONFIG in this shell"))
+		writeHelpLine(u, presentation.Indent, "-e, --env [NAME|ID]", a.lang.Text("Set KUBECONFIG in this shell (shared file)"))
+		writeHelpLine(u, presentation.Indent, "--unset", a.lang.Text("Clear KUBECONFIG in this shell"))
 		return nil
 	case "unset":
 		if len(args) != 0 {
@@ -93,7 +94,7 @@ func (a app) switchDefault(target activation.SwitchTarget) error {
 		return err
 	}
 	if adopted {
-		newCLIUI(a.console.out, a.lang).note(a.lang.Text("Config changed; switching will use the current file."), uiWarning)
+		newCLIUI(a.console.out, a.lang).note(a.lang.Text("Config changed; switching will use the current file."), presentation.Warning)
 	}
 	entry, err := a.environment.SwitchDefault(target)
 	if err == nil {
@@ -101,9 +102,9 @@ func (a app) switchDefault(target activation.SwitchTarget) error {
 		if a.local {
 			label = "Switched session"
 		}
-		newCLIUI(a.out, a.lang).result(label, entry.Name+" ("+entry.ID+")", uiSuccess)
+		newCLIUI(a.out, a.lang).result(label, entry.Name+" ("+entry.ID+")", presentation.Success)
 		if notice := a.switchNotice(entry.ID, entry.RelativeReferences); notice != "" {
-			newCLIUI(a.console.out, a.lang).note(notice, uiWarning)
+			newCLIUI(a.console.out, a.lang).note(notice, presentation.Warning)
 		}
 	}
 	return err
@@ -245,7 +246,7 @@ func (a app) current(mode currentOutput) error {
 		name = active.Managed.Name
 	}
 	if mode == currentPrompt {
-		fmt.Fprintf(a.out, "%s\n%s\n%s\n", display(name), display(details.Context), display(details.Namespace))
+		fmt.Fprintf(a.out, "%s\n%s\n%s\n", presentation.Display(name), presentation.Display(details.Context), presentation.Display(details.Namespace))
 		return nil
 	}
 	if mode != currentDetails {
@@ -265,12 +266,12 @@ func (a app) current(mode currentOutput) error {
 				value = "default"
 			}
 		}
-		_, err := fmt.Fprintln(a.out, display(value))
+		_, err := fmt.Fprintln(a.out, presentation.Display(value))
 		return err
 	}
 	title, groups := currentDetailFields(a.lang, active, active.GlobalID(), os.Getenv("KUBECONFIG") != "")
 	ui := newCLIUI(a.out, a.lang)
-	if ui.sized && ui.width < uiNarrow {
+	if ui.sized && ui.width < presentation.Narrow {
 		scope, refs, sources := groups[0], groups[1], groups[2]
 		// 按加载优先级完整列出路径，实际各引用仍标明它来自哪一项。
 		paths, origins := sources[:len(active.Sources)], sources[len(active.Sources):]

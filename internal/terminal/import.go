@@ -12,6 +12,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
@@ -100,7 +101,7 @@ func (a app) runImport(request importRequest) error {
 		if len(problems) > 0 {
 			return errors.New("no valid changes to import")
 		}
-		u.note(tr("No changes to write."), uiPlain)
+		u.note(tr("No changes to write."), presentation.Plain)
 		return nil
 	}
 	if err := a.console.confirm(tr("Write the previewed changes?")); err != nil {
@@ -110,9 +111,9 @@ func (a app) runImport(request importRequest) error {
 	if err == nil {
 		count := len(committed.IDs)
 		if skipped := len(items) + len(problems) - count; skipped > 0 {
-			u.note(fmt.Sprintf(tr("Saved %d entries; %d not written (see preview)."), count, skipped), uiWarning)
+			u.note(fmt.Sprintf(tr("Saved %d entries; %d not written (see preview)."), count, skipped), presentation.Warning)
 		} else {
-			u.note(strings.TrimSuffix(fmt.Sprintf(tr("Saved %d entries.\n"), count), "\n"), uiSuccess)
+			u.note(strings.TrimSuffix(fmt.Sprintf(tr("Saved %d entries.\n"), count), "\n"), presentation.Success)
 		}
 	}
 	return err
@@ -230,30 +231,30 @@ func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []impor
 		source = importing.ImportSource{}
 	}
 	u.heading(tr(title))
-	u.fields(uiIndent, field("Target", tr("Active library")))
+	u.fields(presentation.Indent, field("Target", tr("Active library")))
 	switch source.Kind {
 	case importing.LocalFile:
-		u.fields(uiIndent, field("Local kubeconfig file", source.Locator))
+		u.fields(presentation.Indent, field("Local kubeconfig file", source.Locator))
 	case importing.LegacyFiles:
-		u.note(tr("Legacy ~/.kube/config-* files"), uiPlain)
+		u.note(tr("Legacy ~/.kube/config-* files"), presentation.Plain)
 	case importing.SSHHost:
 		path := source.Path
 		if path == "" {
 			path = importing.DefaultRemotePath
 		}
-		u.fields(uiIndent, field("SSH host", source.Locator), field("Source path", path))
+		u.fields(presentation.Indent, field("SSH host", source.Locator), field("Source path", path))
 	}
 	writeItem := func(item importing.ImportItem) {
-		role := uiPlain
+		role := presentation.Plain
 		if item.Action == importing.ImportAdd || item.Action == importing.ImportRefresh {
-			role = uiFocus
+			role = presentation.Focus
 		}
 		u.result(importActions[item.Action], item.Metadata.Name, role)
 		if item.Action == importing.ImportRefresh {
 			fields, notes := refreshPreview(u.lang, item)
-			u.fields(uiIndent, fields...)
+			u.fields(presentation.Indent, fields...)
 			for _, note := range notes {
-				u.note(note, uiPlain)
+				u.note(note, presentation.Plain)
 			}
 			return
 		}
@@ -273,9 +274,9 @@ func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []impor
 		if len(item.Dependencies) > 0 {
 			fields = append(fields, field("Dependencies", u.lang.Dependencies(item.Dependencies)))
 		}
-		u.fields(uiIndent, fields...)
+		u.fields(presentation.Indent, fields...)
 		if item.Action == importing.ImportAdd && item.ExistingServer {
-			u.note(tr("API Server also used by an existing entry"), uiWarning)
+			u.note(tr("API Server also used by an existing entry"), presentation.Warning)
 		}
 	}
 	fmt.Fprintln(u.out)
@@ -283,13 +284,13 @@ func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []impor
 		writeItem(item)
 	}
 	for _, problem := range problems {
-		u.result("Invalid", problem.Source, uiWarning)
+		u.result("Invalid", problem.Source, presentation.Warning)
 		var fields []detailField
 		if problem.Context != "" {
 			fields = append(fields, field("Context", problem.Context))
 		}
 		fields = append(fields, field("Reason", u.lang.Localize(problem.Err).Error()))
-		u.fields(uiIndent, fields...)
+		u.fields(presentation.Indent, fields...)
 	}
 }
 
@@ -371,7 +372,7 @@ func importContextOptions(lang locale.Language, contexts []importing.SourceConte
 func (a app) chooseContexts(source string, contexts []importing.SourceContext) ([]string, error) {
 	u := newCLIUI(a.console.out, a.lang)
 	u.heading(a.lang.Text("Select contexts"))
-	u.fields(uiIndent, field("Source", source))
+	u.fields(presentation.Indent, field("Source", source))
 	defaultChoice := ""
 	var names []string
 	for i, option := range contexts {
@@ -380,17 +381,17 @@ func (a app) chooseContexts(source string, contexts []importing.SourceContext) (
 			mark = " *"
 			defaultChoice = strconv.Itoa(i + 1)
 		}
-		u.heading(fmt.Sprintf("%d. %s%s", i+1, display(option.Name), mark))
+		u.heading(fmt.Sprintf("%d. %s%s", i+1, presentation.Display(option.Name), mark))
 		if option.Problem != nil {
-			u.fields(uiIndent, detailField{"Problem", a.lang.Localize(option.Problem).Error(), uiWarning})
+			u.fields(presentation.Indent, detailField{"Problem", a.lang.Localize(option.Problem).Error(), presentation.Warning})
 		} else {
-			u.fields(uiIndent, field("API Server", option.Details.Server),
+			u.fields(presentation.Indent, field("API Server", option.Details.Server),
 				field("User", option.Details.User), field("Namespace", namespaceLabel(a.lang, option.Details.Namespace, option.Details.NamespaceImplicit)))
 		}
 		names = append(names, option.Name)
 	}
 	if defaultChoice != "" {
-		u.note(a.lang.Text("* = source current context"), uiPlain)
+		u.note(a.lang.Text("* = source current context"), presentation.Plain)
 	}
 	answer, err := a.console.ask(fmt.Sprintf(a.lang.Text("Contexts (comma-separated numbers, all, q; default %s): "), defaultChoice))
 	if err != nil {
