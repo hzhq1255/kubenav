@@ -158,6 +158,8 @@ class QualityTests(unittest.TestCase):
             ("cli/console", prefix + "common/render", 0),
             ("cli/console", prefix + "presentation", 0),
             ("cli/console", prefix + "interaction", 0),
+            ("cli/console", prefix + "environment/model", 0),
+            ("cli/console", prefix + "environment", 1),
             ("cli/console", prefix + "protocol", 1),
             ("cli/console", prefix + "cli/selector", 1),
             ("cli/console", prefix + "terminal", 1),

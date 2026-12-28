@@ -66,7 +66,7 @@ func (a app) cobraRoot() *cobra.Command {
 		Path:    path.Options{Lookup: a.lookup, Directory: a.directory, Out: a.out},
 		Current: current.Options{Reader: a.environment, Out: a.out, Lang: a.lang},
 		Edit: edit.Options{
-			Directory: a.directory, Lang: a.lang, Choose: a.chooseWithTitle, Form: a.form,
+			Directory: a.directory, Lang: a.lang, Choose: a.chooseWithTitle, Form: a.console.MetadataForm,
 			Out: a.out, ErrOut: a.console.Out, Confirm: a.console.Confirm,
 		},
 		Remove: rm.Options{
@@ -75,7 +75,7 @@ func (a app) cobraRoot() *cobra.Command {
 		},
 		Import: importcmd.Options{
 			Planner: a.importer, Lang: a.lang, Source: a.importMenu().Source,
-			Collect: a.collectCLIImport, Form: a.form, Confirm: a.console.Confirm, ErrOut: a.console.Out,
+			Collect: a.collectCLIImport, Form: a.console.MetadataForm, Confirm: a.console.Confirm, ErrOut: a.console.Out,
 		},
 		Probe: a.probeOptions(),
 		Repair: repair.Options{
