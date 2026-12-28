@@ -249,6 +249,66 @@ func TestCLIImportPathRechecksCancellationOnEnter(t *testing.T) {
 	}
 }
 
+func TestCLIAndTUIShareLocalImportPathSlot(t *testing.T) {
+	env := isolate(t)
+	// 串行替换扫描器，保留两个生产入口各自获取补全器的路径。
+	shared := presentation.LocalPathCompleter()
+	original := *shared
+	defer func() { *shared = original }()
+	started, release, finished := make(chan string, 1), make(chan struct{}), make(chan struct{})
+	*shared = *presentation.NewPathCompleter(func(_ context.Context, value string) presentation.PathCompletion {
+		started <- value
+		<-release
+		return presentation.PathCompletion{Value: value}
+	})
+	request := shared.Start(t.Context(), "slow", func() { close(finished) })
+	defer request.Discard()
+	defer func() {
+		close(release)
+		awaitPathTest(t, finished)
+	}()
+	if got := awaitPathTest(t, started); got != "slow" {
+		t.Fatalf("扫描路径错误: %q", got)
+	}
+
+	const busy = "A directory lookup is still running."
+	input, keys, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	defer keys.Close()
+	if _, err := io.WriteString(keys, "local\t\r"); err != nil {
+		t.Fatal(err)
+	}
+	output, err := os.CreateTemp(env.home, "transcript-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	c := console{in: bufio.NewReader(input), lang: locale.English}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if got, err := c.readLocalImportTerminal(ctx, input, int(output.Fd()), "Path:"); err != nil || got != "local" {
+		t.Fatalf("CLI 输入被改变: %q, %v", got, err)
+	}
+	if data, err := os.ReadFile(output.Name()); err != nil || !bytes.Contains(data, []byte(busy)) {
+		t.Fatalf("CLI 未报告扫描占用: %q, %v", data, err)
+	}
+
+	d, quit := startTestUI(t, testApp(env, locale.English))
+	d.typeText("a")
+	d.expect("Import source")
+	d.press(tcell.KeyEnter)
+	d.expect("Tab Complete path")
+	d.typeText("local")
+	d.press(tcell.KeyTab)
+	d.expect("> local", busy)
+	d.press(tcell.KeyEscape)
+	d.expect("Cancelled.")
+	quit()
+}
+
 func TestCLIImportPathDoesNotReadConfirmation(t *testing.T) {
 	input, keys, err := os.Pipe()
 	if err != nil {

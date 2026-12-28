@@ -61,7 +61,7 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     # 命令包之间不互相 import，也不反向依赖终端层。
     if local.startswith("internal/commands/"):
         for imp in imports:
-            if imp == MODULE + "/internal/terminal":
+            if imp == INTERNAL + "commands":
                 bad.append(imp)
             elif imp.startswith(INTERNAL + "commands/"):
                 other = imp.removeprefix(INTERNAL + "commands/").split("/")[0]
@@ -71,19 +71,19 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
 
     # 各用例可以复用环境能力。跨用例协作通过调用方接口组装。
     domains = ("activation", "importing", "probe", "backup")
-    name = local.removeprefix("internal/")
-    if name in ("presentation", "tui"):
-        bad += [imp for imp in imports if imp.startswith(INTERNAL + "commands/") or imp == INTERNAL + "storage"]
-    if name == "presentation" and hit(INTERNAL + "tui"):
-        bad.append(INTERNAL + "tui")
+    name = local.removeprefix("internal/").split("/")[0]
+    if name == "presentation":
+        allowed = ("presentation", "common/locale", "common/render", "common/localfs")
+        bad += [imp for imp in imports if imp.startswith(INTERNAL) and not any(
+            imp == INTERNAL + target or imp.startswith(INTERNAL + target + "/") for target in allowed
+        )]
+    if name == "tui":
+        bad += [INTERNAL + target for target in ("commands", "storage") if hit(INTERNAL + target)]
     if name in (*domains, "environment"):
         bad += [INTERNAL + other for other in domains if other != name and hit(INTERNAL + other)]
     if name in (*domains, "environment", "storage", "kube"):
-        bad += [imp for imp in imports if imp in (INTERNAL + "presentation", INTERNAL + "tui")]
-        bad += [imp for imp in imports if imp.startswith((INTERNAL + "common/locale", INTERNAL + "common/render"))]
-        for imp in imports:
-            if imp.startswith(INTERNAL + "commands/") or imp == MODULE + "/internal/terminal":
-                bad.append(imp)
+        ui = ("presentation", "tui", "commands", "common/locale", "common/render")
+        bad += [INTERNAL + target for target in ui if hit(INTERNAL + target)]
 
     # 只有 cmd 可以依赖 terminal。
     if local != "cmd/kubenav" and hit(MODULE + "/internal/terminal"):
