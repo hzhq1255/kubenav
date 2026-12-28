@@ -51,12 +51,17 @@ func TestSchemaHelpWidths(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	root := (app{}).cobraRoot()
 	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
-		for name, spec := range schemaCommands {
+		for name, usage := range map[string]string{
+			"ls":      "Print the JSON Schema offline; use alone. Array of entries; status is not live.",
+			"show":    "Print the JSON Schema offline; use alone. One ls entry, no target needed.",
+			"current": "Print the JSON Schema offline; use alone. entry and globalDefault may each be null.",
+			"probe":   "Print the JSON Schema offline; use alone. Results form an array; success does not prove identity.",
+		} {
 			for _, width := range []int{60, 80, 120} {
 				out := &layoutTTY{width: width}
 				writeCommandHelp(out, lang, commands.Find(root, name))
 				help := out.String()
-				if strings.Contains(help, "\x1b") || !strings.Contains(withoutWhitespace(help), withoutWhitespace(lang.Text(spec.help))) {
+				if strings.Contains(help, "\x1b") || !strings.Contains(withoutWhitespace(help), withoutWhitespace(lang.Text(usage))) {
 					t.Errorf("%s %d: %q", name, width, help)
 				}
 				for _, line := range strings.Split(help, "\n") {
@@ -91,7 +96,7 @@ func TestSchemaArguments(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{{"show", "--", "--schema"}, {"ls", "--group", "--schema"}, {"run", "id", "--", "cmd", "--schema"}} {
-		if handled, err := offlineSchema(io.Discard, args); handled || err != nil {
+		if handled, err := commands.OfflineSchema(io.Discard, args); handled || err != nil {
 			t.Fatalf("不应截获字面参数 %v: %v", args, err)
 		}
 	}

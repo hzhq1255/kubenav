@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 E1n 编号菜单
+> 核对基准：2026-12-28 / 0.6.0 E1o 离线 Schema
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -150,7 +150,8 @@ flowchart TB
     cliView --> presentation
     cliView --> locale
     cliView --> render
-    terminal --> protocol["protocol：机器输出与 Schema"]
+    commands --> protocol["protocol：机器输出与 Schema"]
+    commands --> cli
     protocol --> environment
     protocol --> activation
     protocol --> probe
@@ -226,7 +227,7 @@ flowchart TB
 | --- | --- | --- |
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
 | `internal/terminal` | 进程入口、用例组装、全屏启动条件、本地化、zsh 数据输出与子进程管理 | 注入命令依赖和呈现回调；离线注册不访问配置库 |
-| `internal/commands` | 创建根命令，注册全部公开子命令，查找可见命令 | 不维护另一份参数清单 |
+| `internal/commands` | 创建根命令，注册全部公开子命令和离线 Schema 选项，查找可见命令 | 复用各命令的选项集识别离线请求，交给 `protocol` 生成 Schema，不访问存储 |
 | `internal/commands/shell`、`internal/commands/run` | 校验副本命名空间、解析目标和子进程参数，调用共用启动函数 | 会话生命周期由 `activation` 管理，标准流、信号转发和退出状态留在终端层 |
 | `internal/commands/backup`、`internal/commands/restore` | 解析归档路径和恢复目标，排版结果与恢复预览，检查预览完整性后调用确认函数 | 分别使用 `backup.Backup`、`backup.Restore`，不直接读写归档或发布配置库 |
 | `internal/commands/repair` | 校验参数，调用专用修复计划，排版预览与结果，按阶段返回安全诊断 | 不经普通目录选择，不直接写入救援副本和受管文件 |

@@ -54,6 +54,9 @@ func NewRoot(o Options) *cobra.Command {
 	root.AddCommand(probe.New(o.Probe))
 	root.AddCommand(use.New(o.Use), ns.New(o.NS), tui.New(o.TUI))
 	root.AddCommand(shell.New(o.Shell), run.New(o.Run))
+	for name, spec := range schemaCommands {
+		Find(root, name).Flags().Bool("schema", false, spec.help)
+	}
 	return root
 }
 

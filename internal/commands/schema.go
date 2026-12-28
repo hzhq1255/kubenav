@@ -1,4 +1,4 @@
-package terminal
+package commands
 
 import (
 	"io"
@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/protocol"
 )
 
@@ -22,7 +21,7 @@ var schemaCommands = map[string]struct {
 
 // 在读取设置和构造库之前处理离线请求。由命令自己的选项集区分选项、
 // 其他选项的值以及 -- 后的字面目标，不截获 run 的子进程参数。
-func offlineSchema(out io.Writer, args []string) (bool, error) {
+func OfflineSchema(out io.Writer, args []string) (bool, error) {
 	if len(args) < 2 {
 		return false, nil
 	}
@@ -39,7 +38,7 @@ func offlineSchema(out io.Writer, args []string) (bool, error) {
 	if end == 1 {
 		return false, nil
 	}
-	cmd := commands.Find((app{}).cobraRoot(), args[0])
+	cmd := Find(NewRoot(Options{}), args[0])
 	cmd.InitDefaultHelpFlag()
 	if err := cmd.ParseFlags(args[1:end]); err != nil {
 		return true, cli.ErrSyntax

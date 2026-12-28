@@ -7,6 +7,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/commands/current"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
@@ -14,7 +15,7 @@ import (
 )
 
 func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
-	if handled, err := offlineSchema(out, args); handled {
+	if handled, err := commands.OfflineSchema(out, args); handled {
 		return err
 	}
 	// 补全元数据不依赖配置库和语言偏好。

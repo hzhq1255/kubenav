@@ -1,10 +1,10 @@
 # `internal/protocol`
 
-> 核对基准：2026-12-28 / 0.6.0 D1a 机器输出与 Schema
+> 核对基准：2026-12-28 / 0.6.0 E1o 离线 Schema
 
 ## 职责
 
-把业务结果转换为四个查询命令的机器输出，统一编码和离线 Schema。命令参数、输出流选择、错误提示与退出码由 [terminal](terminal.md) 管理。
+把业务结果转换为四个查询命令的机器输出，统一编码和离线 Schema。[commands](commands.md) 注册选项并识别离线请求，[terminal](terminal.md) 绑定标准流并处理退出码。
 
 ## 接口与边界
 

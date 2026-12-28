@@ -120,6 +120,8 @@ class QualityTests(unittest.TestCase):
             ("interaction", "github.com/spf13/cobra", 1),
             ("interaction", "github.com/rivo/tview", 1),
             ("probe", prefix + "interaction", 1),
+            ("commands", prefix + "protocol", 0),
+            ("commands", prefix + "storage", 1),
             ("commands/ls", prefix + "protocol", 0),
             ("commands", prefix + "commands/ls", 0),
             ("commands/show", prefix + "cli", 0),

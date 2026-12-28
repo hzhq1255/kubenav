@@ -98,9 +98,6 @@ func (a app) cobraRoot() *cobra.Command {
 	root.SetIn(a.console.In)
 	root.SetOut(a.out)
 	root.SetErr(a.console.Out)
-	for name, spec := range schemaCommands {
-		commands.Find(root, name).Flags().Bool("schema", false, spec.help)
-	}
 	return root
 }
 

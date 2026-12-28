@@ -1,6 +1,6 @@
 # `internal/commands`
 
-> 核对基准：2026-12-28 / 0.6.0 E1l 导入菜单
+> 核对基准：2026-12-28 / 0.6.0 E1o 离线 Schema
 
 ## 职责
 
@@ -18,7 +18,9 @@
 
 ## 接口与边界
 
-注册时不读取目录、不访问终端。离线帮助、Schema 和补全元数据可用空业务依赖构造命令树。标准流绑定、离线选项识别、帮助与退出码仍在终端层。
+注册时不读取目录、不访问终端。离线帮助、Schema 和补全元数据可用空业务依赖构造命令树。标准流绑定、帮助与退出码仍在终端层。
+
+`NewRoot` 为 `ls`、`show`、`current` 和 `probe` 注册 `--schema`。`OfflineSchema` 用各命令的选项集区分独立请求、选项值和 `--` 后的字面目标。独立请求由 [protocol.WriteSchema](protocol.md) 根据登记的实际输出类型生成，参数冲突返回 `cli.ErrSyntax`。详见[离线 Schema](../cli/help.md#离线-schema)。
 
 ## 常见改动
 
