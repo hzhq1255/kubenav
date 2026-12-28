@@ -77,7 +77,7 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     if local in ("internal/cli/view", "internal/cli/selector", "internal/cli/console"):
         allowed = ("interaction", "presentation", "common/locale", "common/render")
         if local == "internal/cli/selector":
-            allowed += ("environment", "activation", "kube")
+            allowed += ("environment", "activation", "kube", "cli/view", "cli/console")
         if local == "internal/cli/console":
             allowed += ("cli/view", "environment/model")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]

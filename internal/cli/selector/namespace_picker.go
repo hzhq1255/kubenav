@@ -38,7 +38,7 @@ func ChooseNamespace(screen tcell.Screen, lang locale.Language, source Namespace
 	return name, local.Target, err
 }
 
-func NamespaceHint(lang locale.Language, candidates activation.NamespaceCandidates) string {
+func namespaceHint(lang locale.Language, candidates activation.NamespaceCandidates) string {
 	if !candidates.Online && candidates.Reason != "" {
 		return fmt.Sprintf(lang.Text("Server namespaces unavailable (%s); showing local candidates."), lang.Text(candidates.Reason))
 	}
@@ -110,7 +110,7 @@ func chooseNamespaceOnScreen(screen tcell.Screen, lang locale.Language, names []
 					view.warning = true
 					return
 				}
-				view.hint = NamespaceHint(lang, candidates)
+				view.hint = namespaceHint(lang, candidates)
 				view.warning = !candidates.Online
 				if candidates.Online {
 					view.replaceNames(candidates.Names)

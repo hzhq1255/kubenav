@@ -2,17 +2,10 @@ package terminal
 
 import (
 	"errors"
-	"fmt"
-	"io"
-	"strconv"
-	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli/selector"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/environment"
-	"github.com/hzhq1255/kubenav/internal/interaction"
-	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 func (a app) choose(query string) (environment.Item, error) {
@@ -70,115 +63,5 @@ func (a app) chooseMenu(rows []environment.Item, query, title string) (environme
 			return item, err
 		}
 	}
-	u := view.New(a.console.Out, a.lang)
-	u.Heading(a.lang.Text(title))
-	if query != "" {
-		u.Note(a.lang.Text("Ambiguous match; choose a number or enter an ID."), presentation.Plain)
-	}
-	defaultID := a.environment.DefaultID()
-	counts := make(map[string]int, len(rows))
-	for _, item := range rows {
-		counts[presentation.Display(item.Name)]++
-	}
-	writeOption := func(i int, item environment.Item) {
-		header := fmt.Sprintf("%d. ", i)
-		if interaction.CurrentMark(item.ID, defaultID) != "" {
-			header += "* "
-		}
-		u.Heading(header + presentation.Display(item.Name))
-		fields := []interaction.DetailField{interaction.Field("API Server", selector.Server(item))}
-		if counts[presentation.Display(item.Name)] > 1 || item.Context != "" {
-			fields = append(fields, interaction.Field("Context", item.Context))
-		}
-		if counts[presentation.Display(item.Name)] > 1 {
-			fields = append(fields, interaction.Field("Namespace", interaction.SelectorNamespace(item, a.lang)), interaction.Field("User", item.User))
-		}
-		if status := selector.Status(item, a.lang); status != "" {
-			fields = append(fields, interaction.DetailField{Label: "Status", Value: status, Role: presentation.Failure})
-		}
-		if item.Group != "" {
-			fields = append(fields, interaction.Field("Group", item.Group))
-		}
-		if len(item.Tags) != 0 {
-			fields = append(fields, interaction.Field("Tags", strings.Join(item.Tags, ", ")))
-		}
-		u.Fields(presentation.Indent, fields...)
-	}
-	visible := make([]bool, len(rows))
-	render := func(query string) bool {
-		words := selector.Words(query)
-		count, marked := 0, false
-		for i, item := range rows {
-			visible[i] = selector.Matches(item, words)
-			if visible[i] {
-				writeOption(i+1, item)
-				count++
-				marked = marked || interaction.CurrentMark(item.ID, defaultID) != ""
-			}
-		}
-		if count == 0 {
-			u.Note(a.lang.Text("No matching contexts. Try /keywords, / to clear, or q to cancel."), presentation.Plain)
-		} else {
-			info := fmt.Sprintf(a.lang.Text("Matches: %d"), count)
-			if marked {
-				info += "  ·  " + a.lang.Text("* = global default")
-			}
-			u.Note(info, presentation.Plain)
-		}
-		return count > 0
-	}
-	hasOptions := render("")
-	u.Note(a.lang.Text("Numbers select shown entries only. A full ID ignores the menu filter."), presentation.Plain)
-	for {
-		prompt := "Number or full ID (/ search, q or Enter cancel): "
-		if !hasOptions {
-			prompt = "Full ID (/ search, q or Enter cancel): "
-		}
-		answer, err := a.console.Ask(a.lang.Text(prompt))
-		if err != nil {
-			return environment.Item{}, err
-		}
-		if answer == "" || answer == "q" {
-			return environment.Item{}, interaction.ErrCancelled
-		}
-		if strings.HasPrefix(answer, "/") {
-			hasOptions = render(answer[1:])
-			continue
-		}
-		for _, item := range rows {
-			if item.ID == answer {
-				return item, nil
-			}
-		}
-		if index, err := strconv.Atoi(answer); err == nil && index >= 1 && index <= len(rows) && visible[index-1] {
-			return rows[index-1], nil
-		}
-		if !a.terminal {
-			return environment.Item{}, errors.New("invalid selection")
-		}
-		u.Note(a.lang.Text("Invalid selection. Use a shown number or a full ID."), presentation.Plain)
-	}
-}
-
-// 暂保留原 TUI 详情布局；后续阶段直接接入字段模型。
-func (a app) writeDetails(out io.Writer, item environment.Item) {
-	tr := a.lang.Text
-	source := item.Source.Locator
-	if item.Source.Path != "" {
-		source += ":" + item.Source.Path
-	}
-	fmt.Fprintf(out, tr("Cluster: %s\nDescription: %s\nSource: %s %s\nConfig: %s\n"),
-		presentation.Display(item.Cluster), presentation.Display(item.Description), presentation.Display(tr(item.Source.Kind)), presentation.Display(source), presentation.Display(a.directory.ConfigPath(item.ID)))
-	if item.ConfigProblem != nil {
-		fmt.Fprintln(out, tr("Config problem:"), presentation.Display(tr(item.ConfigProblem.Error())))
-	}
-	if !item.Probe.Time.IsZero() {
-		fmt.Fprintln(out, tr("Last probed:"), item.Probe.Time.Format("2006-01-02 15:04:05 MST"))
-	}
-	if len(item.Dependencies) > 0 {
-		fmt.Fprintln(out, tr("Dependencies:"), a.lang.Dependencies(item.Dependencies))
-	}
-	if a.environment.DefaultID() == item.ID {
-		fmt.Fprintln(out, tr("Global default: yes"))
-	}
+	return selector.ChooseNumbered(a.console, a.terminal, a.environment.DefaultID, rows, query, title)
 }

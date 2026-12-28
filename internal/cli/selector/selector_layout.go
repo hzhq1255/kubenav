@@ -18,11 +18,11 @@ type selectorColumn struct {
 	value        func(environment.Item) string
 }
 
-func Server(item environment.Item) string {
+func server(item environment.Item) string {
 	return kube.ServerOrigin(item.Server)
 }
 
-func Status(item environment.Item, lang locale.Language) string {
+func status(item environment.Item, lang locale.Language) string {
 	if item.ConfigProblem != nil {
 		return lang.Text(kube.Invalid)
 	}
@@ -44,7 +44,7 @@ func (v *selectorView) layout(width int) {
 	name := selectorColumn{"Name", 20, 3, func(item environment.Item) string { return item.Name }}
 	context := selectorColumn{"Context", 17, 3, func(item environment.Item) string { return item.Context }}
 	status := selectorColumn{"Status", render.Width(tr(kube.Invalid)), 0, func(item environment.Item) string {
-		return Status(item, v.lang)
+		return status(item, v.lang)
 	}}
 	hasValue := func(column selectorColumn) bool {
 		for _, index := range v.visible {
@@ -72,7 +72,7 @@ func (v *selectorView) layout(width int) {
 		context.width = budget - columns[0].width - selectorColumnGap
 		columns = append(columns, context)
 	default:
-		columns = append(columns, selectorColumn{"API Server", 32, 5, Server}, context)
+		columns = append(columns, selectorColumn{"API Server", 32, 5, server}, context)
 		remaining := budget + selectorColumnGap
 		for _, col := range columns {
 			remaining -= max(col.width, render.Width(tr(col.label))) + selectorColumnGap

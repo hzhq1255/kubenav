@@ -205,20 +205,20 @@ func (v *selectorView) PasteHandler() func(string, func(tview.Primitive)) {
 func (v *selectorView) filter(query string) {
 	v.searching = query != ""
 	v.layoutWidth = 0
-	words := Words(query)
+	words := words(query)
 	v.visible = v.visible[:0]
 	for i, item := range v.rows {
-		if Matches(item, words) {
+		if matches(item, words) {
 			v.visible = append(v.visible, i)
 		}
 	}
 	v.current, v.first = 0, 0
 }
 
-func Words(query string) []string { return strings.Fields(strings.ToLower(query)) }
+func words(query string) []string { return strings.Fields(strings.ToLower(query)) }
 
-// Matches 逐词匹配原始字段，忽略大小写；不会搜索隐藏的 ID。
-func Matches(item environment.Item, words []string) bool {
+// matches 逐词匹配原始字段，忽略大小写；不会搜索隐藏的 ID。
+func matches(item environment.Item, words []string) bool {
 	fields := []string{
 		item.Name, item.Group, strings.Join(item.Tags, " "),
 		item.Server, item.Context, item.User, item.Namespace,
