@@ -13,6 +13,24 @@ type scope string
 
 func (s scope) Scope() (string, error) { return string(s), nil }
 
+func TestShellRejectsInvalidNamespaceBeforeScope(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-n", "Bad_Name"}, `namespace "Bad_Name" must be lowercase alphanumeric or '-', starting and ending alphanumeric`},
+		{[]string{"--namespace="}, "namespace must not be empty"},
+	} {
+		// 不注入运行时、选择器和启动函数，确保校验先于所有会话操作。
+		cmd := New(Options{})
+		cmd.SetArgs(tc.args)
+		cmd.SilenceErrors, cmd.SilenceUsage = true, true
+		if err := cmd.Execute(); err == nil || err.Error() != tc.want {
+			t.Fatalf("args=%q err=%v", tc.args, err)
+		}
+	}
+}
+
 func TestShellRejectsNestedLaunchBeforeSelection(t *testing.T) {
 	for _, tc := range []struct {
 		scope scope

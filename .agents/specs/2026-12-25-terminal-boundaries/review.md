@@ -365,3 +365,5 @@ P2 为缺少 SSH 交接资格动态变化的回归。`TestTUIRechecksSSHForegrou
 生产范围 4 包、5 个文件，新增 116 行、删除 66 行。35 包依赖检查通过，工作区规模检查退出 2，终端降至 3,992 行、30 个文件。与 `v0.5.2` 双语各 57 组常规对照和各 12 组专项对照通过，共 138 组。专项覆盖参数拒绝、真实 `/bin/zsh -f` 标准流及退出码 37、原命名空间与副本覆盖。另向两版 `run` 父进程发送 SIGTERM，均返回 143，副本已清理，原件未变。
 
 `COVERAGE_BASE=5b08542 make test race coverage` 和 `make check` 通过。批次 `batch-20261228T122033Z-sezgofbf` 基于 `5b08542` 加工作区差异，覆盖率差异与候选代码逐字节一致。E2E 15/15，跳过 0，含 `zsh-sessions-protocol`、`stale-shell-picker`、`session-failures`。综合 91.72%、Go 90.38%、存储 87.14%、变更块 98.21%，`commands/run` 综合 100%、`commands/shell` 96.3%。未匹配自动基线；综合较 D3b 低 0.01 个百分点，E2E 语句 72.58%，低于 75% 目标。
+
+独立评审 `5b08542..38b38e3` 无 P0/P1。针对 P2，新增 `TestShellRejectsInvalidNamespaceBeforeScope`，验证 `-n Bad_Name` 和 `--namespace=` 在查询作用域、选择目标和启动进程前返回对应错误。定向 Race 两轮、`make check` 通过，校验失败返回块命中 4 次。仅改测试与记录，未重采全仓覆盖率。P3 全仓 E2E 告警留至 E1 复核。
