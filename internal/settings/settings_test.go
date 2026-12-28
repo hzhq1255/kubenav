@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/storage"
@@ -37,6 +38,43 @@ func TestInitializationRechecksExistingPreferencesUnderLock(t *testing.T) {
 	}
 	if got, err := os.ReadFile(path); err != nil || string(got) != existing {
 		t.Fatalf("已有偏好被改写：%q %v", got, err)
+	}
+}
+
+type settingsLock func(func() error) error
+
+func (lock settingsLock) WithLock(fn func() error) error { return lock(fn) }
+
+func TestInitializationReadsPreferencesOnlyWhileLocked(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "config.json")
+	const existing = `{"language":"en","custom":true}`
+	lock := settingsLock(func(fn func() error) error {
+		// 进入锁时偏好刚刚出现，退出时立即移走，锁外读取拿不到它。
+		if err := os.WriteFile(path, []byte(existing), 0600); err != nil {
+			t.Fatal(err)
+		}
+		// 用固定的旧时间识别临时文件创建后又被删除的情况。
+		stamp := time.Unix(1000000000, 0)
+		if err := os.Chtimes(root, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		err := fn()
+		info, statErr := os.Stat(root)
+		if statErr != nil {
+			t.Fatal(statErr)
+		}
+		if !info.ModTime().Equal(stamp) {
+			t.Error("锁内已有偏好，仍修改了配置目录")
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		return err
+	})
+	data, err := initializeSettings(lock, path)
+	if err != nil || string(data) != existing {
+		t.Fatalf("未读取锁内出现的偏好：%q %v", data, err)
 	}
 }
 
