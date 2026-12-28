@@ -4,12 +4,40 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 )
+
+type partialAnswer struct{ err error }
+
+func (r partialAnswer) Read(p []byte) (int, error) { return copy(p, "yes"), r.err }
+
+func TestConfirmRejectsIncompletePromptOrAnswer(t *testing.T) {
+	failure := errors.New("stream failed")
+	for _, failAt := range []int{1, 2} {
+		writes := 0
+		writer := pathTestWriter(func(p []byte) (int, error) {
+			writes++
+			if writes == failAt {
+				return 0, failure
+			}
+			return len(p), nil
+		})
+		in := strings.NewReader("yes\n")
+		c := Console{In: bufio.NewReader(in), Out: tableOutput{writer, 60}, Lang: locale.English}
+		if err := c.Confirm(strings.Repeat("配", 32)); err != failure || writes != failAt || in.Len() != 4 {
+			t.Fatalf("failAt=%d err=%v writes=%d unread=%d", failAt, err, writes, in.Len())
+		}
+	}
+	c := Console{In: bufio.NewReader(partialAnswer{failure}), Out: io.Discard, Lang: locale.English}
+	if err := c.Confirm("Save?"); err != failure {
+		t.Fatalf("读取失败时不得接受部分答案：%v", err)
+	}
+}
 
 func TestPathFallbackSharesConfirmationReader(t *testing.T) {
 	for _, tc := range []struct {
