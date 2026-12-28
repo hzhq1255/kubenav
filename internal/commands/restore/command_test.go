@@ -14,6 +14,34 @@ func (f restoreFunc) Restore(path, root string, confirm func(backup.RestorePrevi
 	return f(path, root, confirm)
 }
 
+func TestRestoreReportsPublishedTargetOnce(t *testing.T) {
+	const target = "/resolved/new library"
+	var reported []string
+	cmd := New(Options{
+		Restorer: restoreFunc(func(path, root string, confirm func(backup.RestorePreview) error) (string, error) {
+			if path != "source" || root != "./new library" {
+				t.Fatalf("path=%q root=%q", path, root)
+			}
+			if err := confirm(backup.RestorePreview{Target: target}); err != nil {
+				return "", err
+			}
+			return target, nil
+		}),
+		Preview: func(p backup.RestorePreview) error {
+			if p.Target != target {
+				t.Fatalf("预览目标 %q", p.Target)
+			}
+			return nil
+		},
+		Confirm:  func(string) error { return nil },
+		Restored: func(path string) { reported = append(reported, path) },
+	})
+	cmd.SetArgs([]string{"--to", "./new library", "source"})
+	if err := cmd.Execute(); err != nil || len(reported) != 1 || reported[0] != target {
+		t.Fatalf("err=%v reported=%q", err, reported)
+	}
+}
+
 func TestRestoreStopsBeforeSuccess(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
