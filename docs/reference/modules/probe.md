@@ -1,6 +1,6 @@
 # `internal/commands/probe`
 
-> 核对基准：2026-12-24 / 0.5.0 V05
+> 核对基准：2026-12-28 / 0.6.0 B2 环境模型与目录
 
 探测编排、取消边界和探测历史保存。`probe` 命令和 TUI 的单项/批量探测共用这里的读取与保存逻辑。
 
@@ -17,11 +17,11 @@
 ## 边界与不变量
 
 - **探测不持库锁等待网络。** `ProbeEntry` 先在事务内读取并关闭会话，再发起网络请求；保存时重新进入事务。
-- **历史区分服务和整体结论。** 保存 `catalog.Probe{Time, Status, Version, Outcome}`；身份分类和 `ReviewAttempts` 只进入返回值，不写入目录。
+- **历史区分服务和整体结论。** 保存 `model.Probe{Time, Status, Version, Outcome}`；身份分类和 `ReviewAttempts` 只进入返回值，不写入目录。
 - **结果绑定原配置。** 保存前重新按 ID 读取；分别复核目录摘要和磁盘实际摘要，任一不符则拒绝保存，不把旧凭据结果写到刷新后的条目。
 - **取消不写历史。** 请求前、读取后和保存前都检查 `ctx.Err()`；取消直接返回，不生成探测记录。一旦进入 `tx.Apply`，事务结果优先，迟到的取消不改变已提交结果。
 - **库外配置也可探测。** `ProbeCurrent` 探测实际生效配置；只有 `ReadActive` 能认领受管条目时才保存历史，库外结果只返回。
-- **条目读取先接管。** `ProbeEntry` 用 `managed.Find` + `managed.Reconcile`，结构有效的外部修改会先更新摘要，再探测磁盘当前内容。
+- **条目读取先接管。** `ProbeEntry` 用 `environment.Find` + `environment.Reconcile`，结构有效的外部修改会先更新摘要，再探测磁盘当前内容。
 - **判定共用。** `FailureReason` 优先返回服务失败原因；服务可用时仅明确身份失败导致整体失败。CLI、TUI 和历史保存共用此判定。终端负责翻译和批量汇总。结果行、重名区分和字段顺序也在终端层生成。
 - **不运行认证程序。** 依赖 `exec` 或 `auth-provider` 的配置返回 `external authentication required`，不发起请求。
 
@@ -59,5 +59,5 @@
 - [架构设计：切换与状态](../../architecture.md#切换与状态)
 - [架构设计：用例与界面](../../architecture.md#用例与界面)
 - [`internal/kube`](kube.md)
-- [`internal/managed`](managed.md)
+- [`internal/environment`](environment.md)
 - [`internal/activation`](activation.md)

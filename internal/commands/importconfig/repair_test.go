@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/managed"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -53,7 +53,7 @@ contexts:
 
 type repairFixture struct {
 	home, path, file string
-	entry            catalog.Entry
+	entry            model.Entry
 	store            storage.Store
 	repairer         importconfig.Repairer
 }
@@ -75,11 +75,11 @@ func newRepairFixture(t *testing.T, disk string) repairFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("a", 32), Digest: storage.Digest([]byte(repairOriginal)), Context: "east",
 		Name: "office", Group: "ops", Tags: []string{"keep"}, Description: "original",
-		Source: catalog.Source{Kind: "ssh", Locator: "unused.invalid", Path: "old"},
-		Probe:  catalog.Probe{Time: time.Unix(100, 0).UTC(), Status: "ok", Version: "v1"},
+		Source: model.Source{Kind: "ssh", Locator: "unused.invalid", Path: "old"},
+		Probe:  model.Probe{Time: time.Unix(100, 0).UTC(), Status: "ok", Version: "v1"},
 	}
 	if err := store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: []byte(repairOriginal)}})
@@ -104,7 +104,7 @@ func newRepairFixture(t *testing.T, disk string) repairFixture {
 	return repairFixture{home, path, file, entry, store, importconfig.NewRepairer(home, store)}
 }
 
-func (f repairFixture) checkState(t *testing.T, entry catalog.Entry, disk string) {
+func (f repairFixture) checkState(t *testing.T, entry model.Entry, disk string) {
 	t.Helper()
 	if err := f.store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
@@ -174,7 +174,7 @@ func TestRepairPreviewAndCommit(t *testing.T) {
 				t.Fatal("commit did not publish the approved standalone candidate")
 			}
 			want := f.entry
-			want.Probe = catalog.Probe{}
+			want.Probe = model.Probe{}
 			want.Digest = storage.Digest(data)
 			f.checkState(t, want, string(data))
 		})
@@ -259,7 +259,7 @@ func TestRepairLeavesValidEditsForReconcile(t *testing.T) {
 		}
 		f.checkState(t, f.entry, disk)
 		if err := f.store.InTransaction(func(tx storage.Transaction) error {
-			_, _, adopted, err := managed.Reconcile(tx, f.entry)
+			_, _, adopted, err := environment.Reconcile(tx, f.entry)
 			if err == nil && adopted != (disk != repairOriginal) {
 				return errors.New("unexpected adoption result")
 			}

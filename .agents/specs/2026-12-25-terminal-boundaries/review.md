@@ -27,6 +27,10 @@
 
 本批本地架构复核通过，P0/P1 为 0。未进行独立 PR 审阅及整版发布验收。B1 在明确逐批 TDD 流程前已实施，已有迁移前基线和迁移后回归，没有新增约束测试先失败的记录。
 
+## B1 提交后独立评审
+
+独立 general 代理只读审阅 `d9a8c86..2d9ffb0a4ba2ff958f74ef349914f8b2f46880ab`，结论通过。P0/P1/P2 为 0，唯一 P3 为补记候选 SHA，已在此补齐。代理复核了 1,130 项函数记录、存储和恢复边界、测试清单、依赖和文档检查，并确认覆盖率差异文件与提交一致。代理核验了已有运行产物，未独立重跑全量测试、跨版本对照和基准。
+
 ## 交接测试清单
 
 `v0.5.2` 和 B1 的 `internal` 测试源码均有 354 个 `Test` 函数和 1 个 `Benchmark`，名称逐项对照无缺失。对照 `bce6e13` 时必须另外保留正式补丁的 `TestNamespaceRejectsChangedDigestOnReread` 和 `TestWriteRequiresCompletePreview` 的短写子用例。以下旧快照新增用例在对应批次迁入，不能用同名测试数量替代行为核对。
@@ -37,3 +41,24 @@
 | B5 | `TestProbeDiagnosticUsesErrorIdentity` | 诊断按错误身份分类 |
 | C1 | `TestSelectorVisualBaseline` | 保留 60、80、120、275 列的禁色文本基线，视觉材料跟随渲染模块 |
 | C1 | `TestPickerFitsShortColumnsAndLongTags` | 核对短列、长标签、焦点和列对齐 |
+
+## B2：环境模型与接管
+
+起点 `2d9ffb0`。按不识别重命名的口径，生产代码涉及 12 个包路径、52 个文件路径，新增 846 行、删除 830 行。导入、备份、存储、探测、切换和终端都消费原条目类型，需要同批更新；未引入第二套模型或兼容别名。
+
+### 先测与回归
+
+1. 迁移前在 `catalog`、`managed`、`commands/{directory,activation,probe,importconfig,transfer}` 运行 `go test -count=1`，七包通过。保留只读查询、接管取消、批量编辑和正式替换的既有断言。
+2. 扩展 `TestProbeOutcomeLifecycle`，旧模型因 `e.AdoptConfig undefined` 编译失败。新增方法后，`go test ./internal/catalog ./internal/managed -count=1` 通过。迁移后 `go test ./internal/environment/... ./internal/catalog -count=1` 通过。
+3. `python3 -B -m unittest discover -s tests -p test_quality.py -k test_dependency_gate` 首次出现六项预期失败。初版校验把合法的 `catalog → environment/model` 也当成外部依赖，修正后通过。生产代码依赖检查通过 13 包。
+4. 迁移前后 `internal` 的 354 个 Test 和 1 个 Benchmark 名称逐项一致。按 A3 的合成库和输入，`v0.5.2` 与 B2 在中英文各 57 组输出及退出码上相同。`make check` 和文档检查通过。
+
+### 边界与回退
+
+`environment` 及模型共 6 个生产文件、549 行，`catalog` 剩 1 个导入规则文件、137 行。`storage` 只能引用纯模型作为内部依赖。`environment/config.go` 保留调用方事务，在配置合法且摘要变化时用 `AdoptConfig` 保留服务历史，提交前检查取消；正常查询仍只读。正式替换继续使用 `ReplaceConfig` 清空历史。错误值由 `environment` 唯一定义，切换、编辑和修复保留错误身份。`ImportKey` 改为接收来源值的函数，保留导入来源语义，随 B4 迁入导入包。
+
+规模检查退出 2。`storage`、`terminal` 与 `importconfig/import.go` 的存量超限仍在，本批引用和组装变化未扩大写入或交互职责。回退须连同实体引用、匹配函数、测试和门禁一起恢复，不操作用户库。
+
+### B2 本地验收
+
+`COVERAGE_BASE=2d9ffb0 make test race coverage` 通过，批次 `batch-20261228T082001Z-iseee8ke`（B1 加工作区差异），E2E 15/15，跳过 0。覆盖率差异文件与 B1 到候选的 `cmd internal` 差异逐字节一致。综合 91.23%、Go 89.78%、存储 87.14%、变更块 96.79%，`AdoptConfig` 已命中。E2E 语句 72.45%，低于 75% 目标，较 B1 本地采样低 0.02 个百分点；事务与取消的故障注入仍由 Go 测试覆盖。工具未匹配自动回退基线。本地架构自查 P0/P1 为 0。

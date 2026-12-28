@@ -1,5 +1,5 @@
-// Package catalog 定义 KubeNav 的受管上下文和目录规则，不依赖 kubeconfig 解析、存储或界面。
-package catalog
+// Package model 定义 KubeNav 的受管上下文和目录规则，不依赖 kubeconfig 解析、存储或界面。
+package model
 
 import (
 	"errors"
@@ -59,6 +59,12 @@ func (e *Entry) SetMetadata(m Metadata) {
 func (e Entry) SameMetadata(other Entry) bool {
 	return e.Name == other.Name && e.Group == other.Group && e.Description == other.Description &&
 		slices.Equal(e.Tags, other.Tags)
+}
+
+// AdoptConfig 接管已校验的外部修改，保留服务历史，旧配置的整体结论失效。
+func (e *Entry) AdoptConfig(digest string) {
+	e.Digest = digest
+	e.Probe.Outcome = ProbeUnknown
 }
 
 func (e *Entry) ReplaceConfig(digest string) {

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 func TestStorageLifecycle(t *testing.T) {
@@ -44,8 +44,8 @@ func TestStorageLifecycle(t *testing.T) {
 	a.Entry.Group = "group"
 	a.Entry.Description = "some description"
 	a.Entry.Tags = []string{"a", "b"}
-	a.Entry.Source = catalog.Source{Kind: "ssh", Locator: "host", Path: "/remote/config"}
-	a.Entry.Probe = catalog.Probe{Time: time.Date(2025, 1, 2, 3, 4, 5, 6, time.UTC), Status: "ok", Version: "v1"}
+	a.Entry.Source = model.Source{Kind: "ssh", Locator: "host", Path: "/remote/config"}
+	a.Entry.Probe = model.Probe{Time: time.Date(2025, 1, 2, 3, 4, 5, 6, time.UTC), Status: "ok", Version: "v1"}
 	b := changeFor(t, "second")
 	mustApply(t, s, a, b)
 	assertMode(t, s.Root, os.ModeDir|0700)
@@ -61,7 +61,7 @@ func TestStorageLifecycle(t *testing.T) {
 	}
 	a.Entry.Name = "renamed"
 	metadataOnly := Change{Entry: a.Entry}
-	mustApply(t, s, metadataOnly, Change{Entry: catalog.Entry{ID: b.Entry.ID}, Delete: true})
+	mustApply(t, s, metadataOnly, Change{Entry: model.Entry{ID: b.Entry.ID}, Delete: true})
 	after, err := os.Stat(s.Path(a.Entry.ID))
 	if err != nil || !os.SameFile(before, after) {
 		t.Fatalf("metadata-only change replaced config: %v", err)
@@ -78,7 +78,7 @@ func TestStorageLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertMode(t, snapshot, 0600)
-	if rows, err := ReadSnapshot(snapshot, SnapshotLegacy); err != nil || !reflect.DeepEqual(rows, []catalog.Entry{a.Entry}) {
+	if rows, err := ReadSnapshot(snapshot, SnapshotLegacy); err != nil || !reflect.DeepEqual(rows, []model.Entry{a.Entry}) {
 		t.Fatalf("snapshot rows: %+v, %v", rows, err)
 	}
 }
@@ -188,7 +188,7 @@ func TestStorageSnapshotAndWriterShareLock(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if entries, err := ReadSnapshot(snapshot, SnapshotLegacy); err != nil || !reflect.DeepEqual(entries, []catalog.Entry{a.Entry}) {
+	if entries, err := ReadSnapshot(snapshot, SnapshotLegacy); err != nil || !reflect.DeepEqual(entries, []model.Entry{a.Entry}) {
 		t.Fatalf("snapshot was not isolated from the writer: %+v, %v", entries, err)
 	}
 	if err := s.With(func(tx *Session) error {
@@ -211,7 +211,7 @@ func TestStorageRollsBackAfterFileOperation(t *testing.T) {
 		}
 		defer sqlTx.Rollback()
 		// 第一项是删除。移除 B 的暂存替换文件，使第二项在写入正式路径时失败。
-		m, err := tx.stage(sqlTx, []Change{{Entry: catalog.Entry{ID: a.Entry.ID}, Delete: true}, newB}, nil)
+		m, err := tx.stage(sqlTx, []Change{{Entry: model.Entry{ID: a.Entry.ID}, Delete: true}, newB}, nil)
 		if err != nil {
 			return err
 		}
@@ -425,7 +425,7 @@ func TestStorageCrashWorker(t *testing.T) {
 	t.Fatalf("worker did not reach simulated crash: %v", err)
 }
 
-func writeV1Snapshot(path string, entries []catalog.Entry) error {
+func writeV1Snapshot(path string, entries []model.Entry) error {
 	return writeSnapshot(path, entries, activeLayout(1))
 }
 
@@ -444,11 +444,11 @@ func changeFor(t testing.TB, contents string) Change {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Change{Entry: catalog.Entry{ID: id, Digest: Digest([]byte(contents)), Name: "name", Context: "context"}, Data: []byte(contents)}
+	return Change{Entry: model.Entry{ID: id, Digest: Digest([]byte(contents)), Name: "name", Context: "context"}, Data: []byte(contents)}
 }
 
 func fixedChange(digit, contents string) Change {
-	return Change{Entry: catalog.Entry{ID: strings.Repeat(digit, 32), Digest: Digest([]byte(contents)), Name: "name", Context: "context"}, Data: []byte(contents)}
+	return Change{Entry: model.Entry{ID: strings.Repeat(digit, 32), Digest: Digest([]byte(contents)), Name: "name", Context: "context"}, Data: []byte(contents)}
 }
 
 func replacement(c Change, contents string) Change {
@@ -470,7 +470,7 @@ func assertSession(t *testing.T, tx *Session, changes ...Change) {
 	if err != nil || len(entries) != len(changes) {
 		t.Fatalf("list entries: %+v, %v", entries, err)
 	}
-	listed := make(map[string]catalog.Entry, len(entries))
+	listed := make(map[string]model.Entry, len(entries))
 	for _, entry := range entries {
 		listed[entry.ID] = entry
 	}

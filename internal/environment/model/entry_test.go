@@ -1,4 +1,4 @@
-package catalog
+package model
 
 import (
 	"strings"
@@ -13,6 +13,12 @@ func TestProbeOutcomeLifecycle(t *testing.T) {
 		e.SetMetadata(Metadata{Name: "renamed", Tags: []string{"team"}})
 		if err := e.Validate(); err != nil || e.Probe != history {
 			t.Fatalf("编辑管理信息不能改变探测历史：%+v，%v", e.Probe, err)
+		}
+		digest := strings.Repeat("d", 64)
+		e.AdoptConfig(digest)
+		history.Outcome = ProbeUnknown
+		if e.Digest != digest || e.Probe != history || e.Name != "renamed" {
+			t.Fatalf("接管外改应保留服务历史和元数据，重置整体结论：%+v", e)
 		}
 		e.ReplaceConfig(strings.Repeat("c", 64))
 		if e.Probe != (Probe{}) {

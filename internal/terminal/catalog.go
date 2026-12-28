@@ -8,13 +8,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/spf13/cobra"
 )
 
-func (a app) list(filter directory.Filter, output string) error {
+func (a app) list(filter environment.Filter, output string) error {
 	format, err := parseCatalogOutput(output)
 	if err != nil {
 		return err
@@ -35,19 +35,19 @@ func (a app) list(filter directory.Filter, output string) error {
 	return nil
 }
 
-func (a app) choose(query string) (directory.Item, error) {
+func (a app) choose(query string) (environment.Item, error) {
 	return a.chooseWithTitle(query, "Choose a context")
 }
 
-func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
+func (a app) chooseWithTitle(query, title string) (environment.Item, error) {
 	rows, err := a.directory.Catalog()
 	if err != nil {
-		return directory.Item{}, err
+		return environment.Item{}, err
 	}
 	return a.chooseFrom(rows, query, title)
 }
 
-func (a app) chooseFrom(rows []directory.Item, query, title string) (directory.Item, error) {
+func (a app) chooseFrom(rows []environment.Item, query, title string) (environment.Item, error) {
 	item, _, err := a.selectEntry(rows, query, title)
 	return item, err
 }
@@ -68,22 +68,22 @@ func (a app) chooseTarget(query, title string) (activation.SwitchTarget, error) 
 }
 
 // 只有确实展示过候选的交互才需要在写入时复核所见版本。
-func (a app) selectEntry(rows []directory.Item, query, title string) (item directory.Item, viewed bool, err error) {
+func (a app) selectEntry(rows []environment.Item, query, title string) (item environment.Item, viewed bool, err error) {
 	if len(rows) == 0 {
-		return directory.Item{}, false, errors.New("The library is empty. Add an entry with kubenav import.")
+		return environment.Item{}, false, errors.New("The library is empty. Add an entry with kubenav import.")
 	}
-	rows = directory.Candidates(rows, query)
+	rows = environment.Candidates(rows, query)
 	if query != "" && len(rows) == 1 {
 		return rows[0], false, nil
 	}
 	if len(rows) == 0 {
-		return directory.Item{}, false, errors.New("no matching entries")
+		return environment.Item{}, false, errors.New("no matching entries")
 	}
 	item, err = a.chooseMenu(rows, query, title)
 	return item, true, err
 }
 
-func (a app) chooseMenu(rows []directory.Item, query, title string) (directory.Item, error) {
+func (a app) chooseMenu(rows []environment.Item, query, title string) (environment.Item, error) {
 	if a.fullScreenSelector() {
 		item, err := a.chooseOnScreen(nil, rows, title)
 		if !errors.Is(err, errSelectorUnavailable) {
@@ -100,7 +100,7 @@ func (a app) chooseMenu(rows []directory.Item, query, title string) (directory.I
 	for _, item := range rows {
 		counts[display(item.Name)]++
 	}
-	writeOption := func(i int, item directory.Item) {
+	writeOption := func(i int, item environment.Item) {
 		header := fmt.Sprintf("%d. ", i)
 		if currentMark(item.ID, defaultID) != "" {
 			header += "* "
@@ -156,10 +156,10 @@ func (a app) chooseMenu(rows []directory.Item, query, title string) (directory.I
 		}
 		answer, err := a.console.ask(a.lang.text(prompt))
 		if err != nil {
-			return directory.Item{}, err
+			return environment.Item{}, err
 		}
 		if answer == "" || answer == "q" {
-			return directory.Item{}, errCancelled
+			return environment.Item{}, errCancelled
 		}
 		if strings.HasPrefix(answer, "/") {
 			hasOptions = render(answer[1:])
@@ -174,13 +174,13 @@ func (a app) chooseMenu(rows []directory.Item, query, title string) (directory.I
 			return rows[index-1], nil
 		}
 		if !a.terminal {
-			return directory.Item{}, errors.New("invalid selection")
+			return environment.Item{}, errors.New("invalid selection")
 		}
 		u.note(a.lang.text("Invalid selection. Use a shown number or a full ID."), uiPlain)
 	}
 }
 
-func selectorNamespace(item directory.Item, lang language) string {
+func selectorNamespace(item environment.Item, lang language) string {
 	return namespaceLabel(lang, item.Namespace, item.NamespaceImplicit)
 }
 
@@ -194,7 +194,7 @@ func (a app) show(query string) error {
 	return nil
 }
 
-func entryDetails(lang language, item directory.Item, defaultID, path string) [][]detailField {
+func entryDetails(lang language, item environment.Item, defaultID, path string) [][]detailField {
 	defaultState := "no"
 	if currentMark(item.ID, defaultID) != "" {
 		defaultState = "yes"
@@ -219,7 +219,7 @@ func entryDetails(lang language, item directory.Item, defaultID, path string) []
 	}
 }
 
-func probeHistoryFields(lang language, probe catalog.Probe) []detailField {
+func probeHistoryFields(lang language, probe model.Probe) []detailField {
 	status := probe.Status
 	if status == "" {
 		status = "not probed"
@@ -235,7 +235,7 @@ func probeHistoryFields(lang language, probe catalog.Probe) []detailField {
 }
 
 // 暂保留原 TUI 详情布局；后续阶段直接接入字段模型。
-func (a app) writeDetails(out io.Writer, item directory.Item) {
+func (a app) writeDetails(out io.Writer, item environment.Item) {
 	tr := a.lang.text
 	source := item.Source.Locator
 	if item.Source.Path != "" {
@@ -265,7 +265,7 @@ func (a app) edit(query string) error {
 	return a.editItem(item)
 }
 
-func (a app) editItem(item directory.Item) error {
+func (a app) editItem(item environment.Item) error {
 	entries, err := a.directory.Entries()
 	if err != nil {
 		return err
@@ -318,7 +318,7 @@ func (a app) newListCommand() *cobra.Command {
 		context := fs.String("context", "", "Filter by exact context")
 		fs.Var(&tags, "tag", "Filter by tag (repeatable, comma-separated values are ANDed)")
 		return func(args []string) error {
-			return a.list(directory.Filter{
+			return a.list(environment.Filter{
 				Query:     strings.Join(args, " "),
 				Group:     *group,
 				Status:    a.lang.canonicalProbeStatus(*probeStatus),
@@ -361,7 +361,7 @@ func (a app) newShowCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return writeMachine(a.out, catalogObjects([]directory.Item{item}, a.environment.DefaultID(), a.directory.ConfigPath)[0], format)
+			return writeMachine(a.out, catalogObjects([]environment.Item{item}, a.environment.DefaultID(), a.directory.ConfigPath)[0], format)
 		}
 		return a.show(strings.Join(args, ""))
 	}

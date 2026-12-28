@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 func TestCurrentMachineOutputBytes(t *testing.T) {
@@ -58,8 +58,8 @@ scope: environment
 }
 
 func TestCurrentMachineIndependentReferences(t *testing.T) {
-	entry := &catalog.Entry{ID: "id-a", Name: "dev"}
-	global := &catalog.Entry{ID: "id-b", Name: "prod"}
+	entry := &model.Entry{ID: "id-a", Name: "dev"}
+	global := &model.Entry{ID: "id-b", Name: "prod"}
 	for _, cur := range []activation.Current{
 		{Managed: entry}, {Global: global}, {Managed: entry, Global: global},
 	} {

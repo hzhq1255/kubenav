@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 // Lease 是一次 shell 或 run 在当前库中持有的副本。
@@ -155,7 +155,7 @@ func pathKey(path string, mode os.FileMode) (string, error) {
 }
 
 func (tx *Session) CreateCopy(scope, entry string, data []byte) (Lease, error) {
-	if tx.db == nil || !catalog.ValidID(entry) || len(data) > maxConfigBytes {
+	if tx.db == nil || !model.ValidID(entry) || len(data) > maxConfigBytes {
 		return Lease{}, errors.New("invalid session source")
 	}
 	if err := tx.reapCopies(); err != nil {
@@ -225,7 +225,7 @@ type copyRecord struct {
 
 func (tx *Session) copyRecord(id, path string) (copyRecord, error) {
 	var r copyRecord
-	if tx.db == nil || !catalog.ValidID(id) || !filepath.IsAbs(path) || filepath.Clean(path) != path || filepath.Base(filepath.Dir(path)) != "kubenav-"+id || filepath.Base(path) != "config" {
+	if tx.db == nil || !model.ValidID(id) || !filepath.IsAbs(path) || filepath.Clean(path) != path || filepath.Base(filepath.Dir(path)) != "kubenav-"+id || filepath.Base(path) != "config" {
 		return r, errCopyIdentity
 	}
 	r.ID, r.Path = id, path
@@ -233,7 +233,7 @@ func (tx *Session) copyRecord(id, path string) (copyRecord, error) {
 	if err != nil {
 		return r, err
 	}
-	if r.Owner <= 0 || !catalog.ValidID(r.EntryID) {
+	if r.Owner <= 0 || !model.ValidID(r.EntryID) {
 		return r, errCopyIdentity
 	}
 	return r, nil
@@ -255,7 +255,7 @@ func (tx *Session) ReadCopy(id, path string) (Lease, []byte, error) {
 		return Lease{}, nil, err
 	}
 	if key != r.fileKey {
-		if key != r.nextKey || !catalog.ValidID(r.nextEntry) {
+		if key != r.nextKey || !model.ValidID(r.nextEntry) {
 			return Lease{}, nil, errCopyIdentity
 		}
 		r.EntryID, r.digest = r.nextEntry, r.nextDigest
@@ -295,7 +295,7 @@ func (tx *Session) ReplaceCopy(l Lease, data []byte) error {
 	if _, _, err := tx.ReadCopy(l.ID, l.Path); err != nil {
 		return err
 	}
-	if len(data) > maxConfigBytes || !catalog.ValidID(l.EntryID) {
+	if len(data) > maxConfigBytes || !model.ValidID(l.EntryID) {
 		return errors.New("invalid session update")
 	}
 	tmp := l.Path + ".next"

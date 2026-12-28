@@ -7,11 +7,10 @@ import (
 	"sort"
 	"time"
 
-	"k8s.io/client-go/tools/clientcmd"
-
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/managed"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"k8s.io/client-go/tools/clientcmd"
 )
 
 // Namespace 提供当前生效受管条目的命名空间候选和切换。
@@ -150,7 +149,7 @@ func (w activation) offlineCandidates(current string) ([]string, error) {
 			return err
 		}
 		for _, entry := range entries {
-			_, details, _, err := managed.Reconcile(tx, entry)
+			_, details, _, err := environment.Reconcile(tx, entry)
 			if err != nil {
 				// 损坏条目由目录视图报告，候选列表只跳过它。
 				continue

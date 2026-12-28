@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -20,8 +21,8 @@ func TestImportPlanRejectsAStalePreviewWithoutWriting(t *testing.T) {
 		t.Fatal(err)
 	}
 	importer := importconfig.New(home, store, activation.NewRuntime(home, store, "", ""))
-	entries := func() ([]catalog.Entry, error) {
-		var entries []catalog.Entry
+	entries := func() ([]model.Entry, error) {
+		var entries []model.Entry
 		err := store.InTransaction(func(tx storage.Transaction) error {
 			var err error
 			entries, err = tx.List()
@@ -57,7 +58,7 @@ contexts:
 	plan := func(contexts ...string) importconfig.ImportPlan {
 		t.Helper()
 		draft := importconfig.NewImportDraft()
-		if problems := draft.Add(t.Context(), source, contexts, catalog.Metadata{}); len(problems) != 0 {
+		if problems := draft.Add(t.Context(), source, contexts, model.Metadata{}); len(problems) != 0 {
 			t.Fatalf("could not prepare contexts: %v", problems)
 		}
 		p, _, err := importer.PlanImport(draft, false)
@@ -77,7 +78,7 @@ contexts:
 	}
 
 	concurrent := plan("first")
-	if err := concurrent.EditNew(0, catalog.Metadata{Name: "confirmed", Tags: []string{"keep"}}); err != nil {
+	if err := concurrent.EditNew(0, model.Metadata{Name: "confirmed", Tags: []string{"keep"}}); err != nil {
 		t.Fatal(err)
 	}
 	view := concurrent.Items()
@@ -128,7 +129,7 @@ contexts:
 		t.Fatal(err)
 	}
 	draft := importconfig.NewImportDraft()
-	if problems := draft.Add(t.Context(), source, []string{"ctx-a"}, catalog.Metadata{Name: "alpha"}); len(problems) != 0 {
+	if problems := draft.Add(t.Context(), source, []string{"ctx-a"}, model.Metadata{Name: "alpha"}); len(problems) != 0 {
 		t.Fatalf("draft: %v", problems)
 	}
 	plan, _, err := importer.PlanImport(draft, false)
@@ -139,7 +140,7 @@ contexts:
 		t.Fatal(err)
 	}
 
-	var original catalog.Entry
+	var original model.Entry
 	if err := store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {

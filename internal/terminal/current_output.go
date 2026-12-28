@@ -1,8 +1,8 @@
 package terminal
 
 import (
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 // 字段按 v0.4.5 的 JSON 键顺序声明，两个条目引用为空时仍输出 null。
@@ -29,7 +29,7 @@ type entryRef struct {
 }
 
 func currentObject(cur activation.Current) currentMachineOutput {
-	ref := func(entry *catalog.Entry) *entryRef {
+	ref := func(entry *model.Entry) *entryRef {
 		if entry == nil {
 			return nil
 		}

@@ -1,6 +1,6 @@
 # `internal/commands/importconfig`
 
-> 核对基准：2026-12-28 / 0.6.0 B1 存储包迁移
+> 核对基准：2026-12-28 / 0.6.0 B2 环境模型与目录
 
 导入来源读取、单 context 转换、预览规划、按稳定 ID 刷新和提交。`import` 与 TUI 来源刷新共用这一套流程；SSH 读取也在这里实现。
 
@@ -28,7 +28,7 @@
 - **刷新绑定稳定 ID。** `PlanRefresh` 按 ID 读取并校验受管文件，不在预览时接管目录摘要，只从该条目的存储来源读取原 context。来源类型不受支持时返回错误；来源读取失败以 `ImportProblem` 返回并得到空计划；取消直接返回 `ctx.Err()`。只接受一个候选。
 - **提交前重新判定。** `Commit` 在新事务中重新读取目录：刷新要求 ID、目录和磁盘摘要、context、管理信息、来源及全局默认引用关系未变化；普通导入要求决策与新目录重新规划的结果完全一致；否则要求重新预览。
 - **刷新预览。** 两种入口共用 `RefreshDiff`，从受管文件和固定候选生成前后值。API 地址仅返回协议、主机和端口，路径变化用 `PathChanged` 表示。先取全局默认锁再取库锁，锁外读取来源并等待确认。合法的外部修改和刷新使用一次事务发布，不先写回摘要。
-- **刷新保留身份、清空探测。** 刷新保留 ID、来源和管理信息，用 `catalog.Entry.ReplaceConfig` 更新摘要并清空 `Probe`；新增条目在提交时生成 ID。
+- **刷新保留身份、清空探测。** 刷新保留 ID、来源和管理信息，用 `model.Entry.ReplaceConfig` 更新摘要并清空 `Probe`；新增条目在提交时生成 ID。
 - **交互只限 SSH 建连。** `WithSSHHandoff` 为本次操作提供前台终端交接。OpenSSH 在私有目录建立独立控制连接，连接超时 10 秒，等待认证及就绪最多 90 秒。读取只复用该连接，失效不直连。没有交接能力时走非交互路径。两种模式均由 OpenSSH 按其配置处理主机信任；应用不解析信任提示或读写 `known_hosts`。
 - **SSH 读取有界可取消。** 目录和文件读取使用 `BatchMode=yes`，每次限时 15 秒，输出上限 16 MiB。取消时终止读取进程组，错误不含远端内容。打开失败由创建者清理，成功则由调用方在选择和读取结束时调用 `OpenSource.Close`，取消也要释放。带路径分隔符的相对 `exec` 命令没有对应的本地源目录，直接拒绝。
 - **预览不含正文。** `ImportItem` 只含 context、API 地址、现有 ID、管理信息、动作、原因、同 API 地址标记和依赖；`ImportProblem` 只含来源、context 和错误。
@@ -71,5 +71,5 @@
 - [架构设计：扩展路径](../../architecture.md#扩展路径)
 - [`internal/catalog`](catalog.md)
 - [`internal/kube`](kube.md)
-- [`internal/managed`](managed.md)
+- [`internal/environment`](environment.md)
 - [`internal/terminal`](terminal.md)

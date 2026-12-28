@@ -1,4 +1,4 @@
-package directory
+package environment
 
 import (
 	"slices"
@@ -6,19 +6,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/managed"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 // Directory 集中列表、详情与管理信息编辑使用的目录操作。
 type Directory interface {
-	Entries() ([]catalog.Entry, error)
+	Entries() ([]model.Entry, error)
 	Catalog() ([]Item, error)
 	Item(id string) (Item, error)
 	ConfigPath(id string) string
-	Edit(original catalog.Entry, updated catalog.Metadata) error
+	Edit(original model.Entry, updated model.Metadata) error
 	EditBatch(changes []MetadataChange) error
 }
 
@@ -32,7 +31,7 @@ type directory struct{ store entryStore }
 func New(store entryStore) Directory { return directory{store: store} }
 
 type Item struct {
-	catalog.Entry
+	model.Entry
 	ViewedDigest                     string // 与展示内容来自同一次读取，可能不同于目录摘要。
 	Server, Cluster, User, Namespace string
 	Dependencies                     []string
@@ -52,25 +51,25 @@ func (item Item) Status() string {
 }
 
 // Availability 仅供人读列表展示，筛选仍使用 Status 的服务状态。
-func (item Item) Availability(now time.Time) catalog.ProbeOutcome {
+func (item Item) Availability(now time.Time) model.ProbeOutcome {
 	if item.ConfigProblem != nil {
-		return catalog.ProbeFailed
+		return model.ProbeFailed
 	}
 	// 列表不接管外改，旧探测结论只适用于原配置。
 	if item.ViewedDigest != item.Digest {
-		return catalog.ProbeUnknown
+		return model.ProbeUnknown
 	}
 	probe := item.Probe
 	age := now.Sub(probe.Time)
 	if probe.Time.IsZero() || age < 0 || age >= 24*time.Hour {
-		return catalog.ProbeUnknown
+		return model.ProbeUnknown
 	}
 	return probe.Outcome
 }
 
 func (w directory) ConfigPath(id string) string { return w.store.Path(id) }
 
-func (w directory) Entries() (entries []catalog.Entry, err error) {
+func (w directory) Entries() (entries []model.Entry, err error) {
 	err = w.store.InTransaction(func(tx storage.Transaction) error {
 		entries, err = tx.List()
 		return err
@@ -97,7 +96,7 @@ func (w directory) Catalog() (items []Item, err error) {
 
 func (w directory) Item(id string) (item Item, err error) {
 	err = w.store.InTransaction(func(tx storage.Transaction) error {
-		entry, err := managed.Find(tx, id)
+		entry, err := Find(tx, id)
 		if err != nil {
 			return err
 		}
@@ -107,8 +106,8 @@ func (w directory) Item(id string) (item Item, err error) {
 	return item, err
 }
 
-func describeEntry(tx storage.Transaction, entry catalog.Entry) Item {
-	details, digest, problem := managed.InspectCurrent(tx, entry)
+func describeEntry(tx storage.Transaction, entry model.Entry) Item {
+	details, digest, problem := InspectCurrent(tx, entry)
 	return Item{
 		ViewedDigest: digest,
 		Entry:        entry, Server: details.Server, Cluster: details.Cluster, User: details.User,
@@ -140,7 +139,7 @@ func (f Filter) Apply(items []Item) []Item {
 				return true
 			}
 		}
-		return !item.Entry.Matches(words)
+		return !matches(item.Entry, words)
 	})
 }
 

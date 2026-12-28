@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
@@ -44,7 +44,7 @@ func TestProbeMachineKeepsResultOnSaveFailure(t *testing.T) {
 	var out bytes.Buffer
 	a := app{observation: lateCancelProbe{cancel: cancel, err: errors.New("private-db-detail")}, out: &out, lang: english}
 	id := strings.Repeat("c", 32)
-	err := a.probeEntries(ctx, []catalog.Entry{{ID: id, Name: "first"}}, time.Second, catalogOutputJSON)
+	err := a.probeEntries(ctx, []model.Entry{{ID: id, Name: "first"}}, time.Second, catalogOutputJSON)
 	if err == nil || !strings.Contains(err.Error(), id) || !strings.Contains(err.Error(), "save probe history") ||
 		strings.Contains(err.Error()+out.String(), "private-db-detail") {
 		t.Fatal("保存错误必须按目标脱敏，且不能吞掉失败")
@@ -56,19 +56,19 @@ func TestProbeMachineKeepsResultOnSaveFailure(t *testing.T) {
 	}
 }
 
-type failedProbeDirectory struct{ directory.Directory }
+type failedProbeDirectory struct{ environment.Directory }
 
-func (failedProbeDirectory) Entries() ([]catalog.Entry, error) {
+func (failedProbeDirectory) Entries() ([]model.Entry, error) {
 	return nil, errors.New("private-entries")
 }
 
-func (failedProbeDirectory) Item(string) (directory.Item, error) {
-	return directory.Item{}, errors.New("private-item")
+func (failedProbeDirectory) Item(string) (environment.Item, error) {
+	return environment.Item{}, errors.New("private-item")
 }
 
 type failedProbeCatalog struct{ failedProbeDirectory }
 
-func (failedProbeCatalog) Catalog() ([]directory.Item, error) {
+func (failedProbeCatalog) Catalog() ([]environment.Item, error) {
 	return nil, errors.New("private-catalog")
 }
 
@@ -98,9 +98,9 @@ func TestProbeTargetReadDiagnostics(t *testing.T) {
 	}
 }
 
-type failedProbeReload struct{ directory.Directory }
+type failedProbeReload struct{ environment.Directory }
 
-func (failedProbeReload) Catalog() ([]directory.Item, error) {
+func (failedProbeReload) Catalog() ([]environment.Item, error) {
 	return nil, errors.New("private-reload-path")
 }
 
@@ -220,7 +220,7 @@ func TestProbeCancellationBeforeSaveKeepsResponse(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		var out bytes.Buffer
 		a := app{observation: lateCancelProbe{cancel: cancel, err: context.Canceled}, out: &out, lang: english}
-		err := a.probeEntries(ctx, []catalog.Entry{{Name: "first"}, {Name: "second"}}, time.Second, format)
+		err := a.probeEntries(ctx, []model.Entry{{Name: "first"}, {Name: "second"}}, time.Second, format)
 		cancel()
 		if err == nil || !strings.Contains(out.String(), "first") || strings.Contains(out.String(), "second") ||
 			!strings.Contains(out.String(), "available") || !strings.Contains(out.String()+err.Error(), "save probe history") {
@@ -274,12 +274,12 @@ func TestProbeStatusTranslationsCanFilterHistory(t *testing.T) {
 func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 	for _, test := range []struct {
 		label, want string
-		targets     []catalog.Entry
+		targets     []model.Entry
 		writeErr    error
 	}{
-		{"成功不报取消", kube.Available, []catalog.Entry{{Name: "first"}}, nil},
-		{"保留写库错误", "could not save probe history", []catalog.Entry{{Name: "first"}}, errors.New("write failed")},
-		{"保留批次已完成项", kube.Available, []catalog.Entry{{Name: "first"}, {Name: "second"}}, nil},
+		{"成功不报取消", kube.Available, []model.Entry{{Name: "first"}}, nil},
+		{"保留写库错误", "could not save probe history", []model.Entry{{Name: "first"}}, errors.New("write failed")},
+		{"保留批次已完成项", kube.Available, []model.Entry{{Name: "first"}, {Name: "second"}}, nil},
 	} {
 		t.Run(test.label, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())

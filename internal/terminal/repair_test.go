@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -28,7 +28,7 @@ const (
 	repairTestToken  = "synthetic-new-secret"
 )
 
-func repairCLIFixture(t *testing.T) (sandbox, catalog.Entry, string) {
+func repairCLIFixture(t *testing.T) (sandbox, model.Entry, string) {
 	t.Helper()
 	env := isolate(t)
 	source := filepath.Join(env.home, "original.yaml")
@@ -36,7 +36,7 @@ func repairCLIFixture(t *testing.T) (sandbox, catalog.Entry, string) {
 	invoke(t, "y\n", "import", "--no-edit", "--name", repairTestName, "--group", "lab", "--tags", "green", source)
 	invoke(t, "", "use", repairTestName)
 	entry := entries(t, env.store)[0]
-	entry.Probe = catalog.Probe{Time: time.Unix(20, 0).UTC(), Status: "available", Version: "v1.36.0"}
+	entry.Probe = model.Probe{Time: time.Unix(20, 0).UTC(), Status: "available", Version: "v1.36.0"}
 	if err := env.store.With(func(tx *storage.Session) error {
 		return tx.Apply([]storage.Change{{Entry: entry}})
 	}); err != nil {
@@ -123,7 +123,7 @@ func TestRepairCLIRequiresExactIDAndConfirmation(t *testing.T) {
 		t.Fatal("repair changed the global link or KUBECONFIG")
 	}
 	after := entries(t, env.store)[0]
-	if after.Digest == entry.Digest || after.Probe != (catalog.Probe{}) {
+	if after.Digest == entry.Digest || after.Probe != (model.Probe{}) {
 		t.Fatal("repair did not update the digest and clear probe history")
 	}
 	after.Digest, after.Probe = entry.Digest, entry.Probe

@@ -7,21 +7,21 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/localfs"
-	"github.com/hzhq1255/kubenav/internal/managed"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 // ErrEntryMissing 表示切换时所选 ID 已不在配置库中。
-var ErrEntryMissing = managed.ErrEntryMissing
+var ErrEntryMissing = environment.ErrEntryMissing
 
 // Environment 是切换、实际生效配置读取及安全删除共用的能力。
 type Environment interface {
 	Current(string) (Current, error)
 	Effective(string) (Current, error)
-	ReadActive(context.Context, string) (kube.Active, *catalog.Entry, error)
+	ReadActive(context.Context, string) (kube.Active, *model.Entry, error)
 	DefaultID() string
 	SwitchDefault(SwitchTarget) (SwitchResult, error)
 	OverridesDefault(env, target string, relative kube.RelativeReferences) bool
@@ -57,12 +57,12 @@ type activation struct {
 	defaultConfig, guard string
 }
 
-func validatedEntry(ctx context.Context, tx storage.Transaction, id string) (catalog.Entry, kube.Details, bool, error) {
-	entry, err := managed.Find(tx, id)
+func validatedEntry(ctx context.Context, tx storage.Transaction, id string) (model.Entry, kube.Details, bool, error) {
+	entry, err := environment.Find(tx, id)
 	if err != nil {
-		return catalog.Entry{}, kube.Details{}, false, err
+		return model.Entry{}, kube.Details{}, false, err
 	}
-	return managed.ReconcileContext(ctx, tx, entry)
+	return environment.ReconcileContext(ctx, tx, entry)
 }
 
 // PrepareSwitch 在真正切换前接管条目，返回是否更新过摘要，供调用方提示。
@@ -78,7 +78,7 @@ func (w activation) PrepareSwitch(target SwitchTarget) (adopted bool, err error)
 }
 
 type SwitchResult struct {
-	catalog.Entry
+	model.Entry
 	RelativeReferences kube.RelativeReferences
 }
 
@@ -271,7 +271,7 @@ func (w activation) DefaultReferences(id string) (bool, error) {
 
 // 在同一个快照中读取实际生效的配置并识别所属条目。
 // 全局锁防止软链接切换，库锁保证 client-go 读取受管路径前完成事务恢复。
-func (w activation) ReadActive(ctx context.Context, env string) (active kube.Active, managed *catalog.Entry, err error) {
+func (w activation) ReadActive(ctx context.Context, env string) (active kube.Active, managed *model.Entry, err error) {
 	state, err := w.effective(ctx, env, effectiveOnly)
 	// 副本可能早于来源的最近一次刷新，不能将副本探测结果写回新凭据。
 	if state.Scope == "session" || state.Scope == "run" {
@@ -286,7 +286,7 @@ type effectiveState struct {
 	active          kube.Active
 	entryErr        error
 	Scope           string
-	Managed, Global *catalog.Entry
+	Managed, Global *model.Entry
 }
 
 type effectiveMode uint8
@@ -392,7 +392,7 @@ func (w activation) managedOrigins(env string) map[string]string {
 
 var errNotManaged = errors.New("current kubeconfig is not a managed entry; switch to a managed entry first")
 
-func (w activation) activeEntry(ctx context.Context, tx storage.Transaction, active kube.Active, origins map[string]string) (*catalog.Entry, error) {
+func (w activation) activeEntry(ctx context.Context, tx storage.Transaction, active kube.Active, origins map[string]string) (*model.Entry, error) {
 	if len(active.Origins) == 0 {
 		return nil, errNotManaged
 	}
@@ -423,8 +423,8 @@ type Current struct {
 	Details                                  kube.Details
 	Sources                                  []string
 	ContextSource, ClusterSource, UserSource string
-	Managed                                  *catalog.Entry
-	Global                                   *catalog.Entry
+	Managed                                  *model.Entry
+	Global                                   *model.Entry
 }
 
 func (c Current) GlobalID() string {

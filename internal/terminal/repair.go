@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
-	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/spf13/cobra"
 )
 
@@ -113,8 +113,8 @@ func (u *terminalUI) repairSelected() {
 		// 目录画面可能过时；仅用所选 ID 重查，不用条目名称或旧行号。
 		item, err := u.backend.directory.Item(id)
 		if err != nil {
-			if errors.Is(err, managed.ErrEntryMissing) {
-				return tuiOutcome{reload: true}, managed.ErrEntryMissing
+			if errors.Is(err, environment.ErrEntryMissing) {
+				return tuiOutcome{reload: true}, environment.ErrEntryMissing
 			}
 			return tuiOutcome{}, localizedError{err, "cannot check the selected entry for repair"}
 		}

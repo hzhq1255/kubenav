@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
@@ -150,7 +150,7 @@ func (u *terminalUI) probeCatalog() {
 
 func (u *terminalUI) probeTargets(title, id string) {
 	u.runTask(title, func() (tuiOutcome, error) {
-		var targets []catalog.Entry
+		var targets []model.Entry
 		var err error
 		if id != "" {
 			// 与原单项入口一样按 ID 重新读取，而不是使用屏幕快照。
@@ -158,7 +158,7 @@ func (u *terminalUI) probeTargets(title, id string) {
 			if err != nil {
 				return tuiOutcome{}, errProbeTargets
 			}
-			targets = []catalog.Entry{item.Entry}
+			targets = []model.Entry{item.Entry}
 		} else {
 			targets, err = u.backend.directory.Entries()
 			if err != nil {

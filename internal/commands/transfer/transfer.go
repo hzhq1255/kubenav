@@ -2,8 +2,8 @@ package transfer
 
 import (
 	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/localfs"
-	"github.com/hzhq1255/kubenav/internal/managed"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -50,7 +50,7 @@ func (u useCase) Backup(path string) (string, error) {
 			return err
 		}
 		for _, entry := range entries {
-			if _, _, _, err := managed.Reconcile(tx, entry); err != nil {
+			if _, _, _, err := environment.Reconcile(tx, entry); err != nil {
 				return err
 			}
 		}

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 func TestCopyCleanupOwnershipAndRetry(t *testing.T) {
@@ -173,7 +173,7 @@ func TestFailedMigrationLeavesV1Readable(t *testing.T) {
 	requireOK(t, checkSchema(reader))
 }
 
-func blockUpgradeCommit(t *testing.T, path string, version int, changed ...catalog.Entry) {
+func blockUpgradeCommit(t *testing.T, path string, version int, changed ...model.Entry) {
 	t.Helper()
 	// 独立连接持有共享读锁，允许迁移事务执行 DDL，但阻止提交。
 	writer, err := openDB(path, "rw")

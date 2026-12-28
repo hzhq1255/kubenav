@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/rivo/tview"
 )
 
@@ -41,9 +41,9 @@ func TestSwitchMenuShowsNamesWithoutFullIDs(t *testing.T) {
 }
 
 func TestPickerKeepsStableIDForIdenticalNames(t *testing.T) {
-	rows := []directory.Item{
-		{Entry: catalog.Entry{Name: "shared", ID: strings.Repeat("a", 32)}, Server: "https://example.invalid"},
-		{Entry: catalog.Entry{Name: "shared", ID: strings.Repeat("b", 32)}, Server: "https://example.invalid"},
+	rows := []environment.Item{
+		{Entry: model.Entry{Name: "shared", ID: strings.Repeat("a", 32)}, Server: "https://example.invalid"},
+		{Entry: model.Entry{Name: "shared", ID: strings.Repeat("b", 32)}, Server: "https://example.invalid"},
 	}
 	view := selectorView{rows: rows}
 	view.filter("")
@@ -60,10 +60,10 @@ func TestPickerKeepsStableIDForIdenticalNames(t *testing.T) {
 }
 
 func TestPickerFiltersRawValuesAndHandlesCancel(t *testing.T) {
-	rows := []directory.Item{
-		{Entry: catalog.Entry{Name: "prod", ID: strings.Repeat("a", 32), Context: "ctx-prod"},
+	rows := []environment.Item{
+		{Entry: model.Entry{Name: "prod", ID: strings.Repeat("a", 32), Context: "ctx-prod"},
 			Server: "https://10.10.101.41:6443", User: "operator-a", Namespace: "apps"},
-		{Entry: catalog.Entry{Name: "stage", ID: strings.Repeat("b", 32), Context: "ctx-stage", Group: "west", Tags: []string{"blue"}},
+		{Entry: model.Entry{Name: "stage", ID: strings.Repeat("b", 32), Context: "ctx-stage", Group: "west", Tags: []string{"blue"}},
 			Server: "https://10.10.101.57:6443", User: "operator-b", Namespace: "staging"},
 	}
 	for term, want := range map[string]int{
@@ -88,10 +88,10 @@ func TestPickerFiltersRawValuesAndHandlesCancel(t *testing.T) {
 
 func TestPickerLayoutsAndStyles(t *testing.T) {
 	allowTerminalColor(t)
-	rows := []directory.Item{
-		{Entry: catalog.Entry{ID: "west", Name: "E\u0301" + strings.Repeat("环境", 20), Context: "原环境"},
+	rows := []environment.Item{
+		{Entry: model.Entry{ID: "west", Name: "E\u0301" + strings.Repeat("环境", 20), Context: "原环境"},
 			Server: "https://" + strings.Repeat("a", 80) + ".invalid:6443", User: "ref\nadmin", Namespace: "开发区"},
-		{Entry: catalog.Entry{ID: "east", Name: "east[red]", Context: "东环境"}},
+		{Entry: model.Entry{ID: "east", Name: "east[red]", Context: "东环境"}},
 	}
 	for locale, lang := range map[string]language{"en": english, "zh-CN": simplifiedChinese} {
 		for _, width := range []int{60, 71, 72, 80, 111, 112, 120} {
@@ -146,10 +146,10 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 }
 
 func TestPickerResizesWithSelectionAndPages(t *testing.T) {
-	rows := make([]directory.Item, 55)
+	rows := make([]environment.Item, 55)
 	for i := range rows {
-		rows[i] = directory.Item{
-			Entry:     catalog.Entry{ID: fmt.Sprintf("%032x", i+1), Name: fmt.Sprintf("context-%02d", i+1)},
+		rows[i] = environment.Item{
+			Entry:     model.Entry{ID: fmt.Sprintf("%032x", i+1), Name: fmt.Sprintf("context-%02d", i+1)},
 			Namespace: fmt.Sprintf("team-%02d", i+1),
 		}
 	}
@@ -185,7 +185,7 @@ func TestPickerResizesWithSelectionAndPages(t *testing.T) {
 }
 
 func TestTinyPickerDoesNotConfirmInvisibleSelection(t *testing.T) {
-	rows := []directory.Item{{Entry: catalog.Entry{ID: "a", Name: "entry"}}}
+	rows := []environment.Item{{Entry: model.Entry{ID: "a", Name: "entry"}}}
 	screen := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 35, height: 11,
 		events: []tcell.Event{pickerKey(tcell.KeyEnter), pickerKey(tcell.KeyEscape)}}
 	if _, err := runPicker(t, rows, screen); !errors.Is(err, errCancelled) {
@@ -197,10 +197,10 @@ func TestPickerDistinguishesClippedRowsAndKeepsInvalidStatus(t *testing.T) {
 	prefix := strings.Repeat("环境", 24)
 	server := "https://" + strings.Repeat("a", 40)
 	tail := strings.Repeat("b", 20) + ".invalid:6443"
-	rows := []directory.Item{
-		{Entry: catalog.Entry{ID: "a", Name: prefix + "甲", Context: "shared"}, Server: server + "a" + tail, User: "ops", NamespaceImplicit: true},
-		{Entry: catalog.Entry{ID: "b", Name: prefix + "乙", Context: "shared"}, Server: server + "b" + tail, User: "ops", NamespaceImplicit: true},
-		{Entry: catalog.Entry{ID: "c", Name: "已损坏"}, ConfigProblem: errors.New("不应显示的底层诊断")},
+	rows := []environment.Item{
+		{Entry: model.Entry{ID: "a", Name: prefix + "甲", Context: "shared"}, Server: server + "a" + tail, User: "ops", NamespaceImplicit: true},
+		{Entry: model.Entry{ID: "b", Name: prefix + "乙", Context: "shared"}, Server: server + "b" + tail, User: "ops", NamespaceImplicit: true},
+		{Entry: model.Entry{ID: "c", Name: "已损坏"}, ConfigProblem: errors.New("不应显示的底层诊断")},
 	}
 	for _, width := range []int{60, 80, 120} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
@@ -229,9 +229,9 @@ func TestPickerDistinguishesClippedRowsAndKeepsInvalidStatus(t *testing.T) {
 func TestWidePickerShowsFullValuesBeforeSelection(t *testing.T) {
 	name := strings.Repeat("long-name-", 8) + "target"
 	server := "https://" + strings.Repeat("a", 70) + ".example.invalid:6443"
-	rows := []directory.Item{
-		{Entry: catalog.Entry{ID: "a", Name: name, Context: "prod-ctx"}, Server: server, User: "ops", NamespaceImplicit: true},
-		{Entry: catalog.Entry{ID: "b", Name: "other"}},
+	rows := []environment.Item{
+		{Entry: model.Entry{ID: "a", Name: name, Context: "prod-ctx"}, Server: server, User: "ops", NamespaceImplicit: true},
+		{Entry: model.Entry{ID: "b", Name: "other"}},
 	}
 	var frames []string
 	screen := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 120, height: 18,
@@ -301,10 +301,10 @@ func TestNumberedPickerRejectsHiddenNumbersAndKeepsExplicitID(t *testing.T) {
 }
 
 func TestPickerIgnoresHiddenInputDuringResize(t *testing.T) {
-	rows := []directory.Item{
-		{Entry: catalog.Entry{ID: "a", Name: "alpha"}},
-		{Entry: catalog.Entry{ID: "b", Name: "beta-1"}},
-		{Entry: catalog.Entry{ID: "c", Name: "beta-2"}},
+	rows := []environment.Item{
+		{Entry: model.Entry{ID: "a", Name: "alpha"}},
+		{Entry: model.Entry{ID: "b", Name: "beta-1"}},
+		{Entry: model.Entry{ID: "c", Name: "beta-2"}},
 	}
 	screen := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 80, height: 18}
 	var frames []string
@@ -345,9 +345,9 @@ func TestPickerIgnoresHiddenInputDuringResize(t *testing.T) {
 }
 
 func TestPickerClearsSearchAndKeepsHelpAvailable(t *testing.T) {
-	rows := []directory.Item{
-		{Entry: catalog.Entry{ID: "a", Name: "alpha"}},
-		{Entry: catalog.Entry{ID: "b", Name: "beta"}},
+	rows := []environment.Item{
+		{Entry: model.Entry{ID: "a", Name: "alpha"}},
+		{Entry: model.Entry{ID: "b", Name: "beta"}},
 	}
 	var frames []string
 	screen := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 36, height: 12,
@@ -379,8 +379,8 @@ func TestPickerClearsSearchAndKeepsHelpAvailable(t *testing.T) {
 
 func TestNarrowPickerScrollsDetailsWithoutClipping(t *testing.T) {
 	server := "https://" + strings.Repeat("a", 260) + ".example.invalid:6443"
-	rows := []directory.Item{{
-		Entry:  catalog.Entry{ID: "a", Name: strings.Repeat("环境", 80), Context: "prod-ctx"},
+	rows := []environment.Item{{
+		Entry:  model.Entry{ID: "a", Name: strings.Repeat("环境", 80), Context: "prod-ctx"},
 		Server: server, User: "operator", NamespaceImplicit: true,
 	}}
 	var frames []string
@@ -466,7 +466,7 @@ func (s *pickerScreen) Show() {
 	}
 }
 
-func drivePicker(t *testing.T, rows []directory.Item, events ...tcell.Event) (directory.Item, error) {
+func drivePicker(t *testing.T, rows []environment.Item, events ...tcell.Event) (environment.Item, error) {
 	t.Helper()
 	return runPicker(t, rows, &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), events: events})
 }
@@ -475,10 +475,10 @@ type pickerEnvironment struct{ activation.Environment }
 
 func (pickerEnvironment) DefaultID() string { return "" }
 
-func runPicker(t *testing.T, rows []directory.Item, screen *pickerScreen) (directory.Item, error) {
+func runPicker(t *testing.T, rows []environment.Item, screen *pickerScreen) (environment.Item, error) {
 	t.Helper()
 	type result struct {
-		item directory.Item
+		item environment.Item
 		err  error
 	}
 	done := make(chan result, 1)
@@ -492,6 +492,6 @@ func runPicker(t *testing.T, rows []directory.Item, screen *pickerScreen) (direc
 	case <-time.After(3 * time.Second):
 		_ = screen.PostEvent(pickerKey(tcell.KeyEscape))
 		t.Fatal("选择器未响应")
-		return directory.Item{}, nil
+		return environment.Item{}, nil
 	}
 }

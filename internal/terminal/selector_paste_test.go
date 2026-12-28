@@ -6,14 +6,14 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 func TestPickerBracketedPasteRemainsVisibleAndDoesNotConfirm(t *testing.T) {
-	rows := []directory.Item{
-		{Entry: catalog.Entry{ID: "a", Name: "alpha", Tags: []string{"x"}}},
-		{Entry: catalog.Entry{ID: "g", Name: "gamma", Tags: []string{"x"}}},
+	rows := []environment.Item{
+		{Entry: model.Entry{ID: "a", Name: "alpha", Tags: []string{"x"}}},
+		{Entry: model.Entry{ID: "g", Name: "gamma", Tags: []string{"x"}}},
 	}
 	for _, tc := range []struct {
 		name, prefix, payload, wantQuery string

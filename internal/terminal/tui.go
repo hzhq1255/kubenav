@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/rivo/tview"
 	"golang.org/x/term"
@@ -50,8 +50,8 @@ type terminalUI struct {
 	header, filter, details, legend, keys *tview.TextView
 	root, body, catalog                   *tview.Flex
 	filterRows, legendRows                int
-	rows, visible                         []directory.Item
-	checked                               map[string]catalog.Entry
+	rows, visible                         []environment.Item
+	checked                               map[string]model.Entry
 	rowIndex                              map[int]int
 	rowFocus, sideFocus                   int
 	query, group, probeStatus             string
@@ -103,7 +103,7 @@ func (a app) tui() error {
 
 func newTerminalUI(a app) (*terminalUI, error) {
 	u := &terminalUI{backend: a, theme: tuiTheme{plainColors()}, screen: tview.NewApplication().EnablePaste(true),
-		pages: tview.NewPages(), checked: make(map[string]catalog.Entry), rowFocus: -1, sideFocus: -1}
+		pages: tview.NewPages(), checked: make(map[string]model.Entry), rowFocus: -1, sideFocus: -1}
 	u.pages.SetBackgroundColor(tcell.ColorDefault)
 	u.header, u.filter, u.details, u.legend, u.keys = tuiText(), tuiText(), tuiText(), tuiText(), tuiText()
 	u.table = tuiTable().SetFixed(1, 0)
@@ -263,17 +263,17 @@ func (u *terminalUI) reload(prefer []string) error {
 	return nil
 }
 
-func (u *terminalUI) selected() (directory.Item, bool) {
+func (u *terminalUI) selected() (environment.Item, bool) {
 	row, _ := u.table.GetSelection()
 	if index, ok := u.rowIndex[row]; ok {
 		return u.visible[index], true
 	}
-	return directory.Item{}, false
+	return environment.Item{}, false
 }
 
 // catalogDisplayNames 只改显示名称：原名重复沿用出现顺序的 [n]，
 // 截断冲突使用目录初始位置的 #n；最终再校验，避免不同组加后缀后再次撞名。
-func catalogDisplayNames(rows []directory.Item, width int) map[string]string {
+func catalogDisplayNames(rows []environment.Item, width int) map[string]string {
 	names := make(map[string]string, len(rows))
 	if width <= 0 {
 		return names
@@ -288,8 +288,8 @@ func catalogDisplayNames(rows []directory.Item, width int) map[string]string {
 		positions[item.ID] = i + 1
 	}
 	global := make(map[string]bool, len(rows))
-	var render func(directory.Item) string
-	render = func(item directory.Item) string {
+	var render func(environment.Item) string
+	render = func(item environment.Item) string {
 		name := display(item.Name)
 		tag := ""
 		switch {
@@ -333,7 +333,7 @@ func catalogDisplayNames(rows []directory.Item, width int) map[string]string {
 func (u *terminalUI) renderRows(prefer []string) {
 	previous, _ := u.selected()
 	offset, _ := u.table.GetOffset()
-	u.visible = directory.Filter{Query: u.query, Group: u.group, Status: u.probeStatus}.Apply(u.rows)
+	u.visible = environment.Filter{Query: u.query, Group: u.group, Status: u.probeStatus}.Apply(u.rows)
 	u.rowIndex = make(map[int]int, len(u.visible))
 	u.rowFocus = -1
 	u.table.Clear().SetOffset(offset, 0)
@@ -471,7 +471,7 @@ func (u *terminalUI) catalogColumns(width int) (widths [catalogListColumnCount]i
 	nameWidth := min(nameIdeal, 30, remaining-statusWidth)
 	widths[catalogListName], widths[catalogListProbe] = nameWidth, statusWidth
 	remaining -= nameWidth + statusWidth
-	add := func(col, minWidth, maxWidth int, value func(directory.Item) string) {
+	add := func(col, minWidth, maxWidth int, value func(environment.Item) string) {
 		ideal := 0
 		for _, item := range u.visible {
 			ideal = max(ideal, cellWidth(display(value(item))))
@@ -488,12 +488,12 @@ func (u *terminalUI) catalogColumns(width int) (widths [catalogListColumnCount]i
 		}
 	}
 	if u.width >= uiNarrow {
-		add(catalogListNamespace, 10, 20, func(item directory.Item) string { return selectorNamespace(item, lang) })
+		add(catalogListNamespace, 10, 20, func(item environment.Item) string { return selectorNamespace(item, lang) })
 	}
 	if u.width >= uiWide {
-		add(catalogListAPI, 23, 42, func(item directory.Item) string { return kube.ServerOrigin(item.Server) })
-		add(catalogListGroup, 8, 14, func(item directory.Item) string { return item.Group })
-		add(catalogListTags, 10, 18, func(item directory.Item) string { return strings.Join(item.Tags, ", ") })
+		add(catalogListAPI, 23, 42, func(item environment.Item) string { return kube.ServerOrigin(item.Server) })
+		add(catalogListGroup, 8, 14, func(item environment.Item) string { return item.Group })
+		add(catalogListTags, 10, 18, func(item environment.Item) string { return strings.Join(item.Tags, ", ") })
 	}
 	widths[catalogListName] += min(remaining, 30-widths[catalogListName])
 	return widths, columns
@@ -561,7 +561,7 @@ func (u *terminalUI) renderFilters(width int) {
 	u.catalog.ResizeItem(u.filter, u.filterRows, 0)
 }
 
-func (u *terminalUI) entryFields(item directory.Item) [][]detailField {
+func (u *terminalUI) entryFields(item environment.Item) [][]detailField {
 	item.Server = kube.ServerOrigin(item.Server)
 	return entryDetails(u.backend.lang, item, u.globalID, u.backend.directory.ConfigPath(item.ID))
 }

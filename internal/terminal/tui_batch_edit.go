@@ -5,9 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
-	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 func (u *terminalUI) toggleChecked() {
@@ -48,7 +47,7 @@ func (u *terminalUI) editChecked() {
 		return
 	}
 	// 按完整目录的顺序取快照，不能跳过当前筛选条件之外的条目。
-	originals := make([]catalog.Entry, 0, len(u.checked))
+	originals := make([]model.Entry, 0, len(u.checked))
 	for _, item := range u.rows {
 		if original, checked := u.checked[item.ID]; checked {
 			originals = append(originals, original)
@@ -60,7 +59,7 @@ func (u *terminalUI) editChecked() {
 		return
 	}
 	hidden, _ := u.checkedOutsideView()
-	u.batchEditForm(originals, func(changes []directory.MetadataChange, formErr error) {
+	u.batchEditForm(originals, func(changes []environment.MetadataChange, formErr error) {
 		if errors.Is(formErr, errCancelled) {
 			u.showCancelled()
 			return
@@ -81,9 +80,9 @@ func (u *terminalUI) editChecked() {
 			if err := u.backend.directory.EditBatch(changes); err != nil {
 				result := tuiOutcome{reload: true}
 				switch {
-				case errors.Is(err, managed.ErrEntryMissing):
-					err = managed.ErrEntryMissing
-				case errors.Is(err, directory.ErrMetadataChanged):
+				case errors.Is(err, environment.ErrEntryMissing):
+					err = environment.ErrEntryMissing
+				case errors.Is(err, environment.ErrMetadataChanged):
 					err = errors.New("Management info changed since the entries were checked.")
 				default:
 					return result, errors.New("Could not save changes. Check the library before retrying.")
@@ -99,9 +98,9 @@ func (u *terminalUI) editChecked() {
 }
 
 // 在同一次按键处理内安装下一输入框。跨步骤无需等待后台任务，也不把按键重放到确认框。
-func (u *terminalUI) batchEditForm(originals []catalog.Entry, done func([]directory.MetadataChange, error)) {
+func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environment.MetadataChange, error)) {
 	tr := u.backend.lang.text
-	var edit directory.BatchEdit
+	var edit environment.BatchEdit
 	var askRemove func(string, tuiNote)
 	askRemove = func(initial string, prompt tuiNote) {
 		u.inputDialog("Remove tags", prompt, initial, nil, func(remove string, err error) {
@@ -110,8 +109,8 @@ func (u *terminalUI) batchEditForm(originals []catalog.Entry, done func([]direct
 				return
 			}
 			edit.RemoveTags = parseTags(remove)
-			changes, err := directory.PreviewBatch(originals, edit)
-			if errors.Is(err, directory.ErrTagConflict) {
+			changes, err := environment.PreviewBatch(originals, edit)
+			if errors.Is(err, environment.ErrTagConflict) {
 				// 仅回到冲突字段，保留其他字段和当前输入。
 				askRemove(remove, tuiNote{u.backend.lang.localize(err).Error(), uiFailure})
 				return
@@ -162,7 +161,7 @@ func (u *terminalUI) batchEditForm(originals []catalog.Entry, done func([]direct
 	})
 }
 
-func batchEditDocument(lang language, changes []directory.MetadataChange, hidden int) (tuiDocument, int) {
+func batchEditDocument(lang language, changes []environment.MetadataChange, hidden int) (tuiDocument, int) {
 	var doc tuiDocument
 	if hidden > 0 {
 		note := fmt.Sprintf(lang.text("Includes %d checked entries hidden by filters."), hidden)

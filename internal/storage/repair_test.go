@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 const brokenConfig = "token: fake-original-secret\ncontexts: [\n"
@@ -37,17 +37,17 @@ func repairFixture(t *testing.T, version int) (Store, RepairTarget) {
 	s := storeFor(t, filepath.Join(home, "library"))
 	c := fixedChange("1", repairedConfig)
 	c.Entry.Group, c.Entry.Description, c.Entry.Tags = "team", "desc", []string{"tag"}
-	c.Entry.Source = catalog.Source{Kind: "ssh", Locator: "example.invalid", Path: "config"}
-	c.Entry.Probe = catalog.Probe{Time: time.Unix(1000, 0).UTC(), Status: "ok", Version: "v1"}
+	c.Entry.Source = model.Source{Kind: "ssh", Locator: "example.invalid", Path: "config"}
+	c.Entry.Probe = model.Probe{Time: time.Unix(1000, 0).UTC(), Status: "ok", Version: "v1"}
 	path := s.Path(c.Entry.ID)
 	if version < schemaVersion {
 		requireOK(t, makePrivateDir(s.Root))
 		requireOK(t, makePrivateDir(filepath.Dir(path)))
 		db := filepath.Join(s.Root, dbName)
 		requireOK(t, createPrivateFile(db, nil))
-		requireOK(t, writeSnapshot(db, []catalog.Entry{c.Entry}, activeLayout(version)))
+		requireOK(t, writeSnapshot(db, []model.Entry{c.Entry}, activeLayout(version)))
 	} else {
-		c.Entry.Probe.Outcome = catalog.ProbeFailed
+		c.Entry.Probe.Outcome = model.ProbeFailed
 		mustApply(t, s, c)
 	}
 	requireOK(t, os.WriteFile(path, []byte(brokenConfig), 0600))
@@ -70,11 +70,11 @@ func assertRepairBytes(t *testing.T, path, want string) {
 	}
 }
 
-func assertRepairState(t *testing.T, s Store, want catalog.Entry, contents string) {
+func assertRepairState(t *testing.T, s Store, want model.Entry, contents string) {
 	t.Helper()
 	entries, err := s.LookupEntries()
 	requireOK(t, err)
-	if !reflect.DeepEqual(entries, []catalog.Entry{want}) {
+	if !reflect.DeepEqual(entries, []model.Entry{want}) {
 		t.Fatal("unexpected catalog after repair")
 	}
 	assertRepairBytes(t, s.Path(want.ID), contents)
@@ -92,7 +92,7 @@ func TestRepairPreservesOriginal(t *testing.T) {
 	assertRepairState(t, s, target.Entry, brokenConfig)
 	requireOK(t, s.Repair(target, []byte(repairedConfig)))
 	want := target.Entry
-	want.Probe = catalog.Probe{}
+	want.Probe = model.Probe{}
 	assertRepairState(t, s, want, repairedConfig)
 	assertMode(t, filepath.Dir(target.BackupPath), os.ModeDir|0700)
 	assertRepairBytes(t, target.BackupPath, brokenConfig)
@@ -245,7 +245,7 @@ func TestRepairV1IgnoresUnrelatedMissingConfig(t *testing.T) {
 	path := filepath.Join(s.Root, dbName)
 	requireOK(t, os.Remove(path))
 	requireOK(t, createPrivateFile(path, nil))
-	requireOK(t, writeV1Snapshot(path, []catalog.Entry{target.Entry, other.Entry}))
+	requireOK(t, writeV1Snapshot(path, []model.Entry{target.Entry, other.Entry}))
 	preview, _, err := s.PrepareRepair(target.Entry.ID)
 	requireOK(t, err)
 	requireOK(t, s.Repair(preview, []byte(repairedConfig)))
@@ -255,8 +255,8 @@ func TestRepairV1IgnoresUnrelatedMissingConfig(t *testing.T) {
 	entries, err := ReadSnapshot(path, SnapshotLegacy)
 	requireOK(t, err)
 	want := target.Entry
-	want.Probe = catalog.Probe{}
-	if !reflect.DeepEqual(entries, []catalog.Entry{want, other.Entry}) {
+	want.Probe = model.Probe{}
+	if !reflect.DeepEqual(entries, []model.Entry{want, other.Entry}) {
 		t.Fatal("unexpected v1 entries after targeted repair")
 	}
 }
@@ -264,11 +264,11 @@ func TestRepairV1IgnoresUnrelatedMissingConfig(t *testing.T) {
 func TestRepairV1RequiresMigrationAfterRepair(t *testing.T) {
 	s, target := repairFixture(t, 1)
 	db := filepath.Join(s.Root, dbName)
-	checkV1 := func(want catalog.Entry) {
+	checkV1 := func(want model.Entry) {
 		t.Helper()
 		entries, err := ReadSnapshot(db, SnapshotLegacy)
 		requireOK(t, err)
-		if !reflect.DeepEqual(entries, []catalog.Entry{want}) {
+		if !reflect.DeepEqual(entries, []model.Entry{want}) {
 			t.Fatal("unexpected v1 catalog")
 		}
 	}
@@ -282,7 +282,7 @@ func TestRepairV1RequiresMigrationAfterRepair(t *testing.T) {
 	requireOK(t, os.Remove(dir))
 	requireOK(t, s.Repair(target, []byte(repairedConfig)))
 	want := target.Entry
-	want.Probe = catalog.Probe{}
+	want.Probe = model.Probe{}
 	checkV1(want)
 	requireFailure(t, s.With(blocked), "verified migration backup")
 	backupErr := errors.New("injected migration backup failure")
@@ -300,7 +300,7 @@ func TestRepairV1RequiresMigrationAfterRepair(t *testing.T) {
 		requireOK(t, src.Snapshot(stage.SnapshotPath(), SnapshotLegacy))
 		entries, err := stage.ReadEntries(SnapshotLegacy)
 		requireOK(t, err)
-		if !reflect.DeepEqual(entries, []catalog.Entry{want}) {
+		if !reflect.DeepEqual(entries, []model.Entry{want}) {
 			t.Fatal("wrong migration snapshot")
 		}
 		return nil
@@ -325,7 +325,7 @@ func TestRepairInterruptedTransaction(t *testing.T) {
 				path := s.Path(target.Entry.ID)
 				candidate := repairedConfig + "# changed\n"
 				updated := target.Entry
-				updated.Probe = catalog.Probe{}
+				updated.Probe = model.Probe{}
 				updated.Digest = Digest([]byte(candidate))
 				requireOK(t, s.withLock(func(s Store) error {
 					return s.lockedSession(openRepair, func(tx *Session) error {
@@ -435,7 +435,7 @@ func TestRepairConcurrentPlans(t *testing.T) {
 		win, lose, config = second, first, other
 	}
 	want := first.Entry
-	want.Probe = catalog.Probe{}
+	want.Probe = model.Probe{}
 	want.Digest = Digest([]byte(config))
 	assertRepairState(t, s, want, config)
 	assertRepairBytes(t, win.BackupPath, brokenConfig)

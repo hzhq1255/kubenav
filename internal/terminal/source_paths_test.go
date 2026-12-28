@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -135,7 +135,7 @@ func TestImportRotatedLinkPrefersStoredLocator(t *testing.T) {
 	put(t, "other/config", config("https://b.invalid", "b"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "A", "--group", "keep", "config")
 	a := entries(t, env.store)[0]
-	a.Probe = catalog.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: "available", Version: "v1.30.0"}
+	a.Probe = model.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: "available", Version: "v1.30.0"}
 	if err := env.store.With(func(tx *storage.Session) error {
 		return tx.Apply([]storage.Change{{Entry: a}})
 	}); err != nil {
@@ -155,7 +155,7 @@ func TestImportRotatedLinkPrefersStoredLocator(t *testing.T) {
 		t.Fatal("refresh changed entry count")
 	}
 	for _, entry := range before {
-		i := slices.IndexFunc(after, func(e catalog.Entry) bool { return e.ID == entry.ID })
+		i := slices.IndexFunc(after, func(e model.Entry) bool { return e.ID == entry.ID })
 		if i < 0 {
 			t.Fatal("refresh replaced an existing entry")
 		}
@@ -191,7 +191,7 @@ func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	draft := importconfig.NewImportDraft()
-	if problems := draft.Add(t.Context(), opened, []string{"shared"}, catalog.Metadata{}); len(problems) != 0 {
+	if problems := draft.Add(t.Context(), opened, []string{"shared"}, model.Metadata{}); len(problems) != 0 {
 		t.Fatal(problems)
 	}
 	plan, _, err := importer.PlanImport(draft, true)
@@ -294,7 +294,7 @@ func checkPinnedSource(t *testing.T, request importconfig.ImportSource) {
 		rotateSourceLink(t)
 	}
 	draft := importconfig.NewImportDraft()
-	if problems := draft.Add(t.Context(), opened, []string{"shared"}, catalog.Metadata{}); len(problems) != 0 {
+	if problems := draft.Add(t.Context(), opened, []string{"shared"}, model.Metadata{}); len(problems) != 0 {
 		t.Fatal(problems)
 	}
 	plan, _, err := importer.PlanImport(draft, false)
@@ -342,7 +342,7 @@ func TestSSHStoredPathLiteralAndCleanAlias(t *testing.T) {
 		t.Fatal("redundant path components created a duplicate source")
 	}
 	for _, old := range before {
-		if old.ID != first.ID && !slices.ContainsFunc(after, func(e catalog.Entry) bool {
+		if old.ID != first.ID && !slices.ContainsFunc(after, func(e model.Entry) bool {
 			return e.ID == old.ID && e.Source.Path == "../shared/config" && e.Digest != old.Digest
 		}) {
 			t.Fatal("old SSH locator was not refreshed in place")

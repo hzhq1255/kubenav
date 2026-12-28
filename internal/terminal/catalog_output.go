@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"sigs.k8s.io/yaml"
 )
 
@@ -63,11 +63,11 @@ type catalogMachineProbe struct {
 	Time    string `json:"time" jsonschema_description:"UTC time of the last saved probe in RFC3339Nano format, or an empty string if never probed."`
 }
 
-func writeCatalogMachine(out io.Writer, items []directory.Item, defaultID string, configPath func(string) string, format catalogOutputFormat) error {
+func writeCatalogMachine(out io.Writer, items []environment.Item, defaultID string, configPath func(string) string, format catalogOutputFormat) error {
 	return writeMachine(out, catalogObjects(items, defaultID, configPath), format)
 }
 
-func catalogObjects(items []directory.Item, defaultID string, configPath func(string) string) []catalogMachineEntry {
+func catalogObjects(items []environment.Item, defaultID string, configPath func(string) string) []catalogMachineEntry {
 	entries := make([]catalogMachineEntry, 0, len(items))
 	for _, item := range items {
 		problem := ""

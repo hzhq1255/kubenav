@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/managed"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -19,7 +19,7 @@ type Reference struct {
 
 type RemovalPreview struct {
 	Copies       int
-	Entry        catalog.Entry
+	Entry        model.Entry
 	Path, Server string
 	References   []Reference
 }
@@ -32,22 +32,22 @@ type RemovalPlan interface {
 type removalPlan struct {
 	preview     RemovalPreview
 	environment activation
-	original    catalog.Entry
+	original    model.Entry
 	checkErr    error
 }
 
 func (p removalPlan) Preview() RemovalPreview { return p.preview }
 
 func (w activation) PlanRemoval(id, env string) (RemovalPlan, error) {
-	var entry catalog.Entry
+	var entry model.Entry
 	var server string
 	var copies int
 	err := w.store.InTransaction(func(tx storage.Transaction) error {
 		var err error
-		entry, err = managed.Find(tx, id)
+		entry, err = environment.Find(tx, id)
 		if err == nil {
 			var details kube.Details
-			entry, details, _, err = managed.Reconcile(tx, entry)
+			entry, details, _, err = environment.Reconcile(tx, entry)
 			server = kube.ServerOrigin(details.Server)
 			if err == nil {
 				copies, err = tx.CopyReferences(id)
@@ -90,10 +90,10 @@ func (w activation) removalReferences(path, env string) ([]Reference, error) {
 	return result, nil
 }
 
-func (w activation) remove(original catalog.Entry, previewCount int) error {
+func (w activation) remove(original model.Entry, previewCount int) error {
 	return w.defaultLock(func() error {
 		return w.store.InTransaction(func(tx storage.Transaction) error {
-			fresh, err := managed.Find(tx, original.ID)
+			fresh, err := environment.Find(tx, original.ID)
 			if err != nil {
 				return err
 			}

@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/managed"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -45,7 +45,7 @@ func activeFixture(t *testing.T) (activation, storage.Store, string, string) {
 	if err := store.InTransaction(func(tx storage.Transaction) error {
 		var changes []storage.Change
 		for _, id := range []string{a, b} {
-			entry := catalog.Entry{ID: id, Name: id[:1], Context: "shared", Digest: storage.Digest([]byte(activeYAML))}
+			entry := model.Entry{ID: id, Name: id[:1], Context: "shared", Digest: storage.Digest([]byte(activeYAML))}
 			changes = append(changes, storage.Change{Entry: entry, Data: []byte(activeYAML)})
 		}
 		return tx.Apply(changes)
@@ -64,7 +64,7 @@ type waitingReader struct {
 	defaultWait chan struct{}
 }
 
-func (r waitingReader) ReadActive(ctx context.Context, env string) (kube.Active, *catalog.Entry, error) {
+func (r waitingReader) ReadActive(ctx context.Context, env string) (kube.Active, *model.Entry, error) {
 	if r.defaultWait != nil {
 		close(r.defaultWait)
 	}
@@ -85,9 +85,9 @@ func TestProbeCurrentCanceledBeforeAdoption(t *testing.T) {
 	for _, stage := range []string{"default-lock", "library-lock", "after-load"} {
 		t.Run(stage, func(t *testing.T) {
 			w, store, id, _ := activeFixture(t)
-			history := catalog.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: kube.Available, Version: "v1.30.0", Outcome: catalog.ProbePassed}
+			history := model.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: kube.Available, Version: "v1.30.0", Outcome: model.ProbePassed}
 			if err := store.InTransaction(func(tx storage.Transaction) error {
-				entry, err := managed.Find(tx, id)
+				entry, err := environment.Find(tx, id)
 				if err != nil {
 					return err
 				}
@@ -150,7 +150,7 @@ func TestProbeCurrentCanceledBeforeAdoption(t *testing.T) {
 				t.Errorf("unexpected loader invocation: loaded=%v", loaded)
 			}
 			if err := store.InTransaction(func(tx storage.Transaction) error {
-				got, err := managed.Find(tx, id)
+				got, err := environment.Find(tx, id)
 				if got.Digest != storage.Digest([]byte(activeYAML)) || got.Probe != history {
 					t.Errorf("canceled probe changed digest or history: %+v", got.Probe)
 				}
@@ -191,7 +191,7 @@ type beforeDigestReadTx struct {
 	change func() error
 }
 
-func (tx beforeDigestReadTx) Read(entry catalog.Entry) ([]byte, error) {
+func (tx beforeDigestReadTx) Read(entry model.Entry) ([]byte, error) {
 	if err := tx.change(); err != nil {
 		return nil, err
 	}
@@ -265,7 +265,7 @@ func TestReadActiveRejectsRetargetedOrigin(t *testing.T) {
 			if err := store.InTransaction(func(tx storage.Transaction) error {
 				entries, err := tx.List()
 				for _, entry := range entries {
-					if entry.Digest != storage.Digest([]byte(activeYAML)) || entry.Probe != (catalog.Probe{}) {
+					if entry.Digest != storage.Digest([]byte(activeYAML)) || entry.Probe != (model.Probe{}) {
 						t.Errorf("retargeted origin changed %s", entry.Name)
 					}
 				}
@@ -312,7 +312,7 @@ type failingAdoption struct {
 	readErr, applyErr error
 }
 
-func (tx failingAdoption) ReadCurrent(entry catalog.Entry) ([]byte, error) {
+func (tx failingAdoption) ReadCurrent(entry model.Entry) ([]byte, error) {
 	if tx.readErr != nil {
 		return nil, tx.readErr
 	}

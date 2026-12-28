@@ -1,4 +1,4 @@
-package managed
+package environment
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -28,17 +28,17 @@ contexts:
   context: {cluster: c, user: u, namespace: default}
 `
 
-func reconcileFixture(t *testing.T) (storage.Store, catalog.Entry) {
+func reconcileFixture(t *testing.T) (storage.Store, model.Entry) {
 	t.Helper()
 	store, err := storage.New(filepath.Join(t.TempDir(), "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("a", 32), Name: "alpha", Context: "ctx-a",
 		Digest: storage.Digest([]byte(reconcileConfig)),
-		Probe: catalog.Probe{
-			Time: time.Unix(1700000000, 0).UTC(), Status: kube.Available, Version: "v1.30.0", Outcome: catalog.ProbeFailed,
+		Probe: model.Probe{
+			Time: time.Unix(1700000000, 0).UTC(), Status: kube.Available, Version: "v1.30.0", Outcome: model.ProbeFailed,
 		},
 	}
 	if err := store.With(func(tx *storage.Session) error {
@@ -56,7 +56,7 @@ func TestReconcileAdoptsValidExternalEdit(t *testing.T) {
 	if err := os.WriteFile(store.Path(entry.ID), []byte(edited), 0600); err != nil {
 		t.Fatal(err)
 	}
-	var adopted catalog.Entry
+	var adopted model.Entry
 	var namespace string
 	var changed bool
 	if err := store.With(func(tx *storage.Session) error {
@@ -70,7 +70,7 @@ func TestReconcileAdoptsValidExternalEdit(t *testing.T) {
 		t.Fatalf("adopted=%v digest=%s namespace=%s", changed, adopted.Digest, namespace)
 	}
 	want := entry.Probe
-	want.Outcome = catalog.ProbeUnknown
+	want.Outcome = model.ProbeUnknown
 	if adopted.Probe != want {
 		t.Fatalf("adopted history = %+v; want %+v", adopted.Probe, want)
 	}
@@ -103,7 +103,7 @@ type cancelAfterRead struct {
 	cancel context.CancelFunc
 }
 
-func (tx cancelAfterRead) ReadCurrent(entry catalog.Entry) ([]byte, error) {
+func (tx cancelAfterRead) ReadCurrent(entry model.Entry) ([]byte, error) {
 	data, err := tx.Transaction.ReadCurrent(entry)
 	tx.cancel()
 	return data, err

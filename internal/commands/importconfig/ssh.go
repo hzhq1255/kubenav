@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
@@ -52,7 +53,7 @@ func sshSource(host, remote string) (source, error) {
 		return source{}, errors.New("OpenSSH client executable not found")
 	}
 	source := source{
-		origin:    catalog.Source{Kind: string(SSHHost), Locator: host, Path: remote}.ImportKey(),
+		origin:    catalog.ImportKey(model.Source{Kind: string(SSHHost), Locator: host, Path: remote}),
 		ssh:       ssh,
 		suggested: host,
 		resolve: func(command string) (string, error) {

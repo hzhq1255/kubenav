@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -49,7 +49,7 @@ func TestBackupDoesNotPublishOnConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := []byte(devConfig)
-	entry := catalog.Entry{ID: strings.Repeat("1", 32), Name: "dev", Context: "dev", Digest: storage.Digest(data)}
+	entry := model.Entry{ID: strings.Repeat("1", 32), Name: "dev", Context: "dev", Digest: storage.Digest(data)}
 	if err := store.With(func(tx *storage.Session) error { return tx.Apply([]storage.Change{{Entry: entry, Data: data}}) }); err != nil {
 		t.Fatal(err)
 	}
@@ -96,10 +96,10 @@ func TestArchiveSnapshotFormats(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		version  int
-		outcomes []catalog.ProbeOutcome
+		outcomes []model.ProbeOutcome
 	}{
-		{"migration", 1, []catalog.ProbeOutcome{catalog.ProbeUnknown}},
-		{"default", 2, []catalog.ProbeOutcome{catalog.ProbeUnknown, catalog.ProbeFailed, catalog.ProbePassed}},
+		{"migration", 1, []model.ProbeOutcome{model.ProbeUnknown}},
+		{"default", 2, []model.ProbeOutcome{model.ProbeUnknown, model.ProbeFailed, model.ProbePassed}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -116,9 +116,9 @@ func TestArchiveSnapshotFormats(t *testing.T) {
 			for i, outcome := range tc.outcomes {
 				id := strings.Repeat("abc"[i:i+1], 32)
 				data := []byte(devConfig + "# " + id + "\n")
-				entry := catalog.Entry{
+				entry := model.Entry{
 					ID: id, Name: id, Context: "dev", Digest: storage.Digest(data),
-					Probe: catalog.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: "available", Version: "v1.30.0", Outcome: outcome},
+					Probe: model.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: "available", Version: "v1.30.0", Outcome: outcome},
 				}
 				changes = append(changes, storage.Change{Entry: entry, Data: data})
 			}

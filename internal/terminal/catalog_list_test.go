@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
@@ -25,25 +25,25 @@ func TestCatalogListAtTerminalWidths(t *testing.T) {
 		version   = "v1.35.0"
 		origin    = "https://api.invalid:6443"
 	)
-	rows := []directory.Item{
+	rows := []environment.Item{
 		{
-			Entry: catalog.Entry{
+			Entry: model.Entry{
 				ID: id, Name: "生产集群", Group: group, Tags: []string{"支付", "核心"},
 				Context: "hidden-context", Description: "hidden-description",
-				Probe: catalog.Probe{Time: now.Add(-time.Hour), Outcome: catalog.ProbePassed, Status: kube.Available, Version: version},
+				Probe: model.Probe{Time: now.Add(-time.Hour), Outcome: model.ProbePassed, Status: kube.Available, Version: version},
 			},
 			Namespace: namespace, User: "hidden-operator",
 			Server: "https://hidden-user:hidden-password@api.invalid:6443/hidden-path?token=hidden-query#hidden-fragment",
 		},
 		{
-			Entry: catalog.Entry{Name: "staging", Probe: catalog.Probe{
-				Time: now.Add(-24 * time.Hour), Outcome: catalog.ProbePassed, Status: kube.Available, Version: "v1.34.0",
+			Entry: model.Entry{Name: "staging", Probe: model.Probe{
+				Time: now.Add(-24 * time.Hour), Outcome: model.ProbePassed, Status: kube.Available, Version: "v1.34.0",
 			}},
 			Namespace: "default", NamespaceImplicit: true,
 		},
 		{
-			Entry: catalog.Entry{Name: "rejected", Probe: catalog.Probe{
-				Time: now.Add(-time.Hour), Outcome: catalog.ProbePassed, Status: kube.Available,
+			Entry: model.Entry{Name: "rejected", Probe: model.Probe{
+				Time: now.Add(-time.Hour), Outcome: model.ProbePassed, Status: kube.Available,
 			}},
 			ConfigProblem: errors.New("hidden-config-error"),
 			Server:        "ssh://hidden-unsupported.invalid/hidden-path",
@@ -209,9 +209,9 @@ func TestCatalogListPrioritizesAvailabilityAt25Columns(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	const width = 25
 	var out bytes.Buffer
-	writeCatalogList(tableOutput{Writer: &out, width: width}, english, "", []directory.Item{
+	writeCatalogList(tableOutput{Writer: &out, width: width}, english, "", []environment.Item{
 		{
-			Entry:         catalog.Entry{Name: "production-with-a-long-name"},
+			Entry:         model.Entry{Name: "production-with-a-long-name"},
 			ConfigProblem: errors.New("invalid test configuration"),
 		},
 	})
@@ -230,11 +230,11 @@ func TestCatalogListPrioritizesAvailabilityAt25Columns(t *testing.T) {
 func TestCatalogListWideGroupLimit(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	var out bytes.Buffer
-	row := directory.Item{
-		Entry:     catalog.Entry{Name: "prod", Group: "abcdefghijklmnopqrstuvwxy"},
+	row := environment.Item{
+		Entry:     model.Entry{Name: "prod", Group: "abcdefghijklmnopqrstuvwxy"},
 		Namespace: "ns", Server: "https://api.invalid:6443",
 	}
-	writeCatalogList(tableOutput{Writer: &out, width: 120}, english, "", []directory.Item{row})
+	writeCatalogList(tableOutput{Writer: &out, width: 120}, english, "", []environment.Item{row})
 	for _, line := range strings.Split(out.String(), "\n") {
 		if strings.Contains(line, "prod") && strings.Contains(line, "abcdefghijklmnopq…") && strings.Contains(line, row.Server) {
 			return
@@ -245,11 +245,11 @@ func TestCatalogListWideGroupLimit(t *testing.T) {
 
 func TestCatalogListClipsLongValues(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
-	row := directory.Item{
-		Entry: catalog.Entry{
+	row := environment.Item{
+		Entry: model.Entry{
 			Name: "生产e\u0301" + strings.Repeat("集群", 40), Group: "华东" + strings.Repeat("区域", 40),
 			Tags:  []string{"支付" + strings.Repeat("核心", 40)},
-			Probe: catalog.Probe{Version: "v1.35.0-" + strings.Repeat("build", 20)},
+			Probe: model.Probe{Version: "v1.35.0-" + strings.Repeat("build", 20)},
 		},
 		Namespace: "命名e\u0301" + strings.Repeat("空间", 40),
 		Server:    "https://api." + strings.Repeat("longzone.", 15) + "invalid:6443/hidden-path",
@@ -261,7 +261,7 @@ func TestCatalogListClipsLongValues(t *testing.T) {
 		for _, width := range []int{60, 80, 112, 120} {
 			t.Run(fmt.Sprintf("%s/%d", tt.name, width), func(t *testing.T) {
 				var out bytes.Buffer
-				writeCatalogList(tableOutput{Writer: &out, width: width}, tt.lang, "", []directory.Item{row})
+				writeCatalogList(tableOutput{Writer: &out, width: width}, tt.lang, "", []environment.Item{row})
 				got := out.String()
 				for _, line := range strings.Split(got, "\n") {
 					if cellWidth(line) > width {
@@ -299,9 +299,9 @@ func TestCatalogListHidesUnusedMetadataColumns(t *testing.T) {
 				{name: "tags", tags: []string{"west"}},
 			} {
 				t.Run(tt.name, func(t *testing.T) {
-					row := directory.Item{Entry: catalog.Entry{Name: "prod", Group: tt.group, Tags: tt.tags}}
+					row := environment.Item{Entry: model.Entry{Name: "prod", Group: tt.group, Tags: tt.tags}}
 					var out bytes.Buffer
-					writeCatalogList(tableOutput{Writer: &out, width: 120}, english, "", []directory.Item{row})
+					writeCatalogList(tableOutput{Writer: &out, width: 120}, english, "", []environment.Item{row})
 					lines := strings.Split(out.String(), "\n")
 					wantHeader, wantRow := "NAME NAMESPACE AVAILABILITY", "prod "+terminal.blank+" unknown"
 					if tt.group != "" {
@@ -333,13 +333,13 @@ func (tty *catalogListTestTTY) terminalWidth() int { return tty.width }
 
 func TestCatalogListTTYKeepsPlainLayout(t *testing.T) {
 	now := time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
-	rows := []directory.Item{
+	rows := []environment.Item{
 		{
-			Entry:  catalog.Entry{ID: "prod", Name: "production", Probe: catalog.Probe{Time: now, Outcome: catalog.ProbePassed, Version: "v1.35.0"}},
+			Entry:  model.Entry{ID: "prod", Name: "production", Probe: model.Probe{Time: now, Outcome: model.ProbePassed, Version: "v1.35.0"}},
 			Server: "https://api.invalid:6443",
 		},
-		{Entry: catalog.Entry{Name: "staging", Probe: catalog.Probe{Time: now, Outcome: catalog.ProbeFailed}}},
-		{Entry: catalog.Entry{Name: "unknown-review"}},
+		{Entry: model.Entry{Name: "staging", Probe: model.Probe{Time: now, Outcome: model.ProbeFailed}}},
+		{Entry: model.Entry{Name: "unknown-review"}},
 	}
 	sgr := regexp.MustCompile(`\x1b\[[0-9;]*m`)
 	for _, width := range []int{60, 80, 120} {
@@ -382,8 +382,8 @@ func TestCatalogListDumbTerminalUsesASCIIDecoration(t *testing.T) {
 	allowTerminalColor(t)
 	t.Setenv("TERM", "dumb")
 	out := &fakeTTY{}
-	writeCatalogList(out, simplifiedChinese, "", []directory.Item{
-		{Entry: catalog.Entry{Name: "生产" + strings.Repeat("集群", 30)}},
+	writeCatalogList(out, simplifiedChinese, "", []environment.Item{
+		{Entry: model.Entry{Name: "生产" + strings.Repeat("集群", 30)}},
 	})
 	got := out.String()
 	if !strings.Contains(got, "\n  ---") || !strings.Contains(got, "生产") || !strings.Contains(got, "...") ||
@@ -405,21 +405,21 @@ func TestCatalogListStatusDistinguishesCurrentAndHistorical(t *testing.T) {
 	allowTerminalColor(t)
 	t.Setenv("TERM", "xterm-256color")
 	now := time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
-	rows := []directory.Item{
-		{Entry: catalog.Entry{Name: "cur-ok", Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Available,
-			Version: "v1.35.0", Outcome: catalog.ProbePassed}}, Server: "https://ok.invalid:6443"},
-		{Entry: catalog.Entry{Name: "cur-auth", Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Authentication, Outcome: catalog.ProbeFailed}}},
-		{Entry: catalog.Entry{Name: "cur-identity", Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Available, Outcome: catalog.ProbeFailed}}},
-		{Entry: catalog.Entry{Name: "cur-forbidden", Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Forbidden, Outcome: catalog.ProbeFailed}}},
-		{Entry: catalog.Entry{Name: "migrated", Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Available,
-			Version: "v1.34.0", Outcome: catalog.ProbeUnknown}}},
-		{Entry: catalog.Entry{Name: "expired-forbidden", Probe: catalog.Probe{Time: now.Add(-25 * time.Hour), Status: kube.Forbidden, Outcome: catalog.ProbeFailed}}},
-		{Entry: catalog.Entry{Name: "expired-auth", Probe: catalog.Probe{Time: now.Add(-25 * time.Hour), Status: kube.Available, Outcome: catalog.ProbeFailed}}},
-		{Entry: catalog.Entry{ID: "digest-auth", Name: "digest-auth",
-			Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Available, Outcome: catalog.ProbeFailed}},
+	rows := []environment.Item{
+		{Entry: model.Entry{Name: "cur-ok", Probe: model.Probe{Time: now.Add(-time.Hour), Status: kube.Available,
+			Version: "v1.35.0", Outcome: model.ProbePassed}}, Server: "https://ok.invalid:6443"},
+		{Entry: model.Entry{Name: "cur-auth", Probe: model.Probe{Time: now.Add(-time.Hour), Status: kube.Authentication, Outcome: model.ProbeFailed}}},
+		{Entry: model.Entry{Name: "cur-identity", Probe: model.Probe{Time: now.Add(-time.Hour), Status: kube.Available, Outcome: model.ProbeFailed}}},
+		{Entry: model.Entry{Name: "cur-forbidden", Probe: model.Probe{Time: now.Add(-time.Hour), Status: kube.Forbidden, Outcome: model.ProbeFailed}}},
+		{Entry: model.Entry{Name: "migrated", Probe: model.Probe{Time: now.Add(-time.Hour), Status: kube.Available,
+			Version: "v1.34.0", Outcome: model.ProbeUnknown}}},
+		{Entry: model.Entry{Name: "expired-forbidden", Probe: model.Probe{Time: now.Add(-25 * time.Hour), Status: kube.Forbidden, Outcome: model.ProbeFailed}}},
+		{Entry: model.Entry{Name: "expired-auth", Probe: model.Probe{Time: now.Add(-25 * time.Hour), Status: kube.Available, Outcome: model.ProbeFailed}}},
+		{Entry: model.Entry{ID: "digest-auth", Name: "digest-auth",
+			Probe: model.Probe{Time: now.Add(-time.Hour), Status: kube.Available, Outcome: model.ProbeFailed}},
 			ViewedDigest: "changed"},
-		{Entry: catalog.Entry{Name: "never"}},
-		{Entry: catalog.Entry{Name: "broken", Probe: catalog.Probe{Time: now.Add(-time.Hour), Status: kube.Available, Outcome: catalog.ProbePassed}},
+		{Entry: model.Entry{Name: "never"}},
+		{Entry: model.Entry{Name: "broken", Probe: model.Probe{Time: now.Add(-time.Hour), Status: kube.Available, Outcome: model.ProbePassed}},
 			ConfigProblem: errors.New("hidden-config-error")},
 	}
 	for _, lang := range []struct {
@@ -491,10 +491,10 @@ func TestCatalogListStatusDistinguishesCurrentAndHistorical(t *testing.T) {
 func TestCatalogListHidesAllEmptyVersionField(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	now := time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
-	rows := []directory.Item{
-		{Entry: catalog.Entry{Name: "上海生产集群-01", Probe: catalog.Probe{Time: now, Status: kube.Available, Outcome: catalog.ProbePassed}},
+	rows := []environment.Item{
+		{Entry: model.Entry{Name: "上海生产集群-01", Probe: model.Probe{Time: now, Status: kube.Available, Outcome: model.ProbePassed}},
 			Namespace: "production", Server: "https://api-prod-shanghai-01.example.invalid:6443"},
-		{Entry: catalog.Entry{Name: "上海生产集群-02", Probe: catalog.Probe{Time: now, Status: kube.Available, Outcome: catalog.ProbePassed}},
+		{Entry: model.Entry{Name: "上海生产集群-02", Probe: model.Probe{Time: now, Status: kube.Available, Outcome: model.ProbePassed}},
 			Namespace: "payments", Server: "https://api-prod-shanghai-02.example.invalid:6443"},
 	}
 	for _, lang := range []struct {
@@ -571,10 +571,10 @@ func TestCatalogListHidesAllEmptyVersionField(t *testing.T) {
 func TestCatalogListKeepsVersionAlignmentWhenMixed(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	now := time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
-	rows := []directory.Item{
-		{Entry: catalog.Entry{Name: "with-version", Probe: catalog.Probe{Time: now, Status: kube.Available, Version: "v1.35.0", Outcome: catalog.ProbePassed}},
+	rows := []environment.Item{
+		{Entry: model.Entry{Name: "with-version", Probe: model.Probe{Time: now, Status: kube.Available, Version: "v1.35.0", Outcome: model.ProbePassed}},
 			Namespace: "team", Server: "https://with.invalid:6443"},
-		{Entry: catalog.Entry{Name: "without-version", Probe: catalog.Probe{Time: now, Status: kube.Available, Outcome: catalog.ProbePassed}},
+		{Entry: model.Entry{Name: "without-version", Probe: model.Probe{Time: now, Status: kube.Available, Outcome: model.ProbePassed}},
 			Namespace: "team", Server: "https://without.invalid:6443"},
 	}
 	var wide bytes.Buffer
@@ -613,10 +613,10 @@ func TestCatalogListWidePreservesNameAndAPI(t *testing.T) {
 		server  = "https://api-shanghai-01.example.invalid:6443"
 		version = "v1.32.1"
 	)
-	rows := []directory.Item{{
-		Entry: catalog.Entry{Name: name, Group: "platform", Tags: []string{"core", "prod"},
-			Probe: catalog.Probe{Time: now.Add(-25 * time.Hour), Status: kube.Authentication,
-				Version: version, Outcome: catalog.ProbeFailed}},
+	rows := []environment.Item{{
+		Entry: model.Entry{Name: name, Group: "platform", Tags: []string{"core", "prod"},
+			Probe: model.Probe{Time: now.Add(-25 * time.Hour), Status: kube.Authentication,
+				Version: version, Outcome: model.ProbeFailed}},
 		Namespace: "production", Server: server,
 	}}
 	for _, width := range []int{112, 120} {
@@ -670,10 +670,10 @@ func TestCatalogListWideChineseSampleFitsOneRow(t *testing.T) {
 		{name: "without version", fullAPI: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			rows := []directory.Item{{
-				Entry: catalog.Entry{Name: name, Group: "platform", Tags: []string{"core", "prod"},
-					Probe: catalog.Probe{Time: now.Add(-25 * time.Hour), Status: kube.Authentication,
-						Version: tc.version, Outcome: catalog.ProbeFailed}},
+			rows := []environment.Item{{
+				Entry: model.Entry{Name: name, Group: "platform", Tags: []string{"core", "prod"},
+					Probe: model.Probe{Time: now.Add(-25 * time.Hour), Status: kube.Authentication,
+						Version: tc.version, Outcome: model.ProbeFailed}},
 				Namespace: "production", Server: server,
 			}}
 			var out bytes.Buffer

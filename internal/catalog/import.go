@@ -4,10 +4,12 @@ import (
 	"errors"
 	"slices"
 	"strings"
+
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 // ImportKey 只去掉不影响逐段解析的拼写差异。绝对路径在根目录向上仍是根目录。
-func (s Source) ImportKey() Source {
+func ImportKey(s model.Source) model.Source {
 	switch s.Kind {
 	case "file":
 		s.Locator = sourcePath(s.Locator)
@@ -55,8 +57,8 @@ const (
 
 // ImportCandidate 只包含判断新增、跳过或刷新所需的目录信息，不包含凭据。
 type ImportCandidate struct {
-	Source                  Source
-	ExactSource             Source
+	Source                  model.Source
+	ExactSource             model.Source
 	Context, Digest, Server string
 }
 
@@ -67,12 +69,12 @@ type ImportDecision struct {
 }
 
 // PlanImport 按 ID 顺序处理多条旧记录，保持选择规则独立于查询顺序。
-func PlanImport(items []ImportCandidate, entries []Entry, refresh bool) ([]ImportDecision, error) {
+func PlanImport(items []ImportCandidate, entries []model.Entry, refresh bool) ([]ImportDecision, error) {
 	entries = slices.Clone(entries)
 	for i := range entries {
-		entries[i].Source = entries[i].Source.ImportKey()
+		entries[i].Source = ImportKey(entries[i].Source)
 	}
-	slices.SortFunc(entries, func(a, b Entry) int { return strings.Compare(a.ID, b.ID) })
+	slices.SortFunc(entries, func(a, b model.Entry) int { return strings.Compare(a.ID, b.ID) })
 	result := make([]ImportDecision, len(items))
 	for i, item := range items {
 		decision, err := planEntry(item, entries, refresh)
@@ -96,17 +98,17 @@ func PlanImport(items []ImportCandidate, entries []Entry, refresh bool) ([]Impor
 	return result, nil
 }
 
-func planEntry(item ImportCandidate, entries []Entry, refresh bool) (ImportDecision, error) {
-	item.Source = item.Source.ImportKey()
-	item.ExactSource = item.ExactSource.ImportKey()
+func planEntry(item ImportCandidate, entries []model.Entry, refresh bool) (ImportDecision, error) {
+	item.Source = ImportKey(item.Source)
+	item.ExactSource = ImportKey(item.ExactSource)
 	// 软链轮换后原路径可能与旧规范路径指向同一目录，优先刷新已记录原路径的条目。
-	if item.ExactSource.Kind != "" && item.ExactSource != item.Source && slices.ContainsFunc(entries, func(e Entry) bool {
+	if item.ExactSource.Kind != "" && item.ExactSource != item.Source && slices.ContainsFunc(entries, func(e model.Entry) bool {
 		return e.Source == item.ExactSource && e.Context == item.Context
 	}) {
 		item.Source = item.ExactSource
 	}
 	decision := ImportDecision{Action: ImportAdd, Reason: ImportNew}
-	var matched *Entry
+	var matched *model.Entry
 	for i := range entries {
 		entry := &entries[i]
 		if entry.Source == item.Source && entry.Context == item.Context {

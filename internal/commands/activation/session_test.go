@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -16,7 +16,7 @@ func TestRemovalRechecksSessionCountAndIdentity(t *testing.T) {
 	t.Setenv("TMPDIR", home)
 	r := activation.NewRuntime(home, store, "", "")
 	data := namespaceConfig("https://dev.invalid", "dev")
-	e := catalog.Entry{ID: strings.Repeat("2", 32), Name: "dev", Context: "sample"}
+	e := model.Entry{ID: strings.Repeat("2", 32), Name: "dev", Context: "sample"}
 	e.Digest = storage.Digest(data)
 	applyManaged(t, store, e, data)
 	plan := func() activation.RemovalPlan {
@@ -84,7 +84,7 @@ func TestSwitchViewedRechecksTargetInBothScopes(t *testing.T) {
 	}
 	before := readCopy()
 	data := namespaceConfig("https://other.invalid", "prod")
-	other := catalog.Entry{ID: strings.Repeat("b", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data)}
+	other := model.Entry{ID: strings.Repeat("b", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data)}
 	applyManaged(t, store, other, data)
 	viewed := activation.ViewedTarget(other.ID, other.Name, other.Digest)
 	if _, err := global.PrepareSwitch(viewed); err != nil {

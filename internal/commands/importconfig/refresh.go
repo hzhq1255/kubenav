@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -18,7 +18,7 @@ type RefreshConfig struct {
 
 // RefreshDiff 只用于刷新。共享影响指直接引用受管文件的终端，不含已复制的独立会话。
 type RefreshDiff struct {
-	Source                                      catalog.Source
+	Source                                      model.Source
 	Before, After                               RefreshConfig
 	PathChanged                                 bool
 	GlobalDefault, AffectsShared, ClearsHistory bool
@@ -32,7 +32,7 @@ func refreshConfig(d kube.Details) (RefreshConfig, string) {
 }
 
 type refreshTarget struct {
-	entry      catalog.Entry
+	entry      model.Entry
 	diskDigest string
 	before     RefreshConfig
 	beforePath string
@@ -55,7 +55,7 @@ func (p *importPlan) transaction(fn func(storage.Transaction) error) error {
 	return p.defaults.WithDefaultLock(func() error { return p.store.InTransaction(fn) })
 }
 
-func (p *importPlan) inspectTarget(entry catalog.Entry, config inspectedConfig) error {
+func (p *importPlan) inspectTarget(entry model.Entry, config inspectedConfig) error {
 	if config.err != nil {
 		return config.err
 	}
@@ -73,7 +73,7 @@ func (p *importPlan) inspectTarget(entry catalog.Entry, config inspectedConfig) 
 	return nil
 }
 
-func (t refreshTarget) matches(entry catalog.Entry, config inspectedConfig, global bool) bool {
+func (t refreshTarget) matches(entry model.Entry, config inspectedConfig, global bool) bool {
 	return entry.ID == t.entry.ID && entry.Digest == t.entry.Digest && entry.Context == t.entry.Context &&
 		entry.Source == t.entry.Source && entry.SameMetadata(t.entry) && t.global == global &&
 		config.err == nil && config.digest == t.diskDigest

@@ -1,6 +1,6 @@
 # `internal/commands/activation`
 
-> 核对基准：2026-12-28 / 0.6.0 B1 存储包迁移
+> 核对基准：2026-12-28 / 0.6.0 B2 环境模型与目录
 
 生效环境、全局/会话切换、安全删除和命名空间切换。`use`、`current`、`rm` 和 `ns` 共用这里的环境读取、引用保护和写入锁。
 
@@ -19,8 +19,8 @@
 - **锁顺序固定。** 需要同时持有全局默认锁和库锁时，先取全局默认锁（`~/.kswitch-default.guard`），再在 `storage.InTransaction` 内复核和写入。全局锁保护软链切换；库锁同时完成事务恢复。
 - **刷新按目录项判断默认引用。** `DefaultReferences` 区分指向同一受管目录项的别名和独立硬链接。替换文件后，独立硬链接仍保留旧内容。无法判断时不提交。
 - **不持锁等待用户或网络。** 确认、选择器和集群列表读取在锁外进行；`Switch` 只在已取得目标和候选后进入锁内复核，命名空间列表在库事务外请求。
-- **认领需要完整匹配。** 加载前后核对生效来源指向的受管 ID。只有引用都属于同一条目，且通过 `managed.Reconcile` 校验、context 与实际生效 context 一致时才认领。`Current` 无法认领时仍展示实际生效详情。供探测使用的 `ReadActive` 区分库外来源与认领失败：前者不写历史，后者返回错误。独立副本不认领来源条目。
-- **写前接管。** 读取受管来源时经 `managed.Reconcile` 接受结构有效的外部修改；`PrepareSwitch` 给全局切换返回 `adopted`。
+- **认领需要完整匹配。** 加载前后核对生效来源指向的受管 ID。只有引用都属于同一条目，且通过 `environment.Reconcile` 校验、context 与实际生效 context 一致时才认领。`Current` 无法认领时仍展示实际生效详情。供探测使用的 `ReadActive` 区分库外来源与认领失败：前者不写历史，后者返回错误。独立副本不认领来源条目。
+- **写前接管。** 读取受管来源时经 `environment.Reconcile` 接受结构有效的外部修改；`PrepareSwitch` 给全局切换返回 `adopted`。
 - **全局默认只改软链。** 目标已存在且不是软链时拒绝覆盖；新链接先在同目录创建临时链接，再 `rename` 到目标；已指向同一路径时只做持久化。切换成功后同步 `.kube` 和 HOME 目录项。
 - **删除提交复核。** `PlanRemoval` 生成 `RemovalPreview`（条目、路径、API 地址、当前会话引用）；`Commit` 重新加锁，要求条目名称和摘要未变化、仍未成为全局默认，然后先同步默认入口再删除条目和凭据文件。
 - **会话切换不改全局默认。** `NewRuntime` 绑定进程标记和配置入口。`Open` 创建副本或原地切换；`Attach` 登记进程，`Close` 回收。新建时 `SessionCopy` 携带锁内取得的条目名称和副本实际写入的命名空间，供终端提示，不扩展存储格式。复制时相对证书、密钥、令牌文件和相对可执行路径以受管文件目录为基准。
@@ -83,6 +83,6 @@
 - [架构设计：切换与状态](../../architecture.md#切换与状态)
 - [架构设计：用例与界面](../../architecture.md#用例与界面)
 - [架构设计：命令归属](../../architecture.md#命令归属)
-- [`internal/managed`](managed.md)
+- [`internal/environment`](environment.md)
 - [`internal/storage`](storage.md)
 - [`internal/kube`](kube.md)

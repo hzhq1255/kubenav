@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/rivo/tview"
 )
@@ -54,19 +54,19 @@ func (s *selectorPasteScreen) PollEvent() tcell.Event {
 
 // screen 为 nil 时，tcell 在 macOS 和 Linux 上使用控制终端 /dev/tty，
 // 不接触用于返回会话路径的 stdout；测试可以传入模拟屏幕。
-func (a app) chooseOnScreen(screen tcell.Screen, rows []directory.Item, title string) (directory.Item, error) {
+func (a app) chooseOnScreen(screen tcell.Screen, rows []environment.Item, title string) (environment.Item, error) {
 	useDefaultScreen := screen == nil
 	if useDefaultScreen {
 		var err error
 		screen, err = tcell.NewScreen()
 		if err != nil {
-			return directory.Item{}, errSelectorUnavailable
+			return environment.Item{}, errSelectorUnavailable
 		}
 	}
 	pasteScreen := &selectorPasteScreen{Screen: screen}
 	selector := tview.NewApplication().SetScreen(pasteScreen)
 	if pasteScreen.initErr != nil {
-		return directory.Item{}, errSelectorUnavailable
+		return environment.Item{}, errSelectorUnavailable
 	}
 	if useDefaultScreen {
 		screen.DisableMouse()
@@ -81,7 +81,7 @@ func (a app) chooseOnScreen(screen tcell.Screen, rows []directory.Item, title st
 	search.SetChangedFunc(view.filter)
 	view.filter("")
 
-	var selected directory.Item
+	var selected environment.Item
 	confirmed, started := false, false
 	selector.SetRoot(view, true).SetFocus(search).SetBeforeDrawFunc(func(screen tcell.Screen) bool {
 		view.screen = screen
@@ -150,12 +150,12 @@ func (a app) chooseOnScreen(screen tcell.Screen, rows []directory.Item, title st
 	if err := selector.Run(); err != nil {
 		if !started {
 			// 例如 stdin 是 PTY 但进程没有控制终端；尚未开始接收按键，可以用编号菜单。
-			return directory.Item{}, errSelectorUnavailable
+			return environment.Item{}, errSelectorUnavailable
 		}
-		return directory.Item{}, fmt.Errorf("terminal selection failed: %w", err)
+		return environment.Item{}, fmt.Errorf("terminal selection failed: %w", err)
 	}
 	if !confirmed {
-		return directory.Item{}, errCancelled
+		return environment.Item{}, errCancelled
 	}
 	return selected, nil
 }
@@ -167,7 +167,7 @@ type selectorView struct {
 	screen                        tcell.Screen
 	lang                          language
 	title                         string
-	rows                          []directory.Item
+	rows                          []environment.Item
 	defaultID                     string
 	visible                       []int
 	current, first, pageSize      int
@@ -215,7 +215,7 @@ func (v *selectorView) filter(query string) {
 func selectorWords(query string) []string { return strings.Fields(strings.ToLower(query)) }
 
 // selectorMatches 逐词匹配原始字段，忽略大小写；不会搜索隐藏的 ID。
-func selectorMatches(item directory.Item, words []string) bool {
+func selectorMatches(item environment.Item, words []string) bool {
 	fields := []string{
 		item.Name, item.Group, strings.Join(item.Tags, " "),
 		item.Server, item.Context, item.User, item.Namespace,
@@ -363,14 +363,14 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 type selectorColumn struct {
 	label        string
 	width, share int
-	value        func(directory.Item) string
+	value        func(environment.Item) string
 }
 
-func selectorServer(item directory.Item) string {
+func selectorServer(item environment.Item) string {
 	return kube.ServerOrigin(item.Server)
 }
 
-func selectorStatus(item directory.Item, lang language) string {
+func selectorStatus(item environment.Item, lang language) string {
 	if item.ConfigProblem != nil {
 		return lang.text(kube.Invalid)
 	}
@@ -389,9 +389,9 @@ func (v *selectorView) layout(width int) {
 	}
 	v.layoutWidth = width
 	tr := v.lang.text
-	name := selectorColumn{"Name", 20, 3, func(item directory.Item) string { return item.Name }}
-	context := selectorColumn{"Context", 17, 3, func(item directory.Item) string { return item.Context }}
-	status := selectorColumn{"Status", cellWidth(tr(kube.Invalid)), 0, func(item directory.Item) string {
+	name := selectorColumn{"Name", 20, 3, func(item environment.Item) string { return item.Name }}
+	context := selectorColumn{"Context", 17, 3, func(item environment.Item) string { return item.Context }}
+	status := selectorColumn{"Status", cellWidth(tr(kube.Invalid)), 0, func(item environment.Item) string {
 		return selectorStatus(item, v.lang)
 	}}
 	hasValue := func(column selectorColumn) bool {
@@ -426,10 +426,10 @@ func (v *selectorView) layout(width int) {
 			remaining -= max(col.width, cellWidth(tr(col.label))) + selectorColumnGap
 		}
 		for _, col := range []selectorColumn{
-			{"Namespace", max(13, cellWidth(tr("default (implicit)"))), 2, func(item directory.Item) string { return selectorNamespace(item, v.lang) }},
-			{"User", 14, 2, func(item directory.Item) string { return item.User }},
-			{"Group", 11, 1, func(item directory.Item) string { return item.Group }},
-			{"Tags", 12, 1, func(item directory.Item) string { return strings.Join(item.Tags, ", ") }},
+			{"Namespace", max(13, cellWidth(tr("default (implicit)"))), 2, func(item environment.Item) string { return selectorNamespace(item, v.lang) }},
+			{"User", 14, 2, func(item environment.Item) string { return item.User }},
+			{"Group", 11, 1, func(item environment.Item) string { return item.Group }},
+			{"Tags", 12, 1, func(item environment.Item) string { return strings.Join(item.Tags, ", ") }},
 		} {
 			col.width = max(col.width, cellWidth(tr(col.label)))
 			if cost := col.width + selectorColumnGap; cost <= remaining && hasValue(col) {

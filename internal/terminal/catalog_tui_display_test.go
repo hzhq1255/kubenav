@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -23,7 +23,7 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 	}
 	var changes []storage.Change
 	for i, name := range names {
-		changes = append(changes, storage.Change{Entry: catalog.Entry{
+		changes = append(changes, storage.Change{Entry: model.Entry{
 			ID: fmt.Sprintf("%032x", i+1), Digest: storage.Digest(data), Context: "shared",
 			Name: name, Group: "platform", Tags: []string{"core", "prod"},
 		}, Data: data})
@@ -107,9 +107,9 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 }
 
 func TestCatalogDisplayNamesSwitchNumberingOnCollision(t *testing.T) {
-	var rows []directory.Item
+	var rows []environment.Item
 	for i, suffix := range []string{"A", "A", "B", "B"} {
-		rows = append(rows, directory.Item{Entry: catalog.Entry{
+		rows = append(rows, environment.Item{Entry: model.Entry{
 			ID: fmt.Sprint(i + 1), Name: "abcdefghijklmnop-" + suffix,
 		}})
 	}
@@ -127,15 +127,15 @@ func TestCatalogDisplayNamesSwitchNumberingOnCollision(t *testing.T) {
 
 func TestCatalogDisplayNamesStableAndUnique(t *testing.T) {
 	prefix := "01234567890123456789012345" // 26 格，刚好是宽度 30 加 [1] 后缀后剩余的可见前缀。
-	rows := []directory.Item{
-		{Entry: catalog.Entry{ID: "same-1", Name: "重复条目"}},
-		{Entry: catalog.Entry{ID: "same-2", Name: "重复条目"}},
-		{Entry: catalog.Entry{ID: "long-1", Name: "shared-prefix-very-long-cluster-name-0001"}},
-		{Entry: catalog.Entry{ID: "long-2", Name: "shared-prefix-very-long-cluster-name-0002"}},
-		{Entry: catalog.Entry{ID: "cross-a1", Name: prefix + "A" + strings.Repeat("x", 12)}},
-		{Entry: catalog.Entry{ID: "cross-a2", Name: prefix + "A" + strings.Repeat("x", 12)}},
-		{Entry: catalog.Entry{ID: "cross-b1", Name: prefix + "B" + strings.Repeat("x", 12)}},
-		{Entry: catalog.Entry{ID: "cross-b2", Name: prefix + "B" + strings.Repeat("x", 12)}},
+	rows := []environment.Item{
+		{Entry: model.Entry{ID: "same-1", Name: "重复条目"}},
+		{Entry: model.Entry{ID: "same-2", Name: "重复条目"}},
+		{Entry: model.Entry{ID: "long-1", Name: "shared-prefix-very-long-cluster-name-0001"}},
+		{Entry: model.Entry{ID: "long-2", Name: "shared-prefix-very-long-cluster-name-0002"}},
+		{Entry: model.Entry{ID: "cross-a1", Name: prefix + "A" + strings.Repeat("x", 12)}},
+		{Entry: model.Entry{ID: "cross-a2", Name: prefix + "A" + strings.Repeat("x", 12)}},
+		{Entry: model.Entry{ID: "cross-b1", Name: prefix + "B" + strings.Repeat("x", 12)}},
+		{Entry: model.Entry{ID: "cross-b2", Name: prefix + "B" + strings.Repeat("x", 12)}},
 	}
 	tags := make(map[string]string)
 	for _, width := range []int{30, 24, 20, 12} {

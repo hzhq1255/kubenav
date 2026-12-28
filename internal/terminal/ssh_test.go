@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 func TestSSHBatchParentTermination(t *testing.T) {
@@ -143,7 +143,7 @@ func TestSSHImportAndRefreshShareControl(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	const reads = "master bind config cert key"
-	draft, problems, err := collectImport(ctx, importer, source, catalog.Metadata{Name: "keep"}, importSelection{names: []string{"shared"}})
+	draft, problems, err := collectImport(ctx, importer, source, model.Metadata{Name: "keep"}, importSelection{names: []string{"shared"}})
 	if err != nil || len(problems) != 0 {
 		t.Fatalf("导入失败: %v %v", err, problems)
 	}
@@ -192,17 +192,17 @@ func TestSSHSelectionAndOpenFailureReleaseControl(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	selection := importSelection{choose: func(string, []importconfig.SourceContext) ([]string, error) { return nil, errCancelled }}
-	if _, _, err := collectImport(ctx, importer, source, catalog.Metadata{}, selection); !errors.Is(err, errCancelled) {
+	if _, _, err := collectImport(ctx, importer, source, model.Metadata{}, selection); !errors.Is(err, errCancelled) {
 		t.Fatal("选择取消未传回", err)
 	}
 	checkSSHReads(t, "master bind config")
 	selection = importSelection{names: []string{"missing"}}
-	if _, problems, err := collectImport(ctx, importer, source, catalog.Metadata{}, selection); err != nil || len(problems) != 1 {
+	if _, problems, err := collectImport(ctx, importer, source, model.Metadata{}, selection); err != nil || len(problems) != 1 {
 		t.Fatal("不存在的 context 未拒绝")
 	}
 	checkSSHReads(t, "master bind config")
 	put(t, "config", "invalid")
-	if _, problems, err := collectImport(ctx, importer, source, catalog.Metadata{}, selection); err != nil || len(problems) != 1 {
+	if _, problems, err := collectImport(ctx, importer, source, model.Metadata{}, selection); err != nil || len(problems) != 1 {
 		t.Fatal("主文件解析失败未传回")
 	}
 	checkSSHReads(t, "master bind config")
@@ -352,7 +352,7 @@ func TestTUISSHRestoreFailureStopsAfterCleanup(t *testing.T) {
 	u.screen.QueueUpdate(func() {
 		u.runTask("Import", func() (tuiOutcome, error) {
 			reader := u.backend.importer.WithSSHHandoff(u.authenticateSSH)
-			_, _, err := collectImport(t.Context(), reader, source, catalog.Metadata{}, importSelection{all: true})
+			_, _, err := collectImport(t.Context(), reader, source, model.Metadata{}, importSelection{all: true})
 			return tuiOutcome{}, err
 		})
 	})

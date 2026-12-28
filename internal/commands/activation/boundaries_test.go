@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -36,9 +36,9 @@ func TestManagedContextMismatchCannotBeUsedAsAnEntry(t *testing.T) {
 	}
 	w := activation.New(home, store)
 	data := testConfig(server.URL)
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("a", 32), Name: "managed", Context: "sample", Digest: storage.Digest(data),
-		Probe: catalog.Probe{Status: "historical outcome"},
+		Probe: model.Probe{Status: "historical outcome"},
 	}
 	write := func(contents []byte) {
 		t.Helper()
@@ -56,7 +56,7 @@ func TestManagedContextMismatchCannotBeUsedAsAnEntry(t *testing.T) {
 	entry.Context = "different"
 	write(nil)
 
-	item, err := directory.New(store).Item(entry.ID)
+	item, err := environment.New(store).Item(entry.ID)
 	if err != nil || item.ConfigProblem == nil || item.Probe.Status != entry.Probe.Status {
 		t.Fatalf("受管配置异常和历史探测应分别保留: %+v, %v", item, err)
 	}
@@ -86,12 +86,12 @@ func TestRefreshPlanStaysBoundToSelectedID(t *testing.T) {
 	if err := os.WriteFile(source, testConfig("https://source.example.invalid"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	add := func(digit string) catalog.Entry {
+	add := func(digit string) model.Entry {
 		t.Helper()
 		data := testConfig("https://stored.example.invalid")
-		entry := catalog.Entry{
+		entry := model.Entry{
 			ID: strings.Repeat(digit, 32), Name: digit, Context: "sample", Digest: storage.Digest(data),
-			Source: catalog.Source{Kind: string(importconfig.LocalFile), Locator: source},
+			Source: model.Source{Kind: string(importconfig.LocalFile), Locator: source},
 		}
 		if err := store.With(func(tx *storage.Session) error {
 			return tx.Apply([]storage.Change{{Entry: entry, Data: data}})
@@ -116,7 +116,7 @@ func TestRefreshPlanStaysBoundToSelectedID(t *testing.T) {
 	if count, err := plan.Commit(); count != 0 || err == nil {
 		t.Fatalf("删除后的刷新应拒绝提交: count=%d, err=%v", count, err)
 	}
-	entries, err := directory.New(store).Entries()
+	entries, err := environment.New(store).Entries()
 	if err != nil || len(entries) != 1 || entries[0].ID == selected.ID || entries[0].Digest != selected.Digest {
 		t.Fatalf("陈旧刷新改变了同来源条目: %v, %v", entries, err)
 	}
@@ -132,9 +132,9 @@ func TestCancelledProbeLeavesHistoryUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := testConfig("https://source.example.invalid")
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("a", 32), Name: "managed", Context: "sample", Digest: storage.Digest(data),
-		Probe: catalog.Probe{Status: "historic"},
+		Probe: model.Probe{Status: "historic"},
 	}
 	if err := store.With(func(tx *storage.Session) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: data}})
@@ -147,7 +147,7 @@ func TestCancelledProbeLeavesHistoryUntouched(t *testing.T) {
 	if _, err := probe.New(store, w).ProbeEntry(ctx, entry.ID, time.Second); !errors.Is(err, context.Canceled) {
 		t.Fatalf("probe err=%v, want context.Canceled", err)
 	}
-	item, err := directory.New(store).Item(entry.ID)
+	item, err := environment.New(store).Item(entry.ID)
 	if err != nil || item.Probe != entry.Probe {
 		t.Fatalf("取消探测改写了历史: %+v, %v", item.Probe, err)
 	}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/localfs"
 	"github.com/hzhq1255/kubenav/internal/storage"
@@ -87,7 +87,7 @@ func (r repairer) PlanRepair(ctx context.Context, id, path string) (RepairPlan, 
 		return nil, err
 	}
 	// 解析时已拒绝重复名称；只展开原 context 的引用，不回退到 current-context。
-	items, problems := opened.prepare(ctx, []string{entry.Context}, catalog.Metadata{})
+	items, problems := opened.prepare(ctx, []string{entry.Context}, model.Metadata{})
 	if err := opened.Close(); err != nil {
 		return nil, err
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/rivo/tview"
@@ -100,7 +101,7 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 	invoke(t, "", "use", initial.ID)
 	invoke(t, "", "ns", "local-only")
 	before := entries(t, env.store)[0]
-	before.Probe = catalog.Probe{Status: kube.Available, Version: "v1.35.0"}
+	before.Probe = model.Probe{Status: kube.Available, Version: "v1.35.0"}
 	if err := env.store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: before}})
 	}); err != nil {
@@ -162,7 +163,7 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 			}
 		} else {
 			details, err := kube.InspectManaged(data, after.Context)
-			if err != nil || !details.NamespaceImplicit || after.Digest != initial.Digest || after.Probe != (catalog.Probe{}) {
+			if err != nil || !details.NamespaceImplicit || after.Digest != initial.Digest || after.Probe != (model.Probe{}) {
 				t.Fatal("确认后未恢复为来源的隐式命名空间，或未清除探测历史")
 			}
 		}
@@ -214,10 +215,10 @@ func TestTUIRefreshPreviewResponsive(t *testing.T) {
 	path := "/配置/" + strings.Repeat("测试e\u0301", 20) + "/config.yaml"
 	source := importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: "/unused-request-path"}
 	item := importconfig.ImportItem{
-		Metadata: catalog.Metadata{Name: "研发 [red]"}, Context: "核心上下文", ExistingID: strings.Repeat("b", 32),
+		Metadata: model.Metadata{Name: "研发 [red]"}, Context: "核心上下文", ExistingID: strings.Repeat("b", 32),
 		Action: catalog.ImportRefresh,
 		Refresh: importconfig.RefreshDiff{
-			Source:        catalog.Source{Kind: string(importconfig.LocalFile), Locator: path},
+			Source:        model.Source{Kind: string(importconfig.LocalFile), Locator: path},
 			After:         importconfig.RefreshConfig{Server: "https://新配置.invalid", Namespace: "default", NamespaceImplicit: true},
 			AffectsShared: true, ClearsHistory: true, PathChanged: true,
 		},

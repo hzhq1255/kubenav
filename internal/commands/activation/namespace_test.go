@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -75,11 +75,11 @@ func TestNamespaceSelectionRejectsChangedContent(t *testing.T) {
 func TestNamespaceSwitchPersistsIntoManagedEntry(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "")
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("a", 32), Name: "prod", Group: "grp", Description: "desc",
 		Tags: []string{"prod"}, Context: "sample", Digest: storage.Digest(data),
-		Source: catalog.Source{Kind: "local-file", Locator: "/sources/sample.yaml"},
-		Probe:  catalog.Probe{Status: kube.Available, Version: "v1.33.7"},
+		Source: model.Source{Kind: "local-file", Locator: "/sources/sample.yaml"},
+		Probe:  model.Probe{Status: kube.Available, Version: "v1.33.7"},
 	}
 	applyManaged(t, store, entry, data)
 	environment := activation.New(home, store)
@@ -145,9 +145,9 @@ func TestNamespaceSwitchRejectsUnmanagedConfig(t *testing.T) {
 func TestConcurrentDefaultSwitch(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "")
-	entries := []catalog.Entry{}
+	entries := []model.Entry{}
 	for _, name := range []string{"a", "b"} {
-		entry := catalog.Entry{ID: strings.Repeat(name, 32), Name: name, Context: "sample", Digest: storage.Digest(data)}
+		entry := model.Entry{ID: strings.Repeat(name, 32), Name: name, Context: "sample", Digest: storage.Digest(data)}
 		applyManaged(t, store, entry, data)
 		entries = append(entries, entry)
 	}
@@ -181,7 +181,7 @@ func TestConcurrentDefaultSwitch(t *testing.T) {
 func TestNamespaceSwitchRejectsInvalidName(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "")
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("b", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
@@ -201,7 +201,7 @@ func TestNamespaceSwitchRejectsInvalidName(t *testing.T) {
 func TestNamespaceSwitchAdoptsRacingExternalEdit(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "")
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("c", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
@@ -238,7 +238,7 @@ func TestNamespaceSwitchAdoptsRacingExternalEdit(t *testing.T) {
 func TestNamespaceAdoptsChangedManagedConfig(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "team-a")
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("9", 32), Name: "alpha", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
@@ -310,14 +310,14 @@ func TestNamespaceCandidatesOnlineExactServerList(t *testing.T) {
 		{"d", "ns-a"}, {"e", "ns-b"},
 	} {
 		data := namespaceConfig(fmt.Sprintf("https://entries-%d.example.invalid", i), spec.namespace)
-		entry := catalog.Entry{
+		entry := model.Entry{
 			ID: strings.Repeat(spec.id, 32), Name: spec.id, Context: "sample", Digest: storage.Digest(data),
 		}
 		applyManaged(t, store, entry, data)
 	}
 	// 当前命名空间不在服务端列表中，也不得补在候选前面。
 	data := namespaceConfig(server.URL, "team-a")
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("a", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
@@ -352,7 +352,7 @@ func TestNamespaceCandidatesOfflineUnion(t *testing.T) {
 		{"d", "ns-a"}, {"e", "ns-b"}, {"f", "ns-b"},
 	} {
 		data := namespaceConfig(fmt.Sprintf("https://entries-%d.example.invalid", i), spec.namespace)
-		entry := catalog.Entry{
+		entry := model.Entry{
 			ID: strings.Repeat(spec.id, 32), Name: spec.id, Context: "sample", Digest: storage.Digest(data),
 		}
 		applyManaged(t, store, entry, data)
@@ -364,7 +364,7 @@ func TestNamespaceCandidatesOfflineUnion(t *testing.T) {
 	address := listener.Addr().String()
 	listener.Close()
 	data := namespaceConfig("http://"+address, "live-ns")
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("a", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
@@ -401,14 +401,14 @@ func TestNamespaceLocalCandidatesOfflineUnion(t *testing.T) {
 		{"d", "ns-a"}, {"e", "ns-b"}, {"f", "ns-b"},
 	} {
 		data := namespaceConfig(fmt.Sprintf("https://entries-%d.example.invalid", i), spec.namespace)
-		entry := catalog.Entry{
+		entry := model.Entry{
 			ID: strings.Repeat(spec.id, 32), Name: spec.id, Context: "sample", Digest: storage.Digest(data),
 		}
 		applyManaged(t, store, entry, data)
 	}
 	// 当前命名空间的服务器不可达，但本地候选不得尝试访问集群。
 	data := namespaceConfig(server.URL, "live-ns")
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("a", 32), Name: "prod", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
@@ -620,7 +620,7 @@ func (s *countingStore) InTransaction(fn func(storage.Transaction) error) error 
 func managedNamespaceFixture(t *testing.T, data []byte, id string) (string, storage.Store) {
 	t.Helper()
 	home, store := namespaceFixture(t)
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat(id, 32), Name: "prod", Context: "sample", Digest: storage.Digest(data),
 	}
 	applyManaged(t, store, entry, data)
@@ -655,7 +655,7 @@ func namespaceFixture(t *testing.T) (string, storage.Store) {
 	return home, store
 }
 
-func applyManaged(t *testing.T, store storage.Store, entry catalog.Entry, data []byte) {
+func applyManaged(t *testing.T, store storage.Store, entry model.Entry, data []byte) {
 	t.Helper()
 	if err := store.With(func(tx *storage.Session) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: data}})
@@ -664,9 +664,9 @@ func applyManaged(t *testing.T, store storage.Store, entry catalog.Entry, data [
 	}
 }
 
-func readManaged(t *testing.T, store storage.Store, id string) (catalog.Entry, []byte) {
+func readManaged(t *testing.T, store storage.Store, id string) (model.Entry, []byte) {
 	t.Helper()
-	var entry catalog.Entry
+	var entry model.Entry
 	var data []byte
 	err := store.With(func(tx *storage.Session) error {
 		entries, err := tx.List()
@@ -730,8 +730,8 @@ func TestRemoveAdoptsExternalEdit(t *testing.T) {
 	home, store := namespaceFixture(t)
 	alphaData := namespaceConfig("https://a.example.invalid", "default")
 	betaData := namespaceConfig("https://b.example.invalid", "ns-b")
-	alpha := catalog.Entry{ID: strings.Repeat("8", 32), Name: "alpha", Context: "sample", Digest: storage.Digest(alphaData)}
-	beta := catalog.Entry{ID: strings.Repeat("7", 32), Name: "beta", Context: "sample", Digest: storage.Digest(betaData)}
+	alpha := model.Entry{ID: strings.Repeat("8", 32), Name: "alpha", Context: "sample", Digest: storage.Digest(alphaData)}
+	beta := model.Entry{ID: strings.Repeat("7", 32), Name: "beta", Context: "sample", Digest: storage.Digest(betaData)}
 	applyManaged(t, store, alpha, alphaData)
 	applyManaged(t, store, beta, betaData)
 	environment := activation.New(home, store)
@@ -770,7 +770,7 @@ func TestRemoveAdoptsExternalEdit(t *testing.T) {
 func TestPrepareSwitchAdoptsExternalEdit(t *testing.T) {
 	home, store := namespaceFixture(t)
 	data := namespaceConfig("https://cluster.example.invalid", "default")
-	entry := catalog.Entry{ID: strings.Repeat("6", 32), Name: "alpha", Context: "sample", Digest: storage.Digest(data)}
+	entry := model.Entry{ID: strings.Repeat("6", 32), Name: "alpha", Context: "sample", Digest: storage.Digest(data)}
 	applyManaged(t, store, entry, data)
 	edited := namespaceConfig("https://cluster.example.invalid", "team-a")
 	if err := os.WriteFile(store.Path(entry.ID), edited, 0600); err != nil {

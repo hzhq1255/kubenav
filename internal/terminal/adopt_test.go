@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -26,7 +26,7 @@ contexts:
 - name: ctx-a
   context: {cluster: c, user: u, namespace: default}
 `)
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("e", 32), Name: "alpha", Context: "ctx-a",
 		Digest: storage.Digest(contents),
 	}
@@ -75,7 +75,7 @@ contexts:
 - name: ctx-a
   context: {cluster: c, user: u, namespace: default}
 `)
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("f", 32), Name: "alpha", Context: "ctx-a",
 		Digest: storage.Digest(contents),
 	}

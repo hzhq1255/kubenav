@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 // LookupEntries 仅供 path 使用；不创建锁文件、不迁移、不恢复中断写入。
-func (s Store) LookupEntries() ([]catalog.Entry, error) {
+func (s Store) LookupEntries() ([]model.Entry, error) {
 	lock, err := os.OpenFile(s.Root+".lock", syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err

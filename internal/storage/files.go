@@ -7,16 +7,16 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 // ReadCurrent 读取条目的当前文件，不校验目录摘要。接管和修复须单独校验内容。
-func (tx *Session) ReadCurrent(e catalog.Entry) ([]byte, error) {
+func (tx *Session) ReadCurrent(e model.Entry) ([]byte, error) {
 	if tx.err != nil {
 		return nil, tx.err
 	}
 	path := tx.store.Path(e.ID)
-	if path == "" || !catalog.ValidID(e.ID) {
+	if path == "" || !model.ValidID(e.ID) {
 		return nil, errors.New("invalid entry ID")
 	}
 	if tx.db == nil {
@@ -25,12 +25,12 @@ func (tx *Session) ReadCurrent(e catalog.Entry) ([]byte, error) {
 	return readPrivateConfig(path)
 }
 
-func (tx *Session) Read(e catalog.Entry) ([]byte, error) {
+func (tx *Session) Read(e model.Entry) ([]byte, error) {
 	if tx.err != nil {
 		return nil, tx.err
 	}
 	path := tx.store.Path(e.ID)
-	if path == "" || !catalog.ValidDigest(e.Digest) {
+	if path == "" || !model.ValidDigest(e.Digest) {
 		return nil, errors.New("invalid entry ID or digest")
 	}
 	if tx.db == nil {

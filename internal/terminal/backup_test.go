@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/backup"
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -26,7 +26,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		all[0].Probe = catalog.Probe{Time: time.Date(2026, 11, 26, 1, 2, 3, 0, time.UTC), Status: "available", Version: "v1.32.0"}
+		all[0].Probe = model.Probe{Time: time.Date(2026, 11, 26, 1, 2, 3, 0, time.UTC), Status: "available", Version: "v1.32.0"}
 		return tx.Apply([]storage.Change{{Entry: all[0]}})
 	}); err != nil {
 		t.Fatal(err)

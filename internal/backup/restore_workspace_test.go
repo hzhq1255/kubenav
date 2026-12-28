@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/backup"
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -71,7 +71,7 @@ func TestRestorePreservesPreferencesCreatedDuringConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	config := []byte("apiVersion: v1\nkind: Config\ncurrent-context: demo\nclusters:\n- name: demo\n  cluster: {server: https://demo.invalid}\ncontexts:\n- name: demo\n  context: {cluster: demo}\n")
-	entry := catalog.Entry{ID: strings.Repeat("a", 32), Name: "demo", Context: "demo", Digest: storage.Digest(config)}
+	entry := model.Entry{ID: strings.Repeat("a", 32), Name: "demo", Context: "demo", Digest: storage.Digest(config)}
 	if err := source.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: config}})
 	}); err != nil {

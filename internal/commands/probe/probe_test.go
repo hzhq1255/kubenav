@@ -10,12 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"k8s.io/client-go/tools/clientcmd/api"
-
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/managed"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"k8s.io/client-go/tools/clientcmd/api"
 )
 
 type staticProber struct {
@@ -65,18 +64,18 @@ contexts:
   context: {cluster: c, user: u, namespace: default}
 `
 
-func probeFixture(t *testing.T) (storage.Store, catalog.Entry) {
+func probeFixture(t *testing.T) (storage.Store, model.Entry) {
 	t.Helper()
 	return probeFixtureWithConfig(t, contents)
 }
 
-func probeFixtureWithConfig(t *testing.T, data string) (storage.Store, catalog.Entry) {
+func probeFixtureWithConfig(t *testing.T, data string) (storage.Store, model.Entry) {
 	t.Helper()
 	store, err := storage.New(filepath.Join(t.TempDir(), "library"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("b", 32), Name: "alpha", Context: "ctx-a",
 		Digest: storage.Digest([]byte(data)),
 	}
@@ -88,12 +87,12 @@ func probeFixtureWithConfig(t *testing.T, data string) (storage.Store, catalog.E
 	return store, entry
 }
 
-func readEntry(t *testing.T, store storage.Store, id string) catalog.Entry {
+func readEntry(t *testing.T, store storage.Store, id string) model.Entry {
 	t.Helper()
-	var entry catalog.Entry
+	var entry model.Entry
 	if err := store.InTransaction(func(tx storage.Transaction) error {
 		var err error
-		entry, err = managed.Find(tx, id)
+		entry, err = environment.Find(tx, id)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -123,7 +122,7 @@ func TestProbeCancellationAtCompletion(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			external := strings.HasPrefix(tc.name, "external")
-			reader := activeFunc(func(_ context.Context, env string) (kube.Active, *catalog.Entry, error) {
+			reader := activeFunc(func(_ context.Context, env string) (kube.Active, *model.Entry, error) {
 				active, err := kube.NewEffectiveLoader().Current("", env)
 				if external {
 					return active, nil, err
@@ -173,7 +172,7 @@ func TestProbeAdoptsExternalEdit(t *testing.T) {
 		t.Fatalf("probe = %+v, %v; want available", result, err)
 	}
 	saved := readEntry(t, store, entry.ID)
-	if saved.Digest != storage.Digest([]byte(edited)) || saved.Probe.Status != kube.Available || saved.Probe.Outcome != catalog.ProbePassed {
+	if saved.Digest != storage.Digest([]byte(edited)) || saved.Probe.Status != kube.Available || saved.Probe.Outcome != model.ProbePassed {
 		t.Fatalf("probe 接管/保存失败: digest=%s probe=%+v", saved.Digest, saved.Probe)
 	}
 }
@@ -186,7 +185,7 @@ func TestProbeSavesAuthenticationFailureWithAvailableService(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := readEntry(t, store, entry.ID).Probe
-	if got.Time.IsZero() || got.Status != kube.Available || got.Version != result.Version || got.Outcome != catalog.ProbeFailed {
+	if got.Time.IsZero() || got.Status != kube.Available || got.Version != result.Version || got.Outcome != model.ProbeFailed {
 		t.Fatalf("saved probe = %+v", got)
 	}
 }
@@ -219,7 +218,7 @@ type cancelOnRead struct {
 	cancel context.CancelFunc
 }
 
-func (tx cancelOnRead) Read(entry catalog.Entry) ([]byte, error) {
+func (tx cancelOnRead) Read(entry model.Entry) ([]byte, error) {
 	data, err := tx.Transaction.Read(entry)
 	tx.cancel()
 	return data, err

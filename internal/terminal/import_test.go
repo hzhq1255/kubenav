@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -63,9 +63,9 @@ func put(t *testing.T, path, data string) {
 	}
 }
 
-func entries(t *testing.T, store storage.Store) []catalog.Entry {
+func entries(t *testing.T, store storage.Store) []model.Entry {
 	t.Helper()
-	var result []catalog.Entry
+	var result []model.Entry
 	if err := store.With(func(tx *storage.Session) error {
 		var err error
 		result, err = tx.List()
@@ -130,7 +130,7 @@ func TestImportPreviewDuplicatesRefreshAndLegacy(t *testing.T) {
 	}
 	// 上下文按字母顺序展示；用原始上下文名定位已入库的 shared。
 	original := entries(t, env.store)
-	idx := slices.IndexFunc(original, func(entry catalog.Entry) bool { return entry.Context == "shared" })
+	idx := slices.IndexFunc(original, func(entry model.Entry) bool { return entry.Context == "shared" })
 	if len(original) != 2 || idx < 0 {
 		t.Fatalf("expected two independent contexts; got %d", len(original))
 	}
@@ -179,7 +179,7 @@ func TestImportPreviewDuplicatesRefreshAndLegacy(t *testing.T) {
 	}
 	invoke(t, "y\n", "import", "--refresh", "--no-edit", "--name", "not applied", path)
 	all := entries(t, env.store)
-	idx = slices.IndexFunc(all, func(entry catalog.Entry) bool { return entry.ID == old.ID })
+	idx = slices.IndexFunc(all, func(entry model.Entry) bool { return entry.ID == old.ID })
 	if len(all) != 3 || idx < 0 {
 		t.Fatal("refresh created or removed an entry")
 	}

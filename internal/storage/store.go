@@ -13,12 +13,12 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	_ "modernc.org/sqlite"
 )
 
 type Change struct {
-	Entry  catalog.Entry
+	Entry  model.Entry
 	Data   []byte
 	Delete bool
 	// Adopt 只更新目录记录中的摘要，用于接管磁盘上的当前配置；不重写文件。
@@ -32,7 +32,7 @@ type refreshPrecondition struct {
 
 // NewRefreshChange 用于已校验当前受管配置的刷新。目录和磁盘的旧摘要分别复核，
 // 使合法的外部修改和来源刷新只需一次提交，失败时保留原有差异。
-func NewRefreshChange(current catalog.Entry, diskDigest string, data []byte) Change {
+func NewRefreshChange(current model.Entry, diskDigest string, data []byte) Change {
 	prior := &refreshPrecondition{id: current.ID, catalogDigest: current.Digest, diskDigest: diskDigest}
 	current.ReplaceConfig(Digest(data))
 	return Change{Entry: current, Data: data, refresh: prior}
@@ -90,7 +90,7 @@ func New(root string) (Store, error) {
 }
 
 func (s Store) Path(id string) string {
-	if !catalog.ValidID(id) {
+	if !model.ValidID(id) {
 		return ""
 	}
 	return filepath.Join(s.Root, configDir, id+configSuffix)

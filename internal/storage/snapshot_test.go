@@ -7,18 +7,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 func TestProbeOutcomeStorage(t *testing.T) {
 	s := storeFor(t, filepath.Join(t.TempDir(), "library"))
 	c := fixedChange("1", "synthetic")
-	c.Entry.Probe = catalog.Probe{Time: time.Unix(1000, 0).UTC(), Status: "ok", Version: "v1"}
+	c.Entry.Probe = model.Probe{Time: time.Unix(1000, 0).UTC(), Status: "ok", Version: "v1"}
 	mustApply(t, s, c)
 	for _, test := range []struct {
-		outcome catalog.ProbeOutcome
+		outcome model.ProbeOutcome
 		value   any
-	}{{catalog.ProbeUnknown, nil}, {catalog.ProbeFailed, int64(0)}, {catalog.ProbePassed, int64(1)}, {catalog.ProbeUnknown, nil}} {
+	}{{model.ProbeUnknown, nil}, {model.ProbeFailed, int64(0)}, {model.ProbePassed, int64(1)}, {model.ProbeUnknown, nil}} {
 		c.Entry.Probe.Outcome = test.outcome
 		mustApply(t, s, Change{Entry: c.Entry})
 		requireOK(t, s.With(func(tx *Session) error {
@@ -48,8 +48,8 @@ func TestSnapshotFormatsAndRestore(t *testing.T) {
 	root := t.TempDir()
 	s := storeFor(t, filepath.Join(root, "library"))
 	items := []Change{fixedChange("1", "one"), fixedChange("2", "two"), fixedChange("3", "three")}
-	for i, outcome := range []catalog.ProbeOutcome{catalog.ProbeUnknown, catalog.ProbeFailed, catalog.ProbePassed} {
-		items[i].Entry.Probe = catalog.Probe{Time: time.Unix(1000, 0).UTC(), Status: "ok", Version: "v1", Outcome: outcome}
+	for i, outcome := range []model.ProbeOutcome{model.ProbeUnknown, model.ProbeFailed, model.ProbePassed} {
+		items[i].Entry.Probe = model.Probe{Time: time.Unix(1000, 0).UTC(), Status: "ok", Version: "v1", Outcome: outcome}
 	}
 	mustApply(t, s, items...)
 	for _, format := range []SnapshotFormat{SnapshotLegacy, 0, 99} {
@@ -64,7 +64,7 @@ func TestSnapshotFormatsAndRestore(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			if test.format == SnapshotLegacy {
 				for i := range items {
-					items[i].Entry.Probe.Outcome = catalog.ProbeUnknown
+					items[i].Entry.Probe.Outcome = model.ProbeUnknown
 					mustApply(t, s, Change{Entry: items[i].Entry})
 				}
 			}

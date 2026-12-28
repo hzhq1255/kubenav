@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 func (tx *Session) Snapshot(path string, format SnapshotFormat) error {
@@ -16,7 +16,7 @@ func (tx *Session) Snapshot(path string, format SnapshotFormat) error {
 	return snapshotEntries(path, entries, format)
 }
 
-func snapshotEntries(path string, entries []catalog.Entry, format SnapshotFormat) error {
+func snapshotEntries(path string, entries []model.Entry, format SnapshotFormat) error {
 	layout, err := format.layout()
 	if err != nil {
 		return err
@@ -50,7 +50,7 @@ func snapshotEntries(path string, entries []catalog.Entry, format SnapshotFormat
 	return nil
 }
 
-func ReadSnapshot(path string, format SnapshotFormat) ([]catalog.Entry, error) {
+func ReadSnapshot(path string, format SnapshotFormat) ([]model.Entry, error) {
 	layout, err := format.layout()
 	if err != nil {
 		return nil, err

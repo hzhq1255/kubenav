@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"sigs.k8s.io/yaml"
 )
@@ -150,15 +150,15 @@ func TestListMachineOutputEmptyAndInvalid(t *testing.T) {
 
 func TestCatalogMachineProbeTimeAndProblem(t *testing.T) {
 	at := time.Date(2026, 12, 15, 7, 20, 0, 123000000, time.UTC)
-	item := directory.Item{
-		Entry: catalog.Entry{
+	item := environment.Item{
+		Entry: model.Entry{
 			ID: "0123456789abcdef0123456789abcdef", Name: "prod", Context: "prod",
-			Probe: catalog.Probe{Time: at, Status: kube.Available, Version: "v1.35.0"},
+			Probe: model.Probe{Time: at, Status: kube.Available, Version: "v1.35.0"},
 		},
 		ConfigProblem: fmt.Errorf("broken reference"),
 	}
 	var out bytes.Buffer
-	if err := writeCatalogMachine(&out, []directory.Item{item}, "", func(string) string { return "/tmp/config.yaml" }, catalogOutputJSON); err != nil {
+	if err := writeCatalogMachine(&out, []environment.Item{item}, "", func(string) string { return "/tmp/config.yaml" }, catalogOutputJSON); err != nil {
 		t.Fatal(err)
 	}
 	var got []catalogMachineEntry

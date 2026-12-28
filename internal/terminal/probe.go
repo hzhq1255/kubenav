@@ -9,8 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/spf13/cobra"
 )
@@ -50,20 +51,20 @@ func (a app) newProbeCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return a.probeEntries(ctx, []catalog.Entry{item.Entry}, *timeout, format)
+			return a.probeEntries(ctx, []model.Entry{item.Entry}, *timeout, format)
 		}
 		targets, err := a.directory.Entries()
 		if err != nil {
 			return errProbeTargets
 		}
 		if !*all {
-			id, err := catalog.ExactID(targets, args[0])
+			id, err := environment.ExactID(targets, args[0])
 			if err != nil {
 				return err
 			}
 			for _, entry := range targets {
 				if entry.ID == id {
-					targets = []catalog.Entry{entry}
+					targets = []model.Entry{entry}
 					break
 				}
 			}
@@ -76,7 +77,7 @@ func (a app) newProbeCommand() *cobra.Command {
 	return cmd
 }
 
-func (a app) probeEntries(ctx context.Context, targets []catalog.Entry, timeout time.Duration, format catalogOutputFormat) error {
+func (a app) probeEntries(ctx context.Context, targets []model.Entry, timeout time.Duration, format catalogOutputFormat) error {
 	rows, err := a.collectProbes(ctx, targets, timeout)
 	if len(rows) == 0 {
 		return err
@@ -101,7 +102,7 @@ func (a app) newProbeRow(name, id string, result kube.Result, err error) probeRo
 	return probeRow{name: name, id: id, result: result, err: err}
 }
 
-func (a app) collectProbes(ctx context.Context, targets []catalog.Entry, timeout time.Duration) ([]probeRow, error) {
+func (a app) collectProbes(ctx context.Context, targets []model.Entry, timeout time.Duration) ([]probeRow, error) {
 	rows := make([]probeRow, 0, len(targets))
 	for _, item := range targets {
 		if err := ctx.Err(); err != nil {

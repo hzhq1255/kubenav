@@ -81,11 +81,20 @@ class QualityTests(unittest.TestCase):
     def test_dependency_gate(self):
         prefix = boundaries.INTERNAL
         for pkg, dep, status in [
-            ("commands/directory", prefix + "storage", 0),
-            ("commands/directory", prefix + "commands/activation", 1),
+            ("environment", prefix + "storage", 0),
+            ("environment", prefix + "commands/activation", 1),
+            ("commands/activation", prefix + "commands/probe", 1),
+            ("environment/model", "strings", 0),
+            ("environment/model", "example.com/lib", 1),
+            ("environment/model", prefix + "storage", 1),
+            ("catalog", prefix + "environment/model", 0),
+            ("catalog", prefix + "environment", 1),
+            ("storage", prefix + "environment/model", 0),
+            ("storage", prefix + "environment", 1),
+            ("storage", prefix + "catalog", 1),
             ("storage", "database/sql", 0),
             ("storage", "modernc.org/sqlite", 0),
-            ("storage", prefix + "commands/directory", 1),
+            ("storage", prefix + "commands/activation", 1),
             ("storage", prefix + "terminal", 1),
             ("commands/probe", "database/sql", 1),
             ("terminal", "modernc.org/sqlite", 1),

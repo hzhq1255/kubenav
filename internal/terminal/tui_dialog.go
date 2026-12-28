@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/rivo/tview"
 )
 
@@ -499,7 +499,7 @@ func (u *terminalUI) contextDialog(source string, options []importconfig.SourceC
 	})
 }
 
-func (u *terminalUI) metadataDialog(context string, original catalog.Metadata, values suggestions, done func(catalog.Metadata, error)) {
+func (u *terminalUI) metadataDialog(context string, original model.Metadata, values suggestions, done func(model.Metadata, error)) {
 	l := u.backend.lang
 	names := []string{"Name", "Group", "Tags (comma-separated)", "Description"}
 	var fields []*tview.InputField
@@ -539,7 +539,7 @@ func (u *terminalUI) metadataDialog(context string, original catalog.Metadata, v
 		done(original, errCancelled)
 	}
 	save := func() {
-		meta := catalog.Metadata{
+		meta := model.Metadata{
 			Name: strings.TrimSpace(fields[0].GetText()), Group: strings.TrimSpace(fields[1].GetText()),
 			Tags: parseTags(fields[2].GetText()), Description: strings.TrimSpace(fields[3].GetText()),
 		}
@@ -668,8 +668,8 @@ func (u *terminalUI) confirm(title string, doc tuiDocument, question, action, ri
 	return err
 }
 
-func (u *terminalUI) editMetadata(context string, metadata *catalog.Metadata, values suggestions) error {
-	edited, err := interact(u, func(done func(catalog.Metadata, error)) {
+func (u *terminalUI) editMetadata(context string, metadata *model.Metadata, values suggestions) error {
+	edited, err := interact(u, func(done func(model.Metadata, error)) {
 		// 读取已结束；等待用户编辑时保留任务互斥，只清除进度提示。
 		u.setBusy("")
 		u.metadataDialog(context, *metadata, values, done)

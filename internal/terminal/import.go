@@ -11,6 +11,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/spf13/cobra"
 )
 
@@ -24,7 +25,7 @@ func (n *names) Set(value string) error {
 
 type importRequest struct {
 	source      importconfig.ImportSource
-	metadata    catalog.Metadata
+	metadata    model.Metadata
 	contexts    names
 	all, noEdit bool
 	refresh     bool
@@ -126,7 +127,7 @@ type importSourceLister interface {
 	ImportSources(importconfig.ImportSource) ([]importconfig.Source, error)
 }
 
-func collectImport(ctx context.Context, importer importSourceLister, input importconfig.ImportSource, metadata catalog.Metadata, selection importSelection) (importconfig.ImportDraft, []importconfig.ImportProblem, error) {
+func collectImport(ctx context.Context, importer importSourceLister, input importconfig.ImportSource, metadata model.Metadata, selection importSelection) (importconfig.ImportDraft, []importconfig.ImportProblem, error) {
 	draft := importconfig.NewImportDraft()
 	sources, err := importer.ImportSources(input)
 	if err != nil {
@@ -157,7 +158,7 @@ func collectImport(ctx context.Context, importer importSourceLister, input impor
 	return draft, problems, ctx.Err()
 }
 
-func (selection importSelection) add(ctx context.Context, draft importconfig.ImportDraft, opened importconfig.OpenSource, label string, metadata catalog.Metadata) (problems []importconfig.ImportProblem, err error) {
+func (selection importSelection) add(ctx context.Context, draft importconfig.ImportDraft, opened importconfig.OpenSource, label string, metadata model.Metadata) (problems []importconfig.ImportProblem, err error) {
 	defer func() {
 		if closeErr := opened.Close(); closeErr != nil {
 			err = closeErr
@@ -186,7 +187,7 @@ func (selection importSelection) add(ctx context.Context, draft importconfig.Imp
 	return draft.Add(ctx, opened, contexts, metadata), nil
 }
 
-func editImport(plan importconfig.ImportPlan, existing []catalog.Metadata, edit func(string, *catalog.Metadata, suggestions) error) error {
+func editImport(plan importconfig.ImportPlan, existing []model.Metadata, edit func(string, *model.Metadata, suggestions) error) error {
 	var values suggestions
 	for _, metadata := range existing {
 		values.add(metadata)

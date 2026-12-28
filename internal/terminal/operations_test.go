@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -103,7 +103,7 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	t.Setenv("KUBECONFIG", outside)
 	invoke(t, "", "probe")
 	next := entries(t, env.store)
-	if len(previous) != len(next) || !slices.EqualFunc(previous, next, func(a, b catalog.Entry) bool { return a.ID == b.ID && a.Probe == b.Probe }) {
+	if len(previous) != len(next) || !slices.EqualFunc(previous, next, func(a, b model.Entry) bool { return a.ID == b.ID && a.Probe == b.Probe }) {
 		t.Fatal("probe of a library-external config modified the directory")
 	}
 }
@@ -117,7 +117,7 @@ func TestCurrentWaitsForAtomicDefaultSwitch(t *testing.T) {
 	}
 	invoke(t, "", "use", "first")
 	all := entries(t, env.store)
-	second := all[slices.IndexFunc(all, func(entry catalog.Entry) bool { return entry.Name == "second" })]
+	second := all[slices.IndexFunc(all, func(entry model.Entry) bool { return entry.Name == "second" })]
 	type outcome struct {
 		out string
 		err error
@@ -271,7 +271,7 @@ func TestRemovePreviewAndGlobalGuard(t *testing.T) {
 	if out, err := attempt("y\n", "rm", "keep"); err == nil || !strings.Contains(err.Error(), "global default") || strings.Contains(out, "[y/N]") {
 		t.Fatalf("global removal guard: %v\n%s", err, out)
 	}
-	item := all[slices.IndexFunc(all, func(e catalog.Entry) bool { return e.Name == "delete" })]
+	item := all[slices.IndexFunc(all, func(e model.Entry) bool { return e.Name == "delete" })]
 	target := env.store.Path(item.ID)
 	alias := filepath.Join(env.home, "shell-alias")
 	if err := os.Symlink(target, alias); err != nil {

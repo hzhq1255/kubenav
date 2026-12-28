@@ -1,12 +1,16 @@
 package catalog
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/hzhq1255/kubenav/internal/environment/model"
+)
 
 func TestImportPrefersExactSourceBeforeCleanAlias(t *testing.T) {
-	clean := Source{Kind: "file", Locator: "/root/config"}
-	exact := Source{Kind: "file", Locator: "/root/link/../config"}
+	clean := model.Source{Kind: "file", Locator: "/root/config"}
+	exact := model.Source{Kind: "file", Locator: "/root/link/../config"}
 	items := []ImportCandidate{{Source: clean, ExactSource: exact, Context: "shared", Digest: "new"}}
-	entries := []Entry{
+	entries := []model.Entry{
 		{ID: "a", Source: clean, Context: "shared", Digest: "new"},
 		{ID: "b", Source: exact, Context: "shared", Digest: "old"},
 	}
@@ -21,19 +25,19 @@ func TestImportPrefersExactSourceBeforeCleanAlias(t *testing.T) {
 }
 
 func TestImportRejectsAmbiguousSourceSpellings(t *testing.T) {
-	a := Source{Kind: "ssh", Locator: "mock", Path: "../current/config"}
-	b := Source{Kind: "ssh", Locator: "mock", Path: ".././current//config"}
-	entries := []Entry{{ID: "a", Source: a, Context: "shared"}, {ID: "b", Source: b, Context: "shared"}}
+	a := model.Source{Kind: "ssh", Locator: "mock", Path: "../current/config"}
+	b := model.Source{Kind: "ssh", Locator: "mock", Path: ".././current//config"}
+	entries := []model.Entry{{ID: "a", Source: a, Context: "shared"}, {ID: "b", Source: b, Context: "shared"}}
 	if got, err := PlanImport([]ImportCandidate{{Source: a, Context: "shared"}}, entries, true); err == nil || len(got) != 0 {
 		t.Fatal("ambiguous source selected a refresh target")
 	}
 }
 
 func TestImportUsesSourceAndContextBeforeIdenticalContents(t *testing.T) {
-	source := Source{Kind: "file", Locator: "/source"}
-	existing := []Entry{
+	source := model.Source{Kind: "file", Locator: "/source"}
+	existing := []model.Entry{
 		{ID: "original", Source: source, Context: "shared", Digest: "before"},
-		{ID: "copy", Source: Source{Kind: "file", Locator: "/copy"}, Context: "shared", Digest: "after"},
+		{ID: "copy", Source: model.Source{Kind: "file", Locator: "/copy"}, Context: "shared", Digest: "after"},
 	}
 	item := ImportCandidate{Source: source, Context: "shared", Digest: "after", Server: "https://test.example.invalid"}
 	for _, tc := range []struct {

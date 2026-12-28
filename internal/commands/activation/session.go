@@ -6,7 +6,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"k8s.io/client-go/tools/clientcmd"
@@ -181,7 +181,7 @@ func (w activation) Close(l SessionCopy) error {
 	return w.copies.WithCopies(func(tx storage.Copies) error { return tx.CloseCopy(l.Lease) })
 }
 
-func (w activation) changeCopy(target SwitchTarget, namespace string, expected *NamespaceTarget) (entry catalog.Entry, err error) {
+func (w activation) changeCopy(target SwitchTarget, namespace string, expected *NamespaceTarget) (entry model.Entry, err error) {
 	err = w.copies.WithCopies(func(tx storage.Copies) error {
 		l, data, err := w.bound(tx)
 		if err != nil {

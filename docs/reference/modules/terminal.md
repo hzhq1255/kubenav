@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 B1 存储包迁移
+> 核对基准：2026-12-28 / 0.6.0 B2 环境模型与目录
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -26,7 +26,7 @@ CLI 和 TUI 的本地导入路径输入共用 `pathCompleter`。进程内最多�
 
 - `__kn_env` 复用 `Scope`、条目选择器和 `PrepareSwitch`；不调用 `SwitchDefault`。只有 zsh 快捷入口负责导出或清除父 Shell 的变量。见[机器协议](../cli/help.md#机器协议)。
 
-- `app` 持有 `activation.Environment`、`activation.Namespace`、`directory.Directory`、`importconfig.Importer`、`probe.Observation` 和 `transfer.Transfer`，由 `wiring.go` 按能力组装。
+- `app` 持有 `activation.Environment`、`activation.Namespace`、`environment.Directory`、`importconfig.Importer`、`probe.Observation` 和 `transfer.Transfer`，由 `wiring.go` 按能力组装。
 - CLI 和 TUI 调用同一用例方法；界面只决定输入方式、字段顺序、预览排版和结果呈现。TUI 不构造 CLI 参数，也不截取 CLI 输出作为业务判断依据。
 - 导入/刷新、删除和恢复直接消费 `ImportItem`、`ImportProblem`、`RemovalPreview`、`RestorePreview`；CLI 预览和 `tui_preview.go` 各自排版。编辑、切换、`current` 和探测在 TUI 中也使用结构化字段或文档。`tuiAdapter`、`writeDetails` 和若干 `write*Preview` 旧适配仍保留在代码中，但当前 TUI 不设置 `metadataFunc`，不会经它们取得业务结果。
 - 确认和提交是两步：预览数据来自用例，确认由 `console` 或 TUI 对话框完成，提交仍由用例在锁内复核。界面不缓存提交结果，也不因重绘或尺寸变化触发写操作。
@@ -39,14 +39,14 @@ CLI 和 TUI 的本地导入路径输入共用 `pathCompleter`。进程内最多�
 - `__command_metadata commands|flags` 在读取路径和打开库之前返回；命令和选项来自 Cobra 注册，逐行输出、保持顺序，不初始化配置库。
 - `__complete` 输出成对的 ID 和名称，每项两行；允许尾随参数，但只有不带参数时才跳过语言偏好加载。`current --prompt` 固定三行：显示名称（可认领时为条目名称，否则为 context）、context、namespace；省略命名空间时按 Kubernetes 规则输出 `default`。
 - `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace` 各输出一行；用户为空时为空行，缺省 namespace 输出 `default`。这些模式不加载语言偏好。
-- **`ls -o json|yaml` 投影。** `catalog_output.go` 把 `[]directory.Item` 投影为固定 camelCase 字段的 `catalogMachineEntry`，顶层始终是数组；空标签和空依赖经 `nonNilStrings` 输出 `[]`，探测时间按 UTC RFC3339Nano 输出，从未探测为空串。JSON 使用 `SetEscapeHTML(false)` 和两空格缩进，YAML 输出等价序列；空库和零匹配都写成 `[]`，不混入人读提示。`parseCatalogOutput` 接受大小写和首尾空白不敏感的 `table`、`json`、`yaml`，其他值返回参数错误。字段顺序不构成契约。
+- **`ls -o json|yaml` 投影。** `catalog_output.go` 把 `[]environment.Item` 投影为固定 camelCase 字段的 `catalogMachineEntry`，顶层始终是数组；空标签和空依赖经 `nonNilStrings` 输出 `[]`，探测时间按 UTC RFC3339Nano 输出，从未探测为空串。JSON 使用 `SetEscapeHTML(false)` 和两空格缩进，YAML 输出等价序列；空库和零匹配都写成 `[]`，不混入人读提示。`parseCatalogOutput` 接受大小写和首尾空白不敏感的 `table`、`json`、`yaml`，其他值返回参数错误。字段顺序不构成契约。
 - 机器模式直接写原流，不经过列表、宽度、颜色、折行或本地化组件；不探测终端宽度。字段顺序、换行、空行和转义属于兼容契约。
 - **进程适配。** `shell`、`run` 在取得副本后启动进程、等待退出并清理，子进程标准流原样透传。新建交互式 `shell` 仅在 `Start` 和 `Attach` 成功后向 stderr 输出副本信息，`Wait` 后提示返回，清理失败另报。`path` 仅输出路径。`show` 与 `ls` 共享条目模型，`current` 单独报告作用域。
 - 退出码由 `Execute` 统一映射：成功 `0`、错误 `1`、显式取消 `2`。错误和取消写 stderr；取消是中性结果，不写成成功。
 
 ### 输出流与能力
 
-- `ls` 人读列表只取一次当前时间，向 `directory.Item.Availability` 查询各条目的可用性；不复用 `Item.Status()` 作为可用性，也不改变全屏目录、筛选或机器字段。
+- `ls` 人读列表只取一次当前时间，向 `environment.Item.Availability` 查询各条目的可用性；不复用 `Item.Status()` 作为可用性，也不改变全屏目录、筛选或机器字段。
 
 - 普通结果、详情和帮助写 stdout；交互菜单、预览/确认、警告、错误和取消写 stderr。`console` 的输入读取与提示输出分离，允许重定向输入继续使用编号菜单和确认。
 - 只要 `NO_COLOR` 存在（包括空值）、`TERM=dumb` 或目标流不是 TTY，就不发 SGR、清屏或光标控制。`TERM=dumb` 的行式回退使用 `-` 和 `...` 等 ASCII 装饰，不改写用户数据。
@@ -61,7 +61,7 @@ CLI 和 TUI 的本地导入路径输入共用 `pathCompleter`。进程内最多�
 ### 结构化界面数据
 
 - `ui.go` 定义 `uiRole`、`detailField`、`cliUI` 和共享的字段/折行/裁剪规则。`detailField` 是视图数据：标签、值和语义角色；业务状态来自用例字段，界面只映射颜色和强调。
-- `entryDetails` 把 `directory.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`currentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段，不各自解析 CLI 文本。
+- `entryDetails` 把 `environment.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`currentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段，不各自解析 CLI 文本。
 - `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行；`catalog_output.go` 负责 `-o json|yaml` 的机器投影和字段顺序。`catalog.go` 的 `newListCommand` 注册 `--group`/`--tag`/`--namespace`/`--context`/`--status` 和 `-o/--output`，`tagList` 与 `parseTags` 处理可重复、逗号分隔的标签；`table.go` 的盒框表格仍用于旧探测 TUI 适配，不再是普通 CLI 列表的默认样式。
 - `tui_style.go` 定义 TUI 的角色配色、文档/小节/提示模型和折行；`tui_dialog.go` 定义输入、表单、选择、确认和结果对话框；`tui_preview.go` 消费结构化预览；`tui_actions.go` 执行 TUI 操作。`selector.go` 和 `namespace_picker.go` 是内联全屏选择器。
 - 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。
@@ -107,6 +107,6 @@ CLI 和 TUI 的本地导入路径输入共用 `pathCompleter`。进程内最多�
 - [架构设计：用例与界面](../../architecture.md#用例与界面)
 - [架构设计：兼容契约](../../architecture.md#兼容契约)
 - [架构设计：可选的 shell 集成](../../architecture.md#可选的-shell-集成)
-- [`internal/commands/directory`](directory.md)
+- [`internal/environment`](environment.md)
 - [`internal/commands/importconfig`](importconfig.md)
 - [`internal/commands/activation`](activation.md)

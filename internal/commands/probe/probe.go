@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/managed"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -38,7 +38,7 @@ type store interface {
 }
 
 type activeReader interface {
-	ReadActive(ctx context.Context, env string) (kube.Active, *catalog.Entry, error)
+	ReadActive(ctx context.Context, env string) (kube.Active, *model.Entry, error)
 }
 
 type observation struct {
@@ -77,16 +77,16 @@ func (o observation) ProbeEntry(ctx context.Context, id string, timeout time.Dur
 	if err := ctx.Err(); err != nil {
 		return kube.Result{}, err
 	}
-	var selected catalog.Entry
+	var selected model.Entry
 	var contents []byte
 	err := o.store.InTransaction(func(tx storage.Transaction) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		var err error
-		selected, err = managed.Find(tx, id)
+		selected, err = environment.Find(tx, id)
 		if err == nil {
-			selected, _, _, err = managed.ReconcileContext(ctx, tx, selected)
+			selected, _, _, err = environment.ReconcileContext(ctx, tx, selected)
 		}
 		if err == nil {
 			contents, err = tx.Read(selected)
@@ -110,7 +110,7 @@ func (o observation) ProbeEntry(ctx context.Context, id string, timeout time.Dur
 	return result, o.saveProbe(ctx, selected, result, nil)
 }
 
-func (o observation) saveProbe(ctx context.Context, selected catalog.Entry, result kube.Result, active *kube.Active) error {
+func (o observation) saveProbe(ctx context.Context, selected model.Entry, result kube.Result, active *kube.Active) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -118,7 +118,7 @@ func (o observation) saveProbe(ctx context.Context, selected catalog.Entry, resu
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		fresh, err := managed.Find(tx, selected.ID)
+		fresh, err := environment.Find(tx, selected.ID)
 		if err != nil {
 			return err
 		}
@@ -134,11 +134,11 @@ func (o observation) saveProbe(ctx context.Context, selected catalog.Entry, resu
 		if active != nil && !active.MatchesManaged(data) {
 			return errors.New("config changed during probe; result not saved")
 		}
-		outcome := catalog.ProbePassed
+		outcome := model.ProbePassed
 		if FailureReason(result) != "" {
-			outcome = catalog.ProbeFailed
+			outcome = model.ProbeFailed
 		}
-		fresh.Probe = catalog.Probe{
+		fresh.Probe = model.Probe{
 			Time: time.Now().UTC(), Status: result.Status, Version: result.Version, Outcome: outcome,
 		}
 		// 进入发布后以事务结果为准；迟到的取消不能改变提交结果。

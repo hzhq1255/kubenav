@@ -13,6 +13,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -35,7 +36,7 @@ type refreshFixture struct {
 	store         storage.Store
 	runtime       activation.Runtime
 	importer      importconfig.Importer
-	target, other catalog.Entry
+	target, other model.Entry
 }
 
 func newRefreshFixture(t *testing.T) refreshFixture {
@@ -47,10 +48,10 @@ func newRefreshFixture(t *testing.T) refreshFixture {
 	}
 	runtime := activation.NewRuntime(home, store, "", "")
 	f := refreshFixture{store: store, runtime: runtime, importer: importconfig.New(home, store, runtime)}
-	f.target = catalog.Entry{
+	f.target = model.Entry{
 		ID: strings.Repeat("b", 32), Context: "ctx", Name: "custom", Group: "team", Tags: []string{"keep"}, Description: "managed",
-		Source: catalog.Source{Kind: "file", Locator: filepath.Join(home, "source.yaml")},
-		Digest: storage.Digest([]byte(refreshYAML)), Probe: catalog.Probe{Status: "available", Version: "v1"},
+		Source: model.Source{Kind: "file", Locator: filepath.Join(home, "source.yaml")},
+		Digest: storage.Digest([]byte(refreshYAML)), Probe: model.Probe{Status: "available", Version: "v1"},
 	}
 	f.other = f.target
 	f.other.ID = strings.Repeat("a", 32)
@@ -84,7 +85,7 @@ func (f refreshFixture) addSource(t *testing.T, draft importconfig.ImportDraft, 
 		t.Fatal(err)
 	}
 	defer opened.Close()
-	if problems := draft.Add(t.Context(), opened, []string{"ctx"}, catalog.Metadata{Name: "suggestion"}); len(problems) != 0 {
+	if problems := draft.Add(t.Context(), opened, []string{"ctx"}, model.Metadata{Name: "suggestion"}); len(problems) != 0 {
 		t.Fatal(problems)
 	}
 }
@@ -107,7 +108,7 @@ func (f refreshFixture) plans(t *testing.T) (importconfig.ImportPlan, importconf
 
 // 对照目录记录和实际字节摘要，允许测试模拟外部修改后的不一致状态。
 type refreshState struct {
-	entries []catalog.Entry
+	entries []model.Entry
 	disk    map[string]string
 	global  string
 }
@@ -171,7 +172,7 @@ func TestRefreshDiffLocalNamespace(t *testing.T) {
 			}
 			continue
 		}
-		if e.ID != f.target.ID || !e.SameMetadata(f.target) || e.Source != f.target.Source || e.Probe != (catalog.Probe{}) || e.Digest != after.disk[e.ID] {
+		if e.ID != f.target.ID || !e.SameMetadata(f.target) || e.Source != f.target.Source || e.Probe != (model.Probe{}) || e.Digest != after.disk[e.ID] {
 			t.Fatal("目标管理信息、历史或摘要不符")
 		}
 		data, err := os.ReadFile(f.store.Path(e.ID))

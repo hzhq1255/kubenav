@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
@@ -102,11 +102,11 @@ func catalogListColumnsFit(lang language, columns []int, rows []catalogListRow, 
 	return total <= budget
 }
 
-func writeCatalogList(out io.Writer, lang language, defaultID string, items []directory.Item) {
+func writeCatalogList(out io.Writer, lang language, defaultID string, items []environment.Item) {
 	writeCatalogListAt(out, lang, defaultID, items, time.Now())
 }
 
-func writeCatalogListAt(out io.Writer, lang language, defaultID string, items []directory.Item, now time.Time) {
+func writeCatalogListAt(out io.Writer, lang language, defaultID string, items []environment.Item, now time.Time) {
 	u := newCLIUI(out, lang)
 	if len(items) == 0 {
 		u.note(lang.text("No matching contexts. Change the query or filters."), uiPlain)
@@ -193,14 +193,14 @@ func writeCatalogListAt(out io.Writer, lang language, defaultID string, items []
 
 // catalogListStatus 以当前可用性为主，同时保留可核对的具体原因。
 // 探测历史存在但当前不可判定时，明确标为「上次」，不把历史当作当前健康。
-func catalogListStatus(item directory.Item, now time.Time, lang language) (string, uiRole) {
+func catalogListStatus(item environment.Item, now time.Time, lang language) (string, uiRole) {
 	if item.ConfigProblem != nil {
 		return lang.text(kube.Invalid), catalogListStatusRole(kube.Invalid)
 	}
 	switch item.Availability(now) {
-	case catalog.ProbePassed:
+	case model.ProbePassed:
 		return lang.text(kube.Available), uiSuccess
-	case catalog.ProbeFailed:
+	case model.ProbeFailed:
 		status := item.Probe.Status
 		if status == kube.Available {
 			// 整体失败而服务端点可用时，失败原因是身份认证。
@@ -214,7 +214,7 @@ func catalogListStatus(item directory.Item, now time.Time, lang language) (strin
 		if status := item.Probe.Status; status != "" && status != "not probed" {
 			// 已知整体失败但服务端点曾可用，说明上次失败在身份认证；
 			// 旧库没有整体结论时才直接沿用历史服务状态。
-			if item.Probe.Outcome == catalog.ProbeFailed && status == kube.Available {
+			if item.Probe.Outcome == model.ProbeFailed && status == kube.Available {
 				status = kube.Authentication
 			}
 			return fmt.Sprintf(lang.text("last: %s"), lang.text(status)), catalogListStatusRole(status)

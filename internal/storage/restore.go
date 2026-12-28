@@ -6,12 +6,12 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"golang.org/x/sys/unix"
 )
 
 type SnapshotEntry struct {
-	catalog.Entry
+	model.Entry
 	Size int64
 }
 
@@ -24,7 +24,7 @@ func (tx *Session) SnapshotInventory() ([]SnapshotEntry, error) {
 	return tx.store.configInventory(entries)
 }
 
-func (s Store) configInventory(entries []catalog.Entry) ([]SnapshotEntry, error) {
+func (s Store) configInventory(entries []model.Entry) ([]SnapshotEntry, error) {
 	files, err := os.ReadDir(filepath.Join(s.Root, configDir))
 	if errors.Is(err, os.ErrNotExist) && len(entries) == 0 {
 		return nil, nil
@@ -62,7 +62,7 @@ func (s Store) configInventory(entries []catalog.Entry) ([]SnapshotEntry, error)
 type restoreStage struct {
 	target  Store
 	staging Store
-	entries []catalog.Entry
+	entries []model.Entry
 	format  SnapshotFormat
 	sealed  bool
 }
@@ -101,7 +101,7 @@ func (stage *restoreStage) ConfigPath(id string) string {
 	return stage.staging.Path(id)
 }
 
-func (stage *restoreStage) ReadEntries(format SnapshotFormat) ([]catalog.Entry, error) {
+func (stage *restoreStage) ReadEntries(format SnapshotFormat) ([]model.Entry, error) {
 	stage.format = 0
 	entries, err := ReadSnapshot(stage.SnapshotPath(), format)
 	if err == nil {
@@ -111,7 +111,7 @@ func (stage *restoreStage) ReadEntries(format SnapshotFormat) ([]catalog.Entry, 
 }
 
 // Seal 核对暂存布局并持久化目录。调用方须先验证归档和 kubeconfig 内容。
-func (stage *restoreStage) Seal(entries []catalog.Entry) error {
+func (stage *restoreStage) Seal(entries []model.Entry) error {
 	if err := privateDir(stage.staging.Root); err != nil {
 		return err
 	}

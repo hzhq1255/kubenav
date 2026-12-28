@@ -1,11 +1,10 @@
-package directory
+package environment
 
 import (
 	"errors"
 	"slices"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -18,12 +17,12 @@ type BatchEdit struct {
 }
 
 type MetadataChange struct {
-	Original catalog.Entry
-	Updated  catalog.Metadata
+	Original model.Entry
+	Updated  model.Metadata
 }
 
 // PreviewBatch 保留选择顺序和未变化项，提交时也要复核这些条目。
-func PreviewBatch(originals []catalog.Entry, edit BatchEdit) ([]MetadataChange, error) {
+func PreviewBatch(originals []model.Entry, edit BatchEdit) ([]MetadataChange, error) {
 	for _, tag := range edit.AddTags {
 		if slices.Contains(edit.RemoveTags, tag) {
 			return nil, ErrTagConflict
@@ -73,7 +72,7 @@ func validateBatch(changes []MetadataChange) error {
 	return nil
 }
 
-func (w directory) Edit(original catalog.Entry, updated catalog.Metadata) error {
+func (w directory) Edit(original model.Entry, updated model.Metadata) error {
 	if err := updated.Validate(); err != nil {
 		return err
 	}
@@ -93,7 +92,7 @@ func (w directory) applyMetadata(changes []MetadataChange, skipUnchanged bool) e
 		if err != nil {
 			return err
 		}
-		byID := make(map[string]*catalog.Entry, len(entries))
+		byID := make(map[string]*model.Entry, len(entries))
 		for i := range entries {
 			byID[entries[i].ID] = &entries[i]
 		}
@@ -101,7 +100,7 @@ func (w directory) applyMetadata(changes []MetadataChange, skipUnchanged bool) e
 		for _, change := range changes {
 			current := byID[change.Original.ID]
 			if current == nil {
-				return managed.ErrEntryMissing
+				return ErrEntryMissing
 			}
 			if !current.SameMetadata(change.Original) {
 				return ErrMetadataChanged

@@ -2,10 +2,10 @@ package terminal
 
 import (
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"os"
 )
@@ -15,17 +15,17 @@ func newApp(home string, store storage.Store) app {
 	if ok && marker == "" {
 		marker = "invalid"
 	}
-	environment := activation.NewRuntime(home, store, marker, os.Getenv("KUBECONFIG"))
+	runtime := activation.NewRuntime(home, store, marker, os.Getenv("KUBECONFIG"))
 	return app{
-		runtime:     environment,
+		runtime:     runtime,
 		lookup:      store,
 		local:       ok,
-		environment: environment,
-		namespaces:  environment,
-		directory:   directory.New(store),
-		importer:    importconfig.New(home, store, environment),
+		environment: runtime,
+		namespaces:  runtime,
+		directory:   environment.New(store),
+		importer:    importconfig.New(home, store, runtime),
 		repairer:    importconfig.NewRepairer(home, store),
-		observation: probe.New(store, environment),
+		observation: probe.New(store, runtime),
 		transfer:    transfer.New(home, store),
 	}
 }

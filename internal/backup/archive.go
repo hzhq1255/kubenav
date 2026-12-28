@@ -17,7 +17,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/localfs"
 	"github.com/hzhq1255/kubenav/internal/storage"
@@ -62,8 +62,8 @@ type SnapshotSource interface {
 type RestoreDestination interface {
 	SnapshotPath() string
 	ConfigPath(id string) string
-	ReadEntries(storage.SnapshotFormat) ([]catalog.Entry, error)
-	Seal([]catalog.Entry) error
+	ReadEntries(storage.SnapshotFormat) ([]model.Entry, error)
+	Seal([]model.Entry) error
 }
 
 type Archive interface {

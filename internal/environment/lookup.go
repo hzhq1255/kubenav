@@ -1,9 +1,13 @@
-package catalog
+package environment
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/hzhq1255/kubenav/internal/environment/model"
+)
 
 // ExactID 先匹配完整稳定 ID，再匹配唯一的原始名称。
-func ExactID(entries []Entry, query string) (string, error) {
+func ExactID(entries []model.Entry, query string) (string, error) {
 	var id string
 	count := 0
 	for _, e := range entries {

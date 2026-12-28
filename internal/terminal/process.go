@@ -12,15 +12,16 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
 )
 
 type pathLookup interface {
-	LookupEntries() ([]catalog.Entry, error)
+	LookupEntries() ([]model.Entry, error)
 }
 
 func (a app) exact(query string) (string, error) {
@@ -28,7 +29,7 @@ func (a app) exact(query string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return catalog.ExactID(entries, query)
+	return environment.ExactID(entries, query)
 }
 
 func (a app) pathCommand() *cobra.Command {
@@ -40,7 +41,7 @@ func (a app) pathCommand() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		id, err := catalog.ExactID(entries, args[0])
+		id, err := environment.ExactID(entries, args[0])
 		if err != nil {
 			return err
 		}

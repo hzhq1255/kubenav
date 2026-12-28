@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 func requireOK(t *testing.T, err error) {
@@ -34,7 +34,7 @@ func TestMigrationRechecksFilesAndRetries(t *testing.T) {
 	requireOK(t, makePrivateDir(s.Root))
 	requireOK(t, makePrivateDir(filepath.Dir(path)))
 	requireOK(t, createPrivateFile(db, nil))
-	requireOK(t, writeV1Snapshot(db, []catalog.Entry{a.Entry}))
+	requireOK(t, writeV1Snapshot(db, []model.Entry{a.Entry}))
 	blocked := func(*Session) error { t.Fatal("opened incomplete migration"); return nil }
 	requireFailure(t, s.With(blocked), "verified migration backup")
 	// 模拟备份完成后、提交前，另一程序又改写了源文件。
@@ -120,8 +120,8 @@ func TestSnapshotAndSessionBoundaries(t *testing.T) {
 	path := filepath.Join(root, "snapshot")
 	requireOK(t, s.With(func(tx *Session) error {
 		closed = tx
-		for _, read := range []func(catalog.Entry) ([]byte, error){tx.Read, tx.ReadCurrent} {
-			_, err := read(catalog.Entry{})
+		for _, read := range []func(model.Entry) ([]byte, error){tx.Read, tx.ReadCurrent} {
+			_, err := read(model.Entry{})
 			requireFailure(t, err, "invalid entry")
 			_, err = read(a.Entry)
 			requireFailure(t, err, "does not exist")
@@ -136,7 +136,7 @@ func TestSnapshotAndSessionBoundaries(t *testing.T) {
 		}
 		return nil
 	}))
-	for _, read := range []func(catalog.Entry) ([]byte, error){closed.Read, closed.ReadCurrent} {
+	for _, read := range []func(model.Entry) ([]byte, error){closed.Read, closed.ReadCurrent} {
 		_, err := read(a.Entry)
 		requireFailure(t, err, "closed")
 	}
@@ -436,7 +436,7 @@ func TestRestoreRejectsUnsealedAndInconsistentStage(t *testing.T) {
 	stage, err := s.NewRestoreStage()
 	requireOK(t, err)
 	defer stage.Close()
-	entries := []catalog.Entry{a.Entry}
+	entries := []model.Entry{a.Entry}
 	requireFailure(t, stage.Install(), "not sealed")
 	requireFailure(t, stage.Seal(entries), "")
 	requireOK(t, createPrivateFile(stage.SnapshotPath(), nil))

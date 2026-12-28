@@ -13,6 +13,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
@@ -67,7 +68,7 @@ func (u *terminalUI) importSources() {
 				return values, err
 			})
 			var err error
-			draft, problems, err = collectImport(ctx, sources, source, catalog.Metadata{}, importSelection{
+			draft, problems, err = collectImport(ctx, sources, source, model.Metadata{}, importSelection{
 				choose: func(source string, contexts []importconfig.SourceContext) ([]string, error) {
 					return interactContext(ctx, u, func(done func([]string, error)) {
 						u.contextDialog(source, contexts, done)
@@ -216,7 +217,7 @@ func (u *terminalUI) confirmImport(title string, source importconfig.ImportSourc
 	}
 	// 新增计划只返回数量。用提交前 ID 和预览字段定位唯一匹配项，
 	// 不把跳过项或并发出现的不相关条目当成本次提交结果。
-	var before []catalog.Entry
+	var before []model.Entry
 	var beforeErr error
 	if len(labels) > 0 {
 		before, beforeErr = u.backend.directory.Entries()
@@ -236,7 +237,7 @@ func (u *terminalUI) confirmImport(title string, source importconfig.ImportSourc
 	return result, nil
 }
 
-func (u *terminalUI) committedImportIDs(kind importconfig.SourceKind, labels []string, items []importconfig.ImportItem, before []catalog.Entry, beforeErr error) []string {
+func (u *terminalUI) committedImportIDs(kind importconfig.SourceKind, labels []string, items []importconfig.ImportItem, before []model.Entry, beforeErr error) []string {
 	var ids []string
 	hasAdd := false
 	for _, item := range items {

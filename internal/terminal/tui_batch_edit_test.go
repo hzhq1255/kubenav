@@ -12,14 +12,14 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 const batchFixtureName = "研发 e\u0301"
 
-func batchEditFixture(t *testing.T) (sandbox, catalog.Entry, catalog.Entry, map[string][]byte) {
+func batchEditFixture(t *testing.T) (sandbox, model.Entry, model.Entry, map[string][]byte) {
 	t.Helper()
 	env := isolate(t)
 	t.Setenv("NO_COLOR", "")
@@ -33,7 +33,7 @@ func batchEditFixture(t *testing.T) (sandbox, catalog.Entry, catalog.Entry, map[
 		invoke(t, "y\n", "import", "--no-edit", "--name", fixture.name, "--group", fixture.group, "--tags", fixture.tags,
 			"--description", "fixture "+fixture.context, path)
 	}
-	var front, back catalog.Entry
+	var front, back model.Entry
 	files := make(map[string][]byte)
 	for _, entry := range entries(t, env.store) {
 		data, err := os.ReadFile(env.store.Path(entry.ID))
@@ -48,7 +48,7 @@ func batchEditFixture(t *testing.T) (sandbox, catalog.Entry, catalog.Entry, map[
 			back = entry
 		}
 	}
-	front.Probe = catalog.Probe{Time: time.Unix(20, 0).UTC(), Status: "available", Version: "v1.36.0", Outcome: catalog.ProbePassed}
+	front.Probe = model.Probe{Time: time.Unix(20, 0).UTC(), Status: "available", Version: "v1.36.0", Outcome: model.ProbePassed}
 	if err := env.store.With(func(tx *storage.Session) error {
 		return tx.Apply([]storage.Change{{Entry: front}})
 	}); err != nil {
@@ -223,11 +223,11 @@ func TestTUIBatchEditFocusAtMinimumSize(t *testing.T) {
 	data := []byte(config("https://batch.example.invalid", "synthetic"))
 	var changes []storage.Change
 	for i := 0; i < 11; i++ {
-		entry := catalog.Entry{ID: fmt.Sprintf("%032x", i+1), Digest: storage.Digest(data), Context: "shared",
+		entry := model.Entry{ID: fmt.Sprintf("%032x", i+1), Digest: storage.Digest(data), Context: "shared",
 			Name: fmt.Sprintf("Other %02d", i)}
 		if i == 0 {
 			entry.Name, entry.Group, entry.Tags = "Focus", group, []string{query}
-			entry.Probe = catalog.Probe{Time: time.Unix(20, 0).UTC(), Status: "available", Outcome: catalog.ProbePassed}
+			entry.Probe = model.Probe{Time: time.Unix(20, 0).UTC(), Status: "available", Outcome: model.ProbePassed}
 		}
 		changes = append(changes, storage.Change{Entry: entry, Data: data})
 	}
@@ -358,9 +358,9 @@ func TestTUIBatchEditTagConflictKeepsDraft(t *testing.T) {
 	}
 }
 
-type tuiBatchSaveFailure struct{ directory.Directory }
+type tuiBatchSaveFailure struct{ environment.Directory }
 
-func (tuiBatchSaveFailure) EditBatch([]directory.MetadataChange) error {
+func (tuiBatchSaveFailure) EditBatch([]environment.MetadataChange) error {
 	return errors.New("private-storage-path/fixture.db: SQLite details")
 }
 

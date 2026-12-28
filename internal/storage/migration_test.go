@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 func legacyProbeStore(t *testing.T, version int) (Store, Change) {
@@ -21,13 +21,13 @@ func legacyProbeStore(t *testing.T, version int) (Store, Change) {
 	s := storeFor(t, filepath.Join(home, "library"))
 	c := fixedChange("1", "original")
 	c.Entry.Group, c.Entry.Tags = "team", []string{"a", "b"}
-	c.Entry.Source = catalog.Source{Kind: "file", Path: "source"}
-	c.Entry.Probe = catalog.Probe{Time: time.Unix(1000, 0).UTC(), Status: "ok", Version: "v1"}
+	c.Entry.Source = model.Source{Kind: "file", Path: "source"}
+	c.Entry.Probe = model.Probe{Time: time.Unix(1000, 0).UTC(), Status: "ok", Version: "v1"}
 	requireOK(t, makePrivateDir(s.Root))
 	requireOK(t, makePrivateDir(filepath.Join(s.Root, configDir)))
 	db := filepath.Join(s.Root, dbName)
 	requireOK(t, createPrivateFile(db, nil))
-	requireOK(t, writeSnapshot(db, []catalog.Entry{c.Entry}, activeLayout(version)))
+	requireOK(t, writeSnapshot(db, []model.Entry{c.Entry}, activeLayout(version)))
 	requireOK(t, createPrivateFile(s.Path(c.Entry.ID), c.Data))
 	return s, c
 }
@@ -47,7 +47,7 @@ func checkLegacySnapshot(t *testing.T, src SnapshotReader, stage RestoreStage, w
 	requireOK(t, src.Snapshot(stage.SnapshotPath(), SnapshotLegacy))
 	entries, err := stage.ReadEntries(SnapshotLegacy)
 	requireOK(t, err)
-	if !reflect.DeepEqual(entries, []catalog.Entry{want.Entry}) {
+	if !reflect.DeepEqual(entries, []model.Entry{want.Entry}) {
 		t.Fatal("wrong pre-migration inventory")
 	}
 	data, err := src.Read(entries[0])
@@ -290,7 +290,7 @@ func TestRepairV2KeepsOriginalSchema(t *testing.T) {
 	assertActiveVersion(t, s, 2)
 	assertRepairBytes(t, target.BackupPath, brokenConfig)
 	want := target.Entry
-	want.Probe = catalog.Probe{}
+	want.Probe = model.Probe{}
 	assertRepairState(t, s, want, repairedConfig)
 	requireFailure(t, s.With(func(*Session) error { t.Fatal("skipped migration"); return nil }), "verified migration backup")
 	assertActiveVersion(t, s, 2)

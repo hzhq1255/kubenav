@@ -9,12 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"k8s.io/client-go/tools/clientcmd/api"
-
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/managed"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"k8s.io/client-go/tools/clientcmd/api"
 )
 
 type waitingStore struct {
@@ -29,7 +28,7 @@ func (s waitingStore) InTransaction(fn func(storage.Transaction) error) error {
 
 func TestProbeEntryCanceledWhileWaitingForLibraryLock(t *testing.T) {
 	store, entry := probeFixture(t)
-	entry.Probe = catalog.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: kube.Available, Version: "v1.30.0", Outcome: catalog.ProbePassed}
+	entry.Probe = model.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: kube.Available, Version: "v1.30.0", Outcome: model.ProbePassed}
 	if err := store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry}})
 	}); err != nil {
@@ -74,9 +73,9 @@ func TestProbeEntryCanceledWhileWaitingForLibraryLock(t *testing.T) {
 	}
 }
 
-type activeFunc func(context.Context, string) (kube.Active, *catalog.Entry, error)
+type activeFunc func(context.Context, string) (kube.Active, *model.Entry, error)
 
-func (f activeFunc) ReadActive(ctx context.Context, env string) (kube.Active, *catalog.Entry, error) {
+func (f activeFunc) ReadActive(ctx context.Context, env string) (kube.Active, *model.Entry, error) {
 	return f(ctx, env)
 }
 
@@ -91,7 +90,7 @@ func TestProbeCurrentRejectsHistoryForDifferentCredentials(t *testing.T) {
 	store, entry := probeFixture(t)
 	path := store.Path(entry.ID)
 	edited := []byte(strings.Replace(contents, "token: t", "token: newer", 1))
-	reader := activeFunc(func(ctx context.Context, env string) (kube.Active, *catalog.Entry, error) {
+	reader := activeFunc(func(ctx context.Context, env string) (kube.Active, *model.Entry, error) {
 		active, err := kube.NewEffectiveLoader().Current("", env)
 		if err != nil {
 			return kube.Active{}, nil, err
@@ -102,7 +101,7 @@ func TestProbeCurrentRejectsHistoryForDifferentCredentials(t *testing.T) {
 		}
 		err = store.InTransaction(func(tx storage.Transaction) error {
 			var err error
-			entry, _, _, err = managed.ReconcileContext(ctx, tx, entry)
+			entry, _, _, err = environment.ReconcileContext(ctx, tx, entry)
 			return err
 		})
 		return active, &entry, err
@@ -114,7 +113,7 @@ func TestProbeCurrentRejectsHistoryForDifferentCredentials(t *testing.T) {
 	got, err := o.ProbeCurrent(t.Context(), path, time.Second)
 	saved := readEntry(t, store, entry.ID)
 	if !requestedA || got.Status != kube.Available || got.ID != entry.ID || err == nil ||
-		saved.Digest != storage.Digest(edited) || saved.Probe != (catalog.Probe{}) {
+		saved.Digest != storage.Digest(edited) || saved.Probe != (model.Probe{}) {
 		t.Fatalf("requested A=%v status=%q err=%v saved history=%+v", requestedA, got.Status, err, saved.Probe)
 	}
 }
@@ -145,7 +144,7 @@ func checkProbeReferences(t *testing.T, mode string) {
 			}
 		}
 	}
-	reader := activeFunc(func(_ context.Context, env string) (kube.Active, *catalog.Entry, error) {
+	reader := activeFunc(func(_ context.Context, env string) (kube.Active, *model.Entry, error) {
 		active, err := kube.NewEffectiveLoader().CurrentBound(link, env, map[string]string{link: path, path: path})
 		item := readEntry(t, store, entry.ID)
 		return active, &item, err
@@ -178,7 +177,7 @@ func checkProbeReferences(t *testing.T, mode string) {
 		}
 		_, err = o.ProbeCurrent(t.Context(), env, time.Second)
 	}
-	if !called || err != nil || readEntry(t, store, entry.ID).Probe.Outcome != catalog.ProbePassed {
+	if !called || err != nil || readEntry(t, store, entry.ID).Probe.Outcome != model.ProbePassed {
 		t.Fatalf("called=%v err=%v; want saved probe", called, err)
 	}
 }

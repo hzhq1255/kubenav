@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 func parseTags(value string) []string {
@@ -21,7 +21,7 @@ func parseTags(value string) []string {
 
 type suggestions struct{ groups, tags []string }
 
-func (s *suggestions) add(metadata catalog.Metadata) {
+func (s *suggestions) add(metadata model.Metadata) {
 	if metadata.Group != "" && !slices.Contains(s.groups, metadata.Group) {
 		s.groups = append(s.groups, metadata.Group)
 	}
@@ -32,7 +32,7 @@ func (s *suggestions) add(metadata catalog.Metadata) {
 	}
 }
 
-func (a app) form(context string, metadata *catalog.Metadata, values suggestions) error {
+func (a app) form(context string, metadata *model.Metadata, values suggestions) error {
 	u := newCLIUI(a.console.out, a.lang)
 	u.heading(a.lang.text("Management info"))
 	u.fields(uiIndent, field("Context", context))
@@ -57,7 +57,7 @@ func (a app) form(context string, metadata *catalog.Metadata, values suggestions
 	return err
 }
 
-func metadataChanges(lang language, blank string, before, after catalog.Metadata) []detailField {
+func metadataChanges(lang language, blank string, before, after model.Metadata) []detailField {
 	old := []string{before.Name, before.Group, strings.Join(before.Tags, ", "), before.Description}
 	next := []string{after.Name, after.Group, strings.Join(after.Tags, ", "), after.Description}
 	var fields []detailField

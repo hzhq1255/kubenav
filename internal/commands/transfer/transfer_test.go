@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -30,7 +30,7 @@ func TestBackupAdoptsExternalEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := catalog.Entry{
+	entry := model.Entry{
 		ID: strings.Repeat("f", 32), Name: "alpha", Context: "ctx-a",
 		Digest: storage.Digest([]byte(backupConfig)),
 	}

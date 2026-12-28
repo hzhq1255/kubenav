@@ -7,10 +7,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
-func (tx *Session) List() ([]catalog.Entry, error) {
+func (tx *Session) List() ([]model.Entry, error) {
 	if tx.err != nil {
 		return nil, tx.err
 	}
@@ -20,13 +20,13 @@ func (tx *Session) List() ([]catalog.Entry, error) {
 	return listEntries(tx.db, activeLayout(tx.version))
 }
 
-func listEntries(db *sql.DB, layout dbLayout) ([]catalog.Entry, error) {
+func listEntries(db *sql.DB, layout dbLayout) ([]model.Entry, error) {
 	rows, err := db.Query("SELECT " + layout.columns() + " FROM entries ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var entries []catalog.Entry
+	var entries []model.Entry
 	for rows.Next() {
 		entry, err := scanEntry(rows)
 		if err != nil {
@@ -41,37 +41,37 @@ type rowScanner interface {
 	Scan(...any) error
 }
 
-func scanEntry(row rowScanner) (catalog.Entry, error) {
-	var e catalog.Entry
+func scanEntry(row rowScanner) (model.Entry, error) {
+	var e model.Entry
 	var tags, probeTime string
 	var outcome any
 	if err := row.Scan(&e.ID, &e.Digest, &e.Context, &e.Name, &e.Group, &e.Description, &tags, &e.Source.Kind, &e.Source.Locator, &e.Source.Path, &probeTime, &e.Probe.Status, &e.Probe.Version, &outcome); err != nil {
-		return catalog.Entry{}, err
+		return model.Entry{}, err
 	}
 	switch outcome {
 	case nil:
-		e.Probe.Outcome = catalog.ProbeUnknown
+		e.Probe.Outcome = model.ProbeUnknown
 	case int64(0):
-		e.Probe.Outcome = catalog.ProbeFailed
+		e.Probe.Outcome = model.ProbeFailed
 	case int64(1):
-		e.Probe.Outcome = catalog.ProbePassed
+		e.Probe.Outcome = model.ProbePassed
 	default:
-		return catalog.Entry{}, errors.New("invalid library probe outcome")
+		return model.Entry{}, errors.New("invalid library probe outcome")
 	}
 	var values []*string
 	if err := json.Unmarshal([]byte(tags), &values); err != nil || values == nil || !utf8.ValidString(tags) {
-		return catalog.Entry{}, errors.New("invalid library tags")
+		return model.Entry{}, errors.New("invalid library tags")
 	}
 	for _, value := range values {
 		if value == nil {
-			return catalog.Entry{}, errors.New("invalid library tag")
+			return model.Entry{}, errors.New("invalid library tag")
 		}
 		e.Tags = append(e.Tags, *value)
 	}
 	if probeTime != "" {
 		t, err := time.Parse(probeTimeFormat, probeTime)
 		if err != nil || t.IsZero() || t.UTC().Format(probeTimeFormat) != probeTime {
-			return catalog.Entry{}, errors.New("invalid library probe time")
+			return model.Entry{}, errors.New("invalid library probe time")
 		}
 		e.Probe.Time = t
 	}
@@ -103,10 +103,10 @@ func writeEntry(tx *sql.Tx, change Change, layout dbLayout) error {
 	if layout.probe {
 		var value any
 		switch e.Probe.Outcome {
-		case catalog.ProbeUnknown:
-		case catalog.ProbeFailed:
+		case model.ProbeUnknown:
+		case model.ProbeFailed:
 			value = 0
-		case catalog.ProbePassed:
+		case model.ProbePassed:
 			value = 1
 		default:
 			return errors.New("invalid library probe outcome")
@@ -114,7 +114,7 @@ func writeEntry(tx *sql.Tx, change Change, layout dbLayout) error {
 		columns, placeholders = layout.columns(), placeholders+", ?"
 		args = append(args, value)
 		update = ", probe_success = excluded.probe_success"
-	} else if e.Probe.Outcome != catalog.ProbeUnknown {
+	} else if e.Probe.Outcome != model.ProbeUnknown {
 		return errors.New("legacy snapshot cannot preserve probe outcome")
 	}
 	_, err := tx.Exec(`INSERT INTO entries (`+columns+`) VALUES (`+placeholders+`)

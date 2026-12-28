@@ -9,9 +9,10 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/localfs"
-	"github.com/hzhq1255/kubenav/internal/managed"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	api "k8s.io/client-go/tools/clientcmd/api"
 )
@@ -19,7 +20,7 @@ import (
 type Importer interface {
 	WithSSHHandoff(SSHHandoff) Importer
 	ImportSources(ImportSource) ([]Source, error)
-	PlanImport(ImportDraft, bool) (ImportPlan, []catalog.Metadata, error)
+	PlanImport(ImportDraft, bool) (ImportPlan, []model.Metadata, error)
 	PlanRefresh(context.Context, string) (ImportPlan, []ImportProblem, error)
 }
 
@@ -56,7 +57,7 @@ type Source interface {
 }
 
 type source struct {
-	origin    catalog.Source
+	origin    model.Source
 	ssh       string
 	handoff   SSHHandoff
 	suggested string
@@ -144,7 +145,7 @@ func localSource(path string) source {
 	if name == "" {
 		name = base
 	}
-	return source{origin: catalog.Source{Kind: string(LocalFile), Locator: path}, suggested: name}
+	return source{origin: model.Source{Kind: string(LocalFile), Locator: path}, suggested: name}
 }
 
 // 在读取主文件前固定本次打开的入口目录，选择 context 期间软链轮换不会改变引用基准。
@@ -156,7 +157,7 @@ func (s *source) bindLocal() error {
 		return errors.New("cannot open file")
 	}
 	dir = strings.TrimSuffix(resolved, "/") + "/"
-	s.origin.Locator = localLocator(s.origin.ImportKey().Locator, dir)
+	s.origin.Locator = localLocator(catalog.ImportKey(s.origin).Locator, dir)
 	// 等价入口共用同一命令基准，命令自身的 .. 仍交给后续客户端解析。
 	commandDir, _ := filepath.Split(s.origin.Locator)
 	s.resolve = func(command string) (string, error) {
@@ -185,13 +186,13 @@ func (s *source) bindLocal() error {
 type OpenSource interface {
 	Close() error
 	Contexts() []SourceContext
-	prepare(context.Context, []string, catalog.Metadata) ([]candidate, []ImportProblem)
+	prepare(context.Context, []string, model.Metadata) ([]candidate, []ImportProblem)
 }
 
 type openSource struct {
 	source  source
 	config  *api.Config
-	exact   catalog.Source
+	exact   model.Source
 	control *sshControl
 }
 
@@ -260,7 +261,7 @@ type ImportProblem struct {
 }
 
 type ImportDraft interface {
-	Add(context.Context, OpenSource, []string, catalog.Metadata) []ImportProblem
+	Add(context.Context, OpenSource, []string, model.Metadata) []ImportProblem
 	items() []candidate
 }
 
@@ -273,19 +274,19 @@ func NewImportDraft() ImportDraft { return &importDraft{} }
 func (d *importDraft) items() []candidate { return d.candidates }
 
 type candidate struct {
-	entry   catalog.Entry
+	entry   model.Entry
 	data    []byte
 	details kube.Details
-	exact   catalog.Source
+	exact   model.Source
 }
 
-func (d *importDraft) Add(ctx context.Context, opened OpenSource, contexts []string, metadata catalog.Metadata) []ImportProblem {
+func (d *importDraft) Add(ctx context.Context, opened OpenSource, contexts []string, metadata model.Metadata) []ImportProblem {
 	candidates, problems := opened.prepare(ctx, contexts, metadata)
 	d.candidates = append(d.candidates, candidates...)
 	return problems
 }
 
-func (opened openSource) prepare(ctx context.Context, contexts []string, metadata catalog.Metadata) ([]candidate, []ImportProblem) {
+func (opened openSource) prepare(ctx context.Context, contexts []string, metadata model.Metadata) ([]candidate, []ImportProblem) {
 	contexts = uniqueContexts(contexts)
 	source := opened.source
 	var problems []ImportProblem
@@ -298,7 +299,7 @@ func (opened openSource) prepare(ctx context.Context, contexts []string, metadat
 			problems = append(problems, ImportProblem{source.Label(), name, err})
 			continue
 		}
-		entry := catalog.Entry{Digest: storage.Digest(data), Context: name, Source: source.origin}
+		entry := model.Entry{Digest: storage.Digest(data), Context: name, Source: source.origin}
 		entry.SetMetadata(metadata)
 		if entry.Name == "" {
 			entry.Name = source.suggested
@@ -326,7 +327,7 @@ func uniqueContexts(contexts []string) []string {
 type ImportItem struct {
 	Refresh                     RefreshDiff
 	Context, Server, ExistingID string
-	Metadata                    catalog.Metadata
+	Metadata                    model.Metadata
 	Action                      catalog.ImportAction
 	Reason                      catalog.ImportReason
 	ExistingServer              bool
@@ -336,7 +337,7 @@ type ImportItem struct {
 type ImportPlan interface {
 	Items() []ImportItem
 	HasChanges() bool
-	EditNew(int, catalog.Metadata) error
+	EditNew(int, model.Metadata) error
 	Commit() (int, error)
 }
 
@@ -351,9 +352,9 @@ type importPlan struct {
 	existingServers map[string]bool
 }
 
-func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []catalog.Metadata, error) {
+func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []model.Metadata, error) {
 	plan := &importPlan{store: i.store, defaults: i.defaults, candidates: slices.Clone(draft.items()), refresh: refresh}
-	var metadata []catalog.Metadata
+	var metadata []model.Metadata
 	err := plan.transaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
@@ -368,7 +369,7 @@ func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []cat
 			if decision.Action != catalog.ImportRefresh {
 				continue
 			}
-			index := slices.IndexFunc(entries, func(e catalog.Entry) bool { return e.ID == decision.ID })
+			index := slices.IndexFunc(entries, func(e model.Entry) bool { return e.ID == decision.ID })
 			if err := plan.inspectTarget(entries[index], current.inspect(tx, entries[index])); err != nil {
 				return err
 			}
@@ -383,7 +384,7 @@ func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []cat
 				}
 			}
 		}
-		slices.SortStableFunc(entries, func(a, b catalog.Entry) int {
+		slices.SortStableFunc(entries, func(a, b model.Entry) int {
 			return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 		})
 		for _, entry := range entries {
@@ -399,10 +400,10 @@ func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []cat
 
 func (i importer) PlanRefresh(ctx context.Context, id string) (result ImportPlan, problems []ImportProblem, err error) {
 	plan := &importPlan{store: i.store, defaults: i.defaults, byID: true, refresh: true}
-	var target catalog.Entry
+	var target model.Entry
 	if err := plan.transaction(func(tx storage.Transaction) error {
 		var err error
-		target, err = managed.Find(tx, id)
+		target, err = environment.Find(tx, id)
 		if err != nil {
 			return err
 		}
@@ -479,7 +480,7 @@ func (p *importPlan) Items() []ImportItem {
 	return items
 }
 
-func (p *importPlan) EditNew(index int, metadata catalog.Metadata) error {
+func (p *importPlan) EditNew(index int, metadata model.Metadata) error {
 	if index < 0 || index >= len(p.candidates) || p.decisions[index].Action != catalog.ImportAdd {
 		return errors.New("management info can only be edited for new entries")
 	}
@@ -522,7 +523,7 @@ func (p *importPlan) Commit() (int, error) {
 				changes = append(changes, storage.Change{Entry: item.entry, Data: item.data})
 			case catalog.ImportRefresh:
 				target := p.targets[decision.ID]
-				index := slices.IndexFunc(fresh, func(e catalog.Entry) bool { return e.ID == decision.ID })
+				index := slices.IndexFunc(fresh, func(e model.Entry) bool { return e.ID == decision.ID })
 				if index < 0 {
 					return errStaleImport
 				}
@@ -554,13 +555,13 @@ type inspectedConfig struct {
 	err     error
 }
 
-func inspectConfig(tx storage.Transaction, entry catalog.Entry) inspectedConfig {
+func inspectConfig(tx storage.Transaction, entry model.Entry) inspectedConfig {
 	var config inspectedConfig
-	config.details, config.digest, config.err = managed.InspectCurrent(tx, entry)
+	config.details, config.digest, config.err = environment.InspectCurrent(tx, entry)
 	return config
 }
 
-func (s importSnapshot) inspect(tx storage.Transaction, entry catalog.Entry) inspectedConfig {
+func (s importSnapshot) inspect(tx storage.Transaction, entry model.Entry) inspectedConfig {
 	if config, ok := s[entry.ID]; ok {
 		return config
 	}
@@ -569,7 +570,7 @@ func (s importSnapshot) inspect(tx storage.Transaction, entry catalog.Entry) ins
 	return config
 }
 
-func (s importSnapshot) decide(tx storage.Transaction, items []candidate, entries []catalog.Entry, refresh bool) ([]catalog.ImportDecision, error) {
+func (s importSnapshot) decide(tx storage.Transaction, items []candidate, entries []model.Entry, refresh bool) ([]catalog.ImportDecision, error) {
 	input := make([]catalog.ImportCandidate, 0, len(items))
 	for _, item := range items {
 		input = append(input, catalog.ImportCandidate{

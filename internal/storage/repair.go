@@ -7,12 +7,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 // RepairTarget 记录预览时的目录和磁盘状态。救援副本路径仅供展示。
 type RepairTarget struct {
-	Entry      catalog.Entry
+	Entry      model.Entry
 	DiskDigest string
 	BackupPath string
 	nonce      string
@@ -37,7 +37,7 @@ func (s Store) withRepair(fn func(*Session) error) error {
 func (s Store) PrepareRepair(id string) (RepairTarget, []byte, error) {
 	var target RepairTarget
 	var data []byte
-	if !catalog.ValidID(id) {
+	if !model.ValidID(id) {
 		return target, nil, errors.New("invalid entry ID")
 	}
 	err := s.withRepair(func(tx *Session) error {
@@ -73,7 +73,7 @@ func (s Store) Repair(target RepairTarget, candidate []byte) error {
 	}
 	return s.withRepair(func(tx *Session) error {
 		e := target.Entry
-		if !catalog.ValidID(target.nonce) || !catalog.ValidID(e.ID) || target.BackupPath != tx.store.rescuePath(e.ID, target.nonce) {
+		if !model.ValidID(target.nonce) || !model.ValidID(e.ID) || target.BackupPath != tx.store.rescuePath(e.ID, target.nonce) {
 			return errors.New("invalid repair target")
 		}
 		e.ReplaceConfig(digest)

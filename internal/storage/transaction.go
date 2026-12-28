@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 const (
@@ -46,13 +46,13 @@ func (tx *Session) apply(changes []Change, repair *RepairTarget) error {
 	seen := make(map[string]bool, len(changes))
 	for _, change := range changes {
 		id := change.Entry.ID
-		if !catalog.ValidID(id) || seen[id] {
+		if !model.ValidID(id) || seen[id] {
 			return errors.New("invalid or duplicate ID in change batch")
 		}
 		seen[id] = true
 		if prior := change.refresh; prior != nil {
 			if change.Delete || change.Adopt || change.Data == nil || prior.id != id ||
-				!catalog.ValidDigest(prior.catalogDigest) || !catalog.ValidDigest(prior.diskDigest) {
+				!model.ValidDigest(prior.catalogDigest) || !model.ValidDigest(prior.diskDigest) {
 				return errors.New("invalid managed refresh change")
 			}
 		}
@@ -128,7 +128,7 @@ func (tx *Session) stage(sqlTx *sql.Tx, changes []Change, repair *RepairTarget) 
 			}
 		case err != nil:
 			return m, err
-		case !catalog.ValidDigest(previousDigest):
+		case !model.ValidDigest(previousDigest):
 			return m, errors.New("invalid existing entry digest")
 		}
 		switch {
@@ -290,7 +290,7 @@ func databaseToken(db rowQueryer) (string, error) {
 	defer rows.Close()
 	var singleton int
 	var token string
-	if !rows.Next() || rows.Scan(&singleton, &token) != nil || singleton != 1 || (token != "" && !catalog.ValidID(token)) || rows.Next() {
+	if !rows.Next() || rows.Scan(&singleton, &token) != nil || singleton != 1 || (token != "" && !model.ValidID(token)) || rows.Next() {
 		return "", errors.New("invalid library transaction token")
 	}
 	return token, rows.Err()
@@ -355,13 +355,13 @@ func readManifest(path string) (manifest, error) {
 		return manifest{}, errors.New("invalid library transaction manifest")
 	}
 	seen := make(map[string]bool, len(m.Files))
-	if err := d.Decode(new(any)); err != io.EOF || !catalog.ValidID(m.Token) || len(m.Files) == 0 ||
-		m.PreviousToken == nil || (*m.PreviousToken != "" && !catalog.ValidID(*m.PreviousToken)) || m.Token == *m.PreviousToken {
+	if err := d.Decode(new(any)); err != io.EOF || !model.ValidID(m.Token) || len(m.Files) == 0 ||
+		m.PreviousToken == nil || (*m.PreviousToken != "" && !model.ValidID(*m.PreviousToken)) || m.Token == *m.PreviousToken {
 		return manifest{}, errors.New("invalid library transaction manifest")
 	}
 	for _, file := range m.Files {
-		if !catalog.ValidID(file.ID) || seen[file.ID] || (file.Old == "" && file.New == "") ||
-			(file.Old != "" && !catalog.ValidDigest(file.Old)) || (file.New != "" && !catalog.ValidDigest(file.New)) {
+		if !model.ValidID(file.ID) || seen[file.ID] || (file.Old == "" && file.New == "") ||
+			(file.Old != "" && !model.ValidDigest(file.Old)) || (file.New != "" && !model.ValidDigest(file.New)) {
 			return manifest{}, errors.New("invalid library transaction file")
 		}
 		seen[file.ID] = true

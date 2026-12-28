@@ -11,18 +11,17 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
-	"github.com/hzhq1255/kubenav/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/environment"
 )
 
 type repairRecheckErrorDirectory struct {
-	directory.Directory
+	environment.Directory
 	err error
 }
 
-func (d repairRecheckErrorDirectory) Item(string) (directory.Item, error) {
-	return directory.Item{}, d.err
+func (d repairRecheckErrorDirectory) Item(string) (environment.Item, error) {
+	return environment.Item{}, d.err
 }
 
 func TestTUIRepairRecheckErrorsAreRedacted(t *testing.T) {
@@ -35,7 +34,7 @@ func TestTUIRepairRecheckErrorsAreRedacted(t *testing.T) {
 	}{
 		{"en", "Could not complete repair entry", "cannot check the selected entry for repair", english, readFailure},
 		{"zh-CN", "操作未完成：修复条目", "无法检查所选条目是否需要修复。", simplifiedChinese, readFailure},
-		{"wrapped-missing", "操作未完成：修复条目", "所选条目已不存在。", simplifiedChinese, managed.ErrEntryMissing},
+		{"wrapped-missing", "操作未完成：修复条目", "所选条目已不存在。", simplifiedChinese, environment.ErrEntryMissing},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env, entry, _ := repairCLIFixture(t)

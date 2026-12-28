@@ -1,12 +1,14 @@
 package storage
 
-import "github.com/hzhq1255/kubenav/internal/catalog"
+import (
+	"github.com/hzhq1255/kubenav/internal/environment/model"
+)
 
 // Transaction 只在库锁回调内有效，不向用例暴露数据库或事务日志。
 type Transaction interface {
-	List() ([]catalog.Entry, error)
-	Read(catalog.Entry) ([]byte, error)
-	ReadCurrent(catalog.Entry) ([]byte, error)
+	List() ([]model.Entry, error)
+	Read(model.Entry) ([]byte, error)
+	ReadCurrent(model.Entry) ([]byte, error)
 	Apply([]Change) error
 	CopyReferences(string) (int, error)
 }
@@ -23,15 +25,15 @@ const (
 type SnapshotReader interface {
 	SnapshotInventory() ([]SnapshotEntry, error)
 	Snapshot(path string, format SnapshotFormat) error
-	Read(catalog.Entry) ([]byte, error)
+	Read(model.Entry) ([]byte, error)
 }
 
 type RestoreStage interface {
 	Close()
 	SnapshotPath() string
 	ConfigPath(id string) string
-	ReadEntries(format SnapshotFormat) ([]catalog.Entry, error)
-	Seal([]catalog.Entry) error
+	ReadEntries(format SnapshotFormat) ([]model.Entry, error)
+	Seal([]model.Entry) error
 	Install() error
 }
 

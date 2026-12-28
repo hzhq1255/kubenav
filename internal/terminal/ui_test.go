@@ -12,9 +12,10 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/hzhq1255/kubenav/internal/commands/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
@@ -39,10 +40,10 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 	id := strings.Repeat("abcdef", 15)
 	path := "/configs/" + strings.Repeat("命名e\u0301", 25) + ".yaml"
 	server := "https://" + strings.Repeat("test.", 20) + "example.invalid:6443"
-	entry := directory.Item{
-		Entry: catalog.Entry{ID: id, Name: "测试e\u0301[red]", Group: "研发", Tags: []string{"蓝色"}, Context: "原上下文",
-			Source: catalog.Source{Kind: "file", Locator: path},
-			Probe:  catalog.Probe{Status: kube.Available, Time: time.Unix(0, 0).UTC(), Version: "v1.35.0"}},
+	entry := environment.Item{
+		Entry: model.Entry{ID: id, Name: "测试e\u0301[red]", Group: "研发", Tags: []string{"蓝色"}, Context: "原上下文",
+			Source: model.Source{Kind: "file", Locator: path},
+			Probe:  model.Probe{Status: kube.Available, Time: time.Unix(0, 0).UTC(), Version: "v1.35.0"}},
 		Server: server, Cluster: "edge", Dependencies: []string{"exec authentication program"},
 		ConfigProblem: errors.New("invalid config"),
 	}
@@ -62,8 +63,8 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 							Details:       kube.Details{Context: "研发", Cluster: "edge", Server: server, Namespace: "default", NamespaceImplicit: true},
 							Sources:       []string{path, "/fallback"},
 							ContextSource: path, ClusterSource: "/fallback",
-							Managed: &catalog.Entry{ID: id, Name: "当前条目", Context: "研发",
-								Probe: catalog.Probe{Status: kube.Available, Version: "v1.35.0", Time: time.Unix(0, 0).UTC()}},
+							Managed: &model.Entry{ID: id, Name: "当前条目", Context: "研发",
+								Probe: model.Probe{Status: kube.Available, Version: "v1.35.0", Time: time.Unix(0, 0).UTC()}},
 						}, id, true)
 						newCLIUI(out, lang).detail(title, fields...)
 					}, []string{id, path, "/fallback", "KUBECONFIG", lang.text("Managed entry"), lang.text("default (implicit)"), lang.text("Cluster from"), lang.text("Last probe"), lang.text("available"), "v1.35.0"}},
@@ -148,7 +149,7 @@ func TestCLIEmptyListAndFlowRouting(t *testing.T) {
 	}
 	path := filepath.Join(env.home, pathName)
 	put(t, path, config("https://example.invalid", "fixture-secret"))
-	entry := func() catalog.Entry { return entries(t, env.store)[0] }
+	entry := func() model.Entry { return entries(t, env.store)[0] }
 	confirmOut := &layoutTTY{width: 60}
 	out.Reset()
 	if code := Execute([]string{"import", "--no-edit", path}, strings.NewReader(""), &out, confirmOut); code != 2 ||

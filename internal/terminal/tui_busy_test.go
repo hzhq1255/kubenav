@@ -7,23 +7,23 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 type tuiGatedEditDirectory struct {
-	directory.Directory
+	environment.Directory
 	read, write <-chan error
 }
 
-func (d tuiGatedEditDirectory) Item(id string) (directory.Item, error) {
+func (d tuiGatedEditDirectory) Item(id string) (environment.Item, error) {
 	if err := <-d.read; err != nil {
-		return directory.Item{}, err
+		return environment.Item{}, err
 	}
 	return d.Directory.Item(id)
 }
 
-func (d tuiGatedEditDirectory) Edit(original catalog.Entry, updated catalog.Metadata) error {
+func (d tuiGatedEditDirectory) Edit(original model.Entry, updated model.Metadata) error {
 	if err := <-d.write; err != nil {
 		return err
 	}

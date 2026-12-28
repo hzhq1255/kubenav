@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
 // 从逻辑记录重建快照，避免会话和已删除页面进入归档。
-func writeSnapshot(path string, entries []catalog.Entry, layout dbLayout) error {
+func writeSnapshot(path string, entries []model.Entry, layout dbLayout) error {
 	db, err := openDB(path, "rw")
 	if err != nil {
 		return err
@@ -38,7 +38,7 @@ func writeSnapshot(path string, entries []catalog.Entry, layout dbLayout) error 
 // 回读验证成功后才将新摘要和 Schema 在同一事务提交。
 type migrationSnapshot struct {
 	tx      *Session
-	entries []catalog.Entry
+	entries []model.Entry
 }
 
 func (s migrationSnapshot) SnapshotInventory() ([]SnapshotEntry, error) {
@@ -52,7 +52,7 @@ func (s migrationSnapshot) Snapshot(path string, format SnapshotFormat) error {
 	return snapshotEntries(path, s.entries, format)
 }
 
-func (s migrationSnapshot) Read(e catalog.Entry) ([]byte, error) { return s.tx.Read(e) }
+func (s migrationSnapshot) Read(e model.Entry) ([]byte, error) { return s.tx.Read(e) }
 
 func (tx *Session) checkLegacyIntegrity() error {
 	if _, err := databaseToken(tx.db); err != nil {
@@ -93,7 +93,7 @@ func (tx *Session) migrate() error {
 	if err != nil {
 		return err
 	}
-	var changed []catalog.Entry
+	var changed []model.Entry
 	for i, e := range entries {
 		data, err := tx.ReadCurrent(e)
 		if err != nil {
@@ -157,7 +157,7 @@ func (tx *Session) checkMigrationSessions() error {
 	return rows.Err()
 }
 
-func upgrade(db *sql.DB, from dbLayout, changed ...catalog.Entry) error {
+func upgrade(db *sql.DB, from dbLayout, changed ...model.Entry) error {
 	tx, err := db.Begin()
 	if err != nil {
 		return err

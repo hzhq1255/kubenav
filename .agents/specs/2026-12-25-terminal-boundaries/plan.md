@@ -73,7 +73,7 @@ internal/
 
 | 数据 | 当前来源 | 建议归属 | 变更原则 |
 | --- | --- | --- | --- |
-| 环境实体、元数据、来源与上次探测记录 | [catalog/entry.go](../../../internal/catalog/entry.go) | `environment/model` | 维护身份、校验和状态转换；只依赖标准库。`Source` 表示来源事实，匹配与去重由导入规则解释 |
+| 环境实体、元数据、来源与上次探测记录 | [environment/model/entry.go](../../../internal/environment/model/entry.go) | `environment/model` | 维护身份、校验和状态转换；只依赖标准库。`Source` 表示来源事实，匹配与去重由导入规则解释 |
 | 操作参数、候选、计划和结果 | `SwitchTarget`、`ImportPlan`、`ImportResult`、`RemovalPreview` 等 | 各自的业务包 | 面向用例，明确哪些字段可展示、哪些只用于复核。计划内部的句柄、回调、事务不可序列化 |
 | 数据库行、快照、归档记录 | [records.go](../../../internal/storage/records.go)、[archive.go](../../../internal/backup/archive.go) | `storage`、`backup` | 依现有版本规则读取旧数据。模型字段变化必须分别核对数据库与归档，禁止直接持久化对外响应 |
 | 机器输出、请求与响应 | [目录输出模型](../../../internal/terminal/catalog_output.go) | 建议 `protocol` | 显式选择字段、单位、枚举和空值。领域增加字段不自动改变 CLI 或未来远程可见内容 |
@@ -84,12 +84,12 @@ internal/
 
 | 当前代码 | 迁移步骤 | 保持不变的行为 |
 | --- | --- | --- |
-| [entry.go](../../../internal/catalog/entry.go) | B2 迁入 `environment/model`，同批更新存储、归档、各用例和测试的引用。保留一份实体定义 | ID 与摘要格式、元数据校验、标签复制、旧探测结果的未知状态 |
-| [lookup.go](../../../internal/catalog/lookup.go)、[search.go](../../../internal/catalog/search.go) | 精确定位和查询筛选由 `environment` 对外提供，CLI 和 TUI 只交付查询条件 | 完整 ID 优先，再匹配唯一名称；模糊搜索覆盖 ID、名称、组和标签，所有关键词都要匹配 |
-| [import.go](../../../internal/catalog/import.go) | B4 将来源规范化、去重、刷新匹配和批次决策与调用方一起移到 `importing`。若移出 `Source` 定义所在包，将 `Source.ImportKey()` 改为接收来源值的包内函数 | 原始来源与规范来源的匹配优先级、同批重复跳过、同 API 地址只提示、歧义拒绝 |
-| [managed/config.go](../../../internal/managed/config.go) | B2 先提取纯状态转换。核对全部消费者后，优先由 `environment` 承接 `Find`、只读检查和接管协调；若依赖成环，暂保留 `managed` 并登记具体依赖 | 使用调用方已有的事务；错误身份可识别；只读检查不接管；进入 `Apply` 前响应取消 |
+| [entry.go](../../../internal/environment/model/entry.go) | B2 迁入 `environment/model`，同批更新存储、归档、各用例和测试的引用。保留一份实体定义 | ID 与摘要格式、元数据校验、标签复制、旧探测结果的未知状态 |
+| [lookup.go](../../../internal/environment/lookup.go)、[search.go](../../../internal/environment/search.go) | 精确定位和查询筛选由 `environment` 对外提供，CLI 和 TUI 只交付查询条件 | 完整 ID 优先，再匹配唯一名称；模糊搜索覆盖 ID、名称、组和标签，所有关键词都要匹配 |
+| [import.go](../../../internal/catalog/import.go) | B2 用 `catalog.ImportKey(model.Source)` 保持匹配规则独立。B4 将来源规范化、去重、刷新匹配和批次决策与调用方一起移到 `importing`，匹配函数改为包内可见 | 原始来源与规范来源的匹配优先级、同批重复跳过、同 API 地址只提示、歧义拒绝 |
+| [environment/config.go](../../../internal/environment/config.go) | B2 由 `environment` 承接 `Find`、只读检查和接管协调，`model.Entry.AdoptConfig` 完成状态转换 | 使用调用方已有的事务；错误身份可识别；只读检查不接管；进入 `Apply` 前响应取消 |
 
-`catalog` 仍有导入或查询规则时保留这些实现，等所有调用方迁完再移除包。`managed.ErrEntryMissing` 的生产者和错误判断点须一起迁移，覆盖编辑、切换、批量编辑与修复，避免同文案的两个错误值造成分支失效。
+`catalog` 保留导入规则到 B4。`environment.ErrEntryMissing` 是条目缺失的统一错误值，编辑、切换、批量编辑与修复必须保留原有错误判定。
 
 ### 依赖方向
 
@@ -117,7 +117,7 @@ storage → environment/model → Go 标准库
 | `terminal` 中的 `app`、命令注册和参数解析 | 根包按命令注入所需接口。子命令不导入根包或其他子命令，不把完整 `app` 传给 TUI |
 | `terminal/tui*.go` 及 `repair.go` 等文件里的全屏方法 | 按实际调用关系迁到 `tui`；保留事件循环、取消、确认、焦点恢复和重载，移除对 CLI 文本适配的依赖 |
 | `terminal` 的机器输出、选择器与 CLI 呈现 | D1 将机器输出模型与 Schema 迁入 `protocol`，参数识别与帮助注册留给 CLI。单命令专属呈现随命令迁移；共享选择器留在 CLI 接入层 |
-| `commands/directory`、`catalog`、`managed` | `environment` 承接查询、筛选、编辑和接管协调，纯实体定义迁入 `environment/model`。`catalog` 的导入规则保留到 B4 |
+| `environment`、`environment/model` | `environment` 承接查询、筛选、编辑和接管协调，纯实体定义迁入 `environment/model`。`catalog` 的导入规则保留到 B4 |
 | `commands/activation` | `activation` 统一管理生效配置、切换、命名空间与会话。删除协调暂留原处，迁出前须证明锁和引用复核语义不变 |
 | `commands/importconfig`、`catalog/import.go` | `importing` 负责来源、去重、刷新匹配与导入计划。刷新、修复各自保留用例，复用来源读取和候选转换。SSH 留在包内 |
 | `commands/probe`、`terminal/probe.go` 的 `collectProbes` | `probe` 负责单项和批量执行、取消时的结果保留、成功判定与历史保存协调。HTTP 请求归 `kube`；表格行、语言和退出码归接入层 |
@@ -131,7 +131,7 @@ storage → environment/model → Go 标准库
 | 事项 | 判定依据与必须保留的行为 |
 | --- | --- |
 | 模型与存储依赖 | B1 后 `storage` 依赖 `catalog`，`managed` 依赖 `storage`。B2 让 `storage` 与 `environment` 共用 `environment/model`，禁止 `storage` 反向导入环境用例；移除旧模型定义 |
-| 检查与接管 | 保持 `InspectCurrent` 只读。`Reconcile` 的读取、校验和事务协调先留在 `managed`，将状态变化规则收回纯模型。逐一核对查询、切换、探测、导入与备份调用方，避免普通查询触发接管 |
+| 检查与接管 | 保持 `InspectCurrent` 只读。`environment.Reconcile` 在调用方事务内读取和校验，状态变化规则归纯模型。逐一核对查询、切换、探测、导入与备份调用方，避免普通查询触发接管 |
 | 探测历史 | 正式替换清空历史，接管合法外改保留历史并将整体结论置为未知，探测保存前复核摘要。三条路径分别保留回归测试，防止旧响应覆盖新配置 |
 | 删除的协调者 | 对照 `activation/remove.go`：先取默认锁再进入库事务，复核名称、摘要、副本引用和默认指向。确定谁维护删除规则、谁提供引用事实、谁协调提交，再决定是否迁出 `activation` |
 | 隔离会话 | `activation` 管理作用域、副本切换及会话生命周期，`storage` 持久化租约并负责崩溃回收，CLI 管理子进程标准流与退出码。对照 `shell`、`run`、`ns` 和删除路径验证副本身份、取消和清理。本轮不拆 `session` 包 |
