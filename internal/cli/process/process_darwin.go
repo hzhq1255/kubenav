@@ -1,4 +1,4 @@
-package terminal
+package process
 
 import (
 	"syscall"

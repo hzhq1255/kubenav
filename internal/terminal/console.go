@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/cli/console"
+	"github.com/hzhq1255/kubenav/internal/cli/process"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
 	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
@@ -48,7 +49,7 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 	if err == nil {
 		return 0
 	}
-	var status childStatus
+	var status process.Status
 	if errors.As(err, &status) {
 		return int(status)
 	}

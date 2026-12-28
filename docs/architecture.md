@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 E1r 语言偏好
+> 核对基准：2026-12-28 / 0.6.0 E1s 子进程适配
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -54,6 +54,12 @@ flowchart TB
     nsCommand --> presentation
     commands --> processCommands["commands/shell、commands/run"]
     terminal --> processCommands
+    terminal --> launcher["cli/process：隔离进程适配"]
+    launcher --> activation
+    launcher --> cliView
+    launcher --> interaction
+    launcher --> presentation
+    launcher --> locale
     processCommands --> cli
     processCommands --> activation
     processCommands --> kube
@@ -239,10 +245,11 @@ flowchart TB
 | 位置 | 负责 | 边界 |
 | --- | --- | --- |
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
-| `internal/terminal` | 进程入口、用例组装、全屏启动条件、本地化、zsh 请求分派与子进程管理 | 注入命令依赖和呈现回调；离线注册不访问配置库 |
+| `internal/terminal` | 进程入口、用例组装、全屏启动条件、本地化、zsh 请求分派与退出码映射 | 注入命令依赖和呈现回调；离线注册不访问配置库 |
 | `internal/settings` | 读取和初始化配置目录中的语言偏好，调用 `locale` 选择语言 | 复用 `storage` 的目录锁与设置文件名，不读写条目或备份；终端决定何时加载 |
 | `internal/commands` | 注册公开命令和离线 Schema 选项，查找可见命令，生成帮助与补全元数据 | 复用各命令的选项集识别离线请求，交给 `protocol` 生成 Schema，不访问存储 |
-| `internal/commands/shell`、`internal/commands/run` | 校验副本命名空间、解析目标和子进程参数，调用共用启动函数 | 会话生命周期由 `activation` 管理，标准流、信号转发和退出状态留在终端层 |
+| `internal/commands/shell`、`internal/commands/run` | 校验副本命名空间、解析目标和子进程参数，调用共用启动函数 | 会话生命周期由 `activation` 管理，进程适配由 `cli/process` 负责 |
+| `internal/cli/process` | 启动与等待子进程，转发信号、透传标准流，显示交互提示并返回退出状态 | 通过 `Open`、`Attach`、`Close` 管理副本，不访问存储或解析命令 |
 | `internal/commands/backup`、`internal/commands/restore` | 解析归档路径和恢复目标，排版结果与恢复预览，检查预览完整性后调用确认函数 | 分别使用 `backup.Backup`、`backup.Restore`，不直接读写归档或发布配置库 |
 | `internal/commands/repair` | 校验参数，调用专用修复计划，排版预览与结果，按阶段返回安全诊断 | 不经普通目录选择，不直接写入救援副本和受管文件 |
 | `internal/commands/use` | 按作用域选择目标，向准备与切换步骤传递同一份快照，排版结果和警告 | 写入与过期复核归 `activation`，终端选择交互方式，覆盖提示由 `interaction` 生成 |

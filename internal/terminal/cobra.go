@@ -47,6 +47,7 @@ func (a app) executeCobra(args []string) error {
 }
 
 func (a app) cobraRoot() *cobra.Command {
+	launch := a.launcher().Launch
 	root := commands.NewRoot(commands.Options{
 		Use: use.Options{
 			Runtime: a.runtime, Switcher: a.environment, Choose: a.chooseTarget,
@@ -57,8 +58,8 @@ func (a app) cobraRoot() *cobra.Command {
 			Choose: a.chooseNamespace, Local: a.local, Lang: a.lang, Out: a.out,
 		},
 		TUI:     a.tui,
-		Shell:   shell.Options{Runtime: a.runtime, Choose: a.chooseShellTarget, Launch: a.launch},
-		Run:     runcmd.Options{Exact: a.exact, Launch: a.launch},
+		Shell:   shell.Options{Runtime: a.runtime, Choose: a.chooseShellTarget, Launch: launch},
+		Run:     runcmd.Options{Exact: a.exact, Launch: launch},
 		Path:    path.Options{Lookup: a.lookup, Directory: a.directory, Out: a.out},
 		Current: current.Options{Reader: a.environment, Out: a.out, Lang: a.lang},
 		Edit: edit.Options{

@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 E1r 语言偏好
+> 核对基准：2026-12-28 / 0.6.0 E1s 子进程适配
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -15,7 +15,7 @@ SSH 导入和刷新由终端层检查前台进程组、输入及提示流。仅�
 | 负责 | 不负责 |
 | --- | --- |
 | 解析路径、决定是否加载语言偏好，分派 `__kn_env` 请求，组装 `storage.Store` 与各用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
-| 组装命令依赖、分派入口、适配子进程和标准流 | 判定导入冲突、摘要接管或删除引用 |
+| 组装命令依赖、分派入口、绑定标准流和映射退出码 | 判定导入冲突、摘要接管或删除引用 |
 | CLI 参数适配、交互菜单、预览/确认和结果输出 | 解析 kubeconfig、探测集群或生成备份归档 |
 | 全屏启动检查、选择器调用和编号回退判断 | 作为公开 Go SDK 或让界面各自实现写入 |
 | 人读本地化和机器协议写出 | 决定持久化格式、退出条件或业务状态 |
@@ -69,7 +69,7 @@ SSH 导入和刷新由终端层检查前台进程组、输入及提示流。仅�
 - `cobraRoot` 为 [ls](../cli/ls.md) 注入目录、默认条目查询、输出流和语言。列表和空库提示由命令包绘制。
 - `cobra.go` 将空参数转到 `use.Name`，为 `commands/zsh` 注入环境操作和补全能力。`catalog.go` 通过 `interaction.SwitchNotice` 提供覆盖提示文本。[use](../cli/use.md) 排版外改提示、切换结果和覆盖提示。
 - `namespace.go` 为 [ns](../cli/ns.md) 调用 `selector.ChooseNamespace`，或在检查输入并取得候选后调用 `selector.ChooseNumberedNamespace`。两条路径都返回所选名称和对应的 `NamespaceTarget`。命令负责排版切换结果。
-- `process.go` 的 `chooseShellTarget` 限制菜单预读。`launch` 接收 `commands/shell` 或 `commands/run` 传来的目标与参数，负责标准流、信号、退出状态和副本清理。
+- `process.go` 的 `chooseShellTarget` 限制菜单预读。`launcher` 为 `commands/shell` 和 `commands/run` 组装[子进程适配器](cli-process.md)，`Execute` 将 `process.Status` 转换为退出码。
 - `tui.go` 向 `commands/tui` 提供启动函数，在检查交互终端条件后调用 [tui.Run](tui.md)。
 - 导入与刷新成功后按 `ImportResult.IDs` 定位，不再根据名称、来源或脱敏后的 API 地址推断条目。
 - 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。
