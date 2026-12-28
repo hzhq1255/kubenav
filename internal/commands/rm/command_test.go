@@ -1,10 +1,13 @@
 package rm
 
 import (
+	"bytes"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
@@ -12,7 +15,7 @@ import (
 type blockedPlan struct{}
 
 func (blockedPlan) Preview() activation.RemovalPreview {
-	return activation.RemovalPreview{Entry: model.Entry{ID: "selected"}}
+	return activation.RemovalPreview{Entry: model.Entry{ID: "selected", Name: "demo"}, Server: "https://api.invalid", Path: "/managed/demo", Copies: 1}
 }
 func (blockedPlan) Commit() error { panic("阻断时不应删除") }
 
@@ -31,18 +34,19 @@ func (p *failedRemoval) Commit() error {
 func TestRemovalCommitFailureDoesNotReportSuccess(t *testing.T) {
 	plan := &failedRemoval{err: errors.New("references changed")}
 	confirmed := false
+	var preview, result bytes.Buffer
 	cmd := New(Options{
 		Planner: plan,
 		Choose: func(string) (environment.Item, error) {
 			return environment.Item{Entry: model.Entry{ID: "selected"}}, nil
 		},
-		Preview: func(activation.RemovalPreview, bool) error { return nil },
+		Out: &result, ErrOut: &preview, Lang: locale.English,
 		Confirm: func(string) error { confirmed = true; return nil },
-		Deleted: func(string) { t.Fatal("删除提交失败后不应报告成功") },
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs([]string{"demo"})
-	if err := cmd.Execute(); err != plan.err || !confirmed || plan.commits != 1 {
+	if err := cmd.Execute(); err != plan.err || !confirmed || plan.commits != 1 || result.Len() != 0 ||
+		!strings.Contains(preview.String(), "Active sessions will keep using their copies after deletion.") {
 		t.Fatalf("err=%v confirmed=%v commits=%d", err, confirmed, plan.commits)
 	}
 }
@@ -61,25 +65,20 @@ func TestBlockedRemovalStillPreviewsWithoutConfirming(t *testing.T) {
 	t.Setenv("KUBECONFIG", "first:second")
 	blocked := errors.New("blocked")
 	planner := &blockedPlanner{err: blocked}
-	previewed := false
+	var preview, result bytes.Buffer
 	cmd := New(Options{
 		Choose: func(string) (environment.Item, error) {
 			return environment.Item{Entry: model.Entry{ID: "selected"}}, nil
 		},
 		Planner: planner,
-		Preview: func(p activation.RemovalPreview, references bool) error {
-			if references || p.Entry.ID != "selected" {
-				t.Fatal("阻断预览不应显示可删除的引用结论")
-			}
-			previewed = true
-			return nil
-		},
+		Out:     &result, ErrOut: &preview, Lang: locale.English,
 		Confirm: func(string) error { t.Fatal("阻断时不应确认"); return nil },
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs([]string{"demo"})
-	if err := cmd.Execute(); err != blocked || !previewed {
-		t.Fatalf("previewed=%v err=%v", previewed, err)
+	want := "Delete entry\n  Name: demo\n  ID: selected\n  Config file: /managed/demo\n  API Server: https://api.invalid\n"
+	if err := cmd.Execute(); err != blocked || preview.String() != want || result.Len() != 0 {
+		t.Fatalf("preview=%q err=%v", preview.String(), err)
 	}
 	if planner.id != "selected" || planner.env != "first:second" {
 		t.Fatalf("id=%q env=%q", planner.id, planner.env)

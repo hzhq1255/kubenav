@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 E1d 备份结果与恢复预览
+> 核对基准：2026-12-28 / 0.6.0 E1e 编辑与删除预览
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -85,7 +85,8 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 | `view.New`、`view.NewPreview` | CLI 字段、角色、折行、裁剪、颜色和预览完整性检查 |
 | `interaction.EntryDetails`、`interaction.CurrentDetailFields` | 条目与当前配置详情字段模型 |
 | `cli.ParseOutput`、`protocol.WriteEntries` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
-| `previewEdit`、`previewRepair`、`writeCLIImportPreview`、`writeCLIRemovalPreview` | 排版编辑、修复、导入和删除预览，通过回调向子命令返回预览写入错误 |
+| `previewRepair`、`writeCLIImportPreview` | 排版修复和导入预览，通过回调向子命令返回预览写入错误 |
+| `cobraRoot` 中的编辑与删除组装 | 提供选择器、编辑表单、确认函数及输出流；[编辑](../cli/edit.md)和[删除](../cli/rm.md)命令各自排版预览和结果 |
 | `cobraRoot` 中的备份与恢复组装 | 提供用例、语言和输出流；[恢复命令](../cli/restore.md) 完成预览写入检查后调用 `console.confirm` |
 | `app.tui`、`chooseOnScreen`、`chooseNamespaceOnScreen` | 全屏入口与内联选择器 |
 | `writeCLIHelp`、`writeCommandMetadata`、`completeCommand` | 帮助与机器输出 |

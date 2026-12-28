@@ -16,6 +16,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/path"
 	"github.com/hzhq1255/kubenav/internal/commands/repair"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
+	"github.com/hzhq1255/kubenav/internal/commands/rm"
 	runcmd "github.com/hzhq1255/kubenav/internal/commands/run"
 	"github.com/hzhq1255/kubenav/internal/commands/shell"
 	"github.com/hzhq1255/kubenav/internal/commands/show"
@@ -64,9 +65,12 @@ func (a app) cobraRoot() *cobra.Command {
 		Current: current.Options{Reader: a.environment, Out: a.out, Lang: a.lang},
 		Edit: edit.Options{
 			Directory: a.directory, Lang: a.lang, Choose: a.chooseWithTitle, Form: a.form,
-			Preview: a.previewEdit, Confirm: a.console.confirm, Saved: a.editSaved,
+			Out: a.out, ErrOut: a.console.out, Confirm: a.console.confirm,
 		},
-		Remove: a.removalOptions(),
+		Remove: rm.Options{
+			Lang: a.lang, Choose: a.choose, Planner: a.environment,
+			Out: a.out, ErrOut: a.console.out, Confirm: a.console.confirm,
+		},
 		Import: a.importOptions(),
 		Probe:  a.probeOptions(),
 		Repair: repair.Options{

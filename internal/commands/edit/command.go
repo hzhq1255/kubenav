@@ -1,13 +1,16 @@
 package edit
 
 import (
+	"io"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
@@ -16,12 +19,11 @@ type Options struct {
 		Entries() ([]model.Entry, error)
 		Edit(model.Entry, model.Metadata) error
 	}
-	Lang    locale.Language
-	Choose  func(query, title string) (environment.Item, error)
-	Form    func(string, *model.Metadata, interaction.Suggestions) error
-	Preview func(original model.Entry, edited model.Metadata, changed bool) error
-	Confirm func(string) error
-	Saved   func(name string, changed bool)
+	Lang        locale.Language
+	Choose      func(query, title string) (environment.Item, error)
+	Form        func(string, *model.Metadata, interaction.Suggestions) error
+	Out, ErrOut io.Writer
+	Confirm     func(string) error
 }
 
 func New(o Options) *cobra.Command {
@@ -53,7 +55,7 @@ func (o Options) edit(original model.Entry) error {
 	updated := original
 	updated.SetMetadata(edited)
 	changed := !original.SameMetadata(updated)
-	if err := o.Preview(original, edited, changed); err != nil {
+	if err := o.preview(original, edited, changed); err != nil {
 		return err
 	}
 	if err := o.Confirm(o.Lang.Text("Save this entry's management info?")); err != nil {
@@ -62,6 +64,27 @@ func (o Options) edit(original model.Entry) error {
 	if err := o.Directory.Edit(original, edited); err != nil {
 		return err
 	}
-	o.Saved(edited.Name, changed)
+	o.saved(edited.Name, changed)
 	return nil
+}
+
+func (o Options) preview(original model.Entry, edited model.Metadata, changed bool) error {
+	u, output := view.NewPreview(o.ErrOut, o.Lang)
+	u.Heading(o.Lang.Text("Edit preview"))
+	u.Fields(presentation.Indent, interaction.Field("Name", original.Name), interaction.Field("ID", original.ID))
+	if changed {
+		u.Fields(presentation.Indent, interaction.MetadataChanges(o.Lang, u.Blank(), original.Metadata(), edited)...)
+	} else {
+		u.Fields(presentation.Indent, interaction.Field("Changes", o.Lang.Text("None")))
+	}
+	return output.Check()
+}
+
+func (o Options) saved(name string, changed bool) {
+	result := view.New(o.Out, o.Lang)
+	if changed {
+		result.Result("Management info saved", name, presentation.Success)
+	} else {
+		result.Note(o.Lang.Text("No changes to management info."), presentation.Plain)
+	}
 }

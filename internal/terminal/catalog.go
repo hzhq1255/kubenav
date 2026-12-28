@@ -10,7 +10,6 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/environment"
-	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
@@ -180,26 +179,5 @@ func (a app) writeDetails(out io.Writer, item environment.Item) {
 	}
 	if a.environment.DefaultID() == item.ID {
 		fmt.Fprintln(out, tr("Global default: yes"))
-	}
-}
-
-func (a app) previewEdit(original model.Entry, edited model.Metadata, changed bool) error {
-	u, output := view.NewPreview(a.console.out, a.lang)
-	u.Heading(a.lang.Text("Edit preview"))
-	u.Fields(presentation.Indent, interaction.Field("Name", original.Name), interaction.Field("ID", original.ID))
-	if changed {
-		u.Fields(presentation.Indent, interaction.MetadataChanges(a.lang, u.Blank(), original.Metadata(), edited)...)
-	} else {
-		u.Fields(presentation.Indent, interaction.Field("Changes", a.lang.Text("None")))
-	}
-	return output.Check()
-}
-
-func (a app) editSaved(name string, changed bool) {
-	result := view.New(a.out, a.lang)
-	if changed {
-		result.Result("Management info saved", name, presentation.Success)
-	} else {
-		result.Note(a.lang.Text("No changes to management info."), presentation.Plain)
 	}
 }

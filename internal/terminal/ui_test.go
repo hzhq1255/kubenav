@@ -15,6 +15,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
+	"github.com/hzhq1255/kubenav/internal/commands/rm"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
@@ -23,6 +24,12 @@ import (
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
+
+type layoutRemoval struct{ preview activation.RemovalPreview }
+
+func (p layoutRemoval) PlanRemoval(string, string) (activation.RemovalPlan, error) { return p, nil }
+func (p layoutRemoval) Preview() activation.RemovalPreview                         { return p.preview }
+func (p layoutRemoval) Commit() error                                              { return nil }
 
 type layoutRestore struct{ preview backup.RestorePreview }
 
@@ -117,8 +124,16 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						}
 					}, []string{path, lang.Text("Target library"), lang.Text("Entries"), lang.Text("exec authentication program"), "KUBECONFIG"}},
 					{"rm", func(out *layoutTTY) {
-						writeCLIRemovalPreview(view.New(out, lang), activation.RemovalPreview{Entry: entry.Entry, Server: server, Path: path,
-							References: []activation.Reference{{Path: "/alias"}, {Path: "/unreadable", Err: errors.New("unreadable")}}}, true)
+						preview := activation.RemovalPreview{Entry: entry.Entry, Server: server, Path: path,
+							References: []activation.Reference{{Path: "/alias"}, {Path: "/unreadable", Err: errors.New("unreadable")}}}
+						cmd := rm.New(rm.Options{
+							Planner: layoutRemoval{preview}, Choose: func(string) (environment.Item, error) { return entry, nil },
+							Lang: lang, ErrOut: out, Out: io.Discard, Confirm: func(string) error { return nil },
+						})
+						cmd.SetArgs([]string{entry.Name})
+						if err := cmd.Execute(); err != nil {
+							t.Error(err)
+						}
 					}, []string{id, path, lang.Text("Delete entry"), lang.Text("Could not check KUBECONFIG path"), "/unreadable", "/alias"}},
 				} {
 					t.Run(test.name, func(t *testing.T) {

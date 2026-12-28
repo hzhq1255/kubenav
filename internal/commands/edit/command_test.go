@@ -1,9 +1,12 @@
 package edit
 
 import (
+	"bytes"
 	"errors"
+	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -42,7 +45,8 @@ func TestEditFailuresDoNotReportSuccess(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := &conflictingDirectory{readErr: tc.read}
-			previews, confirms := 0, 0
+			var preview, result bytes.Buffer
+			confirms := 0
 			cmd := New(Options{
 				Directory: dir,
 				Choose: func(string, string) (environment.Item, error) {
@@ -52,21 +56,32 @@ func TestEditFailuresDoNotReportSuccess(t *testing.T) {
 					m.Name = "new"
 					return tc.form
 				},
-				Preview: func(model.Entry, model.Metadata, bool) error { previews++; return nil },
+				Out: &result, ErrOut: &preview, Lang: locale.English,
 				Confirm: func(string) error { confirms++; return tc.confirm },
-				Saved:   func(string, bool) { t.Fatal("编辑失败后不应报告成功") },
 			})
 			cmd.SilenceErrors, cmd.SilenceUsage = true, true
 			cmd.SetArgs([]string{"old"})
-			if err := cmd.Execute(); err != tc.want || previews != tc.previews || confirms != tc.confirms || dir.writes != tc.writes {
+			err := cmd.Execute()
+			previews := strings.Count(preview.String(), "Edit preview\n")
+			if err != tc.want || previews != tc.previews || confirms != tc.confirms || dir.writes != tc.writes || result.Len() != 0 {
 				t.Fatalf("err=%v previews=%d confirms=%d writes=%d", err, previews, confirms, dir.writes)
 			}
 		})
 	}
 }
 
+type failingPreview struct{ text bytes.Buffer }
+
+func (w *failingPreview) Write(p []byte) (int, error) {
+	n, err := w.text.Write(p)
+	if bytes.Contains(p, []byte("Name (after)")) {
+		return n, errors.New("private write error")
+	}
+	return n, err
+}
+
 func TestEditStopsAtPreviewFailure(t *testing.T) {
-	failure := errors.New("preview failed")
+	var preview failingPreview
 	cmd := New(Options{
 		Directory: readOnlyDirectory{},
 		Choose: func(query, title string) (environment.Item, error) {
@@ -76,17 +91,15 @@ func TestEditStopsAtPreviewFailure(t *testing.T) {
 			metadata.Name = "new"
 			return nil
 		},
-		Preview: func(original model.Entry, edited model.Metadata, changed bool) error {
-			if !changed || original.ID != "selected" || original.Name != "old" || edited.Name != "new" {
-				t.Fatal("预览缺少选中条目的原始信息或编辑结果")
-			}
-			return failure
-		},
+		ErrOut: &preview, Lang: locale.English,
 		Confirm: func(string) error { t.Fatal("预览失败后不应确认"); return nil },
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs([]string{"old"})
-	if err := cmd.Execute(); err != failure {
+	if err := cmd.Execute(); err == nil || err.Error() != "cannot display complete preview" {
 		t.Fatalf("预览错误变为 %v", err)
+	}
+	if got := preview.text.String(); got != "Edit preview\n  Name: old\n  ID: selected\n  Name (before): old\n  Name (after): new\n" {
+		t.Fatalf("预览缺少选中条目的原始信息或编辑结果：%q", got)
 	}
 }

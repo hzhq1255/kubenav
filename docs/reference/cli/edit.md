@@ -1,10 +1,10 @@
 # `kubenav edit`
 
-> 核对基准：2026-12-28 / 0.6.0 D2b 编辑与删除
+> 核对基准：2026-12-28 / 0.6.0 E1e 编辑与删除预览
 
 选择一个受管条目，编辑名称、分组、标签和描述；确认后只更新目录中的管理信息，不修改 kubeconfig 内容或探测历史。
 
-`internal/commands/edit/command.go` 保留选中条目的原始快照，收集候选与编辑结果。终端完成差异预览并确认后，命令将原始条目和新元数据交给 [environment](../modules/environment.md) 复核。
+`internal/commands/edit/command.go` 保留选中条目的原始快照，收集候选与编辑结果。命令用 [view.NewPreview](../modules/cli-view.md) 将差异写到 stderr，检查写入完整后才请求确认。确认后将原始条目和新元数据交给 [environment](../modules/environment.md) 复核，成功后在 stdout 报告保存结果或无变化。
 
 ## 语法
 
