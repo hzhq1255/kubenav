@@ -4,21 +4,24 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"io"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
 type Options struct {
 	Repairer importing.Repairer
 	Lang     locale.Language
-	Preview  func(importing.RepairPreview) error
+	Out      io.Writer
+	ErrOut   io.Writer
 	Confirm  func(string) error
-	Repaired func(string) error
 }
 
 func New(o Options) *cobra.Command {
@@ -40,7 +43,14 @@ func (o Options) repair(id, from string) error {
 		return interaction.RepairPreviewError(err)
 	}
 	preview := plan.Preview()
-	if err := o.Preview(preview); err != nil {
+	u, output := view.NewPreview(o.ErrOut, o.Lang)
+	u.Heading(o.Lang.Text("Repair preview"))
+	u.Fields(presentation.Indent, interaction.RepairFields(o.Lang, preview)...)
+	for _, note := range interaction.RepairNotes(preview) {
+		u.Note(o.Lang.Text(note), presentation.Warning)
+	}
+	u.Note(o.Lang.Text(interaction.RepairRescueWarning), presentation.Warning)
+	if err := output.Check(); err != nil {
 		return errors.New("cannot display repair preview")
 	}
 	if err := o.Confirm(o.Lang.Text(interaction.RepairQuestion)); err != nil {
@@ -52,5 +62,5 @@ func (o Options) repair(id, from string) error {
 	if err := plan.Commit(); err != nil {
 		return interaction.RepairCommitError(err)
 	}
-	return o.Repaired(preview.Name)
+	return view.New(o.Out, o.Lang).Result("Repaired entry", preview.Name, presentation.Success)
 }

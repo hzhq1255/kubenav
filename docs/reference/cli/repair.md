@@ -1,10 +1,12 @@
 # `kubenav repair`
 
-> 核对基准：2026-12-28 / 0.6.0 D2d 修复命令
+> 核对基准：2026-12-28 / 0.6.0 E1f 修复预览
 
 用可信的本地 kubeconfig 替换一个损坏的受管文件。修复不会将候选路径登记为新来源。
 
-`internal/commands/repair/command.go` 将完整 ID 和原始候选路径直接交给 [importing](../modules/importing.md) 的 `PlanRepair`，避免先触发普通目录读取。预览写入失败时不确认；确认失败时保留取消身份，其他输入错误只显示固定诊断。
+`internal/commands/repair/command.go` 将完整 ID 和原始候选路径直接交给 [importing](../modules/importing.md) 的 `PlanRepair`，避免先触发普通目录读取。命令用 [view.NewPreview](../modules/cli-view.md) 将修复字段和救援副本警告写到 stderr。预览写入失败时不确认；确认失败时保留取消身份，其他输入错误只显示固定诊断。
+
+提交成功后，命令将修复结果写到 stdout。此时即使输出失败，修复也已生效，命令会返回写入错误。
 
 ```sh
 kubenav repair ID --from FILE
