@@ -54,11 +54,11 @@ func (a app) cobraRoot() *cobra.Command {
 	root := commands.NewRoot(commands.Options{
 		Use: use.Options{
 			Runtime: a.runtime, Switcher: a.environment, Choose: a.chooseTarget,
-			Adopted: a.warnAdopted, Switched: a.switched,
+			Notice: a.switchNotice, Local: a.local, Lang: a.lang, Out: a.out, ErrOut: a.console.out,
 		},
 		NS: ns.Options{
 			Runtime: a.runtime, Switcher: a.namespaces,
-			Choose: a.chooseNamespace, Updated: a.namespaceResult,
+			Choose: a.chooseNamespace, Local: a.local, Lang: a.lang, Out: a.out,
 		},
 		TUI:     a.tui,
 		Shell:   shell.Options{Runtime: a.runtime, Choose: a.chooseShellTarget, Launch: a.launch},

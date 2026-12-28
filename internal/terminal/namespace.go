@@ -15,17 +15,6 @@ import (
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
-func (a app) namespaceResult(change activation.NamespaceChange) error {
-	u := view.New(a.out, a.lang)
-	if err := u.Result("Updated namespace", fmt.Sprintf(a.lang.Text("%s (%s)"), change.Namespace, change.Name), presentation.Success); err != nil {
-		return err
-	}
-	if a.local {
-		return u.Note(a.lang.Text("Only this session was updated."), presentation.Plain)
-	}
-	return u.Note(a.lang.Text("This updates the shared managed entry for all terminals that use it."), presentation.Plain)
-}
-
 func (a app) chooseNamespace(env string) (string, activation.NamespaceTarget, error) {
 	if a.fullScreenSelector() {
 		name, target, err := a.chooseInteractiveNamespace(nil, env)

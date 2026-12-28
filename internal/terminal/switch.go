@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -68,21 +67,6 @@ func (a app) shortcutEnv(args []string) error {
 	}
 	_, err = fmt.Fprintln(a.out, path)
 	return err
-}
-
-func (a app) warnAdopted() {
-	view.New(a.console.out, a.lang).Note(a.lang.Text("Config changed; switching will use the current file."), presentation.Warning)
-}
-
-func (a app) switched(entry activation.SwitchResult) {
-	label := "Switched global default"
-	if a.local {
-		label = "Switched session"
-	}
-	view.New(a.out, a.lang).Result(label, entry.Name+" ("+entry.ID+")", presentation.Success)
-	if notice := a.switchNotice(entry.ID, entry.RelativeReferences); notice != "" {
-		view.New(a.console.out, a.lang).Note(notice, presentation.Warning)
-	}
 }
 
 func (a app) switchNotice(id string, relative kube.RelativeReferences) string {

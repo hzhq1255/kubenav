@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 E1h 探测结果排版
+> 核对基准：2026-12-28 / 0.6.0 E1i 切换结果排版
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -67,8 +67,8 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 - [view.UI](cli-view.md) 排版 `interaction.DetailField` 的标签、值和 `presentation.Role`；业务状态来自用例字段，界面只映射颜色和强调。
 - `interaction.EntryDetails` 把 `environment.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`interaction.CurrentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段。
 - `cobraRoot` 为 [ls](../cli/ls.md) 注入目录、默认条目查询、输出流和语言。列表和空库提示由命令包绘制。
-- `cobra.go` 将空参数转到 `use.Name`。`switch.go` 显示外改提示、切换结果和终端覆盖提示。`selector.go` 和 `namespace_picker.go` 是 CLI 内联选择器。
-- `namespace.go` 为 [ns](../cli/ns.md) 提供交互选择和结果排版。屏幕选择与编号菜单都返回所选名称和对应的 `NamespaceTarget`。
+- `cobra.go` 将空参数转到 `use.Name`。`switch.go` 处理 zsh 环境操作，并通过 `interaction.SwitchNotice` 提供覆盖提示文本。[use](../cli/use.md) 排版外改提示、切换结果和覆盖提示。
+- `selector.go` 和 `namespace_picker.go` 是 CLI 内联选择器。`namespace.go` 为 [ns](../cli/ns.md) 提供交互选择，屏幕选择与编号菜单都返回所选名称和对应的 `NamespaceTarget`。命令负责排版切换结果。
 - `process.go` 的 `chooseShellTarget` 限制菜单预读。`launch` 接收 `commands/shell` 或 `commands/run` 传来的目标与参数，负责标准流、信号、退出状态和副本清理。
 - `tui.go` 向 `commands/tui` 提供启动函数，在检查交互终端条件后调用 [tui.Run](tui.md)。
 - 导入与刷新成功后按 `ImportResult.IDs` 定位，不再根据名称、来源或脱敏后的 API 地址推断条目。

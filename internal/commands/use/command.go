@@ -1,10 +1,15 @@
 package use
 
 import (
+	"io"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
 
@@ -18,9 +23,11 @@ type Options struct {
 		PrepareSwitch(activation.SwitchTarget) (bool, error)
 		SwitchDefault(activation.SwitchTarget) (activation.SwitchResult, error)
 	}
-	Choose   func(query, title string) (activation.SwitchTarget, error)
-	Adopted  func()
-	Switched func(activation.SwitchResult)
+	Choose      func(query, title string) (activation.SwitchTarget, error)
+	Notice      func(string, kube.RelativeReferences) string
+	Lang        locale.Language
+	Local       bool
+	Out, ErrOut io.Writer
 }
 
 func New(o Options) *cobra.Command {
@@ -45,13 +52,20 @@ func New(o Options) *cobra.Command {
 			return err
 		}
 		if adopted {
-			o.Adopted()
+			view.New(o.ErrOut, o.Lang).Note(o.Lang.Text("Config changed; switching will use the current file."), presentation.Warning)
 		}
 		entry, err := o.Switcher.SwitchDefault(target)
 		if err != nil {
 			return err
 		}
-		o.Switched(entry)
+		label := "Switched global default"
+		if o.Local {
+			label = "Switched session"
+		}
+		view.New(o.Out, o.Lang).Result(label, entry.Name+" ("+entry.ID+")", presentation.Success)
+		if notice := o.Notice(entry.ID, entry.RelativeReferences); notice != "" {
+			view.New(o.ErrOut, o.Lang).Note(notice, presentation.Warning)
+		}
 		return nil
 	})
 }

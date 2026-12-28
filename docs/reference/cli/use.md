@@ -1,8 +1,10 @@
 # `kubenav use`
 
-> 核对基准：2026-12-28 / 0.6.0 D3a 默认切换与全屏入口
+> 核对基准：2026-12-28 / 0.6.0 E1i 切换结果排版
 
 裸 `kubenav` 与 `kubenav use` 共用 `internal/commands/use`。命令先读取作用域，再选择条目。若用户看过候选，准备和切换两步都携带所见名称和摘要，由 [activation](../modules/activation.md) 复核。
+
+命令用 [CLI 共用排版](../modules/cli-view.md) 输出提示。准备阶段接管了外部修改时，先向 stderr 提示，再执行切换。成功后将实际名称和 ID 写到 stdout，随后按需向 stderr 显示当前终端的覆盖提示。
 
 `kubenav use [NAME|ID]` 切换当前作用域。裸 `kubenav`、`kubenav use` 和插件的 `kn` 都打开选择器。`kubenav NAME`、`-e`、`--env` 已移除；以连字符开头的名称写成 `kubenav use -- -e`。`kn help` 选择名为 `help` 的条目，`kn --help` 显示帮助。
 

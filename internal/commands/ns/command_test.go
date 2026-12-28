@@ -1,11 +1,13 @@
 package ns
 
 import (
+	"bytes"
 	"errors"
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 )
 
 type namespaceFixture struct {
@@ -37,10 +39,21 @@ func TestScopeFailurePrecedesArgumentCount(t *testing.T) {
 	}
 }
 
+type failedOutput struct {
+	text bytes.Buffer
+	err  error
+}
+
+func (w *failedOutput) Write(p []byte) (int, error) {
+	n, _ := w.text.Write(p)
+	return n, w.err
+}
+
 func TestSelectedNamespaceUsesOriginalEnvironmentAndReportsOutputFailure(t *testing.T) {
 	t.Setenv("KUBECONFIG", "original")
 	f := &namespaceFixture{}
 	failure := errors.New("output failed")
+	out := &failedOutput{err: failure}
 	cmd := New(Options{
 		Runtime: f, Switcher: f,
 		Choose: func(env string) (string, activation.NamespaceTarget, error) {
@@ -50,16 +63,33 @@ func TestSelectedNamespaceUsesOriginalEnvironmentAndReportsOutputFailure(t *test
 			t.Setenv("KUBECONFIG", "changed")
 			return "team", activation.NamespaceTarget{}, nil
 		},
-		Updated: func(change activation.NamespaceChange) error {
-			if change.Name != "actual" || change.Namespace != "team" {
-				t.Fatalf("change=%+v", change)
-			}
-			return failure
-		},
+		Out: out, Lang: locale.English,
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs([]string{})
 	if err := cmd.Execute(); err != failure || f.env != "original" || f.name != "team" {
 		t.Fatalf("err=%v env=%q name=%q", err, f.env, f.name)
+	}
+	if got := out.text.String(); got != "Updated namespace: team (actual)\n" {
+		t.Fatalf("输出失败后不应继续写入：%q", got)
+	}
+}
+
+func TestNamespaceResultScope(t *testing.T) {
+	for local, note := range map[bool]string{
+		true:  "Only this session was updated.",
+		false: "This updates the shared managed entry for all terminals that use it.",
+	} {
+		var out bytes.Buffer
+		f := &namespaceFixture{}
+		cmd := New(Options{Runtime: f, Switcher: f, Out: &out, Lang: locale.English, Local: local,
+			Choose: func(string) (string, activation.NamespaceTarget, error) {
+				return "team", activation.NamespaceTarget{}, nil
+			},
+		})
+		cmd.SetArgs([]string{})
+		if err := cmd.Execute(); err != nil || out.String() != "Updated namespace: team (actual)\n"+note+"\n" {
+			t.Fatalf("local=%v err=%v output=%q", local, err, out.String())
+		}
 	}
 }
