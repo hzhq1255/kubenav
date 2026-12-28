@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/spf13/cobra"

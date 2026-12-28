@@ -1,6 +1,6 @@
 # `internal/localfs`
 
-> 核对基准：2026-12-28 / 0.6.0 B1 存储包迁移
+> 核对基准：2026-12-28 / 0.6.0 B3 激活与会话
 
 文件系统基础操作，供导入、备份、恢复和全局切换复用。
 
@@ -38,7 +38,7 @@
 ## 验证
 
 - `go test ./internal/localfs`：当前无专属测试，主要保证包可编译
-- 实际行为由调用方测试覆盖：`go test ./internal/backup ./internal/commands/transfer ./internal/commands/activation`
+- 实际行为由调用方测试覆盖：`go test ./internal/backup ./internal/commands/transfer ./internal/activation`
 - 涉及跨目录发布时，在临时目录验证目标已存在、父目录缺失和 `ENOENT` 容忍路径
 
 ## 相关文档

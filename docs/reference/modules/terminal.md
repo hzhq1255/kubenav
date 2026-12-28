@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 B2 环境模型与目录
+> 核对基准：2026-12-28 / 0.6.0 B3 激活与会话
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -109,4 +109,4 @@ CLI 和 TUI 的本地导入路径输入共用 `pathCompleter`。进程内最多�
 - [架构设计：可选的 shell 集成](../../architecture.md#可选的-shell-集成)
 - [`internal/environment`](environment.md)
 - [`internal/commands/importconfig`](importconfig.md)
-- [`internal/commands/activation`](activation.md)
+- [`internal/activation`](activation.md)

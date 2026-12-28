@@ -69,7 +69,9 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
                     bad.append(imp)
 
     # 库、受管读取与探测不感知命令层。
-    if local in {"internal/storage", "internal/environment", "internal/kube", "internal/backup"}:
+    if local == "internal/environment" and hit(INTERNAL + "activation"):
+        bad.append(INTERNAL + "activation")
+    if local in {"internal/storage", "internal/environment", "internal/activation", "internal/kube", "internal/backup"}:
         for imp in imports:
             if imp.startswith(INTERNAL + "commands/") or imp == MODULE + "/internal/terminal":
                 bad.append(imp)

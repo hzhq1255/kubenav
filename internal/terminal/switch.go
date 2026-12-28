@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/spf13/cobra"
 )

@@ -57,8 +57,8 @@
 | 调用路径 | 业务判断与写入边界 | 必须验证的失败路径 |
 | --- | --- | --- |
 | `ls/show/edit`、TUI 目录 | [目录读取](../../../internal/environment/catalog.go)检查配置；[编辑](../../../internal/environment/edit.go)在事务中复核后批量提交 | 查询不触发接管；批量编辑中任一目标过期，整批不写 |
-| `use/current/ns`、`shell/run` | [生效配置](../../../internal/commands/activation/switch.go)识别来源，[会话](../../../internal/commands/activation/session.go)协调副本，存储管理租约 | 候选与提交的摘要不一致时拒绝切换；启动或关联失败清理本次副本 |
-| `rm`、TUI 删除 | [删除计划](../../../internal/commands/activation/remove.go)在默认锁、库事务内按顺序复核身份、摘要、引用和默认指向 | 确认后新增副本或目标变为全局默认时拒绝删除，保留原件 |
+| `use/current/ns`、`shell/run` | [生效配置](../../../internal/activation/effective.go)识别来源，[会话](../../../internal/activation/session.go)协调副本，存储管理租约 | 候选与提交的摘要不一致时拒绝切换；启动或关联失败清理本次副本 |
+| `rm`、TUI 删除 | [删除计划](../../../internal/activation/remove.go)在默认锁、库事务内按顺序复核身份、摘要、引用和默认指向 | 确认后新增副本或目标变为全局默认时拒绝删除，保留原件 |
 | `import/repair`、TUI 刷新 | [导入计划](../../../internal/commands/importconfig/import.go)重算决策；[刷新](../../../internal/commands/importconfig/refresh.go)先取默认锁再取库锁；修复由存储保全原件 | 来源读取或预览失败不提交；过期计划不能覆盖外改；事务报错不返回成功 ID |
 | `probe`、TUI 批量探测 | [探测用例](../../../internal/commands/probe/probe.go)在库锁外请求，保存前复核摘要；[批次循环](../../../internal/terminal/probe.go)目前位于终端 | 请求取消不虚构响应；完成后保存失败保留响应，旧结果不覆盖新配置 |
 | `backup/restore`、TUI 恢复 | [编排](../../../internal/commands/transfer/transfer.go)调用[归档实现](../../../internal/backup/archive.go)，存储负责快照与恢复发布 | 取消或目标库变化时不覆盖；旧快照仍可读；恢复保留用户偏好 |
@@ -78,7 +78,7 @@
 | --- | --- | --- | --- |
 | [x] | B1 将 `library` 整体更名为 `storage`，不改事务算法与磁盘路径 | A4 | 同步 [SQL 依赖门禁](../../skills/architecture-review/scripts/check_boundaries.py)、[覆盖率统计](../../../tests/coverage.py)、[性能测试](../../../tests/benchmark.py)及其测试夹具；确认存储覆盖率分母非零，旧库、锁、快照与故障恢复通过 |
 | [x] | B2 将目录查询、编辑迁入 `environment`，明确状态转换 | B1 | 普通检查只读；外改接管保留历史并重置结论；正式替换清空历史；无循环依赖 |
-| [ ] | B3 迁出 `activation`，保留会话与命名空间 | B2 | `TestNamespaceRejectsMixedSnapshot`、`TestRemovalRechecksSessionCountAndIdentity`、`namespace-switch`、`session-failures` |
+| [x] | B3 迁出 `activation`，保留会话与命名空间 | B2 | `TestNamespaceRejectsMixedSnapshot`、`TestRemovalRechecksSessionCountAndIdentity`、`namespace-switch`、`session-failures` |
 | [ ] | B4 迁出 `importing`，归拢去重和刷新决策 | B3 | 新增、跳过、刷新、修复与假 SSH 取消；`TestImportResultRequiresSuccessfulTransaction` |
 | [ ] | B5 迁出 `probe`，将批次执行与取消规则移出终端 | B3 | CLI/TUI 同一批次的结果顺序、部分结果和取消语义一致；`probe-loopback` |
 | [ ] | B6 将 `transfer` 合入 `backup`，保留归档兼容 | B2 | `TestSnapshotFormatsAndRestore`、`TestBackupWaitsForConcurrentRefresh`、`backup-restore` |

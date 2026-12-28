@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 B2 环境模型与目录
+> 核对基准：2026-12-28 / 0.6.0 B3 激活与会话
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -26,6 +26,10 @@ flowchart TB
     commands --> catalog["catalog：导入匹配与决策"]
     commands --> environment["environment：目录、编辑和接管"]
     terminal --> environment
+    terminal --> activation["activation：切换、删除与会话"]
+    activation --> environment
+    activation --> storage
+    activation --> kube
     commands --> storage["storage：库锁与事务"]
     commands --> kube["kube：配置解析与探测"]
     commands --> backup["backup：版本化归档"]
@@ -55,6 +59,7 @@ flowchart TB
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
 | `internal/terminal` | 组装与注册、命令专属 CLI 参数、TUI 交互、本地化和 zsh 数据输出 | 根只做通用分派和兼容路由；两种界面都调用用例接口 |
 | `internal/commands` | 命令用例与结构化结果 | 按下表分组；不解析 shell 参数，不反向依赖终端 |
+| `internal/activation` | 默认入口、生效配置、切换、命名空间、隔离会话和删除复核 | 复用环境读取和存储事务，先默认锁再库锁；不依赖命令或终端层 |
 | `internal/environment/model` | 条目、管理信息、来源、探测历史和配置状态转换 | 只依赖标准库，不读文件或调用业务用例 |
 | `internal/environment` | 目录、筛选、精确定位、元数据编辑、受管文件校验与外改接管 | 查询只读，接管复用调用方事务和 kubeconfig 校验；更新目录摘要、重置探测整体结论，不重写 YAML |
 | `internal/catalog` | 导入来源匹配、批次去重和刷新决策 | 只依赖标准库与环境模型 |
@@ -67,7 +72,7 @@ flowchart TB
 
 | 命令 | 用例包 | 同包原因 |
 | --- | --- | --- |
-| `use`、`shell`、`run`、`current`、`rm` | `commands/activation` | 管理作用域和副本生命周期；删除提交在锁内复核引用。进程标准流与退出状态由终端适配 |
+| `use`、`shell`、`run`、`current`、`ns`、`rm` | `activation` | 管理作用域和副本生命周期；删除提交在锁内复核引用。进程标准流与退出状态由终端适配 |
 | `path` | `storage`、`environment` | 只读目录，精确定位；无目标直接输出进程配置入口 |
 | `ls`、`show`、`edit` | `environment` | 共享目录读模型、候选筛选和按 ID 的管理信息更新 |
 | `repair`、TUI 损坏条目修复 | `commands/importconfig` | 复用本地来源和 context 校验；`storage` 复核原件、保存救援副本并提交事务 |

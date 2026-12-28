@@ -118,7 +118,7 @@ storage → environment/model → Go 标准库
 | `terminal/tui*.go` 及 `repair.go` 等文件里的全屏方法 | 按实际调用关系迁到 `tui`；保留事件循环、取消、确认、焦点恢复和重载，移除对 CLI 文本适配的依赖 |
 | `terminal` 的机器输出、选择器与 CLI 呈现 | D1 将机器输出模型与 Schema 迁入 `protocol`，参数识别与帮助注册留给 CLI。单命令专属呈现随命令迁移；共享选择器留在 CLI 接入层 |
 | `environment`、`environment/model` | `environment` 承接查询、筛选、编辑和接管协调，纯实体定义迁入 `environment/model`。`catalog` 的导入规则保留到 B4 |
-| `commands/activation` | `activation` 统一管理生效配置、切换、命名空间与会话。删除协调暂留原处，迁出前须证明锁和引用复核语义不变 |
+| `activation` | 统一管理生效配置、默认入口、切换、命名空间与会话。删除协调与默认锁和引用复核保留在同一包 |
 | `commands/importconfig`、`catalog/import.go` | `importing` 负责来源、去重、刷新匹配与导入计划。刷新、修复各自保留用例，复用来源读取和候选转换。SSH 留在包内 |
 | `commands/probe`、`terminal/probe.go` 的 `collectProbes` | `probe` 负责单项和批量执行、取消时的结果保留、成功判定与历史保存协调。HTTP 请求归 `kube`；表格行、语言和退出码归接入层 |
 | `commands/transfer`、`backup` | 将 `transfer` 的备份、恢复编排并入现有 `backup` 包。归档格式单独分文件，保留旧版读取能力；一致性快照、恢复发布与故障恢复仍由 `storage` 完成 |

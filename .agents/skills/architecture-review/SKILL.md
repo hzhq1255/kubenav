@@ -47,7 +47,7 @@ git diff --name-only <base>...HEAD
 python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 ```
 
-脚本用 `go list` 检查依赖方向：`environment/model` 只依赖标准库，`catalog` 和 `storage` 的内部依赖仅限该模型，`localfs` 不依赖业务包，命令包不互相 import、不反向依赖 `terminal`，仅 `storage` 可直接导入 SQL 和 SQLite 驱动，`environment`/`kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
+脚本用 `go list` 检查依赖方向：`environment/model` 只依赖标准库，`catalog` 和 `storage` 的内部依赖仅限该模型，`localfs` 不依赖业务包，命令包不互相 import、不反向依赖 `terminal`，仅 `storage` 可直接导入 SQL 和 SQLite 驱动。`activation` 可以调用 `environment`，不得反向依赖；两者和 `kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
 
 ### 4. 按视角逐项检查
 

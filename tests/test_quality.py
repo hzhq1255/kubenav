@@ -82,8 +82,12 @@ class QualityTests(unittest.TestCase):
         prefix = boundaries.INTERNAL
         for pkg, dep, status in [
             ("environment", prefix + "storage", 0),
-            ("environment", prefix + "commands/activation", 1),
-            ("commands/activation", prefix + "commands/probe", 1),
+            ("environment", prefix + "activation", 1),
+            ("activation", prefix + "environment", 0),
+            ("activation", prefix + "storage", 0),
+            ("activation", prefix + "commands/probe", 1),
+            ("activation", prefix + "terminal", 1),
+            ("commands/importconfig", prefix + "commands/probe", 1),
             ("environment/model", "strings", 0),
             ("environment/model", "example.com/lib", 1),
             ("environment/model", prefix + "storage", 1),
@@ -94,7 +98,7 @@ class QualityTests(unittest.TestCase):
             ("storage", prefix + "catalog", 1),
             ("storage", "database/sql", 0),
             ("storage", "modernc.org/sqlite", 0),
-            ("storage", prefix + "commands/activation", 1),
+            ("storage", prefix + "activation", 1),
             ("storage", prefix + "terminal", 1),
             ("commands/probe", "database/sql", 1),
             ("terminal", "modernc.org/sqlite", 1),

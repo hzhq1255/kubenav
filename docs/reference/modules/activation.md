@@ -1,10 +1,12 @@
-# `internal/commands/activation`
+# `internal/activation`
 
-> 核对基准：2026-12-28 / 0.6.0 B2 环境模型与目录
+> 核对基准：2026-12-28 / 0.6.0 B3 激活与会话
 
 生效环境、全局/会话切换、安全删除和命名空间切换。`use`、`current`、`rm` 和 `ns` 共用这里的环境读取、引用保护和写入锁。
 
 ## 职责
+
+`default.go` 负责默认入口、软链替换和引用判断，`effective.go` 读取并识别实际生效配置，`switch.go` 复核选择和协调切换。`session.go` 管理副本作用域与生命周期，`namespace.go` 处理候选与提交，`remove.go` 在删除时复核默认和会话引用。
 
 | 负责 | 不负责 |
 | --- | --- |
@@ -73,8 +75,8 @@
 
 ## 验证
 
-- `go test ./internal/commands/activation -count=1`
-- 涉及并发、锁顺序或取消时补 `go test -race ./internal/commands/activation`
+- `go test ./internal/activation -count=1`
+- 涉及并发、锁顺序或取消时补 `go test -race ./internal/activation`
 - 覆盖：全局默认被引用时拒绝删除、提交前条目变化、非软链默认入口、会话路径分隔符、库外配置、context 不匹配、在线列表失败回退和取消
 - 用临时 HOME、临时库和回环 API；不接真实集群、真实 `~/.kube/config` 或已安装插件
 

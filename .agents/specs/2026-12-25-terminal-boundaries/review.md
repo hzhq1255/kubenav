@@ -62,3 +62,19 @@
 ### B2 本地验收
 
 `COVERAGE_BASE=2d9ffb0 make test race coverage` 通过，批次 `batch-20261228T082001Z-iseee8ke`（B1 加工作区差异），E2E 15/15，跳过 0。覆盖率差异文件与 B1 到候选的 `cmd internal` 差异逐字节一致。综合 91.23%、Go 89.78%、存储 87.14%、变更块 96.79%，`AdoptConfig` 已命中。E2E 语句 72.45%，低于 75% 目标，较 B1 本地采样低 0.02 个百分点；事务与取消的故障注入仍由 Go 测试覆盖。工具未匹配自动回退基线。本地架构自查 P0/P1 为 0。
+
+### B2 提交后独立评审
+
+独立 general 代理只读复核 `2d9ffb0..b61c3c3c8439735463d2ee371acf8ea6d902be01`，通过。P0–P2 为 0，P3 一项：跟踪同平台 E2E 语句覆盖率，不与 Linux CI 混算。代理独立复跑内部 Go 测试、依赖规则和文档检查，核对覆盖率差异与提交一致；Race、双语历史对照和 E2E 依据已有证据。
+
+## B3：激活与切换
+
+起点 `b61c3c3`。生产范围按移动两端计 3 个包路径、23 个文件路径，新增 1,191 行、删除 1,172 行。`internal/activation` 共 7 个生产文件、1,180 行，最大文件 `namespace.go` 265 行。规模检查退出 2，存量超限项和 B2 一致；`terminal` 只调整引用。
+
+迁移前 `go test ./internal/commands/activation -count=1` 通过。先扩充 `test_dependency_gate`，验证原门禁未拦截 `environment → activation` 和 `activation → commands/probe` 两种禁止依赖。补充规则后，正反例、13 包实际依赖检查和 `go test ./internal/activation -count=1` 通过。
+
+按 G07 的职责划分从 B2 拆出 `default.go` 和 `effective.go`，沿用原切换和作用域判断。保留 `v0.5.2` 的二次读取回归。对照 `bce6e13`，来源变化错误身份与终端诊断在 B5 一并迁入，避免分开修改错误生产者与消费者。`current` 的内部布尔参数沿用正式版。
+
+`remove.go` 的删除提交仍在默认锁、库锁内复核，`session.go` 仍管理副本归属，`namespace.go` 在查询和提交时分别检查目标。终端适配继续负责子进程、标准流与退出码。包内函数和测试按移动前后对照，未改业务判断；354 个测试、1 个基准名称全部保留。与 `v0.5.2` 中英文各 57 组对照一致，`make check` 通过。回退需要一起恢复包路径、组装、测试、依赖规则及契约，不操作默认入口或库文件。
+
+`COVERAGE_BASE=b61c3c3 make test race coverage` 通过，批次 `batch-20261228T083004Z-v2j80p1w`（B2 加工作区差异）。E2E 15/15，跳过 0，含 `namespace-switch` 和 `session-failures`。覆盖率差异文件与候选代码逐字节匹配。变更块 90.44%、综合 91.23%、Go 89.78%、存储 87.14%。E2E 语句 72.45%，低于 75% 目标，与 B2 同机采样一致；工具未自动匹配历史基线。本地架构自查 P0/P1 为 0。

@@ -1,6 +1,6 @@
 # `internal/kube`
 
-> 核对基准：2026-12-28 / 0.6.0 B2 环境模型与目录
+> 核对基准：2026-12-28 / 0.6.0 B3 激活与会话
 
 kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Kubernetes API 的版本、身份和命名空间探测。`ServerOrigin` 为修复预览和全屏目录提取协议、主机与端口，不改写配置和机器输出。Kubernetes 格式和探测协议集中在这里，不感知配置库。
 
@@ -90,4 +90,4 @@ kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Ku
 - [架构设计：配置库与外部文件](../../architecture.md#配置库与外部文件)
 - [`internal/environment`](environment.md)
 - [`internal/commands/probe`](probe.md)
-- [`internal/commands/activation`](activation.md)
+- [`internal/activation`](activation.md)
