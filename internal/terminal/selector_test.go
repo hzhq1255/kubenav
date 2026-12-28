@@ -131,6 +131,10 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 					if fg, bg, attr := style.Decompose(); fg != want || bg != tcell.ColorDefault || attr != tcell.AttrBold {
 						t.Errorf("焦点样式得到 %v，期望 %v", style, want)
 					}
+					_, _, style, _ = screen.GetContent(selectorNameX, 3)
+					if style.Underline(false) != tcell.StyleDefault.Foreground(want).Bold(true) || style == style.Underline(false) {
+						t.Errorf("焦点名称应使用焦点色、加粗和下划线: %v", style)
+					}
 				}
 				assertFocus(tcell.ColorAqua)
 				for _, noColor := range []string{"", "1"} {
@@ -144,6 +148,50 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestPickerFitsShortColumnsAndLongTags(t *testing.T) {
+	allowTerminalColor(t)
+	const tags = "研发平台, 华东生产环境, release-candidate"
+	rows := make([]environment.Item, 10)
+	for i := range rows {
+		rows[i] = environment.Item{
+			Entry: model.Entry{ID: fmt.Sprint(i), Name: fmt.Sprintf("环境%d", i), Context: "开发",
+				Group: "平台", Tags: strings.Split(tags, ", ")},
+			Server: "https://dev.invalid:6443", Namespace: "研发", User: "ops",
+		}
+	}
+	for _, width := range []int{60, 80, 120, 275} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			screen := tcell.NewSimulationScreen("UTF-8")
+			if err := screen.Init(); err != nil {
+				t.Fatal(err)
+			}
+			defer screen.Fini()
+			screen.SetSize(width, 20)
+			v := selectorView{Box: tview.NewBox(), lang: locale.SimplifiedChinese, rows: rows, defaultID: "1"}
+			v.SetRect(0, 0, width, 20)
+			v.filter("")
+			v.Draw(screen)
+			row := pickerText(screen, 0, 3, width)
+			hint := pickerText(screen, 0, 13, width)
+			if !strings.Contains(hint, v.lang.Text("Tab Full details")) ||
+				strings.Contains(hint, v.lang.Text("Selected context")) != (width < uiWide) {
+				t.Errorf("仅在有补充字段时显示摘要标题: %q", hint)
+			}
+			if width == 275 && (!strings.Contains(row, tags) || render.Width(strings.TrimRight(row, " ")) > 140) {
+				t.Errorf("短列不应挤占标签空间或横跨全屏: %q", row)
+			}
+			t.Setenv("NO_COLOR", "1")
+			v.current = 1
+			screen.Clear()
+			v.Draw(screen)
+			assertPickerText(t, screen, 2, 4, "> *")
+			if got := pickerText(screen, 0, 3, width); got != strings.Replace(row, ">", " ", 1) {
+				t.Errorf("移动焦点及去色后列布局改变: %q / %q", got, row)
+			}
+		})
 	}
 }
 

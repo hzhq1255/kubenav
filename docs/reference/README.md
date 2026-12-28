@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 C1a 共享语言、字格和路径处理
+> 核对基准：2026-12-28 / 0.6.0 C1b 环境选择器
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -31,7 +31,7 @@
 | 包 | 职责摘要 | 契约页 |
 | --- | --- | --- |
 | `cmd/kubenav` | 进程入口，只做参数传递和退出码 | ✅ [cmd](modules/cmd.md) |
-| `internal/terminal` | CLI/TUI 组装、参数、本地化、机器输出 | ✅ [terminal](modules/terminal.md) |
+| `internal/terminal` | CLI/TUI 组装、参数、本地化、机器输出 | ✅ [terminal](modules/terminal.md) · [环境选择器视觉基线](modules/terminal/visual/selector.md) |
 | `internal/activation` | 生效环境、全局/会话切换、删除、命名空间 | ✅ [activation](modules/activation.md) |
 | `internal/environment` | 目录、搜索、编辑、校验与接管 | ✅ [environment](modules/environment.md) |
 | `internal/importing` | 来源读取、去重、刷新、修复与提交 | ✅ [importing](modules/importing.md) |

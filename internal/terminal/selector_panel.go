@@ -1,0 +1,111 @@
+package terminal
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/rivo/tview"
+)
+
+func (v *selectorView) selectedFields() []detailField {
+	item := v.rows[v.visible[v.current]]
+	return []detailField{
+		field("Name", item.Name), field("API Server", selectorServer(item)), field("Context", item.Context),
+		field("Namespace", selectorNamespace(item, v.lang)), field("User", item.User),
+		{"Status", selectorStatus(item, v.lang), uiFailure},
+		field("Group", item.Group), field("Tags", strings.Join(item.Tags, ", ")),
+	}
+}
+
+func (v *selectorView) fieldLine(f detailField) string {
+	tr := v.lang.Text
+	return tr(f.label) + tr(":") + tuiCopy(v.lang, " ", "") + selectorValue(f.value)
+}
+
+func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int) {
+	tr := v.lang.Text
+	headingY := y
+	for _, f := range v.selectedFields() {
+		if f.value == "" || f.label == "Group" || f.label == "Tags" || f.label == "Status" {
+			continue
+		}
+		visible := false
+		for i, col := range v.columns {
+			if col.label != f.label {
+				continue
+			}
+			shown, full := v.cells[v.current][i], selectorValue(f.value)
+			// 序号本身不代表名称被截断。
+			if shown == full || (f.label == "Name" && shown == full+fmt.Sprintf(" #%d", v.visible[v.current]+1)) {
+				visible = true
+			}
+			break
+		}
+		if visible {
+			continue
+		}
+		lines := tuiWrap(v.fieldLine(f), width-4)
+		// 放不下的完整字段仍可在同一选中项的 Tab 详情中滚动查看。
+		if len(lines) >= height {
+			continue
+		}
+		for _, text := range lines {
+			y++
+			height--
+			printSelectorCell(screen, text, "", x+4, y, width-4)
+		}
+	}
+	title, hint := tr("Selected context"), tr("Tab Full details")
+	heading := tview.Escape(hint)
+	if y > headingY && render.Width(title+"  ·  "+hint) <= width-2 {
+		heading = selectorStyle(uiHeading) + tview.Escape(title) + "[::-]  ·  " + heading
+	}
+	printSelectorLine(screen, heading, x+2, headingY, width-2)
+}
+
+func (v *selectorView) drawPanel(screen tcell.Screen, x, y, width, height int) {
+	screen.HideCursor()
+	tr := v.lang.Text
+	var lines []tuiNote
+	add := func(text string, role uiRole) {
+		for _, part := range tuiWrap(text, width-2) {
+			lines = append(lines, tuiNote{part, role})
+		}
+	}
+	title, footer := tr("Selected context"), tr("Tab Back")+"  "+tr("Esc Cancel")+"  "+tr("? Help")
+	if v.panel == selectorHelp {
+		title, footer = tr("Keyboard shortcuts"), tr("Esc Cancel")+"  "+tr("? Back")
+		add(tr("Navigation"), uiHeading)
+		add(tr("↑↓ / PgUp PgDn  Move or page"), uiPlain)
+		add(tr("Home/End  First/last in the list"), uiPlain)
+		add(tr("Enter Select"), uiPlain)
+		add(tr("Tab Full details"), uiPlain)
+		add(tr("Search and filters"), uiHeading)
+		add(tr("/ Search or type to filter"), uiPlain)
+		add(tr("Ctrl-U Clear and return to list"), uiPlain)
+		add(tr("Close and quit"), uiHeading)
+		add(tr("Esc / Ctrl-C  Cancel"), uiPlain)
+	} else {
+		for _, f := range v.selectedFields() {
+			if f.value == "" && (f.label == "Status" || f.label == "Group" || f.label == "Tags") {
+				continue
+			}
+			add(v.fieldLine(f), f.role)
+		}
+	}
+	printSelectorCell(screen, title, selectorStyle(uiHeading), x, y, width)
+	v.panelPage = height - 3
+	v.panelLimit = max(0, len(lines)-v.panelPage)
+	v.offset = min(v.offset, v.panelLimit)
+	end := min(len(lines), v.offset+v.panelPage)
+	for i, line := range lines[v.offset:end] {
+		printSelectorCell(screen, line.text, selectorStyle(line.role), x+2, y+1+i, width-2)
+	}
+	if v.panelLimit > 0 {
+		info := fmt.Sprintf("↑↓  %d–%d / %d", v.offset+1, end, len(lines))
+		printSelectorCell(screen, info, "", x, y+height-2, width)
+	}
+	printSelectorCell(screen, footer, "", x, y+height-1, width)
+}
