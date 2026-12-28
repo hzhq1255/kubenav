@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 E1g 导入与刷新预览
+> 核对基准：2026-12-28 / 0.6.0 E1h 探测结果排版
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -48,6 +48,9 @@ flowchart TB
     commands --> probeCommand["commands/probe"]
     terminal --> probeCommand
     probeCommand --> cli
+    probeCommand --> cliView
+    probeCommand --> render
+    probeCommand --> presentation
     probeCommand --> locale
     probeCommand --> environment
     probeCommand --> model
@@ -205,7 +208,7 @@ flowchart TB
 | `internal/commands/use` | 按作用域选择目标，将同一份选择快照传给准备与切换步骤 | 写入与过期复核归 `activation`，选择器和提示排版归终端 |
 | `internal/commands/ns` | 检查作用域，区分直接指定和菜单选择，传递选择时的目标快照 | 终端获取并展示候选，`activation` 复核目标后写入 |
 | `internal/commands/tui` | 校验无位置参数后调用启动函数 | 不持有屏幕或全屏交互状态 |
-| `internal/commands/probe` | 区分当前配置、指定目标与全部条目，协调结果输出、逐项诊断和退出判断 | 探测与历史保存交给 `probe`，机器字段投影与编码交给 `protocol` |
+| `internal/commands/probe` | 区分当前配置、指定目标与全部条目，排版人读结果，处理逐项诊断和退出判断 | 探测与历史保存交给 `probe`，机器字段投影与编码交给 `protocol` |
 | `internal/commands/import` | 解析来源、上下文与元数据选项，排版导入和刷新预览，检查完整性后请求确认，按实际提交的 ID 计数 | SSH 前台交接由终端负责，匹配、去重与提交由 `importing` 负责 |
 | `internal/commands/edit`、`internal/commands/rm` | 调用选择器和表单，排版预览与结果，确认后调用编辑或删除用例 | 预览不完整或操作被阻断时不确认；锁内复核和写入由用例负责 |
 | `internal/commands/current`、`internal/commands/path` | 查询当前配置、提示符、单字段和路径；`current` 排版配置详情 | 裸 `path` 先于配置库初始化；提示符与单字段只读生效配置 |

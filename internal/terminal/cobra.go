@@ -15,6 +15,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/ls"
 	"github.com/hzhq1255/kubenav/internal/commands/ns"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
+	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/repair"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
 	"github.com/hzhq1255/kubenav/internal/commands/rm"
@@ -219,5 +220,12 @@ func writeCommandMetadata(out io.Writer, root *cobra.Command, args []string) {
 			}
 		})
 		return
+	}
+}
+
+func (a app) probeOptions() probecmd.Options {
+	return probecmd.Options{
+		Directory: a.directory, Observation: a.observation, Lang: a.lang, Out: a.out,
+		Choose: a.chooseFrom,
 	}
 }

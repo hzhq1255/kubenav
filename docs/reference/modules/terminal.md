@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 E1g 导入与刷新预览
+> 核对基准：2026-12-28 / 0.6.0 E1h 探测结果排版
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -37,7 +37,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 
 ### 机器协议
 
-- `probe.go` 组装[探测命令](../cli/probe.md)并排版人读结果。`console.go` 将命令返回的 `Diagnostics` 逐行写入错误流。
+- `cobra.go` 为[探测命令](../cli/probe.md)组装目录、探测用例、选择器、语言和输出流。命令排版人读结果，`console.go` 将命令返回的 `Diagnostics` 逐行写入错误流。
 - CLI 和 TUI 通过 [interaction](interaction.md) 调用 `probe.Batch`。`NewProbeRow` 通过 `errors.Is` 识别 `activation.ErrSourceChanged` 和 `probe.ErrConfigChanged`，只翻译固定诊断，不展示包装详情或按同名文本匹配。
 
 - `__command_metadata commands|flags` 在读取路径和打开库之前返回；命令和选项来自 Cobra 注册，逐行输出、保持顺序，不初始化配置库。

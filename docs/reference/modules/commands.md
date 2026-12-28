@@ -1,6 +1,6 @@
 # `internal/commands`
 
-> 核对基准：2026-12-28 / 0.6.0 D3 隔离进程入口
+> 核对基准：2026-12-28 / 0.6.0 E1h 探测结果排版
 
 ## 职责
 
@@ -8,7 +8,7 @@
 
 `commands/import` 的 Go 包名为 `importcmd`。导入和刷新共用该命令，来源、初始元数据、上下文名称和全选标记分别传给终端采集函数。命令参数结构留在子包内。
 
-`commands/probe` 使用 `probe.Observation` 探测当前配置或受管目标。机器模式按目标顺序返回 `Diagnostics`，每项保留独立的脱敏消息。人读结果由终端回调排版。
+`commands/probe` 使用 `probe.Observation` 探测当前配置或受管目标。机器模式按目标顺序返回 `Diagnostics`，每项保留独立的脱敏消息。人读结果由命令使用 [CLI 共用排版](cli-view.md) 绘制。
 
 `commands/use` 提供裸命令与显式切换共用的名称和执行流程。`commands/tui` 只接收启动函数，终端检查与全屏依赖组装留在终端层。
 

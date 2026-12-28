@@ -10,11 +10,14 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/probe"
 	"github.com/hzhq1255/kubenav/internal/protocol"
 	"github.com/spf13/cobra"
@@ -29,7 +32,6 @@ type Options struct {
 	Lang        locale.Language
 	Out         io.Writer
 	Choose      func([]environment.Item, string, string) (environment.Item, error)
-	Results     func([]interaction.ProbeRow)
 }
 
 func New(a Options) *cobra.Command {
@@ -101,7 +103,7 @@ func (a Options) finishProbes(rows []interaction.ProbeRow, format protocol.Forma
 	if format != cli.Table {
 		return a.writeMachineProbes(rows, format)
 	}
-	a.Results(rows)
+	a.writeProbeResults(rows)
 	for _, row := range rows {
 		err := row.Err
 		if err == nil {
@@ -159,4 +161,58 @@ func (a Options) writeMachineProbes(rows []interaction.ProbeRow, format protocol
 		return failures
 	}
 	return nil
+}
+
+func (a Options) writeProbeResults(rows []interaction.ProbeRow) {
+	if len(rows) == 0 {
+		return
+	}
+	u := view.New(a.Out, a.Lang)
+	u.Heading(a.Lang.Text("Probe results"))
+	names := make(map[string]int, len(rows))
+	for _, row := range rows {
+		names[presentation.Display(row.Name)]++
+	}
+	for _, row := range rows {
+		name := u.Value(row.Name)
+		if names[name] > 1 && row.ID != "" {
+			name += " (" + presentation.Display(row.ID) + ")"
+		}
+		status := a.Lang.ProbeStatusText(row.Result.Status)
+		if status == "" {
+			status = a.Lang.Text("not checked")
+		}
+		service := interaction.DetailField{Label: "Service", Value: status, Role: interaction.ServiceRole(row.Result.Status)}
+		version := interaction.Field("Kubernetes version", row.Result.Version)
+		servicePrefix := u.Label(service.Label) + u.LabelGap()
+		versionPrefix := u.Label(version.Label) + u.LabelGap()
+		nameLine := presentation.Indent + name
+		statusLine := servicePrefix + status
+		versionLine := versionPrefix + u.Value(version.Value)
+		const gap = "  "
+		var info []interaction.DetailField
+		if render.Width(nameLine+gap+statusLine) <= u.Width {
+			line := presentation.Indent + u.Paint(name, presentation.Heading) + gap + servicePrefix + u.Paint(status, service.Role)
+			if u.Width >= presentation.Wide && render.Width(nameLine+gap+statusLine+gap+versionLine) <= u.Width {
+				line += gap + versionLine
+			} else {
+				info = append(info, version)
+			}
+			fmt.Fprintln(a.Out, line)
+		} else {
+			u.Write(presentation.Indent, presentation.Indent+presentation.Indent, name, presentation.Heading, u.Sized)
+			info = append(info, service, version)
+		}
+		identity := row.Result.Identity
+		text := a.Lang.Text(identity)
+		if identity == kube.Authentication {
+			text = a.Lang.Text("identity authentication failed")
+		}
+		info = append(info, interaction.DetailField{Label: "Identity check", Value: text, Role: interaction.IdentityRole(identity)},
+			interaction.Field("Review API attempts", interaction.ProbeReviewText(row.Result.ReviewAttempts, u.Dumb)))
+		if row.Err != nil {
+			info = append(info, interaction.DetailField{Label: "Problem", Value: a.Lang.Localize(row.Err).Error(), Role: presentation.Failure})
+		}
+		u.Fields(presentation.Indent+presentation.Indent, info...)
+	}
 }
