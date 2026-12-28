@@ -17,11 +17,10 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/rivo/tview"
@@ -304,6 +303,11 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.expect("Import preview", "add: Lab entry", "> Cancel", "Write the previewed changes", "[y/N]")
 	d.press(tcell.KeyDown, tcell.KeyEnter)
 	d.expect("Saved 1 entries", "Lab entry")
+	d.ui.screen.QueueUpdate(func() {
+		if item, ok := d.ui.selected(); !ok || item.Name != "Lab entry" {
+			t.Error("导入成功后焦点未移到新增条目")
+		}
+	})
 	d.expect("> a  Import")
 	d.press(tcell.KeyRight)
 
@@ -696,17 +700,17 @@ func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 	// 以不可分割的字素开头，确保换行后仍包含整个值和末尾。
 	path := "/" + strings.Repeat("研发e\u0301", 20) + "/config.yaml"
 	id := strings.Repeat("abc012", 15)
-	source := importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "fixture.example"}
-	importDoc := importDocument(english, source, []importconfig.ImportItem{
-		{Action: catalog.ImportRefresh, Reason: catalog.ImportKeepMetadata, ExistingID: id, Context: "testing",
+	source := importing.ImportSource{Kind: importing.SSHHost, Locator: "fixture.example"}
+	importDoc := importDocument(english, source, []importing.ImportItem{
+		{Action: importing.ImportRefresh, Reason: importing.ImportKeepMetadata, ExistingID: id, Context: "testing",
 			Metadata: model.Metadata{Name: "Mixed [red] name"}, Dependencies: []string{"external token file"},
-			Refresh: importconfig.RefreshDiff{
-				Source: model.Source{Kind: string(importconfig.SSHHost), Locator: "refresh-target.invalid", Path: path},
-				Before: importconfig.RefreshConfig{Namespace: "default"},
-				After:  importconfig.RefreshConfig{Namespace: "default", NamespaceImplicit: true}, ClearsHistory: true,
+			Refresh: importing.RefreshDiff{
+				Source: model.Source{Kind: string(importing.SSHHost), Locator: "refresh-target.invalid", Path: path},
+				Before: importing.RefreshConfig{Namespace: "default"},
+				After:  importing.RefreshConfig{Namespace: "default", NamespaceImplicit: true}, ClearsHistory: true,
 			}},
-		{Action: catalog.ImportSkip, Reason: catalog.ImportSameBatch, Metadata: model.Metadata{Name: "Duplicate"}},
-	}, []importconfig.ImportProblem{{Source: path, Context: "broken", Err: errors.New("invalid fixture")}})
+		{Action: importing.ImportSkip, Reason: importing.ImportSameBatch, Metadata: model.Metadata{Name: "Duplicate"}},
+	}, []importing.ImportProblem{{Source: path, Context: "broken", Err: errors.New("invalid fixture")}})
 	deleteDoc := removalDocument(english, activation.RemovalPreview{Entry: model.Entry{ID: id, Name: "Target"}, Path: path, Copies: 1,
 		References: []activation.Reference{{Path: "/known-reference"}, {Path: "/unknown-reference", Err: errors.New("check failed")}}}, true)
 	restoreDoc := restoreDocument(english, transfer.RestorePreview{Target: path, Count: 7, Dependencies: map[string]int{"configured proxy": 2}})

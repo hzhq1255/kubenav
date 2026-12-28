@@ -86,7 +86,7 @@ internal/
 | --- | --- | --- |
 | [entry.go](../../../internal/environment/model/entry.go) | B2 迁入 `environment/model`，同批更新存储、归档、各用例和测试的引用。保留一份实体定义 | ID 与摘要格式、元数据校验、标签复制、旧探测结果的未知状态 |
 | [lookup.go](../../../internal/environment/lookup.go)、[search.go](../../../internal/environment/search.go) | 精确定位和查询筛选由 `environment` 对外提供，CLI 和 TUI 只交付查询条件 | 完整 ID 优先，再匹配唯一名称；模糊搜索覆盖 ID、名称、组和标签，所有关键词都要匹配 |
-| [import.go](../../../internal/catalog/import.go) | B2 用 `catalog.ImportKey(model.Source)` 保持匹配规则独立。B4 将来源规范化、去重、刷新匹配和批次决策与调用方一起移到 `importing`，匹配函数改为包内可见 | 原始来源与规范来源的匹配优先级、同批重复跳过、同 API 地址只提示、歧义拒绝 |
+| [decision.go](../../../internal/importing/decision.go) | B2 用 `catalog.ImportKey(model.Source)` 保持匹配规则独立。B4 将来源规范化、去重、刷新匹配和批次决策与调用方一起移到 `importing`，匹配函数改为包内可见 | 原始来源与规范来源的匹配优先级、同批重复跳过、同 API 地址只提示、歧义拒绝 |
 | [environment/config.go](../../../internal/environment/config.go) | B2 由 `environment` 承接 `Find`、只读检查和接管协调，`model.Entry.AdoptConfig` 完成状态转换 | 使用调用方已有的事务；错误身份可识别；只读检查不接管；进入 `Apply` 前响应取消 |
 
 `catalog` 保留导入规则到 B4。`environment.ErrEntryMissing` 是条目缺失的统一错误值，编辑、切换、批量编辑与修复必须保留原有错误判定。
@@ -119,7 +119,7 @@ storage → environment/model → Go 标准库
 | `terminal` 的机器输出、选择器与 CLI 呈现 | D1 将机器输出模型与 Schema 迁入 `protocol`，参数识别与帮助注册留给 CLI。单命令专属呈现随命令迁移；共享选择器留在 CLI 接入层 |
 | `environment`、`environment/model` | `environment` 承接查询、筛选、编辑和接管协调，纯实体定义迁入 `environment/model`。`catalog` 的导入规则保留到 B4 |
 | `activation` | 统一管理生效配置、默认入口、切换、命名空间与会话。删除协调与默认锁和引用复核保留在同一包 |
-| `commands/importconfig`、`catalog/import.go` | `importing` 负责来源、去重、刷新匹配与导入计划。刷新、修复各自保留用例，复用来源读取和候选转换。SSH 留在包内 |
+| `importing` | `importing` 负责来源、去重、刷新匹配与导入计划。刷新、修复各自保留用例，复用来源读取和候选转换。SSH 留在包内 |
 | `commands/probe`、`terminal/probe.go` 的 `collectProbes` | `probe` 负责单项和批量执行、取消时的结果保留、成功判定与历史保存协调。HTTP 请求归 `kube`；表格行、语言和退出码归接入层 |
 | `commands/transfer`、`backup` | 将 `transfer` 的备份、恢复编排并入现有 `backup` 包。归档格式单独分文件，保留旧版读取能力；一致性快照、恢复发布与故障恢复仍由 `storage` 完成 |
 | `library` | 整体更名为 `storage`，保留单一 Go 包。SQLite、受管 YAML、租约、事务日志与恢复继续由同一模块协调 |

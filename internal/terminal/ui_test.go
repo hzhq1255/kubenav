@@ -11,11 +11,10 @@ import (
 	"unicode"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
@@ -87,12 +86,12 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						[]string{lang.text("Common examples"), lang.text("Switch and inspect"), lang.text("Manage and verify entries"),
 							lang.text("Library and terminal"), "kubenav import [FILE]", "--no-edit", "--get-context", "$XDG_CONFIG_HOME/kswitch/config.json"}},
 					{"import", func(out *layoutTTY) {
-						writeCLIImportPreview(newCLIUI(out, lang), importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: path},
-							[]importconfig.ImportItem{{Metadata: entry.Metadata(), Context: entry.Context, Server: server,
-								Action: catalog.ImportRefresh, Reason: catalog.ImportKeepMetadata, ExistingID: id, Dependencies: entry.Dependencies,
-								Refresh: importconfig.RefreshDiff{Source: entry.Source, ClearsHistory: true,
-									After: importconfig.RefreshConfig{Server: server, Namespace: "default", NamespaceImplicit: true}}}},
-							[]importconfig.ImportProblem{{Source: "/invalid", Context: "broken", Err: errors.New("invalid config")}})
+						writeCLIImportPreview(newCLIUI(out, lang), importing.ImportSource{Kind: importing.LocalFile, Locator: path},
+							[]importing.ImportItem{{Metadata: entry.Metadata(), Context: entry.Context, Server: server,
+								Action: importing.ImportRefresh, Reason: importing.ImportKeepMetadata, ExistingID: id, Dependencies: entry.Dependencies,
+								Refresh: importing.RefreshDiff{Source: entry.Source, ClearsHistory: true,
+									After: importing.RefreshConfig{Server: server, Namespace: "default", NamespaceImplicit: true}}}},
+							[]importing.ImportProblem{{Source: "/invalid", Context: "broken", Err: errors.New("invalid config")}})
 					}, []string{path, id, server, lang.text("refresh"), lang.text("Invalid"), lang.text("Refreshing clears the previous probe result."),
 						lang.text("default (implicit)"), lang.text("Namespace before") + lang.text(":") + "—", "broken"}},
 					{"restore", func(out *layoutTTY) {

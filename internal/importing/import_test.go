@@ -1,4 +1,4 @@
-package importconfig_test
+package importing_test
 
 import (
 	"os"
@@ -7,9 +7,8 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -20,7 +19,7 @@ func TestImportPlanRejectsAStalePreviewWithoutWriting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	importer := importconfig.New(home, store, activation.NewRuntime(home, store, "", ""))
+	importer := importing.New(home, store, activation.NewRuntime(home, store, "", ""))
 	entries := func() ([]model.Entry, error) {
 		var entries []model.Entry
 		err := store.InTransaction(func(tx storage.Transaction) error {
@@ -47,7 +46,7 @@ contexts:
 	if err := os.WriteFile(path, config, 0600); err != nil {
 		t.Fatal(err)
 	}
-	sources, err := importer.ImportSources(importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: path})
+	sources, err := importer.ImportSources(importing.ImportSource{Kind: importing.LocalFile, Locator: path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,9 +54,9 @@ contexts:
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := func(contexts ...string) importconfig.ImportPlan {
+	plan := func(contexts ...string) importing.ImportPlan {
 		t.Helper()
-		draft := importconfig.NewImportDraft()
+		draft := importing.NewImportDraft()
 		if problems := draft.Add(t.Context(), source, contexts, model.Metadata{}); len(problems) != 0 {
 			t.Fatalf("could not prepare contexts: %v", problems)
 		}
@@ -70,7 +69,7 @@ contexts:
 
 	stale := plan("first", "first", "second")
 	items := stale.Items()
-	if len(items) != 2 || items[0].Action != catalog.ImportAdd || items[1].Metadata.Name != "demo/second" {
+	if len(items) != 2 || items[0].Action != importing.ImportAdd || items[1].Metadata.Name != "demo/second" {
 		t.Fatalf("unexpected preview: %+v", items)
 	}
 	if entries, err := entries(); err != nil || len(entries) != 0 {
@@ -83,16 +82,29 @@ contexts:
 	}
 	view := concurrent.Items()
 	view[0].Metadata.Tags[0] = "mutated outside the plan"
-	if count, err := concurrent.Commit(); err != nil || count != 1 {
-		t.Fatalf("concurrent import: %d, %v", count, err)
+	if result, err := concurrent.Commit(); err != nil || len(result.IDs) != 1 {
+		t.Fatalf("concurrent import: %d, %v", len(result.IDs), err)
 	}
-	if count, err := stale.Commit(); count != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
-		t.Fatalf("stale import: %d, %v", count, err)
+	if result, err := stale.Commit(); len(result.IDs) != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
+		t.Fatalf("stale import: %d, %v", len(result.IDs), err)
 	}
 	final, err := entries()
 	if err != nil || len(final) != 1 || final[0].Context != "first" || final[0].Name != "confirmed" ||
 		len(final[0].Tags) != 1 || final[0].Tags[0] != "keep" {
 		t.Fatalf("stale preview changed the library: %+v, %v", final, err)
+	}
+	result, err := plan("first", "second").Commit()
+	if err != nil || len(result.IDs) != 1 || result.IDs[0] == final[0].ID {
+		t.Fatalf("重做计划应只返回新增的第二个 context: %v", err)
+	}
+	after, err := entries()
+	if err != nil || len(after) != 2 {
+		t.Fatalf("重新提交后条目数不正确: %v", err)
+	}
+	for _, entry := range after {
+		if entry.Context == "second" && result.IDs[0] != entry.ID {
+			t.Fatal("提交结果没有指向新增条目")
+		}
 	}
 }
 
@@ -102,7 +114,7 @@ func TestRefreshAdoptsExternalEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	importer := importconfig.New(home, store, activation.NewRuntime(home, store, "", ""))
+	importer := importing.New(home, store, activation.NewRuntime(home, store, "", ""))
 	config := []byte(`apiVersion: v1
 kind: Config
 current-context: ctx-a
@@ -120,7 +132,7 @@ contexts:
 	if err := os.WriteFile(path, config, 0600); err != nil {
 		t.Fatal(err)
 	}
-	sources, err := importer.ImportSources(importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: path})
+	sources, err := importer.ImportSources(importing.ImportSource{Kind: importing.LocalFile, Locator: path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +140,7 @@ contexts:
 	if err != nil {
 		t.Fatal(err)
 	}
-	draft := importconfig.NewImportDraft()
+	draft := importing.NewImportDraft()
 	if problems := draft.Add(t.Context(), source, []string{"ctx-a"}, model.Metadata{Name: "alpha"}); len(problems) != 0 {
 		t.Fatalf("draft: %v", problems)
 	}

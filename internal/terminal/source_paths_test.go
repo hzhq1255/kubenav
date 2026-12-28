@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -182,7 +182,7 @@ func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "link/../config")
 	put(t, "other/config", config("https://changed.invalid", "changed"))
 	importer := newApp(env.home, env.store).importer
-	sources, err := importer.ImportSources(importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: "link/../config"})
+	sources, err := importer.ImportSources(importing.ImportSource{Kind: importing.LocalFile, Locator: "link/../config"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	draft := importconfig.NewImportDraft()
+	draft := importing.NewImportDraft()
 	if problems := draft.Add(t.Context(), opened, []string{"shared"}, model.Metadata{}); len(problems) != 0 {
 		t.Fatal(problems)
 	}
@@ -215,7 +215,7 @@ func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := entries(t, env.store)
-	if count, err := plan.Commit(); err == nil || count != 0 {
+	if result, err := plan.Commit(); err == nil || len(result.IDs) != 0 {
 		t.Fatal("ambiguous commit selected an entry")
 	}
 	if _, _, err := importer.PlanImport(draft, true); err == nil || !reflect.DeepEqual(before, entries(t, env.store)) {
@@ -225,32 +225,32 @@ func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
 
 func TestImportOpenPinsSymlinkParent(t *testing.T) {
 	t.Run("local", func(t *testing.T) {
-		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: "link/../config"})
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.LocalFile, Locator: "link/../config"})
 	})
 	t.Run("ssh", func(t *testing.T) {
-		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "mock", Path: "-set's link/../config"})
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.SSHHost, Locator: "mock", Path: "-set's link/../config"})
 	})
 	t.Run("local-current", func(t *testing.T) {
-		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: "current/config"})
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.LocalFile, Locator: "current/config"})
 	})
 	t.Run("ssh-current", func(t *testing.T) {
-		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "mock", Path: "current/config"})
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.SSHHost, Locator: "mock", Path: "current/config"})
 	})
 	t.Run("ssh-parent-current", func(t *testing.T) {
-		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "mock", Path: "../current/config"})
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.SSHHost, Locator: "mock", Path: "../current/config"})
 	})
 	t.Run("ssh-login", func(t *testing.T) {
-		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "mock", Path: "config"})
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.SSHHost, Locator: "mock", Path: "config"})
 	})
 	t.Run("ssh-login-tilde", func(t *testing.T) {
-		checkPinnedSource(t, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "mock", Path: "~/config"})
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.SSHHost, Locator: "mock", Path: "~/config"})
 	})
 }
 
-func checkPinnedSource(t *testing.T, request importconfig.ImportSource) {
+func checkPinnedSource(t *testing.T, request importing.ImportSource) {
 	t.Helper()
 	env := linkedSandbox(t)
-	if request.Kind == importconfig.SSHHost {
+	if request.Kind == importing.SSHHost {
 		mockPathSSH(t, env)
 		if err := os.Symlink("link", "-set's link"); err != nil {
 			t.Fatal(err)
@@ -293,7 +293,7 @@ func checkPinnedSource(t *testing.T, request importconfig.ImportSource) {
 	if request.Path != "../current/config" {
 		rotateSourceLink(t)
 	}
-	draft := importconfig.NewImportDraft()
+	draft := importing.NewImportDraft()
 	if problems := draft.Add(t.Context(), opened, []string{"shared"}, model.Metadata{}); len(problems) != 0 {
 		t.Fatal(problems)
 	}

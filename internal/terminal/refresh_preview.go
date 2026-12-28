@@ -3,21 +3,20 @@ package terminal
 import (
 	"slices"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/importing"
 )
 
-func onlyRefreshItems(items []importconfig.ImportItem) bool {
-	return len(items) > 0 && !slices.ContainsFunc(items, func(item importconfig.ImportItem) bool {
-		return item.Action != catalog.ImportRefresh
+func onlyRefreshItems(items []importing.ImportItem) bool {
+	return len(items) > 0 && !slices.ContainsFunc(items, func(item importing.ImportItem) bool {
+		return item.Action != importing.ImportRefresh
 	})
 }
 
 // 刷新展示受管条目及其保存的来源，而不是本次命令输入的别名或预填的管理信息。
-func refreshPreview(l language, item importconfig.ImportItem) ([]detailField, []string) {
+func refreshPreview(l language, item importing.ImportItem) ([]detailField, []string) {
 	diff := item.Refresh
 	fields := []detailField{field("Context", item.Context), field("ID", item.ExistingID)}
-	if diff.Source.Kind == string(importconfig.SSHHost) {
+	if diff.Source.Kind == string(importing.SSHHost) {
 		fields = append(fields, field("SSH host", diff.Source.Locator), field("Source path", diff.Source.Path))
 	} else {
 		fields = append(fields, field("Source path", diff.Source.Locator))

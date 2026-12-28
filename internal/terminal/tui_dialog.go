@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/rivo/tview"
 )
 
@@ -417,7 +417,7 @@ func (u *terminalUI) pickDialog(title string, labels []string, selected int, don
 	})
 }
 
-func (u *terminalUI) contextDialog(source string, options []importconfig.SourceContext, done func([]string, error)) {
+func (u *terminalUI) contextDialog(source string, options []importing.SourceContext, done func([]string, error)) {
 	l := u.backend.lang
 	checked := make([]bool, len(options))
 	selected := 0

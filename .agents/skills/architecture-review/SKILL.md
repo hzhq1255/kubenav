@@ -47,13 +47,13 @@ git diff --name-only <base>...HEAD
 python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 ```
 
-脚本用 `go list` 检查依赖方向：`environment/model` 只依赖标准库，`catalog` 和 `storage` 的内部依赖仅限该模型，`localfs` 不依赖业务包，命令包不互相 import、不反向依赖 `terminal`，仅 `storage` 可直接导入 SQL 和 SQLite 驱动。`activation` 可以调用 `environment`，不得反向依赖；两者和 `kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
+脚本用 `go list` 检查依赖方向：`environment/model` 只依赖标准库，`storage` 的内部依赖仅限该模型，`localfs` 不依赖业务包，命令包不互相 import、不反向依赖 `terminal`，仅 `storage` 可直接导入 SQL 和 SQLite 驱动。`activation` 可以调用 `environment`，不得反向依赖；`importing` 通过接口使用默认锁，不依赖 `activation`；`environment` 不依赖 `importing`。三个领域包和 `kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
 
 ### 4. 按视角逐项检查
 
 | 视角 | 要回答的问题 | 典型违规 |
 | --- | --- | --- |
-| 依赖方向 | 调用是否只朝 `terminal → commands → 领域包` 单向流动 | 命令包 import 另一个命令包；业务包 import `terminal`；`catalog` 引入文件/网络依赖 |
+| 依赖方向 | 调用是否只朝 `terminal → commands → 领域包` 单向流动 | 命令包 import 另一个命令包；业务包 import `terminal`；`importing/decision.go` 引入文件/网络依赖 |
 | 职责归属 | 代码是否放在架构表指定的包；有没有为单个命令造新包 | 把目录规则塞进 `terminal`；把库写入放进命令包 |
 | 用例复用 | CLI 与 TUI 是否走同一用例；是否复制了一套逻辑 | TUI 自己拼 `FlagSet`；两边各写一份校验 |
 | 写入路径 | 是否经 `storage` 事务；是否在锁内复核；锁顺序是否正确 | 直接写 `configs/*.yaml`；持库锁等网络；先写文件后校验 |
@@ -70,7 +70,7 @@ python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 - **投机抽象**：只有一个调用方的接口、为“以后可能”加的插件层、没有第二个实现的策略。
 - **重复实现**：同一规则在两个入口各写一遍，或复制粘贴后只改一处。
 - **静默兜底**：错误被吞掉、失败退化成空值、无法判断时继续写库。
-- **职责渗漏**：终端层做业务决策，业务层拼用户文案，`catalog` 读文件。
+- **职责渗漏**：终端层做业务决策，业务层拼用户文案，`importing/decision.go` 读文件。
 - **状态不一致**：ID、摘要、目录记录、文件内容四者可能不同步，且没有复核。
 - **隐式契约**：顺序、字段、路径靠约定维持，却没有测试或文档固定。
 - **过度防御**：为不存在的边界加层层校验，或为假设性兼容引入分叉。

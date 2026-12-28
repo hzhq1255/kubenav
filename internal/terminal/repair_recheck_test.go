@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/importing"
 )
 
 type repairRecheckErrorDirectory struct {
@@ -41,7 +41,7 @@ func TestTUIRepairRecheckErrorsAreRedacted(t *testing.T) {
 			a := testApp(env, tc.lang)
 			a.directory = repairRecheckErrorDirectory{a.directory, fmt.Errorf("open %s: %w", privatePath, tc.cause)}
 			var plans atomic.Int32
-			a.repairer = repairerFunc(func(context.Context, string, string) (importconfig.RepairPlan, error) {
+			a.repairer = repairerFunc(func(context.Context, string, string) (importing.RepairPlan, error) {
 				plans.Add(1)
 				return nil, errors.New("unexpected repair plan")
 			})

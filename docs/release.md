@@ -1,6 +1,6 @@
 # 版本与发布
 
-> 核对基准：2026-12-28 / 0.6.0 B3 激活与会话
+> 核对基准：2026-12-28 / 0.6.0 B4 导入与刷新
 
 KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`，标签格式为 `vMAJOR.MINOR.PATCH`。本文规定版本判定、更新日志和发布流程。
 
@@ -122,7 +122,7 @@ python3 .agents/skills/docs-maintenance/scripts/release_diff.py --from "$prev"
 | 变更区域 | 至少更新 |
 | --- | --- |
 | `internal/terminal` 的 CLI 参数、输出、选择器或 TUI | `docs/reference/cli/*`；界面规则变化同步 `docs/design.md` |
-| `internal/commands/*`、`internal/activation`、`internal/catalog`、`internal/environment`、`internal/storage`、`internal/kube`、`internal/backup`、`internal/localfs` | `docs/architecture.md` 和对应 `docs/reference/modules/*` |
+| `internal/commands/*`、`internal/activation`、`internal/importing`、`internal/environment`、`internal/storage`、`internal/kube`、`internal/backup`、`internal/localfs` | `docs/architecture.md` 和对应 `docs/reference/modules/*` |
 | 用户使用方式或新增场景 | `docs/guides/*` |
 | 新增、删除命令、模块或页面 | `docs/reference/README.md`、`docs/README.md`、索引和相对链接 |
 | 仅内部重构、无行为变化 | 在 PR 或发布记录中说明「无需更新契约」，不能默认跳过 |

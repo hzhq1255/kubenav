@@ -78,3 +78,26 @@
 `remove.go` 的删除提交仍在默认锁、库锁内复核，`session.go` 仍管理副本归属，`namespace.go` 在查询和提交时分别检查目标。终端适配继续负责子进程、标准流与退出码。包内函数和测试按移动前后对照，未改业务判断；354 个测试、1 个基准名称全部保留。与 `v0.5.2` 中英文各 57 组对照一致，`make check` 通过。回退需要一起恢复包路径、组装、测试、依赖规则及契约，不操作默认入口或库文件。
 
 `COVERAGE_BASE=b61c3c3 make test race coverage` 通过，批次 `batch-20261228T083004Z-v2j80p1w`（B2 加工作区差异）。E2E 15/15，跳过 0，含 `namespace-switch` 和 `session-failures`。覆盖率差异文件与候选代码逐字节匹配。变更块 90.44%、综合 91.23%、Go 89.78%、存储 87.14%。E2E 语句 72.45%，低于 75% 目标，与 B2 同机采样一致；工具未自动匹配历史基线。本地架构自查 P0/P1 为 0。
+
+### B3 提交后独立评审
+
+独立 general 代理只读复核 `b61c3c3..26765dd80b03a87b883ed400b4c0e20177299c08`，P0–P2 为 0，P3 一项为跟踪 E2E 语句覆盖率。独立复跑激活、终端、导入测试、依赖和文档检查，核对覆盖率差异与 E2E 产物；Race、完整静态检查及双语对照沿用本地验收证据。允许进入 B4。
+
+## B4：导入、刷新、修复和 SSH
+
+起点 `26765dd`。按移动两端计生产范围涉及 4 个包路径、27 个文件路径，新增 1,642 行、删除 1,704 行。迁移前在 `catalog`、`commands/importconfig` 和 `terminal` 运行导入、刷新、修复及 TUI SSH 特征测试通过。
+
+### 先测与回归
+
+- `TestImportResultRequiresSuccessfulTransaction` 在原实现得到 `事务失败仍返回成功结果: 1, transaction completion failed`。改为断言 ID 后旧接口编译失败。新实现只在外层事务成功后交付 ID；故障注入验证结果语义，不据此推断磁盘回滚。
+- 补充三项依赖反例，原门禁漏报 `importing → activation`、`importing → commands/probe`、`environment → importing`。修复后正反例和 12 包实际依赖检查通过。
+- 核对跳过项、混合批次顺序、陈旧计划、刷新保留原 ID、隐藏 API 路径及实际落库 ID。复查时纠正了重做计划断言误放在失败分支的问题，重新运行该用例通过。`TestFullscreenTUIAndCLIShareManagementOperations` 增加焦点断言，与隐藏路径用例一起通过定向 Race。
+- 原 354 个测试和 1 个基准全部保留，新增事务失败测试。`make check` 通过。与 `v0.5.2` 对照中英文各 57 组退出码和输出一致。
+
+### 职责与回退
+
+`importing` 共 10 个生产文件、1,531 行。原 617 行的 `import.go` 分为来源与草稿（322 行）、计划与提交（315 行）；`decision.go` 保留匹配优先级和去重规则。修复仍交由存储保全原件，SSH 连接、取消与交接边界不变。终端直接使用提交结果，移除提交前后重新查询和猜测 ID 的逻辑。规模检查退出 2，剩余存量超限为 `storage` 和 `terminal`。回退须同时恢复计划接口、CLI/TUI 调用方、包路径和依赖约束，不修改受管库。
+
+### B4 本地验收
+
+最终测试版本 `make test race` 通过。覆盖率阶段 `TestTUISSHImportCancellationStopsRead` 一次未在 3 秒内观察到假 SSH 读取标记，原因未确定。保留原断言与时限，`go test -coverpkg=./... ./internal/terminal -run '^TestTUISSHImportCancellationStopsRead$' -count=5` 及 `COVERAGE_BASE=26765dd make coverage` 完整重跑通过。批次 `batch-20261228T084548Z-za_gqdt6`，E2E 15/15，跳过 0。差异文件与候选代码一致，事务失败分支已命中。综合 91.25%、Go 89.80%、存储 87.14%、变更块 92.07%。E2E 语句 72.41%，较 B3 同机低 0.04 个百分点，低于 75% 目标；工具未匹配自动回退基线。本地自查 P0/P1 为 0。

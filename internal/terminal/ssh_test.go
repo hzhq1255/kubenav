@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 )
 
 func TestSSHBatchParentTermination(t *testing.T) {
@@ -88,7 +88,7 @@ exec /bin/sleep 30
 }
 
 // 只接受本次主进程创建的路径。所有读取缺少复用参数或改用直连都会失败。
-func sshSourceFixture(t *testing.T) (sandbox, importconfig.Importer, importconfig.ImportSource) {
+func sshSourceFixture(t *testing.T) (sandbox, importing.Importer, importing.ImportSource) {
 	t.Helper()
 	env := isolate(t)
 	t.Chdir(env.home)
@@ -123,7 +123,7 @@ esac
 	importer := newApp(env.home, env.store).importer.WithSSHHandoff(func(_ context.Context, connect func(int) error) error {
 		return connect(-1)
 	})
-	return env, importer, importconfig.ImportSource{Kind: importconfig.SSHHost, Locator: "fixture", Path: "link/../config"}
+	return env, importer, importing.ImportSource{Kind: importing.SSHHost, Locator: "fixture", Path: "link/../config"}
 }
 
 func checkSSHReads(t *testing.T, want string) {
@@ -152,7 +152,7 @@ func TestSSHImportAndRefreshShareControl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if count, err := plan.Commit(); err != nil || count != 1 {
+	if result, err := plan.Commit(); err != nil || len(result.IDs) != 1 {
 		t.Fatal("写入失败", err)
 	}
 	old := entries(t, env.store)[0]
@@ -178,7 +178,7 @@ func TestSSHImportAndRefreshShareControl(t *testing.T) {
 		t.Fatal("刷新失败", err)
 	}
 	checkSSHReads(t, reads)
-	if count, err := plan.Commit(); err != nil || count != 1 {
+	if result, err := plan.Commit(); err != nil || len(result.IDs) != 1 {
 		t.Fatal("刷新写入失败", err)
 	}
 	got := entries(t, env.store)[0]
@@ -191,7 +191,7 @@ func TestSSHSelectionAndOpenFailureReleaseControl(t *testing.T) {
 	env, importer, source := sshSourceFixture(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	selection := importSelection{choose: func(string, []importconfig.SourceContext) ([]string, error) { return nil, errCancelled }}
+	selection := importSelection{choose: func(string, []importing.SourceContext) ([]string, error) { return nil, errCancelled }}
 	if _, _, err := collectImport(ctx, importer, source, model.Metadata{}, selection); !errors.Is(err, errCancelled) {
 		t.Fatal("选择取消未传回", err)
 	}

@@ -6,8 +6,8 @@ import (
 	"flag"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/spf13/cobra"
 )
 
@@ -57,14 +57,14 @@ const (
 	repairRescueWarning = "The rescue copy contains unencrypted credentials and is not a library backup."
 )
 
-func repairFields(lang language, preview importconfig.RepairPreview) []detailField {
+func repairFields(lang language, preview importing.RepairPreview) []detailField {
 	fault := ""
 	switch preview.Fault {
-	case importconfig.RepairInvalidConfig:
+	case importing.RepairInvalidConfig:
 		fault = lang.text("Invalid kubeconfig")
-	case importconfig.RepairContextMismatch:
+	case importing.RepairContextMismatch:
 		fault = lang.text("Context does not match the entry")
-	case importconfig.RepairInvalidReferences:
+	case importing.RepairInvalidReferences:
 		fault = lang.text("Invalid kubeconfig references")
 	}
 	return []detailField{
@@ -75,7 +75,7 @@ func repairFields(lang language, preview importconfig.RepairPreview) []detailFie
 	}
 }
 
-func repairNotes(preview importconfig.RepairPreview) []string {
+func repairNotes(preview importing.RepairPreview) []string {
 	var notes []string
 	if preview.AffectsShared {
 		notes = append(notes, "Direct users of the shared file will see the replacement. The default link and KUBECONFIG will not change.")
@@ -90,8 +90,8 @@ func repairPreviewError(err error) error {
 	switch {
 	case errors.Is(err, context.Canceled):
 		return errCancelled
-	case errors.Is(err, importconfig.ErrRepairNotNeeded):
-		return importconfig.ErrRepairNotNeeded
+	case errors.Is(err, importing.ErrRepairNotNeeded):
+		return importing.ErrRepairNotNeeded
 	default:
 		// 预览可能收到包含路径或 YAML 输入的下游诊断。只向界面返回安全说明。
 		return localizedError{err, "cannot preview repair; check the full ID and use a readable local kubeconfig with the original context"}
@@ -131,7 +131,7 @@ func (u *terminalUI) repairSelected() {
 		if err != nil || strings.TrimSpace(path) == "" {
 			return tuiOutcome{}, cancelledIfEmpty(err)
 		}
-		var plan importconfig.RepairPlan
+		var plan importing.RepairPlan
 		err = u.cancellable(l.text("Preparing repair preview…"), func(ctx context.Context) error {
 			var err error
 			plan, err = u.backend.repairer.PlanRepair(ctx, id, path)

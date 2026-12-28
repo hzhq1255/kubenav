@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -220,24 +220,24 @@ func TestRepairCLIDamagedV1DoesNotMigrate(t *testing.T) {
 	}
 }
 
-type repairerFunc func(context.Context, string, string) (importconfig.RepairPlan, error)
+type repairerFunc func(context.Context, string, string) (importing.RepairPlan, error)
 
-func (f repairerFunc) PlanRepair(ctx context.Context, id, path string) (importconfig.RepairPlan, error) {
+func (f repairerFunc) PlanRepair(ctx context.Context, id, path string) (importing.RepairPlan, error) {
 	return f(ctx, id, path)
 }
 
 type terminalRepairPlan struct {
-	preview importconfig.RepairPreview
+	preview importing.RepairPreview
 	commit  func() error
 }
 
-func (p terminalRepairPlan) Preview() importconfig.RepairPreview { return p.preview }
-func (p terminalRepairPlan) Commit() error                       { return p.commit() }
+func (p terminalRepairPlan) Preview() importing.RepairPreview { return p.preview }
+func (p terminalRepairPlan) Commit() error                    { return p.commit() }
 
 func TestRepairPreviewTerminalWidths(t *testing.T) {
 	allowTerminalColor(t)
-	preview := importconfig.RepairPreview{Name: repairTestName, ID: strings.Repeat("abcdef", 15), Context: "原上下文",
-		Server: "https://example.invalid:6443", Fault: importconfig.RepairInvalidReferences,
+	preview := importing.RepairPreview{Name: repairTestName, ID: strings.Repeat("abcdef", 15), Context: "原上下文",
+		Server: "https://example.invalid:6443", Fault: importing.RepairInvalidReferences,
 		BackupPath: "/" + strings.Repeat("研发e\u0301", 20) + "/original.yaml", AffectsShared: true, ClearsProbe: true}
 	for _, lang := range []language{english, simplifiedChinese} {
 		for _, width := range []int{60, 80, 120} {
@@ -245,7 +245,7 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 				draw := func() string {
 					diag := &layoutTTY{width: width}
 					a := app{lang: lang, console: console{lang: lang, out: diag, in: bufio.NewReader(strings.NewReader(""))},
-						repairer: repairerFunc(func(context.Context, string, string) (importconfig.RepairPlan, error) {
+						repairer: repairerFunc(func(context.Context, string, string) (importing.RepairPlan, error) {
 							return terminalRepairPlan{preview: preview, commit: func() error { t.Fatal("empty input committed"); return nil }}, nil
 						})}
 					if err := a.repair(preview.ID, "candidate.yaml"); !errors.Is(err, errCancelled) {
@@ -291,7 +291,7 @@ func TestRepairErrorsAreRedacted(t *testing.T) {
 			var diag bytes.Buffer
 			secretErr := errors.New("synthetic-error-secret\x1b[31m")
 			a := app{console: console{out: &diag, in: bufio.NewReader(strings.NewReader("y\n"))},
-				repairer: repairerFunc(func(context.Context, string, string) (importconfig.RepairPlan, error) {
+				repairer: repairerFunc(func(context.Context, string, string) (importing.RepairPlan, error) {
 					if stage == "preview" {
 						return nil, secretErr
 					}

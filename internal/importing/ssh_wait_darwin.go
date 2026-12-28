@@ -1,4 +1,4 @@
-package importconfig
+package importing
 
 import (
 	"os/exec"

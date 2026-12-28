@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-28 / 0.6.0 B3 激活与会话
+> 核对基准：2026-12-28 / 0.6.0 B4 导入与刷新
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -23,7 +23,7 @@ flowchart TB
     user["用户 / 脚本"] --> main["cmd/kubenav/main.go"]
     main --> terminal["terminal：CLI / TUI"]
     terminal --> commands["commands：按命令职责组织的用例"]
-    commands --> catalog["catalog：导入匹配与决策"]
+    terminal --> importing["importing：来源、导入、刷新与修复"]
     commands --> environment["environment：目录、编辑和接管"]
     terminal --> environment
     terminal --> activation["activation：切换、删除与会话"]
@@ -38,7 +38,10 @@ flowchart TB
     environment --> storage
     storage --> model["environment/model：环境实体和状态转换"]
     environment --> model
-    catalog --> model
+    importing --> model
+    importing --> environment
+    importing --> storage
+    importing --> kube
     backup --> storage
     backup --> kube
 
@@ -62,7 +65,7 @@ flowchart TB
 | `internal/activation` | 默认入口、生效配置、切换、命名空间、隔离会话和删除复核 | 复用环境读取和存储事务，先默认锁再库锁；不依赖命令或终端层 |
 | `internal/environment/model` | 条目、管理信息、来源、探测历史和配置状态转换 | 只依赖标准库，不读文件或调用业务用例 |
 | `internal/environment` | 目录、筛选、精确定位、元数据编辑、受管文件校验与外改接管 | 查询只读，接管复用调用方事务和 kubeconfig 校验；更新目录摘要、重置探测整体结论，不重写 YAML |
-| `internal/catalog` | 导入来源匹配、批次去重和刷新决策 | 只依赖标准库与环境模型 |
+| `internal/importing` | 来源读取、导入决策、刷新、修复和 SSH 连接 | 通过接口使用默认锁，事务成功后返回实际写入的 ID；`decision.go` 只处理数据 |
 | `internal/storage` | SQLite、私有 YAML、库锁、摘要校验、快照清单及事务恢复 | 活动库布局和发布由这里独占；恢复提交在锁内复核目标并保留共存的偏好文件 |
 | `internal/kube` | kubeconfig 解析、拆分、合并、引用校验和 Kubernetes API 探测 | 集中处理 Kubernetes 格式和探测协议；不感知配置库 |
 | `internal/backup` | 版本化归档格式、归档成员及校验 | 定义 v1、v2 归档成员名和限额，消费库快照、准备恢复内容；不决定活动库布局和安装方式 |
@@ -75,8 +78,8 @@ flowchart TB
 | `use`、`shell`、`run`、`current`、`ns`、`rm` | `activation` | 管理作用域和副本生命周期；删除提交在锁内复核引用。进程标准流与退出状态由终端适配 |
 | `path` | `storage`、`environment` | 只读目录，精确定位；无目标直接输出进程配置入口 |
 | `ls`、`show`、`edit` | `environment` | 共享目录读模型、候选筛选和按 ID 的管理信息更新 |
-| `repair`、TUI 损坏条目修复 | `commands/importconfig` | 复用本地来源和 context 校验；`storage` 复核原件、保存救援副本并提交事务 |
-| `import`、TUI 来源刷新 | `commands/importconfig` | 共享来源读取、转换和提交；刷新按稳定 ID 绑定目标 |
+| `repair`、TUI 损坏条目修复 | `importing` | 复用本地来源和 context 校验；`storage` 复核原件、保存救援副本并提交事务 |
+| `import`、TUI 来源刷新 | `importing` | 共享来源读取、转换和提交；刷新按稳定 ID 绑定目标 |
 | `probe` | `commands/probe` | 负责读取配置、执行探测、取消和历史结果保存 |
 | `backup`、`restore` | `commands/transfer` | 共享整库快照、归档和恢复确认边界 |
 
@@ -90,13 +93,13 @@ flowchart TB
 - 需要确认的操作按「准备、确认、提交」组织。预览返回条目、计划动作、冲突和依赖等摘要，不返回 kubeconfig 正文。确认前不发布条目、备份恢复结果或切换结果；恢复允许先在私有临时目录解包校验。
 - 不持库锁等待用户或远端网络。提交时在相应锁内复核目标、冲突判定和写入条件；例如导入重新计算决策、删除检查全局引用、恢复重查目标库是否为空。对已变化的条件明确报错，要求重新预览。
 - SSH 读取和 API 探测等耗时操作接收 `context.Context`。TUI 支持取消相关读取和请求；取消不写入探测历史，也不截断已进入发布阶段的事务恢复。
-- SSH 导入和刷新由 `importconfig` 管理连接及其释放，`terminal` 只判断交互条件、暂停和恢复终端。认证由 OpenSSH 完成，不经应用转交密码。读取和选择期间不占库锁，写入确认前释放连接。
+- SSH 导入和刷新由 `importing` 管理连接及其释放，`terminal` 只判断交互条件、暂停和恢复终端。认证由 OpenSSH 完成，不经应用转交密码。读取和选择期间不占库锁，写入确认前释放连接。
 
 ## 扩展路径
 
 | 需求 | 扩展位置 | 应保持的边界 |
 | --- | --- | --- |
-| 新增 kubeconfig 来源 | 在 `commands/importconfig` 接入来源识别、读取和引用解析，复用生成单 context、预览与提交的流程；界面补对应输入 | 先定义可持久化的来源标识和刷新匹配规则；同步核对 CLI、TUI（含来源刷新）和 zsh 补全；传输方式变化不应单独推动库格式升级 |
+| 新增 kubeconfig 来源 | 在 `importing` 接入来源识别、读取和引用解析，复用生成单 context、预览与提交的流程；界面补对应输入 | 先定义可持久化的来源标识和刷新匹配规则；同步核对 CLI、TUI（含来源刷新）和 zsh 补全；传输方式变化不应单独推动库格式升级 |
 | 新增查询字段或展示方式 | 对应的用例包提供必要的结构化数据，界面决定字段顺序、选项和本地化 | 只改展示时不改搜索、来源识别或持久化；现有命令与 zsh 输出不随新增视图改变 |
 | 新增会写库的操作，例如受管配置修复 | 在职责相近的用例包开发，或在有独立边界时新增包；写入沿用 `storage` 的事务 | 保护原数据，提交时复核，保持 ID、文件路径和其他操作的一致性；CLI/TUI 不各自实现写入 |
 | 增加同进程界面 | 依赖相应的用例接口，界面负责输入、取消和结果展示 | `internal` 不是公开 Go SDK。若以后需要跨进程集成，再单独定义和验证协议 |

@@ -1,12 +1,12 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 B3 激活与会话
+> 核对基准：2026-12-28 / 0.6.0 B4 导入与刷新
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
 ## 职责
 
-SSH 导入和刷新由终端层检查前台进程组、输入及提示流。仅在满足交互条件时交出控制终端；TUI 在事件循环暂停和恢复屏幕。连接生命周期由 [importconfig](importconfig.md) 管理。
+SSH 导入和刷新由终端层检查前台进程组、输入及提示流。仅在满足交互条件时交出控制终端；TUI 在事件循环暂停和恢复屏幕。连接生命周期由 [importing](importing.md) 管理。
 
 CLI 和 TUI 的本地导入路径输入共用 `pathCompleter`。进程内最多同时枚举一个本地目录，取消时丢弃迟到的结果，不等待慢挂载返回。CLI 只在前台交互终端临时切换输入模式，退出字段时恢复；TUI 使用现有输入弹窗。两者仍通过导入用例读取已提交的路径。
 
@@ -26,7 +26,7 @@ CLI 和 TUI 的本地导入路径输入共用 `pathCompleter`。进程内最多�
 
 - `__kn_env` 复用 `Scope`、条目选择器和 `PrepareSwitch`；不调用 `SwitchDefault`。只有 zsh 快捷入口负责导出或清除父 Shell 的变量。见[机器协议](../cli/help.md#机器协议)。
 
-- `app` 持有 `activation.Environment`、`activation.Namespace`、`environment.Directory`、`importconfig.Importer`、`probe.Observation` 和 `transfer.Transfer`，由 `wiring.go` 按能力组装。
+- `app` 持有 `activation.Environment`、`activation.Namespace`、`environment.Directory`、`importing.Importer`、`probe.Observation` 和 `transfer.Transfer`，由 `wiring.go` 按能力组装。
 - CLI 和 TUI 调用同一用例方法；界面只决定输入方式、字段顺序、预览排版和结果呈现。TUI 不构造 CLI 参数，也不截取 CLI 输出作为业务判断依据。
 - 导入/刷新、删除和恢复直接消费 `ImportItem`、`ImportProblem`、`RemovalPreview`、`RestorePreview`；CLI 预览和 `tui_preview.go` 各自排版。编辑、切换、`current` 和探测在 TUI 中也使用结构化字段或文档。`tuiAdapter`、`writeDetails` 和若干 `write*Preview` 旧适配仍保留在代码中，但当前 TUI 不设置 `metadataFunc`，不会经它们取得业务结果。
 - 确认和提交是两步：预览数据来自用例，确认由 `console` 或 TUI 对话框完成，提交仍由用例在锁内复核。界面不缓存提交结果，也不因重绘或尺寸变化触发写操作。
@@ -64,6 +64,7 @@ CLI 和 TUI 的本地导入路径输入共用 `pathCompleter`。进程内最多�
 - `entryDetails` 把 `environment.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`currentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段，不各自解析 CLI 文本。
 - `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行；`catalog_output.go` 负责 `-o json|yaml` 的机器投影和字段顺序。`catalog.go` 的 `newListCommand` 注册 `--group`/`--tag`/`--namespace`/`--context`/`--status` 和 `-o/--output`，`tagList` 与 `parseTags` 处理可重复、逗号分隔的标签；`table.go` 的盒框表格仍用于旧探测 TUI 适配，不再是普通 CLI 列表的默认样式。
 - `tui_style.go` 定义 TUI 的角色配色、文档/小节/提示模型和折行；`tui_dialog.go` 定义输入、表单、选择、确认和结果对话框；`tui_preview.go` 消费结构化预览；`tui_actions.go` 执行 TUI 操作。`selector.go` 和 `namespace_picker.go` 是内联全屏选择器。
+- 导入与刷新成功后按 `ImportResult.IDs` 定位，不再根据名称、来源或脱敏后的 API 地址推断条目。
 - 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。
 
 ## 接口
@@ -108,5 +109,5 @@ CLI 和 TUI 的本地导入路径输入共用 `pathCompleter`。进程内最多�
 - [架构设计：兼容契约](../../architecture.md#兼容契约)
 - [架构设计：可选的 shell 集成](../../architecture.md#可选的-shell-集成)
 - [`internal/environment`](environment.md)
-- [`internal/commands/importconfig`](importconfig.md)
+- [`internal/importing`](importing.md)
 - [`internal/activation`](activation.md)

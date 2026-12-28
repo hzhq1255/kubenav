@@ -2,10 +2,10 @@ package terminal
 
 import (
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"os"
 )
@@ -23,8 +23,8 @@ func newApp(home string, store storage.Store) app {
 		environment: runtime,
 		namespaces:  runtime,
 		directory:   environment.New(store),
-		importer:    importconfig.New(home, store, runtime),
-		repairer:    importconfig.NewRepairer(home, store),
+		importer:    importing.New(home, store, runtime),
+		repairer:    importing.NewRepairer(home, store),
 		observation: probe.New(store, runtime),
 		transfer:    transfer.New(home, store),
 	}

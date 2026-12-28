@@ -9,9 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/spf13/cobra"
 )
 
@@ -24,7 +23,7 @@ func (n *names) Set(value string) error {
 }
 
 type importRequest struct {
-	source      importconfig.ImportSource
+	source      importing.ImportSource
 	metadata    model.Metadata
 	contexts    names
 	all, noEdit bool
@@ -53,11 +52,11 @@ func (a app) newImportCommand() *cobra.Command {
 			}
 			switch {
 			case *legacy:
-				request.source.Kind = importconfig.LegacyFiles
+				request.source.Kind = importing.LegacyFiles
 			case *host != "":
-				request.source.Kind, request.source.Locator = importconfig.SSHHost, *host
+				request.source.Kind, request.source.Locator = importing.SSHHost, *host
 			case len(args) > 0 && args[0] != "":
-				request.source.Kind, request.source.Locator = importconfig.LocalFile, args[0]
+				request.source.Kind, request.source.Locator = importing.LocalFile, args[0]
 			}
 			request.metadata.Tags = parseTags(*tags)
 			return a.runImport(request)
@@ -106,8 +105,9 @@ func (a app) runImport(request importRequest) error {
 	if err := a.console.confirm(tr("Write the previewed changes?")); err != nil {
 		return err
 	}
-	count, err := plan.Commit()
+	committed, err := plan.Commit()
 	if err == nil {
+		count := len(committed.IDs)
 		if skipped := len(items) + len(problems) - count; skipped > 0 {
 			u.note(fmt.Sprintf(tr("Saved %d entries; %d not written (see preview)."), count, skipped), uiWarning)
 		} else {
@@ -120,20 +120,20 @@ func (a app) runImport(request importRequest) error {
 type importSelection struct {
 	names  []string
 	all    bool
-	choose func(string, []importconfig.SourceContext) ([]string, error)
+	choose func(string, []importing.SourceContext) ([]string, error)
 }
 
 type importSourceLister interface {
-	ImportSources(importconfig.ImportSource) ([]importconfig.Source, error)
+	ImportSources(importing.ImportSource) ([]importing.Source, error)
 }
 
-func collectImport(ctx context.Context, importer importSourceLister, input importconfig.ImportSource, metadata model.Metadata, selection importSelection) (importconfig.ImportDraft, []importconfig.ImportProblem, error) {
-	draft := importconfig.NewImportDraft()
+func collectImport(ctx context.Context, importer importSourceLister, input importing.ImportSource, metadata model.Metadata, selection importSelection) (importing.ImportDraft, []importing.ImportProblem, error) {
+	draft := importing.NewImportDraft()
 	sources, err := importer.ImportSources(input)
 	if err != nil {
 		return draft, nil, err
 	}
-	var problems []importconfig.ImportProblem
+	var problems []importing.ImportProblem
 	for _, source := range sources {
 		if err := ctx.Err(); err != nil {
 			return draft, nil, err
@@ -146,7 +146,7 @@ func collectImport(ctx context.Context, importer importSourceLister, input impor
 			if errors.Is(err, context.Canceled) {
 				return draft, nil, err
 			}
-			problems = append(problems, importconfig.ImportProblem{Source: source.Label(), Err: err})
+			problems = append(problems, importing.ImportProblem{Source: source.Label(), Err: err})
 			continue
 		}
 		issues, err := selection.add(ctx, draft, opened, source.Label(), metadata)
@@ -158,7 +158,7 @@ func collectImport(ctx context.Context, importer importSourceLister, input impor
 	return draft, problems, ctx.Err()
 }
 
-func (selection importSelection) add(ctx context.Context, draft importconfig.ImportDraft, opened importconfig.OpenSource, label string, metadata model.Metadata) (problems []importconfig.ImportProblem, err error) {
+func (selection importSelection) add(ctx context.Context, draft importing.ImportDraft, opened importing.OpenSource, label string, metadata model.Metadata) (problems []importing.ImportProblem, err error) {
 	defer func() {
 		if closeErr := opened.Close(); closeErr != nil {
 			err = closeErr
@@ -187,13 +187,13 @@ func (selection importSelection) add(ctx context.Context, draft importconfig.Imp
 	return draft.Add(ctx, opened, contexts, metadata), nil
 }
 
-func editImport(plan importconfig.ImportPlan, existing []model.Metadata, edit func(string, *model.Metadata, suggestions) error) error {
+func editImport(plan importing.ImportPlan, existing []model.Metadata, edit func(string, *model.Metadata, suggestions) error) error {
 	var values suggestions
 	for _, metadata := range existing {
 		values.add(metadata)
 	}
 	for i, item := range plan.Items() {
-		if item.Action != catalog.ImportAdd {
+		if item.Action != importing.ImportAdd {
 			continue
 		}
 		metadata := item.Metadata
@@ -209,46 +209,46 @@ func editImport(plan importconfig.ImportPlan, existing []model.Metadata, edit fu
 }
 
 var importActions = [...]string{
-	catalog.ImportAdd: "add", catalog.ImportSkip: "skip",
-	catalog.ImportRefresh: "refresh", catalog.ImportUnchanged: "unchanged",
+	importing.ImportAdd: "add", importing.ImportSkip: "skip",
+	importing.ImportRefresh: "refresh", importing.ImportUnchanged: "unchanged",
 }
 
 var importReasons = [...]string{
-	catalog.ImportNew:               "new entry",
-	catalog.ImportIdentical:         "identical to",
-	catalog.ImportSameBatch:         "identical to an earlier item in this import",
-	catalog.ImportSameServerInBatch: "new entry; also uses an API Server shown above",
-	catalog.ImportRequiresRefresh:   "source changed; use --refresh for",
+	importing.ImportNew:               "new entry",
+	importing.ImportIdentical:         "identical to",
+	importing.ImportSameBatch:         "identical to an earlier item in this import",
+	importing.ImportSameServerInBatch: "new entry; also uses an API Server shown above",
+	importing.ImportRequiresRefresh:   "source changed; use --refresh for",
 }
 
-func writeCLIImportPreview(u cliUI, source importconfig.ImportSource, items []importconfig.ImportItem, problems []importconfig.ImportProblem) {
+func writeCLIImportPreview(u cliUI, source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) {
 	tr := u.lang.text
 	title := "Import preview"
 	if onlyRefreshItems(items) {
 		title = "Refresh preview"
-		source = importconfig.ImportSource{}
+		source = importing.ImportSource{}
 	}
 	u.heading(tr(title))
 	u.fields(uiIndent, field("Target", tr("Active library")))
 	switch source.Kind {
-	case importconfig.LocalFile:
+	case importing.LocalFile:
 		u.fields(uiIndent, field("Local kubeconfig file", source.Locator))
-	case importconfig.LegacyFiles:
+	case importing.LegacyFiles:
 		u.note(tr("Legacy ~/.kube/config-* files"), uiPlain)
-	case importconfig.SSHHost:
+	case importing.SSHHost:
 		path := source.Path
 		if path == "" {
-			path = importconfig.DefaultRemotePath
+			path = importing.DefaultRemotePath
 		}
 		u.fields(uiIndent, field("SSH host", source.Locator), field("Source path", path))
 	}
-	writeItem := func(item importconfig.ImportItem) {
+	writeItem := func(item importing.ImportItem) {
 		role := uiPlain
-		if item.Action == catalog.ImportAdd || item.Action == catalog.ImportRefresh {
+		if item.Action == importing.ImportAdd || item.Action == importing.ImportRefresh {
 			role = uiFocus
 		}
 		u.result(importActions[item.Action], item.Metadata.Name, role)
-		if item.Action == catalog.ImportRefresh {
+		if item.Action == importing.ImportRefresh {
 			fields, notes := refreshPreview(u.lang, item)
 			u.fields(uiIndent, fields...)
 			for _, note := range notes {
@@ -261,7 +261,7 @@ func writeCLIImportPreview(u cliUI, source importconfig.ImportSource, items []im
 			reason += " " + item.ExistingID
 		}
 		fields := []detailField{field("Context", item.Context), field("API Server", item.Server), field("Reason", reason)}
-		if item.Action == catalog.ImportAdd {
+		if item.Action == importing.ImportAdd {
 			for _, f := range []detailField{field("Group", item.Metadata.Group), field("Tags", strings.Join(item.Metadata.Tags, ", ")),
 				field("Description", item.Metadata.Description)} {
 				if f.value != "" {
@@ -273,7 +273,7 @@ func writeCLIImportPreview(u cliUI, source importconfig.ImportSource, items []im
 			fields = append(fields, field("Dependencies", u.lang.dependencies(item.Dependencies)))
 		}
 		u.fields(uiIndent, fields...)
-		if item.Action == catalog.ImportAdd && item.ExistingServer {
+		if item.Action == importing.ImportAdd && item.ExistingServer {
 			u.note(tr("API Server also used by an existing entry"), uiWarning)
 		}
 	}
@@ -292,7 +292,7 @@ func writeCLIImportPreview(u cliUI, source importconfig.ImportSource, items []im
 	}
 }
 
-func (a app) sourcePrompt() (importconfig.ImportSource, error) {
+func (a app) sourcePrompt() (importing.ImportSource, error) {
 	u := newCLIUI(a.console.out, a.lang)
 	u.heading(a.lang.text("Import source"))
 	for i, label := range []string{"Local kubeconfig file", "Legacy ~/.kube/config-* files", "SSH host"} {
@@ -300,38 +300,38 @@ func (a app) sourcePrompt() (importconfig.ImportSource, error) {
 	}
 	answer, err := a.console.ask(a.lang.text("Enter a number (q or Enter to cancel): "))
 	if err != nil {
-		return importconfig.ImportSource{}, err
+		return importing.ImportSource{}, err
 	}
-	var kind importconfig.SourceKind
+	var kind importing.SourceKind
 	switch answer {
 	case "1", "local":
-		kind = importconfig.LocalFile
+		kind = importing.LocalFile
 	case "2", "legacy":
-		kind = importconfig.LegacyFiles
+		kind = importing.LegacyFiles
 	case "3", "ssh":
-		kind = importconfig.SSHHost
+		kind = importing.SSHHost
 	case "", "q":
-		return importconfig.ImportSource{}, errCancelled
+		return importing.ImportSource{}, errCancelled
 	default:
-		return importconfig.ImportSource{}, errors.New("unknown source")
+		return importing.ImportSource{}, errors.New("unknown source")
 	}
 	ask := a.console.ask
-	if kind == importconfig.LocalFile {
+	if kind == importing.LocalFile {
 		ask = a.askLocalImportPath
 	}
 	return readImportSource(kind, a.lang, ask)
 }
 
-func readImportSource(kind importconfig.SourceKind, lang language, ask func(string) (string, error)) (importconfig.ImportSource, error) {
+func readImportSource(kind importing.SourceKind, lang language, ask func(string) (string, error)) (importing.ImportSource, error) {
 	tr := lang.text
-	source := importconfig.ImportSource{Kind: kind}
+	source := importing.ImportSource{Kind: kind}
 	var err error
 	switch kind {
-	case importconfig.LocalFile:
+	case importing.LocalFile:
 		source.Locator, err = ask(tr("Local kubeconfig path (empty to cancel): "))
-	case importconfig.LegacyFiles:
+	case importing.LegacyFiles:
 		return source, nil
-	case importconfig.SSHHost:
+	case importing.SSHHost:
 		source.Locator, err = ask(tr("SSH alias, address or user@host (empty to cancel): "))
 	}
 	if err != nil {
@@ -340,8 +340,8 @@ func readImportSource(kind importconfig.SourceKind, lang language, ask func(stri
 	if source.Locator == "" {
 		return source, errCancelled
 	}
-	if source.Kind == importconfig.SSHHost {
-		source.Path, err = ask(fmt.Sprintf(tr("Remote kubeconfig path [%s] (/cancel to cancel): "), importconfig.DefaultRemotePath))
+	if source.Kind == importing.SSHHost {
+		source.Path, err = ask(fmt.Sprintf(tr("Remote kubeconfig path [%s] (/cancel to cancel): "), importing.DefaultRemotePath))
 		if source.Path == "/cancel" && err == nil {
 			return source, errCancelled
 		}
@@ -354,7 +354,7 @@ type contextOption struct {
 	current      bool
 }
 
-func importContextOptions(lang language, contexts []importconfig.SourceContext) []contextOption {
+func importContextOptions(lang language, contexts []importing.SourceContext) []contextOption {
 	options := make([]contextOption, 0, len(contexts))
 	for _, context := range contexts {
 		details := context.Details
@@ -367,7 +367,7 @@ func importContextOptions(lang language, contexts []importconfig.SourceContext) 
 	return options
 }
 
-func (a app) chooseContexts(source string, contexts []importconfig.SourceContext) ([]string, error) {
+func (a app) chooseContexts(source string, contexts []importing.SourceContext) ([]string, error) {
 	u := newCLIUI(a.console.out, a.lang)
 	u.heading(a.lang.text("Select contexts"))
 	u.fields(uiIndent, field("Source", source))

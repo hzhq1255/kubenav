@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 B3 激活与会话
+> 核对基准：2026-12-28 / 0.6.0 B4 导入与刷新
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -11,8 +11,8 @@
 | `backup` | `commands/transfer` | ✅ [backup](cli/backup.md) |
 | `current` | `activation` | ✅ [current：实际配置与探测历史](cli/current.md) |
 | `edit` | `environment` | ✅ [edit](cli/edit.md) |
-| `repair` | `commands/importconfig` | ✅ [修复损坏条目](cli/repair.md) |
-| `import` | `commands/importconfig` | ✅ [本地路径补全、导入与刷新差异](cli/import.md) |
+| `repair` | `importing` | ✅ [修复损坏条目](cli/repair.md) |
+| `import` | `importing` | ✅ [本地路径补全、导入与刷新差异](cli/import.md) |
 | `ls` | `environment` | ✅ [列表字段、离线可用性、筛选与机器输出](cli/ls.md) |
 | `ns` | `activation` | ✅ [ns：候选与提交复核](cli/ns.md) |
 | `probe` | `commands/probe` | ✅ [实时探测与机器输出](cli/probe.md) |
@@ -34,10 +34,9 @@
 | `internal/terminal` | CLI/TUI 组装、参数、本地化、机器输出 | ✅ [terminal](modules/terminal.md) |
 | `internal/activation` | 生效环境、全局/会话切换、删除、命名空间 | ✅ [activation](modules/activation.md) |
 | `internal/environment` | 目录、搜索、编辑、校验与接管 | ✅ [environment](modules/environment.md) |
-| `internal/commands/importconfig` | 来源读取、转换、预览与提交 | ✅ [importconfig](modules/importconfig.md) |
+| `internal/importing` | 来源读取、去重、刷新、修复与提交 | ✅ [importing](modules/importing.md) |
 | `internal/commands/probe` | 探测判定、取消与历史保存 | ✅ [probe](modules/probe.md) |
 | `internal/commands/transfer` | 整库备份、校验与恢复 | ✅ [transfer](modules/transfer.md) |
-| `internal/catalog` | 来源匹配、去重与导入决策 | ✅ [catalog](modules/catalog.md) |
 | `internal/storage` | SQLite 迁移、私有 YAML、会话归属与回收、锁、摘要、事务恢复 | ✅ [storage](modules/storage.md) |
 | `internal/environment/model` | 环境实体、元数据及状态转换 | ✅ [model](modules/model.md) |
 | `internal/kube` | kubeconfig 解析、合并、引用校验、API 探测 | ✅ [kube](modules/kube.md) |

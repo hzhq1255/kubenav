@@ -9,9 +9,8 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/rivo/tview"
@@ -54,12 +53,12 @@ func TestRefreshPreviewIdentifiesManagedTarget(t *testing.T) {
 				if err != nil || len(problems) != 0 {
 					t.Fatalf("刷新计划失败：%v，问题数 %d", err, len(problems))
 				}
-				doc := importDocument(english, importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: path}, plan.Items(), problems)
+				doc := importDocument(english, importing.ImportSource{Kind: importing.LocalFile, Locator: path}, plan.Items(), problems)
 				for _, width := range []int{56, 76, 82} {
 					check(u.documentText(doc, width))
 				}
-				if count, err := plan.Commit(); err != nil || count != 1 {
-					t.Fatalf("刷新提交：%d, %v", count, err)
+				if result, err := plan.Commit(); err != nil || len(result.IDs) != 1 {
+					t.Fatalf("刷新提交：%d, %v", len(result.IDs), err)
 				}
 			} else {
 				args := []string{"import", "--refresh", "--no-edit", "--context", target.Context, path}
@@ -175,12 +174,21 @@ func TestImportFocusWithHiddenAPIPath(t *testing.T) {
 	path := filepath.Join(env.home, "focus.yaml")
 	const origin = "https://same.invalid"
 	put(t, path, config(origin+"/private", "test"))
-	invoke(t, "y\n", "import", "--no-edit", path)
-	entry := entries(t, env.store)[0]
-	u := terminalUI{backend: testApp(env, english)}
-	item := importconfig.ImportItem{Action: catalog.ImportAdd, Context: entry.Context, Metadata: entry.Metadata(), Server: origin}
-	ids := u.committedImportIDs(importconfig.LocalFile, []string{path}, []importconfig.ImportItem{item}, nil, nil)
-	if len(ids) != 1 || ids[0] != entry.ID {
+	a := testApp(env, english)
+	source := importing.ImportSource{Kind: importing.LocalFile, Locator: env.home + "/./focus.yaml"}
+	draft, problems, err := collectImport(t.Context(), a.importer, source, model.Metadata{}, importSelection{all: true})
+	if err != nil || len(problems) != 0 {
+		t.Fatalf("导入来源读取失败: %v，问题数 %d", err, len(problems))
+	}
+	plan, _, err := a.importer.PlanImport(draft, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if items := plan.Items(); len(items) != 1 || items[0].Server != origin {
+		t.Fatal("预览应隐藏 API 路径")
+	}
+	result, err := plan.Commit()
+	if err != nil || len(result.IDs) != 1 || result.IDs[0] != entries(t, env.store)[0].ID {
 		t.Fatal("隐藏 API 路径后未能定位新增条目")
 	}
 }
@@ -213,13 +221,13 @@ func TestRefreshRequiresCompletePreview(t *testing.T) {
 
 func TestTUIRefreshPreviewResponsive(t *testing.T) {
 	path := "/配置/" + strings.Repeat("测试e\u0301", 20) + "/config.yaml"
-	source := importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: "/unused-request-path"}
-	item := importconfig.ImportItem{
+	source := importing.ImportSource{Kind: importing.LocalFile, Locator: "/unused-request-path"}
+	item := importing.ImportItem{
 		Metadata: model.Metadata{Name: "研发 [red]"}, Context: "核心上下文", ExistingID: strings.Repeat("b", 32),
-		Action: catalog.ImportRefresh,
-		Refresh: importconfig.RefreshDiff{
-			Source:        model.Source{Kind: string(importconfig.LocalFile), Locator: path},
-			After:         importconfig.RefreshConfig{Server: "https://新配置.invalid", Namespace: "default", NamespaceImplicit: true},
+		Action: importing.ImportRefresh,
+		Refresh: importing.RefreshDiff{
+			Source:        model.Source{Kind: string(importing.LocalFile), Locator: path},
+			After:         importing.RefreshConfig{Server: "https://新配置.invalid", Namespace: "default", NamespaceImplicit: true},
 			AffectsShared: true, ClearsHistory: true, PathChanged: true,
 		},
 	}
@@ -238,7 +246,7 @@ func TestTUIRefreshPreviewResponsive(t *testing.T) {
 				t.Setenv("NO_COLOR", "")
 				u := terminalUI{backend: app{lang: tc.lang}, theme: tuiTheme{plain: plainColors()}}
 				dialogContent := min(width, dialogWidth) - 4
-				rendered := u.documentText(importDocument(tc.lang, source, []importconfig.ImportItem{item}, nil), dialogContent)
+				rendered := u.documentText(importDocument(tc.lang, source, []importing.ImportItem{item}, nil), dialogContent)
 				for _, want := range append(append([]string{}, tc.want...), path, item.Context, item.ExistingID, "研发 [red[]", item.Refresh.After.Server) {
 					if !strings.Contains(withoutWhitespace(rendered), withoutWhitespace(want)) {
 						t.Errorf("缺少 %q：\n%s", want, rendered)

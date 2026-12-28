@@ -1,6 +1,6 @@
 # `internal/environment`
 
-> 核对基准：2026-12-28 / 0.6.0 B3 激活与会话
+> 核对基准：2026-12-28 / 0.6.0 B4 导入与刷新
 
 目录读模型、搜索筛选和按 ID 的管理信息更新。`ls`、`show` 和 `edit` 共用这里的条目描述、候选规则和写入前复核。
 
@@ -93,7 +93,7 @@
 - 60/80/120 列的显示断言在 `internal/terminal` 的列表和选择器测试中验证，不在本包重复
 - `go test ./internal/storage -run Adopt -count=1`
 - 覆盖结构有效的外部修改、损坏文件、context 不匹配、接管摘要与磁盘不一致
-- 跨包路径在 `internal/activation`、`internal/environment`、`internal/commands/probe` 和 `internal/commands/importconfig` 的测试中验证
+- 跨包路径在 `internal/activation`、`internal/environment`、`internal/commands/probe` 和 `internal/importing` 的测试中验证
 
 ## 相关文档
 

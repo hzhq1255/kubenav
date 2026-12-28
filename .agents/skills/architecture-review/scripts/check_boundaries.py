@@ -49,9 +49,8 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     if local != "internal/storage":
         bad += [imp for imp in imports if imp in {"database/sql", "modernc.org/sqlite", "github.com/mattn/go-sqlite3"}]
     model = INTERNAL + "environment/model"
-    if local in {"internal/catalog", "internal/environment/model"}:
-        bad += [imp for imp in imports if "." in imp.split("/")[0]
-                and not (local == "internal/catalog" and imp == model)]
+    if local == "internal/environment/model":
+        bad += [imp for imp in imports if "." in imp.split("/")[0]]
     if local in {"internal/localfs", "internal/kube"}:
         bad += [imp for imp in imports if imp.startswith(INTERNAL)]
     if local == "internal/storage":
@@ -69,9 +68,11 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
                     bad.append(imp)
 
     # 库、受管读取与探测不感知命令层。
-    if local == "internal/environment" and hit(INTERNAL + "activation"):
+    if local in {"internal/environment", "internal/importing"} and hit(INTERNAL + "activation"):
         bad.append(INTERNAL + "activation")
-    if local in {"internal/storage", "internal/environment", "internal/activation", "internal/kube", "internal/backup"}:
+    if local == "internal/environment" and hit(INTERNAL + "importing"):
+        bad.append(INTERNAL + "importing")
+    if local in {"internal/storage", "internal/environment", "internal/activation", "internal/importing", "internal/kube", "internal/backup"}:
         for imp in imports:
             if imp.startswith(INTERNAL + "commands/") or imp == MODULE + "/internal/terminal":
                 bad.append(imp)

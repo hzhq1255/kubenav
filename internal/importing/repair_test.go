@@ -1,4 +1,4 @@
-package importconfig_test
+package importing_test
 
 import (
 	"context"
@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -55,7 +55,7 @@ type repairFixture struct {
 	home, path, file string
 	entry            model.Entry
 	store            storage.Store
-	repairer         importconfig.Repairer
+	repairer         importing.Repairer
 }
 
 func writeRepairFile(t *testing.T, path, data string) {
@@ -101,7 +101,7 @@ func newRepairFixture(t *testing.T, disk string) repairFixture {
 	if err := os.WriteFile(filepath.Join(home, "plugin"), []byte("#!/bin/sh\ntouch \"$HOME/executed\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	return repairFixture{home, path, file, entry, store, importconfig.NewRepairer(home, store)}
+	return repairFixture{home, path, file, entry, store, importing.NewRepairer(home, store)}
 }
 
 func (f repairFixture) checkState(t *testing.T, entry model.Entry, disk string) {
@@ -132,12 +132,12 @@ func (f repairFixture) checkState(t *testing.T, entry model.Entry, disk string) 
 func TestRepairPreviewAndCommit(t *testing.T) {
 	for _, tc := range []struct {
 		name, disk string
-		fault      importconfig.RepairFault
+		fault      importing.RepairFault
 	}{
-		{"yaml", "secret-original: [", importconfig.RepairInvalidConfig},
-		{"context", strings.ReplaceAll(repairOriginal, "east", "west"), importconfig.RepairContextMismatch},
-		{"cluster", strings.Replace(repairOriginal, "cluster: c", "cluster: missing", 1), importconfig.RepairInvalidReferences},
-		{"user", strings.Replace(repairOriginal, "cluster: c", "cluster: c, user: missing", 1), importconfig.RepairInvalidReferences},
+		{"yaml", "secret-original: [", importing.RepairInvalidConfig},
+		{"context", strings.ReplaceAll(repairOriginal, "east", "west"), importing.RepairContextMismatch},
+		{"cluster", strings.Replace(repairOriginal, "cluster: c", "cluster: missing", 1), importing.RepairInvalidReferences},
+		{"user", strings.Replace(repairOriginal, "cluster: c", "cluster: c, user: missing", 1), importing.RepairInvalidReferences},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newRepairFixture(t, tc.disk)
@@ -254,7 +254,7 @@ func TestRepairBackupConflict(t *testing.T) {
 func TestRepairLeavesValidEditsForReconcile(t *testing.T) {
 	for _, disk := range []string{repairOriginal, strings.Replace(repairOriginal, "old.invalid", "edited.invalid", 1)} {
 		f := newRepairFixture(t, disk)
-		if plan, err := f.repairer.PlanRepair(t.Context(), f.entry.ID, f.file); !errors.Is(err, importconfig.ErrRepairNotNeeded) || plan != nil {
+		if plan, err := f.repairer.PlanRepair(t.Context(), f.entry.ID, f.file); !errors.Is(err, importing.ErrRepairNotNeeded) || plan != nil {
 			t.Fatal("valid file was not refused")
 		}
 		f.checkState(t, f.entry, disk)

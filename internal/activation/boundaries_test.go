@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -91,7 +91,7 @@ func TestRefreshPlanStaysBoundToSelectedID(t *testing.T) {
 		data := testConfig("https://stored.example.invalid")
 		entry := model.Entry{
 			ID: strings.Repeat(digit, 32), Name: digit, Context: "sample", Digest: storage.Digest(data),
-			Source: model.Source{Kind: string(importconfig.LocalFile), Locator: source},
+			Source: model.Source{Kind: string(importing.LocalFile), Locator: source},
 		}
 		if err := store.With(func(tx *storage.Session) error {
 			return tx.Apply([]storage.Change{{Entry: entry, Data: data}})
@@ -102,7 +102,7 @@ func TestRefreshPlanStaysBoundToSelectedID(t *testing.T) {
 	}
 	_ = add("a")
 	selected := add("b")
-	plan, problems, err := importconfig.New(home, store, w).PlanRefresh(t.Context(), selected.ID)
+	plan, problems, err := importing.New(home, store, w).PlanRefresh(t.Context(), selected.ID)
 	if err != nil || len(problems) != 0 || !plan.HasChanges() || plan.Items()[0].ExistingID != selected.ID {
 		t.Fatalf("刷新预览没有绑定所选 ID: %v, %v, %v", plan, problems, err)
 	}
@@ -113,14 +113,14 @@ func TestRefreshPlanStaysBoundToSelectedID(t *testing.T) {
 	if err := remove.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if count, err := plan.Commit(); count != 0 || err == nil {
-		t.Fatalf("删除后的刷新应拒绝提交: count=%d, err=%v", count, err)
+	if result, err := plan.Commit(); len(result.IDs) != 0 || err == nil {
+		t.Fatalf("删除后的刷新应拒绝提交: count=%d, err=%v", len(result.IDs), err)
 	}
 	entries, err := environment.New(store).Entries()
 	if err != nil || len(entries) != 1 || entries[0].ID == selected.ID || entries[0].Digest != selected.Digest {
 		t.Fatalf("陈旧刷新改变了同来源条目: %v, %v", entries, err)
 	}
-	if _, _, err := importconfig.New(home, store, w).PlanRefresh(t.Context(), selected.ID); err == nil {
+	if _, _, err := importing.New(home, store, w).PlanRefresh(t.Context(), selected.ID); err == nil {
 		t.Fatal("已删除条目不能重新规划刷新")
 	}
 }

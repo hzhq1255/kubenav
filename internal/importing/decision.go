@@ -1,4 +1,4 @@
-package catalog
+package importing
 
 import (
 	"errors"
@@ -8,8 +8,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
-// ImportKey 只去掉不影响逐段解析的拼写差异。绝对路径在根目录向上仍是根目录。
-func ImportKey(s model.Source) model.Source {
+// importKey 只去掉不影响逐段解析的拼写差异。绝对路径在根目录向上仍是根目录。
+func importKey(s model.Source) model.Source {
 	switch s.Kind {
 	case "file":
 		s.Locator = sourcePath(s.Locator)
@@ -55,27 +55,27 @@ const (
 	ImportRequiresRefresh
 )
 
-// ImportCandidate 只包含判断新增、跳过或刷新所需的目录信息，不包含凭据。
-type ImportCandidate struct {
+// importCandidate 只包含判断新增、跳过或刷新所需的目录信息，不包含凭据。
+type importCandidate struct {
 	Source                  model.Source
 	ExactSource             model.Source
 	Context, Digest, Server string
 }
 
-type ImportDecision struct {
+type importDecision struct {
 	Action             ImportAction
 	Reason             ImportReason
 	ID, PreviousDigest string
 }
 
-// PlanImport 按 ID 顺序处理多条旧记录，保持选择规则独立于查询顺序。
-func PlanImport(items []ImportCandidate, entries []model.Entry, refresh bool) ([]ImportDecision, error) {
+// planImport 按 ID 顺序处理多条旧记录，保持选择规则独立于查询顺序。
+func planImport(items []importCandidate, entries []model.Entry, refresh bool) ([]importDecision, error) {
 	entries = slices.Clone(entries)
 	for i := range entries {
-		entries[i].Source = ImportKey(entries[i].Source)
+		entries[i].Source = importKey(entries[i].Source)
 	}
 	slices.SortFunc(entries, func(a, b model.Entry) int { return strings.Compare(a.ID, b.ID) })
-	result := make([]ImportDecision, len(items))
+	result := make([]importDecision, len(items))
 	for i, item := range items {
 		decision, err := planEntry(item, entries, refresh)
 		if err != nil {
@@ -87,7 +87,7 @@ func PlanImport(items []ImportCandidate, entries []model.Entry, refresh bool) ([
 		}
 		for j, previous := range items[:i] {
 			if previous.Digest == item.Digest && (result[j].Action == ImportAdd || result[j].Action == ImportRefresh) {
-				result[i] = ImportDecision{Action: ImportSkip, Reason: ImportSameBatch}
+				result[i] = importDecision{Action: ImportSkip, Reason: ImportSameBatch}
 				break
 			}
 			if previous.Server == item.Server {
@@ -98,33 +98,33 @@ func PlanImport(items []ImportCandidate, entries []model.Entry, refresh bool) ([
 	return result, nil
 }
 
-func planEntry(item ImportCandidate, entries []model.Entry, refresh bool) (ImportDecision, error) {
-	item.Source = ImportKey(item.Source)
-	item.ExactSource = ImportKey(item.ExactSource)
+func planEntry(item importCandidate, entries []model.Entry, refresh bool) (importDecision, error) {
+	item.Source = importKey(item.Source)
+	item.ExactSource = importKey(item.ExactSource)
 	// 软链轮换后原路径可能与旧规范路径指向同一目录，优先刷新已记录原路径的条目。
 	if item.ExactSource.Kind != "" && item.ExactSource != item.Source && slices.ContainsFunc(entries, func(e model.Entry) bool {
 		return e.Source == item.ExactSource && e.Context == item.Context
 	}) {
 		item.Source = item.ExactSource
 	}
-	decision := ImportDecision{Action: ImportAdd, Reason: ImportNew}
+	decision := importDecision{Action: ImportAdd, Reason: ImportNew}
 	var matched *model.Entry
 	for i := range entries {
 		entry := &entries[i]
 		if entry.Source == item.Source && entry.Context == item.Context {
 			if matched != nil {
-				return ImportDecision{}, errors.New("multiple entries match the import source and context")
+				return importDecision{}, errors.New("multiple entries match the import source and context")
 			}
 			matched = entry
 		}
 		if entry.Digest == item.Digest {
-			decision = ImportDecision{Action: ImportSkip, Reason: ImportIdentical, ID: entry.ID, PreviousDigest: entry.Digest}
+			decision = importDecision{Action: ImportSkip, Reason: ImportIdentical, ID: entry.ID, PreviousDigest: entry.Digest}
 		}
 	}
 	if matched == nil {
 		return decision, nil
 	}
-	decision = ImportDecision{ID: matched.ID, PreviousDigest: matched.Digest}
+	decision = importDecision{ID: matched.ID, PreviousDigest: matched.Digest}
 	switch {
 	case refresh:
 		decision.Action, decision.Reason = ImportRefresh, ImportKeepMetadata

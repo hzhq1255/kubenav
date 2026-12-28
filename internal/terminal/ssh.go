@@ -9,7 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
@@ -32,9 +32,9 @@ func sshContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 }
 
-func (a app) collectCLIImport(request importRequest) (importconfig.ImportDraft, []importconfig.ImportProblem, error) {
+func (a app) collectCLIImport(request importRequest) (importing.ImportDraft, []importing.ImportProblem, error) {
 	ctx := context.Background()
-	if request.source.Kind == importconfig.SSHHost {
+	if request.source.Kind == importing.SSHHost {
 		// 批量读取也会创建独立会话；只向 CLI 发信号时必须通过上下文回收 SSH。
 		var stop context.CancelFunc
 		ctx, stop = sshContext(ctx)
@@ -108,9 +108,9 @@ func authenticateSSH(ctx context.Context, connect func(int) error) error {
 	return err
 }
 
-func (u *terminalUI) readSource(ctx context.Context, kind importconfig.SourceKind, read func(context.Context, importconfig.Importer) error) error {
+func (u *terminalUI) readSource(ctx context.Context, kind importing.SourceKind, read func(context.Context, importing.Importer) error) error {
 	importer := u.backend.importer
-	if kind == importconfig.SSHHost && u.backend.canAuthenticateSSH(u.backend.out) {
+	if kind == importing.SSHHost && u.backend.canAuthenticateSSH(u.backend.out) {
 		var stop context.CancelFunc
 		ctx, stop = sshContext(ctx)
 		defer stop()

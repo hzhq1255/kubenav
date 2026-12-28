@@ -1,4 +1,4 @@
-package importconfig_test
+package importing_test
 
 import (
 	"context"
@@ -11,9 +11,8 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/catalog"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -35,7 +34,7 @@ contexts:
 type refreshFixture struct {
 	store         storage.Store
 	runtime       activation.Runtime
-	importer      importconfig.Importer
+	importer      importing.Importer
 	target, other model.Entry
 }
 
@@ -47,7 +46,7 @@ func newRefreshFixture(t *testing.T) refreshFixture {
 		t.Fatal(err)
 	}
 	runtime := activation.NewRuntime(home, store, "", "")
-	f := refreshFixture{store: store, runtime: runtime, importer: importconfig.New(home, store, runtime)}
+	f := refreshFixture{store: store, runtime: runtime, importer: importing.New(home, store, runtime)}
 	f.target = model.Entry{
 		ID: strings.Repeat("b", 32), Context: "ctx", Name: "custom", Group: "team", Tags: []string{"keep"}, Description: "managed",
 		Source: model.Source{Kind: "file", Locator: filepath.Join(home, "source.yaml")},
@@ -67,16 +66,16 @@ func newRefreshFixture(t *testing.T) refreshFixture {
 	return f
 }
 
-func (f refreshFixture) draft(t *testing.T) importconfig.ImportDraft {
+func (f refreshFixture) draft(t *testing.T) importing.ImportDraft {
 	t.Helper()
-	draft := importconfig.NewImportDraft()
+	draft := importing.NewImportDraft()
 	f.addSource(t, draft, f.target.Source.Locator)
 	return draft
 }
 
-func (f refreshFixture) addSource(t *testing.T, draft importconfig.ImportDraft, path string) {
+func (f refreshFixture) addSource(t *testing.T, draft importing.ImportDraft, path string) {
 	t.Helper()
-	sources, err := f.importer.ImportSources(importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: path})
+	sources, err := f.importer.ImportSources(importing.ImportSource{Kind: importing.LocalFile, Locator: path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +89,7 @@ func (f refreshFixture) addSource(t *testing.T, draft importconfig.ImportDraft, 
 	}
 }
 
-func (f refreshFixture) plans(t *testing.T) (importconfig.ImportPlan, importconfig.ImportPlan) {
+func (f refreshFixture) plans(t *testing.T) (importing.ImportPlan, importing.ImportPlan) {
 	t.Helper()
 	batch, _, err := f.importer.PlanImport(f.draft(t), true)
 	if err != nil {
@@ -136,6 +135,31 @@ func (f refreshFixture) state(t *testing.T) refreshState {
 	return s
 }
 
+type failingImportStore struct {
+	storage.Store
+	after error
+}
+
+func (s *failingImportStore) InTransaction(fn func(storage.Transaction) error) error {
+	if err := s.Store.InTransaction(fn); err != nil {
+		return err
+	}
+	return s.after
+}
+
+func TestImportResultRequiresSuccessfulTransaction(t *testing.T) {
+	f := newRefreshFixture(t)
+	store := &failingImportStore{Store: f.store}
+	f.importer = importing.New(filepath.Dir(f.store.Root), store, f.runtime)
+	batch, _ := f.plans(t)
+	// 即使 Apply 已返回成功，外层事务报错时也不能发布成功结果。
+	store.after = errors.New("transaction completion failed")
+	result, err := batch.Commit()
+	if !errors.Is(err, store.after) || len(result.IDs) != 0 {
+		t.Fatalf("事务失败仍返回成功结果: %d, %v", len(result.IDs), err)
+	}
+}
+
 func TestRefreshDiffLocalNamespace(t *testing.T) {
 	f := newRefreshFixture(t)
 	if _, err := f.runtime.SwitchDefault(activation.SwitchTarget{ID: f.target.ID}); err != nil {
@@ -147,10 +171,10 @@ func TestRefreshDiffLocalNamespace(t *testing.T) {
 	before := f.state(t)
 	batch, selected := f.plans(t)
 	item := selected.Items()[0]
-	want := importconfig.RefreshDiff{
+	want := importing.RefreshDiff{
 		Source: f.target.Source, GlobalDefault: true, AffectsShared: true, ClearsHistory: true,
-		Before: importconfig.RefreshConfig{Server: "https://old.invalid", Namespace: "local-only"},
-		After:  importconfig.RefreshConfig{Server: "https://old.invalid", Namespace: "default", NamespaceImplicit: true},
+		Before: importing.RefreshConfig{Server: "https://old.invalid", Namespace: "local-only"},
+		After:  importing.RefreshConfig{Server: "https://old.invalid", Namespace: "default", NamespaceImplicit: true},
 	}
 	if item.Refresh != want || item.ExistingID != f.target.ID || !reflect.DeepEqual(item.Metadata, f.target.Metadata()) || strings.Contains(fmt.Sprint(item), "synthetic-secret") {
 		t.Fatal("未按真实目标、受管命名空间及来源候选生成脱敏差异")
@@ -158,8 +182,8 @@ func TestRefreshDiffLocalNamespace(t *testing.T) {
 	if !reflect.DeepEqual(before, f.state(t)) {
 		t.Fatal("预览改变了库或默认入口")
 	}
-	if n, err := batch.Commit(); n != 1 || err != nil {
-		t.Fatalf("commit: %d, %v", n, err)
+	if result, err := batch.Commit(); len(result.IDs) != 1 || err != nil {
+		t.Fatalf("commit: %d, %v", len(result.IDs), err)
 	}
 	after := f.state(t)
 	if len(after.entries) != 2 || after.global != f.target.ID || after.disk[f.other.ID] != f.other.Digest {
@@ -196,8 +220,8 @@ func TestRefreshSelectedUsesPreviewedCandidate(t *testing.T) {
 	if err := os.Remove(f.target.Source.Locator); err != nil {
 		t.Fatal(err)
 	}
-	if count, err := selected.Commit(); err != nil || count != 1 {
-		t.Fatalf("commit: %d, %v", count, err)
+	if result, err := selected.Commit(); err != nil || len(result.IDs) != 1 {
+		t.Fatalf("commit: %d, %v", len(result.IDs), err)
 	}
 	data, err := os.ReadFile(f.store.Path(f.target.ID))
 	if err != nil {
@@ -234,22 +258,29 @@ func TestRefreshPreviewHidesServerPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := batch.Items()
-	if len(items) != 2 || items[0].Action != catalog.ImportRefresh || items[1].Action != catalog.ImportAdd || items[1].ExistingServer || items[1].Reason != catalog.ImportNew {
+	if len(items) != 2 || items[0].Action != importing.ImportRefresh || items[1].Action != importing.ImportAdd || items[1].ExistingServer || items[1].Reason != importing.ImportNew {
 		t.Fatal("同主机不同路径的候选被错误合并或判定为同一地址")
 	}
 	for _, item := range append(items, selected.Items()...) {
 		if item.Server != origin || strings.Contains(fmt.Sprint(item), "private-") || strings.Contains(fmt.Sprint(item), "synthetic-secret") {
 			t.Fatal("预览泄漏了路径或查询参数")
 		}
-		if item.Action == catalog.ImportRefresh && (item.Refresh.Before.Server != origin || item.Refresh.After.Server != origin || !item.Refresh.PathChanged) {
+		if item.Action == importing.ImportRefresh && (item.Refresh.Before.Server != origin || item.Refresh.After.Server != origin || !item.Refresh.PathChanged) {
 			t.Fatal("同主机换路径应仅显示协议、主机、端口和路径变更标记")
 		}
 	}
-	if n, err := batch.Commit(); err != nil || n != 2 {
-		t.Fatalf("混合批次提交失败: %d, %v", n, err)
+	result, err := batch.Commit()
+	if err != nil || len(result.IDs) != 2 {
+		t.Fatalf("混合批次提交失败: %d, %v", len(result.IDs), err)
+	}
+	if result.IDs[0] != f.target.ID {
+		t.Fatal("刷新结果未保留预览目标 ID")
 	}
 	want := map[string]string{f.target.Source.Locator: origin + newPath, addedSource: origin + addedPath}
 	for _, entry := range f.state(t).entries {
+		if entry.Source.Locator == addedSource && entry.ID != result.IDs[1] {
+			t.Fatal("新增结果与实际落库 ID 不一致")
+		}
 		server, ok := want[entry.Source.Locator]
 		if !ok {
 			continue
@@ -288,7 +319,7 @@ func TestRefreshDiffCandidateAndCancellation(t *testing.T) {
 	before := f.state(t)
 	_, selected := f.plans(t)
 	diff := selected.Items()[0].Refresh
-	if diff.GlobalDefault || diff.Before != (importconfig.RefreshConfig{Server: "https://disk.invalid", Namespace: "default", NamespaceImplicit: true}) || diff.After != (importconfig.RefreshConfig{Server: "https://new.invalid", Namespace: "default"}) {
+	if diff.GlobalDefault || diff.Before != (importing.RefreshConfig{Server: "https://disk.invalid", Namespace: "default", NamespaceImplicit: true}) || diff.After != (importing.RefreshConfig{Server: "https://new.invalid", Namespace: "default"}) {
 		t.Fatal("未区分磁盘、候选或显式 default")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -361,9 +392,9 @@ func TestRefreshRejectsChangedTarget(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := f.state(t)
-			for _, plan := range []importconfig.ImportPlan{batch, selected} {
-				if n, err := plan.Commit(); n != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
-					t.Fatalf("stale commit: %d, %v", n, err)
+			for _, plan := range []importing.ImportPlan{batch, selected} {
+				if result, err := plan.Commit(); len(result.IDs) != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
+					t.Fatalf("stale commit: %d, %v", len(result.IDs), err)
 				}
 				if !reflect.DeepEqual(before, f.state(t)) {
 					t.Fatal("拒绝后库或全局默认变化")
@@ -430,16 +461,16 @@ func TestRefreshDefaultDirectoryEntry(t *testing.T) {
 			}
 			before := f.state(t)
 			if want {
-				for _, plan := range []importconfig.ImportPlan{batch, selected} {
-					if n, err := plan.Commit(); n != 0 || err == nil {
-						t.Fatalf("切换默认入口后仍提交: %d, %v", n, err)
+				for _, plan := range []importing.ImportPlan{batch, selected} {
+					if result, err := plan.Commit(); len(result.IDs) != 0 || err == nil {
+						t.Fatalf("切换默认入口后仍提交: %d, %v", len(result.IDs), err)
 					}
 				}
 				if !reflect.DeepEqual(before, f.state(t)) {
 					t.Fatal("过期计划写入了配置库")
 				}
-			} else if n, err := batch.Commit(); n != 1 || err != nil {
-				t.Fatalf("无关硬链接阻止了刷新: %d, %v", n, err)
+			} else if result, err := batch.Commit(); len(result.IDs) != 1 || err != nil {
+				t.Fatalf("无关硬链接阻止了刷新: %d, %v", len(result.IDs), err)
 			}
 		})
 	}
@@ -459,8 +490,8 @@ func TestRefreshDanglingDefault(t *testing.T) {
 	if batch.Items()[0].Refresh.GlobalDefault {
 		t.Fatal("悬空软链不应引用刷新目标")
 	}
-	if n, err := batch.Commit(); err != nil || n != 1 {
-		t.Fatalf("悬空默认入口阻止了正常刷新: %d, %v", n, err)
+	if result, err := batch.Commit(); err != nil || len(result.IDs) != 1 {
+		t.Fatalf("悬空默认入口阻止了正常刷新: %d, %v", len(result.IDs), err)
 	}
 	if dest, err := os.Readlink(global); err != nil || dest != missing {
 		t.Fatalf("刷新改动了悬空默认入口: %v", err)
@@ -470,9 +501,9 @@ func TestRefreshDanglingDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := f.state(t)
-	for _, plan := range []importconfig.ImportPlan{batch, selected} {
-		if n, err := plan.Commit(); n != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
-			t.Fatalf("悬空默认入口切换到目标后未拒绝旧计划: %d, %v", n, err)
+	for _, plan := range []importing.ImportPlan{batch, selected} {
+		if result, err := plan.Commit(); len(result.IDs) != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
+			t.Fatalf("悬空默认入口切换到目标后未拒绝旧计划: %d, %v", len(result.IDs), err)
 		}
 	}
 	if !reflect.DeepEqual(before, f.state(t)) {
@@ -497,9 +528,9 @@ func TestRefreshDefaultResolutionFailure(t *testing.T) {
 	if _, _, err := f.importer.PlanRefresh(t.Context(), f.target.ID); err == nil {
 		t.Fatal("按 ID 刷新忽略默认入口软链循环")
 	}
-	for _, plan := range []importconfig.ImportPlan{batch, selected} {
-		if n, err := plan.Commit(); n != 0 || err == nil {
-			t.Fatalf("默认入口解析失败仍提交: %d, %v", n, err)
+	for _, plan := range []importing.ImportPlan{batch, selected} {
+		if result, err := plan.Commit(); len(result.IDs) != 0 || err == nil {
+			t.Fatalf("默认入口解析失败仍提交: %d, %v", len(result.IDs), err)
 		}
 	}
 	if !reflect.DeepEqual(before, f.state(t)) {
@@ -531,13 +562,13 @@ func TestImportDuplicateAfterExternalEdit(t *testing.T) {
 			if err := os.WriteFile(path, data, 0600); err != nil {
 				t.Fatal(err)
 			}
-			draft := importconfig.NewImportDraft()
+			draft := importing.NewImportDraft()
 			f.addSource(t, draft, path)
 			if refresh {
 				f.addSource(t, draft, f.target.Source.Locator)
 			}
 			stale, _, err := f.importer.PlanImport(draft, refresh)
-			if err != nil || stale.Items()[0].Action != catalog.ImportAdd {
+			if err != nil || stale.Items()[0].Action != importing.ImportAdd {
 				t.Fatalf("初始预览未新增: %v", err)
 			}
 			if err := os.WriteFile(f.store.Path(f.other.ID), canonical, 0600); err != nil {
@@ -549,11 +580,11 @@ func TestImportDuplicateAfterExternalEdit(t *testing.T) {
 				t.Fatal(err)
 			}
 			item := plan.Items()[0]
-			if item.Action != catalog.ImportSkip || item.Reason != catalog.ImportIdentical || item.ExistingID != f.other.ID {
+			if item.Action != importing.ImportSkip || item.Reason != importing.ImportIdentical || item.ExistingID != f.other.ID {
 				t.Error("未按另一来源的实际受管摘要跳过重复配置")
 			}
-			if n, err := stale.Commit(); n != 0 || err == nil {
-				t.Fatalf("未拒绝过期新增: %d, %v", n, err)
+			if result, err := stale.Commit(); len(result.IDs) != 0 || err == nil {
+				t.Fatalf("未拒绝过期新增: %d, %v", len(result.IDs), err)
 			}
 			if !reflect.DeepEqual(before, f.state(t)) {
 				t.Fatal("预览或过期提交改变了库")
@@ -562,8 +593,8 @@ func TestImportDuplicateAfterExternalEdit(t *testing.T) {
 			if refresh {
 				want = 1
 			}
-			if n, err := plan.Commit(); n != want || err != nil {
-				t.Fatalf("确认时重复导入或遗漏同来源刷新: %d, %v", n, err)
+			if result, err := plan.Commit(); len(result.IDs) != want || err != nil {
+				t.Fatalf("确认时重复导入或遗漏同来源刷新: %d, %v", len(result.IDs), err)
 			}
 			after := f.state(t)
 			if len(after.entries) != 2 || after.disk[f.other.ID] != storage.Digest(canonical) {
@@ -587,14 +618,14 @@ func TestRefreshBatchRetainedDigests(t *testing.T) {
 				c := canonicalRefreshConfig(t, "replacement.invalid")
 				path := filepath.Join(filepath.Dir(f.store.Root), "new.yaml")
 				files := map[string][]byte{f.store.Path(f.target.ID): b, f.target.Source.Locator: c, path: b}
-				wantAction, wantID, count := catalog.ImportAdd, "", 2
+				wantAction, wantID, count := importing.ImportAdd, "", 2
 				switch kind {
 				case "retained-elsewhere":
 					files[f.store.Path(f.other.ID)] = b
-					wantAction, wantID, count = catalog.ImportSkip, f.other.ID, 1
+					wantAction, wantID, count = importing.ImportSkip, f.other.ID, 1
 				case "same-as-candidate":
 					files[path] = c
-					wantAction, wantID, count = catalog.ImportSkip, f.target.ID, 1
+					wantAction, wantID, count = importing.ImportSkip, f.target.ID, 1
 				}
 				for name, data := range files {
 					if err := os.WriteFile(name, data, 0600); err != nil {
@@ -608,7 +639,7 @@ func TestRefreshBatchRetainedDigests(t *testing.T) {
 					paths[0], paths[1] = paths[1], paths[0]
 					refreshIndex = 1
 				}
-				draft := importconfig.NewImportDraft()
+				draft := importing.NewImportDraft()
 				for _, source := range paths {
 					f.addSource(t, draft, source)
 				}
@@ -618,14 +649,14 @@ func TestRefreshBatchRetainedDigests(t *testing.T) {
 				}
 				items := plan.Items()
 				old, added := items[refreshIndex], items[1-refreshIndex]
-				if old.Action != catalog.ImportRefresh || old.ExistingID != f.target.ID || added.Action != wantAction || added.ExistingID != wantID {
+				if old.Action != importing.ImportRefresh || old.ExistingID != f.target.ID || added.Action != wantAction || added.ExistingID != wantID {
 					t.Fatalf("刷新或去重目标错误，新增来源动作=%v ID=%q", added.Action, added.ExistingID)
 				}
 				if !reflect.DeepEqual(before, f.state(t)) {
 					t.Fatal("预览写入了受管库")
 				}
-				if n, err := plan.Commit(); n != count || err != nil {
-					t.Fatalf("批量提交: %d, %v", n, err)
+				if result, err := plan.Commit(); len(result.IDs) != count || err != nil {
+					t.Fatalf("批量提交: %d, %v", len(result.IDs), err)
 				}
 				after := f.state(t)
 				if len(after.entries) != 1+count || after.disk[f.target.ID] != storage.Digest(c) || after.disk[f.other.ID] != before.disk[f.other.ID] {

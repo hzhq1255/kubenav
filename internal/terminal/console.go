@@ -11,10 +11,10 @@ import (
 	"unicode"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
 	"github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/transfer"
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/importing"
 )
 
 var errCancelled = errors.New("cancelled")
@@ -25,8 +25,8 @@ type app struct {
 	environment activation.Environment
 	namespaces  activation.Namespace
 	directory   environment.Directory
-	importer    importconfig.Importer
-	repairer    importconfig.Repairer
+	importer    importing.Importer
+	repairer    importing.Repairer
 	observation probe.Observation
 	transfer    transfer.Transfer
 	terminal    bool
