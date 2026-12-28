@@ -1,6 +1,6 @@
 # `internal/interaction`
 
-> 核对基准：2026-12-28 / 0.6.0 C1e 共用交互
+> 核对基准：2026-12-28 / 0.6.0 C1 全屏管理
 
 ## 职责
 
@@ -22,4 +22,4 @@ CLI 和全屏界面通过同一组函数把业务数据转成详情、预览和�
 
 ## 验证
 
-`go test -race ./internal/terminal -run 'Import|Refresh|Repair|Probe|Switch|Current|TUI' -count=1`。同时核对两端的预览内容、取消后没有写入、错误不泄露路径和凭据。
+`go test -race ./internal/terminal ./internal/tui -run 'Import|Refresh|Repair|Probe|Switch|Current|TUI' -count=1`。同时核对两端的预览内容、取消后没有写入、错误不泄露路径和凭据。

@@ -1,6 +1,6 @@
 # `internal/terminal`
 
-> 核对基准：2026-12-28 / 0.6.0 C1e 共用交互
+> 核对基准：2026-12-28 / 0.6.0 C1 全屏管理
 
 CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、机器输出和终端呈现。业务判定与写入不在这里实现，两种界面都调用同一批用例。
 
@@ -17,7 +17,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 | 解析路径、语言偏好和 `__kn_env` 请求，组装 `storage.Store` 与各用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
 | 注册子命令、解析选项、适配子进程和标准流 | 判定导入冲突、摘要接管或删除引用 |
 | CLI 参数适配、交互菜单、预览/确认和结果输出 | 解析 kubeconfig、探测集群或生成备份归档 |
-| 全屏 TUI、内联选择器和命名空间选择器 | 作为公开 Go SDK 或让界面各自实现写入 |
+| 全屏启动检查、内联选择器和命名空间选择器 | 作为公开 Go SDK 或让界面各自实现写入 |
 | 人读本地化和机器协议写出 | 决定持久化格式、退出条件或业务状态 |
 
 ## 边界与不变量
@@ -31,7 +31,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 - `app` 持有 `activation.Environment`、`activation.Namespace`、`environment.Directory`、`importing.Importer`、`probe.Observation` 和 `backup.Transfer`，由 `wiring.go` 按能力组装。
 - `app.tuiBackend()` 给全屏界面传入目录、激活、导入、修复、探测、备份恢复能力和语言、作用域信息。全屏只查询会话作用域，只探测受管条目。SSH 交接前通过回调检查输入、输出与前台进程组。`terminalUI` 不持有完整 `app`、CLI 控制台或命令注册表。
 - CLI 和 TUI 调用同一用例方法；界面只决定输入方式、字段顺序、预览排版和结果呈现。TUI 不构造 CLI 参数，也不截取 CLI 输出作为业务判断依据。
-- 导入/刷新、删除和恢复直接消费 `ImportItem`、`ImportProblem`、`RemovalPreview`、`RestorePreview`；CLI 预览和 `tui_preview.go` 各自排版。编辑、切换、`current` 和探测在 TUI 中也使用结构化字段或文档。
+- 导入/刷新、删除和恢复直接消费 `ImportItem`、`ImportProblem`、`RemovalPreview`、`RestorePreview`；CLI 预览和 `tui/preview.go` 各自排版。编辑、切换、`current` 和探测在 TUI 中也使用结构化字段或文档。
 - 确认和提交是两步：预览数据来自用例，确认由 `console` 或 TUI 对话框完成，提交仍由用例在锁内复核。界面不缓存提交结果，也不因重绘或尺寸变化触发写操作。
 - CLI 的导入、修复、删除、编辑和恢复用 `previewWriter` 记录首次写入错误，包括短写。预览写入失败时，必须在读取确认前返回错误。
 
@@ -67,7 +67,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 - `ui.go` 定义 `cliUI` 和字段布局。`interaction.DetailField` 包含标签、值和 `presentation.Role`；业务状态来自用例字段，界面只映射颜色和强调。
 - `interaction.EntryDetails` 把 `environment.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`interaction.CurrentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段。
 - `catalog_list.go` 负责 `ls` 列表的列预算、状态词、`*` 全局默认和续行；`catalog_output.go` 负责 `-o json|yaml` 的机器投影和字段顺序。`catalog.go` 的 `newListCommand` 注册 `--group`/`--tag`/`--namespace`/`--context`/`--status` 和 `-o/--output`，`tagList` 与 `parseTags` 处理可重复、逗号分隔的标签；`table.go` 的盒框表格仍用于旧探测 TUI 适配，不再是普通 CLI 列表的默认样式。
-- `tui_style.go` 定义 TUI 的角色配色、文档/小节/提示模型和折行；`tui_dialog.go` 定义输入、表单、选择、确认和结果对话框；`tui_preview.go` 消费结构化预览；`tui_actions.go` 执行 TUI 操作。`selector.go` 和 `namespace_picker.go` 是内联全屏选择器。
+- `tui.go` 检查交互终端条件后调用 [tui.Run](tui.md)。`selector.go` 和 `namespace_picker.go` 是 CLI 内联选择器。
 - 导入与刷新成功后按 `ImportResult.IDs` 定位，不再根据名称、来源或脱敏后的 API 地址推断条目。
 - 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。
 
@@ -83,7 +83,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 | `writeCatalogList`、`interaction.EntryDetails`、`interaction.CurrentDetailFields` | 列表与详情字段模型 |
 | `parseCatalogOutput`、`writeCatalogMachine` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
 | `writeCLIImportPreview`、`writeCLIRemovalPreview`、`writeCLIRestorePreview` | 消费用例预览数据的 CLI 排版 |
-| `terminalUI`、`newTerminalUI`、`chooseOnScreen`、`chooseNamespaceOnScreen` | 全屏导航台与内联选择器 |
+| `app.tui`、`chooseOnScreen`、`chooseNamespaceOnScreen` | 全屏入口与内联选择器 |
 | `writeCLIHelp`、`writeCommandMetadata`、`completeCommand` | 帮助与机器输出 |
 | `loadLanguage` | 读取偏好并通过 [locale](locale.md) 选择语言；不用于机器字段 |
 | [render](render.md) | 人读文本的字格、折行和裁剪，调用方提供列预算和省略符 |
@@ -102,7 +102,7 @@ CLI 和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()
 ## 验证
 
 - `go test ./internal/terminal -count=1`
-- 涉及并发、取消或 TUI 后台任务时补 `go test -race ./internal/terminal`
+- 涉及并发、取消或 TUI 后台任务时补 `go test -race ./internal/terminal ./internal/tui`
 - 重点测试：`ui_test.go`、`catalog_list_test.go`、`catalog_output_test.go`、`table_test.go`、`selector_test.go`、`namespace_test.go`、`import_test.go`、`operations_test.go`、`backup_test.go`、`probe_test.go`、`machine_bytes_test.go`、`registry_test.go`、`cobra_test.go`、`tui_test.go`
 - 人工或 PTY 检查 60/80/120 列、CJK/组合字符、彩色与 `NO_COLOR`（含空值）、`TERM=dumb`、管道/文件、仅一条流为 TTY；确认机器输出无 ANSI
 - 真实 zsh 的快捷命令、补全和隔离作用域用 `zsh -f tests/shell.zsh <二进制>`；跨版本输出对照使用已发布二进制。

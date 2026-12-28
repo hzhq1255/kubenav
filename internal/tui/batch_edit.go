@@ -1,4 +1,4 @@
-package terminal
+package tui
 
 import (
 	"errors"
@@ -43,7 +43,7 @@ func (u *terminalUI) checkedOutsideView() (hidden, missing int) {
 }
 
 func (u *terminalUI) editChecked() {
-	tr := u.backend.lang.Text
+	tr := u.backend.Lang.Text
 	if len(u.checked) == 0 {
 		u.notice = presentation.Note{Text: tr("No entries checked. Use Space in the catalog."), Role: presentation.Plain}
 		u.renderKeys()
@@ -71,7 +71,7 @@ func (u *terminalUI) editChecked() {
 			if formErr != nil {
 				return tuiOutcome{}, formErr
 			}
-			doc, changed := batchEditDocument(u.backend.lang, changes, hidden)
+			doc, changed := batchEditDocument(u.backend.Lang, changes, hidden)
 			if changed == 0 {
 				note := presentation.Note{Text: tr("No changes to management info."), Role: presentation.Plain}
 				return tuiOutcome{doc: append(tuiDocument{{notes: []presentation.Note{note}}}, doc...)}, nil
@@ -80,7 +80,7 @@ func (u *terminalUI) editChecked() {
 			if err := u.confirm("Batch edit preview", doc, question, "Save batch changes", ""); err != nil {
 				return tuiOutcome{}, err
 			}
-			if err := u.backend.directory.EditBatch(changes); err != nil {
+			if err := u.backend.Directory.EditBatch(changes); err != nil {
 				result := tuiOutcome{reload: true}
 				switch {
 				case errors.Is(err, environment.ErrEntryMissing):
@@ -102,7 +102,7 @@ func (u *terminalUI) editChecked() {
 
 // 在同一次按键处理内安装下一输入框。跨步骤无需等待后台任务，也不把按键重放到确认框。
 func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environment.MetadataChange, error)) {
-	tr := u.backend.lang.Text
+	tr := u.backend.Lang.Text
 	var edit environment.BatchEdit
 	var askRemove func(string, presentation.Note)
 	askRemove = func(initial string, prompt presentation.Note) {
@@ -115,7 +115,7 @@ func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environm
 			changes, err := environment.PreviewBatch(originals, edit)
 			if errors.Is(err, environment.ErrTagConflict) {
 				// 仅回到冲突字段，保留其他字段和当前输入。
-				askRemove(remove, presentation.Note{Text: u.backend.lang.Localize(err).Error(), Role: presentation.Failure})
+				askRemove(remove, presentation.Note{Text: u.backend.Lang.Localize(err).Error(), Role: presentation.Failure})
 				return
 			}
 			done(changes, err)

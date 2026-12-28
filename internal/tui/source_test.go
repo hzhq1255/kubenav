@@ -1,4 +1,4 @@
-package terminal
+package tui
 
 import (
 	"context"
@@ -19,9 +19,9 @@ func (r handoffRecorder) WithSSHHandoff(handoff importing.SSHHandoff) importing.
 
 func TestTUIRechecksSSHForegroundForEachRead(t *testing.T) {
 	checks, foreground := 0, false
-	u := terminalUI{backend: tuiBackend{
-		importer: handoffRecorder{},
-		canAuthenticateSSH: func() bool {
+	u := terminalUI{backend: Backend{
+		Importer: handoffRecorder{},
+		CanAuthenticateSSH: func() bool {
 			checks++
 			return foreground
 		},

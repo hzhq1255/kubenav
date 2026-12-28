@@ -1,4 +1,4 @@
-package terminal
+package tui
 
 import (
 	"context"
@@ -20,7 +20,7 @@ import (
 
 func (u *terminalUI) importSources() {
 	u.runTask("Import", func() (tuiOutcome, error) {
-		lang := u.backend.lang
+		lang := u.backend.Lang
 		tr := lang.Text
 		index, err := interact(u, func(done func(int, error)) {
 			u.pickDialog("Import source", []string{tr("Local kubeconfig file"), tr("Legacy ~/.kube/config-* files"), tr("SSH host")}, 0, done)
@@ -50,7 +50,7 @@ func (u *terminalUI) importSources() {
 		if err != nil {
 			return tuiOutcome{}, err
 		}
-		importer := u.backend.importer
+		importer := u.backend.Importer
 		var draft importing.ImportDraft
 		var problems []importing.ImportProblem
 		read := func(ctx context.Context, reader importing.Importer) error {
@@ -94,7 +94,7 @@ func (u *terminalUI) refreshSource() {
 	u.runTask(title, func() (tuiOutcome, error) {
 		var plan importing.ImportPlan
 		var problems []importing.ImportProblem
-		err := u.cancellable(presentation.Bilingual(u.backend.lang, "Reading source…", "正在读取来源…"), func(ctx context.Context) error {
+		err := u.cancellable(presentation.Bilingual(u.backend.Lang, "Reading source…", "正在读取来源…"), func(ctx context.Context) error {
 			return u.readSource(ctx, importing.SourceKind(item.Source.Kind), func(ctx context.Context, reader importing.Importer) error {
 				var err error
 				plan, problems, err = reader.PlanRefresh(ctx, item.ID)
@@ -171,7 +171,7 @@ func importDocument(l locale.Language, source importing.ImportSource, items []im
 }
 
 func (u *terminalUI) confirmImport(title string, source importing.ImportSource, plan importing.ImportPlan, problems []importing.ImportProblem) (tuiOutcome, error) {
-	l := u.backend.lang
+	l := u.backend.Lang
 	items := plan.Items()
 	doc := importDocument(l, source, items, problems)
 	if !plan.HasChanges() {
@@ -245,8 +245,8 @@ func (u *terminalUI) removeSelected() {
 		return
 	}
 	u.runTask("Delete entry", func() (tuiOutcome, error) {
-		l := u.backend.lang
-		plan, err := u.backend.environment.PlanRemoval(item.ID, os.Getenv("KUBECONFIG"))
+		l := u.backend.Lang
+		plan, err := u.backend.Environment.PlanRemoval(item.ID, os.Getenv("KUBECONFIG"))
 		if plan == nil {
 			return tuiOutcome{}, err
 		}
@@ -279,7 +279,7 @@ func restoreDocument(l locale.Language, preview backup.RestorePreview) tuiDocume
 
 func (u *terminalUI) restore() {
 	u.runTask("Restore", func() (tuiOutcome, error) {
-		l := u.backend.lang
+		l := u.backend.Lang
 		path, err := u.ask("Backup input path", presentation.Bilingual(l, "Required. Leave blank to cancel.", "必填，留空取消。"))
 		if err != nil || path == "" {
 			return tuiOutcome{}, cancelledIfEmpty(err)
@@ -288,7 +288,7 @@ func (u *terminalUI) restore() {
 		if err != nil {
 			return tuiOutcome{}, err
 		}
-		target, err := u.backend.transfer.Restore(path, root, func(preview backup.RestorePreview) error {
+		target, err := u.backend.Transfer.Restore(path, root, func(preview backup.RestorePreview) error {
 			return u.confirm("Restore preview", restoreDocument(l, preview), "Restore to this empty library?", "Restore", "")
 		})
 		if err != nil {

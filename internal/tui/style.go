@@ -1,4 +1,4 @@
-package terminal
+package tui
 
 import (
 	"strings"
@@ -48,9 +48,9 @@ func (theme tuiTheme) cursor(focused bool) string {
 
 func (u *terminalUI) label(key string) string {
 	if key == "Search" {
-		return u.backend.lang.Text("Search: ")
+		return u.backend.Lang.Text("Search: ")
 	}
-	l := u.backend.lang
+	l := u.backend.Lang
 	return l.Text(key) + presentation.Bilingual(l, ": ", "：")
 }
 

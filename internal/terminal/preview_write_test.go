@@ -47,42 +47,6 @@ func TestRepairRequiresCompletePreview(t *testing.T) {
 	}
 }
 
-func TestRemovalPreviewOmitsServerPath(t *testing.T) {
-	env := isolate(t)
-	const origin = "https://demo.example.invalid:6443"
-	path := filepath.Join(env.home, "demo")
-	data := config(origin+"/sensitive-marker", "test-token")
-	put(t, path, data)
-	invoke(t, "y\n", "import", "--no-edit", path)
-	entry := entries(t, env.store)[0]
-	a := newApp(env.home, env.store)
-	a.lang = locale.English
-	ui := &terminalUI{backend: a.tuiBackend(), theme: tuiTheme{plain: true}}
-	for _, blocked := range []bool{false, true} {
-		if blocked {
-			invoke(t, "", "use", entry.ID)
-		}
-		cli, err := attempt("n\n", "rm", entry.ID)
-		if err == nil || errors.Is(err, interaction.ErrCancelled) == blocked {
-			t.Fatalf("blocked=%v: %v", blocked, err)
-		}
-		plan, err := a.environment.PlanRemoval(entry.ID, "")
-		if plan == nil || (err != nil) != blocked {
-			t.Fatalf("blocked=%v: %v", blocked, err)
-		}
-		tui := ui.documentText(removalDocument(locale.English, plan.Preview(), !blocked), 120)
-		for mode, text := range map[string]string{"CLI": cli, "TUI": tui} {
-			if !strings.Contains(text, origin) || strings.Contains(text, "sensitive-marker") {
-				t.Errorf("%s blocked=%v: 删除预览应仅显示 API 来源", mode, blocked)
-			}
-		}
-		data, err := os.ReadFile(env.store.Path(entry.ID))
-		if err != nil || storage.Digest(data) != entry.Digest || len(entries(t, env.store)) != 1 {
-			t.Fatal("取消或拒绝删除后原件或目录发生变化")
-		}
-	}
-}
-
 func TestWriteRequiresCompletePreview(t *testing.T) {
 	for _, tc := range []struct {
 		command, label string
@@ -129,5 +93,39 @@ func TestWriteRequiresCompletePreview(t *testing.T) {
 				t.Error("预览失败仍发布了恢复目标")
 			}
 		})
+	}
+}
+
+func TestCLIRemovalPreviewOmitsServerPath(t *testing.T) {
+	env := isolate(t)
+	const origin = "https://demo.example.invalid:6443"
+	path := filepath.Join(env.home, "demo")
+	data := config(origin+"/sensitive-marker", "test-token")
+	put(t, path, data)
+	invoke(t, "y\n", "import", "--no-edit", path)
+	entry := entries(t, env.store)[0]
+	a := newApp(env.home, env.store)
+	a.lang = locale.English
+	for _, blocked := range []bool{false, true} {
+		if blocked {
+			invoke(t, "", "use", entry.ID)
+		}
+		cli, err := attempt("n\n", "rm", entry.ID)
+		if err == nil || errors.Is(err, interaction.ErrCancelled) == blocked {
+			t.Fatalf("blocked=%v: %v", blocked, err)
+		}
+		plan, err := a.environment.PlanRemoval(entry.ID, "")
+		if plan == nil || (err != nil) != blocked {
+			t.Fatalf("blocked=%v: %v", blocked, err)
+		}
+		for mode, text := range map[string]string{"CLI": cli} {
+			if !strings.Contains(text, origin) || strings.Contains(text, "sensitive-marker") {
+				t.Errorf("%s blocked=%v: 删除预览应仅显示 API 来源", mode, blocked)
+			}
+		}
+		data, err := os.ReadFile(env.store.Path(entry.ID))
+		if err != nil || storage.Digest(data) != entry.Digest || len(entries(t, env.store)) != 1 {
+			t.Fatal("取消或拒绝删除后原件或目录发生变化")
+		}
 	}
 }

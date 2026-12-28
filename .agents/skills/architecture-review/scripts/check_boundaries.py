@@ -78,7 +78,8 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
             imp == INTERNAL + target or imp.startswith(INTERNAL + target + "/") for target in allowed
         )]
     if name == "tui":
-        bad += [INTERNAL + target for target in ("commands", "storage") if hit(INTERNAL + target)]
+        bad += [INTERNAL + target for target in ("commands", "storage", "protocol") if hit(INTERNAL + target)]
+        bad += [imp for imp in imports if imp == "github.com/spf13/cobra"]
     if name == "interaction":
         bad += [INTERNAL + target for target in ("commands", "tui", "storage", "protocol") if hit(INTERNAL + target)]
         bad += [imp for imp in imports if not imp.startswith(INTERNAL) and "." in imp.split("/")[0]]

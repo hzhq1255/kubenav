@@ -1,0 +1,25 @@
+# `internal/tui`
+
+> 核对基准：2026-12-28 / 0.6.0 C1 全屏管理
+
+## 职责
+
+[全屏管理](../cli/tui.md)的事件循环、目录、弹窗和后台任务。入口由 [terminal](terminal.md) 检查 TTY、组装 `Backend`，再调用 `Run`。业务操作通过用例接口完成，状态仅在全屏实例内维护。
+
+## 接口与边界
+
+| 位置 | 职责与约束 |
+| --- | --- |
+| `app.go`、`backend.go` | 进入全屏前保存控制终端状态。每次读取 SSH 来源时重新检查前台资格，操作结束释放信号监听。认证时在事件循环内暂停屏幕，连接前后恢复终端；恢复失败时停止全屏，退出前重试恢复。 |
+| `catalog.go`、`navigation.go` | 按稳定 ID 维护焦点、分组、筛选与勾选。重绘和调整尺寸不触发业务写入。 |
+| `style.go`、`dialog.go`、`input.go`、`menu.go`、`metadata.go` | 绘制文档、表单和菜单，管理弹窗焦点与键盘输入。路径输入使用 [presentation](presentation.md) 的共享扫描名额。 |
+| `preview.go`、`actions.go`、`batch_edit.go` | 使用结构化预览和 [interaction](interaction.md) 共用字段；保留默认取消、确认后复核、目标失效时重载。 |
+| `task.go` | 协调后台任务、对话框与事件循环。区分可取消的读取和不可取消的写入。 |
+
+## 常见改动
+
+新增操作先确定用例提供的数据和错误，再接入按键、帮助、预览与结果。涉及目录重载时验证同名条目和跨筛选勾选。涉及布局时按[终端界面设计规范](../../design.md)检查字格宽度与焦点。
+
+## 验证
+
+`go test -race ./internal/tui ./internal/terminal -count=1`。模拟屏幕驱动和私有状态断言在本包；跨入口场景由外部测试包接入 `terminal.Execute`。非交互终端的诊断由 `terminal` 测试覆盖。

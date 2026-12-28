@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 C1e 共用交互
+> 核对基准：2026-12-28 / 0.6.0 C1 全屏管理
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -19,7 +19,7 @@
 | `restore` | `backup` | ✅ [restore](cli/restore.md) |
 | `rm` | `activation` | ✅ [rm：删除预览脱敏与确认](cli/rm.md) |
 | `show` | `environment` | ✅ [show](cli/show.md) |
-| `tui` | `internal/terminal` | ✅ [全屏管理、批量编辑与目标失效提示](cli/tui.md) |
+| `tui` | `internal/terminal`、`internal/tui` | ✅ [全屏管理、批量编辑与目标失效提示](cli/tui.md) |
 | `use`、裸 `kubenav`、zsh `kn` | `activation` | ✅ [切换作用域、过期选择与终端覆盖提示](cli/use.md) |
 | `shell` | `activation` | ✅ [独立会话提示、编号选择与输入继承](cli/shell.md) |
 | `run` | `activation` | ✅ [run：目标与命令分隔](cli/run.md) |
@@ -31,7 +31,8 @@
 | 包 | 职责摘要 | 契约页 |
 | --- | --- | --- |
 | `cmd/kubenav` | 进程入口，只做参数传递和退出码 | ✅ [cmd](modules/cmd.md) |
-| `internal/terminal` | CLI 参数与机器输出、全屏依赖组装和交互 | ✅ [terminal](modules/terminal.md) · [环境选择器视觉基线](modules/terminal/visual/selector.md) |
+| `internal/terminal` | CLI 参数与机器输出、全屏依赖组装 | ✅ [terminal](modules/terminal.md) · [环境选择器视觉基线](modules/terminal/visual/selector.md) |
+| `internal/tui` | 全屏状态、交互与任务 | ✅ [tui](modules/tui.md) |
 | `internal/presentation` | 共用提示、显示文本处理和本地路径补全 | ✅ [presentation](modules/presentation.md) |
 | `internal/interaction` | 导入选择、详情与预览字段、切换提示和探测诊断 | ✅ [interaction](modules/interaction.md) |
 | `internal/activation` | 生效环境、全局/会话切换、删除、命名空间 | ✅ [activation](modules/activation.md) |

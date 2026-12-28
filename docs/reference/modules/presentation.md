@@ -1,6 +1,6 @@
 # `internal/presentation`
 
-> 核对基准：2026-12-28 / 0.6.0 C1e 共用交互
+> 核对基准：2026-12-28 / 0.6.0 C1 全屏管理
 
 ## 职责
 
@@ -20,7 +20,7 @@ CLI 和全屏界面共用提示、显示文本处理和本地路径补全。各�
 
 ## 验证
 
-`go test -race ./internal/presentation ./internal/terminal -run 'SharedPath|LocalImportPath|CLIImportPath' -count=1`
+`go test -race ./internal/presentation ./internal/terminal ./internal/tui -run 'SharedPath|LocalImportPath|CLIImportPath' -count=1`
 
 ## 相关文档
 

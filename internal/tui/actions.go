@@ -1,18 +1,75 @@
-package terminal
+package tui
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/probe"
 )
+
+func (u *terminalUI) repairSelected() {
+	selected, ok := u.selected()
+	if !ok {
+		return
+	}
+	id := selected.ID
+	u.runTask("Repair entry", func() (tuiOutcome, error) {
+		l := u.backend.Lang
+		// 目录画面可能过时；仅用所选 ID 重查，不用条目名称或旧行号。
+		item, err := u.backend.Directory.Item(id)
+		if err != nil {
+			if errors.Is(err, environment.ErrEntryMissing) {
+				return tuiOutcome{reload: true}, environment.ErrEntryMissing
+			}
+			return tuiOutcome{}, locale.WithMessage(err, "cannot check the selected entry for repair")
+		}
+		if item.ConfigProblem == nil {
+			result := tuiOutcome{notice: presentation.Note{Text: l.Text("Repair is only for damaged entries."), Role: presentation.Plain}}
+			if selected.ConfigProblem != nil {
+				result.reload = true
+				result.focus = []string{id}
+			}
+			return result, nil
+		}
+		path, err := u.askRaw("Repair · local kubeconfig", l.Text("Use a trusted local file with the original context. Leave blank to cancel."))
+		// 只检查是否留空，不改动文件名中有意义的空白。
+		if err != nil || strings.TrimSpace(path) == "" {
+			return tuiOutcome{}, cancelledIfEmpty(err)
+		}
+		var plan importing.RepairPlan
+		err = u.cancellable(l.Text("Preparing repair preview…"), func(ctx context.Context) error {
+			var err error
+			plan, err = u.backend.Repairer.PlanRepair(ctx, id, path)
+			return err
+		})
+		if err != nil {
+			return tuiOutcome{}, interaction.RepairPreviewError(err)
+		}
+		preview := plan.Preview()
+		doc := tuiDocument{{fields: interaction.RepairFields(l, preview)}}
+		for _, note := range interaction.RepairNotes(preview) {
+			doc[0].notes = append(doc[0].notes, presentation.Note{Text: l.Text(note), Role: presentation.Warning})
+		}
+		if err := u.confirm("Repair preview", doc, interaction.RepairQuestion, "Repair", l.Text(interaction.RepairRescueWarning)); err != nil {
+			return tuiOutcome{}, err
+		}
+		if err := plan.Commit(); err != nil {
+			return tuiOutcome{reload: true, focus: []string{id}}, interaction.RepairCommitError(err)
+		}
+		return tuiOutcome{notice: u.resultNote("Repaired entry", preview.Name, presentation.Success), reload: true, focus: []string{preview.ID}}, nil
+	})
+}
 
 func cancelledIfEmpty(err error) error {
 	if err == nil {
@@ -28,24 +85,24 @@ func (u *terminalUI) resultNote(label, value string, role presentation.Role) pre
 func (u *terminalUI) currentContext() {
 	u.runTask("Current context", func() (tuiOutcome, error) {
 		env := os.Getenv("KUBECONFIG")
-		active, err := u.backend.environment.Current(env)
+		active, err := u.backend.Environment.Current(env)
 		if err != nil {
 			return tuiOutcome{}, err
 		}
-		title, groups := interaction.CurrentDetailFields(u.backend.lang, active, active.GlobalID(), env != "")
+		title, groups := interaction.CurrentDetailFields(u.backend.Lang, active, active.GlobalID(), env != "")
 		return tuiOutcome{doc: tuiFields(title, groups...)}, nil
 	})
 }
 
 func (u *terminalUI) backup() {
 	u.runTask("Backup", func() (tuiOutcome, error) {
-		l := u.backend.lang
+		l := u.backend.Lang
 		path, err := u.ask("Backup output path", presentation.Bilingual(l, "Required. Leave blank to cancel.", "必填，留空取消。"))
 		if err != nil || path == "" {
 			return tuiOutcome{}, cancelledIfEmpty(err)
 		}
 		u.writing()
-		target, err := u.backend.transfer.Backup(path)
+		target, err := u.backend.Transfer.Backup(path)
 		if err != nil {
 			return tuiOutcome{}, err
 		}
@@ -59,12 +116,12 @@ func (u *terminalUI) editSelected() {
 		return
 	}
 	u.runTask("Edit", func() (tuiOutcome, error) {
-		l := u.backend.lang
-		original, err := u.backend.directory.Item(item.ID)
+		l := u.backend.Lang
+		original, err := u.backend.Directory.Item(item.ID)
 		if err != nil {
 			return tuiOutcome{}, err
 		}
-		entries, err := u.backend.directory.Entries()
+		entries, err := u.backend.Directory.Entries()
 		if err != nil {
 			return tuiOutcome{}, err
 		}
@@ -89,7 +146,7 @@ func (u *terminalUI) editSelected() {
 		if err := u.confirm("Edit preview", doc, "Save this entry's management info?", presentation.Bilingual(l, "Save", "保存"), ""); err != nil {
 			return tuiOutcome{}, err
 		}
-		if err := u.backend.directory.Edit(original.Entry, metadata); err != nil {
+		if err := u.backend.Directory.Edit(original.Entry, metadata); err != nil {
 			return tuiOutcome{reload: true}, err
 		}
 		note := presentation.Note{Text: l.Text("No changes to management info."), Role: presentation.Plain}
@@ -106,30 +163,30 @@ func (u *terminalUI) switchSelected() {
 		return
 	}
 	task, label := "Global switch", "Switched global default"
-	if u.backend.local {
+	if u.backend.Local {
 		task, label = "Session switch", "Switched session"
 	}
 	u.runTask(task, func() (tuiOutcome, error) {
-		reselect := presentation.Note{Text: presentation.Bilingual(u.backend.lang, "Check the catalog and select the target again.", "请核对目录并重新选择目标。"), Role: presentation.Warning}
+		reselect := presentation.Note{Text: presentation.Bilingual(u.backend.Lang, "Check the catalog and select the target again.", "请核对目录并重新选择目标。"), Role: presentation.Warning}
 		target := activation.ViewedTarget(item.ID, item.Name, item.ViewedDigest)
-		adopted, err := u.backend.environment.PrepareSwitch(target)
+		adopted, err := u.backend.Environment.PrepareSwitch(target)
 		if err != nil {
 			return tuiOutcome{reload: true, doc: tuiDocument{{notes: []presentation.Note{reselect}}}}, err
 		}
 		u.writing()
-		entry, err := u.backend.environment.SwitchDefault(target)
+		entry, err := u.backend.Environment.SwitchDefault(target)
 		result := tuiOutcome{reload: true}
 		var notes []presentation.Note
 		if err == nil {
 			result.notice = u.resultNote(label, entry.Name, presentation.Success)
-			if warning := interaction.SwitchNotice(u.backend.lang, u.backend.local, u.backend.directory, u.backend.environment, entry.ID, entry.RelativeReferences); warning != "" {
+			if warning := interaction.SwitchNotice(u.backend.Lang, u.backend.Local, u.backend.Directory, u.backend.Environment, entry.ID, entry.RelativeReferences); warning != "" {
 				notes = append(notes, presentation.Note{Text: warning, Role: presentation.Warning})
 			}
 		} else if errors.Is(err, activation.ErrEntryMissing) {
 			notes = append(notes, reselect)
 		}
 		if adopted {
-			notes = append(notes, presentation.Note{Text: presentation.Bilingual(u.backend.lang, "The managed file changed; its current contents were accepted.", "受管文件已变化，已接管文件的当前内容。"), Role: presentation.Warning})
+			notes = append(notes, presentation.Note{Text: presentation.Bilingual(u.backend.Lang, "The managed file changed; its current contents were accepted.", "受管文件已变化，已接管文件的当前内容。"), Role: presentation.Warning})
 		}
 		if len(notes) > 0 {
 			if err == nil {
@@ -157,23 +214,23 @@ func (u *terminalUI) probeTargets(title, id string) {
 		var err error
 		if id != "" {
 			// 与原单项入口一样按 ID 重新读取，而不是使用屏幕快照。
-			item, err := u.backend.directory.Item(id)
+			item, err := u.backend.Directory.Item(id)
 			if err != nil {
 				return tuiOutcome{}, interaction.ErrProbeTargets
 			}
 			targets = []model.Entry{item.Entry}
 		} else {
-			targets, err = u.backend.directory.Entries()
+			targets, err = u.backend.Directory.Entries()
 			if err != nil {
 				return tuiOutcome{}, interaction.ErrProbeTargets
 			}
 		}
 		if len(targets) == 0 {
-			return tuiOutcome{notice: presentation.Note{Text: presentation.Bilingual(u.backend.lang, "No entries to probe. Press a to import.", "没有可探测的条目。按 a 导入。"), Role: presentation.Plain}}, nil
+			return tuiOutcome{notice: presentation.Note{Text: presentation.Bilingual(u.backend.Lang, "No entries to probe. Press a to import.", "没有可探测的条目。按 a 导入。"), Role: presentation.Plain}}, nil
 		}
 		var rows []interaction.ProbeRow
-		err = u.cancellable(presentation.Bilingual(u.backend.lang, "Probing API servers…", "正在探测 API 服务…"), func(ctx context.Context) error {
-			rows, err = interaction.CollectProbes(ctx, u.backend.lang, u.backend.observation, targets, interaction.DefaultProbeTimeout)
+		err = u.cancellable(presentation.Bilingual(u.backend.Lang, "Probing API servers…", "正在探测 API 服务…"), func(ctx context.Context) error {
+			rows, err = interaction.CollectProbes(ctx, u.backend.Lang, u.backend.Observation, targets, interaction.DefaultProbeTimeout)
 			return err
 		})
 		if err != nil && len(rows) == 0 {
@@ -185,7 +242,7 @@ func (u *terminalUI) probeTargets(title, id string) {
 }
 
 func (u *terminalUI) probeDocument(rows []interaction.ProbeRow, total int) tuiDocument {
-	l := u.backend.lang
+	l := u.backend.Lang
 	names := make(map[string]int, len(rows))
 	failures := 0
 	for _, row := range rows {
