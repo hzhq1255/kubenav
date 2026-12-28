@@ -343,3 +343,5 @@ P2 为缺少 SSH 交接资格动态变化的回归。`TestTUIRechecksSSHForegrou
 生产范围 4 包、6 个文件，新增 95 行、删除 55 行。32 包依赖检查通过，工作区规模检查退出 2，终端降至 4,071 行、30 个文件。与 `v0.5.2` 双语各 57 组常规对照和各 10 组入口对照通过，共 134 组。专项覆盖裸命令与 `use` 取消、编号选择、直接切换、目标缺失、参数错误、非交互全屏拒绝和当前上下文，标准流与退出码一致。
 
 `COVERAGE_BASE=de4303e make test race coverage` 和 `make check` 通过。批次 `batch-20261228T120347Z-3e5mqjce` 基于 `de4303e` 加工作区差异，覆盖率差异与候选代码逐字节一致。E2E 15/15，跳过 0。综合 91.71%、Go 90.31%、存储 87.14%、变更块 97.78%，`commands/use` 综合 95.5%、`commands/tui` 100%。未匹配自动基线；综合与 D2 持平，E2E 语句 72.58%，低于 75% 目标。
+
+独立评审 `de4303e..6597887` 无 P0/P1。针对 P2，新增 `TestUseRejectsExtraArgsBeforeScopeAndSelection`，不注入运行时或选择器，验证多余参数直接返回 `cli.ErrSyntax`。针对 P3，将 `TestSwitchDefaultReportsAdoptionForTUI` 更名为 `TestUseByFullIDReportsAdoption`，修正失败文案，原提示断言不变。定向 Race 两轮和 `make check` 通过，定向覆盖确认参数拒绝分支命中两次。仅改测试与记录，未重采全仓覆盖率。

@@ -5,7 +5,18 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli"
 )
+
+func TestUseRejectsExtraArgsBeforeScopeAndSelection(t *testing.T) {
+	// 参数错误必须在访问任何运行时依赖之前返回。
+	cmd := New(Options{})
+	cmd.SilenceErrors, cmd.SilenceUsage = true, true
+	cmd.SetArgs([]string{"first", "second"})
+	if err := cmd.Execute(); err != cli.ErrSyntax {
+		t.Fatalf("多余参数应返回语法错误，实际为 %v", err)
+	}
+}
 
 type switchFixture struct {
 	scope              string

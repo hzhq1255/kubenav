@@ -60,7 +60,7 @@ contexts:
 	}
 }
 
-func TestSwitchDefaultReportsAdoptionForTUI(t *testing.T) {
+func TestUseByFullIDReportsAdoption(t *testing.T) {
 	env := isolate(t)
 	contents := []byte(`apiVersion: v1
 kind: Config
@@ -97,6 +97,6 @@ contexts:
 		t.Fatal(err)
 	}
 	if !strings.Contains(output.String(), "Config changed; switching will use the current file.") {
-		t.Fatalf("TUI 切换输出缺少提示: %q", output.String())
+		t.Fatalf("use 按完整 ID 切换时缺少外改提示: %q", output.String())
 	}
 }
