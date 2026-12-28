@@ -126,11 +126,33 @@ func TestSchemaOutputContract(t *testing.T) {
 		}
 	}
 	docs := map[string]document{}
-	for _, name := range []string{"ls", "show", "current", "probe"} {
+	// 取自 v0.5.2 的离线输出，避免 ls 和 show 一起改名时仍通过一致性检查。
+	catalog := []string{"catalogMachineEntry", "catalogMachineProbe", "catalogMachineSource"}
+	for _, tc := range []struct {
+		name, ref, itemRef string
+		defs               []string
+	}{
+		{"ls", "", "#/$defs/catalogMachineEntry", catalog},
+		{"show", "#/$defs/catalogMachineEntry", "", catalog},
+		{"current", "#/$defs/currentMachineOutput", "", []string{"currentMachineEffective", "currentMachineOutput", "entryRef"}},
+		{"probe", "", "#/$defs/machineProbe", []string{"machineProbe", "machineProbeAttempt", "machineProbeAuthentication", "machineProbeService"}},
+	} {
+		name := tc.name
 		var doc document
 		if err := json.Unmarshal([]byte(invoke(t, "", name, "--schema")), &doc); err != nil ||
 			doc.Dialect != "https://json-schema.org/draft/2020-12/schema" || len(doc.Defs) == 0 {
 			t.Fatalf("%s: 无效 Schema: %v", name, err)
+		}
+		if doc.Ref != tc.ref || doc.Items.Ref != tc.itemRef {
+			t.Errorf("%s: $ref=%q items.$ref=%q，期望 %q、%q", name, doc.Ref, doc.Items.Ref, tc.ref, tc.itemRef)
+		}
+		if len(doc.Defs) != len(tc.defs) {
+			t.Errorf("%s: $defs 数量为 %d，期望 %d", name, len(doc.Defs), len(tc.defs))
+		}
+		for _, typ := range tc.defs {
+			if _, ok := doc.Defs[typ]; !ok {
+				t.Errorf("%s: 缺少历史定义 %s", name, typ)
+			}
 		}
 		for typ, def := range doc.Defs {
 			if def.AdditionalProperties != nil && !*def.AdditionalProperties {
