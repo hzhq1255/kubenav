@@ -18,6 +18,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/import"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
 	"github.com/hzhq1255/kubenav/internal/commands/rm"
+	"github.com/hzhq1255/kubenav/internal/commands/zsh"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
@@ -99,7 +100,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						view.New(out, lang).Detail(title, fields...)
 					}, []string{id, path, "/fallback", "KUBECONFIG", lang.Text("Managed entry"), lang.Text("default (implicit)"), lang.Text("Cluster from"), lang.Text("Last probe"), lang.Text("available"), "v1.35.0"}},
 					{"kn", func(out *layoutTTY) {
-						if err := (app{out: out, lang: lang}).shortcutEnv([]string{"help"}); err != nil {
+						if err := (zsh.Options{Out: out, Lang: lang}).Shortcut([]string{"help"}); err != nil {
 							t.Fatal(err)
 						}
 					}, []string{lang.Text("Zsh shortcut only"), "--env", "--unset", "KUBECONFIG"}},

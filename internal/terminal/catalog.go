@@ -6,7 +6,13 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli/selector"
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/internal/kube"
 )
+
+func (a app) switchNotice(id string, relative kube.RelativeReferences) string {
+	return interaction.SwitchNotice(a.lang, a.local, a.directory, a.environment, id, relative)
+}
 
 func (a app) choose(query string) (environment.Item, error) {
 	return a.chooseWithTitle(query, "Choose a context")

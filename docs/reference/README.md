@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-28 / 0.6.0 E1p 帮助与补全元数据
+> 核对基准：2026-12-28 / 0.6.0 E1q zsh 入口
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -45,6 +45,7 @@
 | `internal/commands/import` | 来源参数与菜单、上下文多选、导入与刷新预览、确认和结果计数 | ✅ [import](cli/import.md) |
 | `internal/commands/probe` | 探测目标选择、结果排版、机器输出与逐项诊断 | ✅ [probe](cli/probe.md) |
 | `internal/commands/use` | 默认入口、作用域、目标切换和结果提示 | ✅ [use](cli/use.md) |
+| `internal/commands/zsh` | 当前终端变量操作与条目补全 | ✅ [zsh 机器协议](cli/help.md#机器协议) |
 | `internal/commands/ns` | 命名空间直接切换、菜单选择和结果提示 | ✅ [ns](cli/ns.md) |
 | `internal/commands/shell` | 会话作用域、目标选择和交互程序 | ✅ [shell](cli/shell.md) |
 | `internal/commands/run` | 精确目标与子进程参数分隔 | ✅ [run](cli/run.md) |

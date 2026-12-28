@@ -18,16 +18,21 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/shell"
 	"github.com/hzhq1255/kubenav/internal/commands/show"
 	"github.com/hzhq1255/kubenav/internal/commands/use"
+	"github.com/hzhq1255/kubenav/internal/commands/zsh"
 	"github.com/spf13/cobra"
 )
 
 func (a app) executeCobra(args []string) error {
 	if len(args) > 0 && args[0] == "__kn_env" {
-		return a.shortcutEnv(args[1:])
+		o := zsh.Options{
+			Scope: a.runtime.Scope, Choose: a.chooseTarget, ConfigPath: a.directory.ConfigPath,
+			PrepareSwitch: a.environment.PrepareSwitch, Lang: a.lang, Out: a.out,
+		}
+		return o.Shortcut(args[1:])
 	}
 	root := a.cobraRoot()
 	if len(args) > 0 && args[0] == "__complete" {
-		return a.completeCommand(args[1:])
+		return zsh.Complete(a.out, a.directory.Entries)
 	}
 	if len(args) == 0 {
 		args = []string{use.Name}
