@@ -18,6 +18,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/testdata/sshfixture"
 )
 
 func TestSSHBatchParentTermination(t *testing.T) {
@@ -93,32 +94,7 @@ exec /bin/sleep 30
 func sshSourceFixture(t *testing.T) (sandbox, importing.Importer, importing.ImportSource) {
 	t.Helper()
 	env := isolate(t)
-	t.Chdir(env.home)
-	t.Setenv("TMPDIR", ".")
-	t.Setenv("PATH", env.home+"/bin")
-	put(t, "bin/ssh", `#!/bin/sh
-set -eu
-[ "$SSH_ASKPASS_REQUIRE" = never ] && [ -z "$SSH_ASKPASS" ] || exit 9
-case "$1" in
-  -oForkAfterAuthentication=no) [ "$#" = 2 ] && [ "$2" = -V ] || exit 8; exit 0;;
-  -M) echo master >> events; echo $$ > master.pid; echo "$5" > path; : > "$5"; exec /bin/sleep 30;;
-  -F) [ "$2" = /dev/null ] && [ "$3" = -S ] && [ "$4" = "$(/bin/cat path)" ] && [ -e "$4" ] || exit 10;;
-  *) echo fallback >> events; exit 11;;
-esac
-[ "$5" = -oBatchMode=yes ] && [ "$6" = -oProxyCommand=/usr/bin/false ] || exit 12
-if [ "$7" = -O ]; then [ "$8" = check ]; exit; fi
-[ "$7" = -T ] && [ "$8" = -- ] && [ "$9" = fixture ] || exit 13
-case "${10}" in
-  "cd -P './link/../' && pwd -P") echo bind >> events; echo /fixed;;
-  "cat < '/fixed/config'") echo config >> events; /bin/cat config;;
-  "cat < '/fixed/client.crt'") echo cert >> events; /bin/cat cert;;
-  "cat < '/fixed/client.key'") echo key >> events; /bin/cat key;;
-  *) exit 14;;
-esac
-`)
-	if err := os.Chmod("bin/ssh", 0700); err != nil {
-		t.Fatal(err)
-	}
+	sshfixture.InstallControl(t, env.home)
 	put(t, "config", strings.Replace(config("https://fixture.invalid", "unused"), `token: "unused"`, "client-certificate: client.crt, client-key: client.key", 1)+"- name: second\n  context: {cluster: cluster, user: operator}\n")
 	put(t, "cert", "fixture-cert")
 	put(t, "key", "fixture-key")
@@ -193,8 +169,16 @@ func TestSSHSelectionAndOpenFailureReleaseControl(t *testing.T) {
 	env, importer, source := sshSourceFixture(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	selection := interaction.ImportSelection{Choose: func(string, []importing.SourceContext) ([]string, error) { return nil, interaction.ErrCancelled }}
-	if _, _, err := interaction.CollectImport(ctx, importer, source, model.Metadata{}, selection); !errors.Is(err, interaction.ErrCancelled) {
+	choices := 0
+	selection := interaction.ImportSelection{Choose: func(string, []importing.SourceContext) ([]string, error) {
+		choices++
+		return nil, interaction.ErrCancelled
+	}}
+	_, problems, err := interaction.CollectImport(ctx, importer, source, model.Metadata{}, selection)
+	if len(problems) != 0 || choices != 1 {
+		t.Fatalf("SSH 来源未正常进入选择：选择次数=%d，来源问题=%v，错误=%v", choices, problems, err)
+	}
+	if !errors.Is(err, interaction.ErrCancelled) {
 		t.Fatal("选择取消未传回", err)
 	}
 	checkSSHReads(t, "master bind config")

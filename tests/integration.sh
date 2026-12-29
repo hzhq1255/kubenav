@@ -30,8 +30,10 @@ mode=$1
 set --
 if [[ $mode == coverage ]]; then
   mkdir -p "$cov/raw" "$cov/shell" "$cov/shell-alpha" "$cov/shell-beta"
-  "$go" test -mod=readonly -count=1 -covermode=set -coverpkg=./... -coverprofile="$cov/unit.out" ./...
-  set -- -cover -covermode=set -coverpkg=./...
+  # 先展开同一份包清单，避免仅由测试导入的 testdata 夹具只出现在单测分母。
+  packages=$("$go" list -mod=readonly ./... | paste -sd, -)
+  "$go" test -mod=readonly -count=1 -covermode=set -coverpkg="$packages" -coverprofile="$cov/unit.out" ./...
+  set -- -cover -covermode=set -coverpkg="$packages"
   export GOCOVERDIR="$cov/raw"
 fi
 "$go" build -mod=readonly "$@" -o "$tmp/kubenav" ./cmd/kubenav

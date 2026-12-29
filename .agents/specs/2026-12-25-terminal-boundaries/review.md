@@ -730,3 +730,13 @@ P2 为缺少 SSH 交接资格动态变化的回归。`TestTUIRechecksSSHForegrou
 60×12 模拟屏幕实际恢复两条记录到长路径，先复现只显示重读错误。修复后将操作提示及其角色移入同一可滚动弹窗，避免重复。80×20 验证完整路径，宽屏验证焦点和提示；补测取消、侧栏重读不透传。首次侧栏测试缩窄后焦点已按设计返回表格，改在保持宽屏的恢复安装失败场景验证侧栏。
 
 `results/batch-20261229T023706Z-f3l7m2xg/coverage/` 保存复现与复测日志。`race.log` 对应 `go test -race -v ./internal/tui -run 'TestRestoreSuccessVisible|TestReloadRetainsFocus|TestRestoreInstallFailure|TestBatchWriteAndReload|TestProbeReloadDiagnostic' -count=2`，五项各通过两轮。`quality-dwqcr0yf` 首次全量测试中 `TestSSHSelectionAndOpenFailureReleaseControl` 在 3.01 秒返回 nil，未得到预期取消；原因未确定。单项三轮及与菜单交接一起 Race 三轮通过，未修改 SSH 逻辑或时限。`GOFLAGS=-p=4 COVERAGE_BASE=fb69aa2 make verify` 新批 `quality-sxnrinjc` 通过，13/13 验收、15/15 E2E，综合 93.39%、变更块 100%、E2E 74.56% 仍低于目标，自动基线未匹配。归档差异与暂存 Go 改动一致。
+
+原代理复核 `eee493e..20b6e6e` 关闭短屏结果、回归和轮次记录三项问题。干净候选 `quality-v4a5w8rf` 在默认并发下通过。
+
+### SSH 选择取消测试偶发失败
+
+起点 `20b6e6e`。在 Darwin arm64 同时首次执行 28 个独立临时脚本，可复现旧模拟 `ssh -V` 在进入选择回调前耗尽 3 秒。`CollectImport` 把打开失败记入来源问题，原测试只看顶层错误。`quality-dwqcr0yf` 没有子进程计时，无法追溯确认当次系统延迟来源。补充断言后第一次压力测试通过，第二次用时 3.01 秒，选择次数为 0、来源问题为 `context deadline exceeded`、顶层错误为空。
+
+CLI 与全屏测试共用 `testdata/sshfixture`，临时软链启动测试程序。仍校验禁止密码弹窗、连接复用、控制路径、批处理与代理选项、读取顺序、取消、清理及失败后的库状态。生产代码、3 秒探测和 5 秒用例时限均未改。首次对新编译的测试程序施压时，驱动等待 15 秒仍未进入测试；区分测试程序首次启动与用例内部的 SSH 子进程启动。程序已启动过后，最终版在 27 个脚本仍运行时用例耗时 0.25 秒；10 路各 10 次全部通过。四项定向 Race 各通过三轮。
+
+`COVERAGE_BASE=20b6e6e make verify`，`results/quality-a824tdk5`，13/13 验收、15/15 E2E。`results/batch-20261229T033650Z-hlfcuzqx/coverage/` 保存压力脚本、前后日志和 Go 差异。先用 `go list ./...` 展开 41 包，再由测试与二进制共用，防止 `-coverpkg=./...` 仅在单测额外计入夹具。三份覆盖率与 `20b6e6e` 的 5,559 个生产语句块及其权重逐项相同。综合 93.42%，E2E 74.58% 仍低于目标；没有生产变更块，自动基线未匹配。未执行安全扫描和真实 SSH 认证。回退时应一起恢复两份夹具及覆盖率参数。
