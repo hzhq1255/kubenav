@@ -184,7 +184,7 @@ func (u *terminalUI) confirmImport(title string, source importing.ImportSource, 
 	}
 	writeCount := 0
 	for _, item := range items {
-		if item.Action == importing.ImportAdd || item.Action == importing.ImportRefresh {
+		if item.Action.PlansWrite() {
 			writeCount++
 		}
 	}

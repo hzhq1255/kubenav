@@ -151,7 +151,7 @@ func (i importer) PlanRefresh(ctx context.Context, id string) (result ImportPlan
 
 func (p *importPlan) HasChanges() bool {
 	return slices.ContainsFunc(p.decisions, func(d importDecision) bool {
-		return d.Action == ImportAdd || d.Action == ImportRefresh
+		return d.Action.PlansWrite()
 	})
 }
 

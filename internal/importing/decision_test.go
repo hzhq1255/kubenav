@@ -6,6 +6,22 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
+func TestImportActionPlansWrite(t *testing.T) {
+	for _, tc := range []struct {
+		action ImportAction
+		want   bool
+	}{
+		{ImportAdd, true},
+		{ImportSkip, false},
+		{ImportRefresh, true},
+		{ImportUnchanged, false},
+	} {
+		if got := tc.action.PlansWrite(); got != tc.want {
+			t.Errorf("action %d: PlansWrite() = %t, want %t", tc.action, got, tc.want)
+		}
+	}
+}
+
 func TestImportPrefersExactSourceBeforeCleanAlias(t *testing.T) {
 	clean := model.Source{Kind: "file", Locator: "/root/config"}
 	exact := model.Source{Kind: "file", Locator: "/root/link/../config"}
