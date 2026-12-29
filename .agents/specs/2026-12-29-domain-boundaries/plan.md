@@ -67,6 +67,10 @@ internal/ui/             仅组织目录，不设根 Go 包
 2. 路径补全的请求状态能否独立管理？覆盖取消、并发请求、目录读取失败、空值、中文及相对路径；两端均不得对 SSH 来源执行本地补全。
 3. `CanonicalProbeStatus`、`ProbeStatusText`、`ProbeStatuses` 分别服务哪些输入、翻译和历史数据？先锁定中英文别名、未知状态和旧记录的行为，再决定是否移出 `common/locale`。机器枚举不随展示文案变化。
 
+### J08：探测筛选和状态短标签
+
+`interaction/probe_status.go` 组织两端的候选顺序、旧中文别名和短标签。`common/locale` 继续维护完整译文，去掉对 `kube` 的依赖。探测结论、机器投影和历史存储规则不变。先在原接口验证中英文、未知值和短标签，再迁移测试。原 `TestTranslationPreservesCauseAndStatusNames` 的断言分别归入 `TestTranslationPreservesCause` 与 `TestProbeStatusNamesAreIndependent`。
+
 ### J04：本地路径补全落位
 
 以 `d39ff66` 为对照。补全器独占扫描名额和请求生命周期，只有 `cli/console` 和 `tui` 直接使用。`ui/completion` 依赖通用呈现、翻译、字格和路径能力；`presentation` 移除对 `common/localfs` 的依赖。两包共 2 个生产文件、299 行。全屏 13 个生产文件、2,755 行，保留事件循环、焦点与按键；控制台 4 个生产文件、665 行，保留标准流、输入与终端恢复。存储和翻译表未变。
@@ -107,6 +111,7 @@ internal/ui/             仅组织目录，不设根 Go 包
 | `a744ec4` | J06：两端 `TestMain` 已共用 `sshfixture.RunControl`。仅 `TestTUISSHImportCancellationStopsRead` 使用阻塞读取模拟，删除集成包闲置副本。集成与全屏 Race 通过，独立复核无遗留问题。 |
 | `da3347b` | J01：先在原实现核对 CLI 提示顺序和全屏中文分组，再由 `RemovalReferences` 统一字段、警告与错误脱敏。共享测试先因缺少入口失败，实施后五包定向 Race、全仓测试和独立复核通过。`07d17cd` 的计划评审意见已关闭。 |
 | `d39ff66` | J03：分离探测批次与展示、取消与当前项标记，原 12 个声明内容一致。普通与简化终端均有直接断言。`quality-rll6dvp1` 工作区差异与提交一致，历史验收 13/13、E2E 15/15、综合覆盖率 93.44%，独立复核通过。 |
+| `e341753` | J04：`quality-uvgneo_l` 工作区差异与提交一致，历史验收 13/13、E2E 15/15、综合覆盖率 93.44%。迁移的路径补全代码与 I8 基线均为 71 块、109 条语句，命中 102 条。独立复核通过。 |
 
 `TestImportActionPlansWrite` 先因缺少方法失败，实现后通过。`go test -race -count=1` 覆盖 `internal/importing`、`internal/commands/import`、`internal/tui`、`internal/integration`，四包通过。此次只替换四处等价判断，提交分支及事务结果不变。全屏仍为 2,760 行，未新增状态和依赖；存储、翻译表未改动。
 

@@ -13,12 +13,6 @@ p  Probe        P  Probe all          b  Backup                   r  Restore
 
 The * marker shows the global default. Use kubenav shell for an isolated session.`
 
-// 探测表的状态列用短标签，目录筛选与错误消息仍沿用原文案。
-var zhCNProbeStatus = map[string]string{
-	"available":                      "可用",
-	"unexpected service HTTP status": "意外 HTTP 状态",
-}
-
 // 键使用英文原文。先翻译模板再填入参数，名称、路径、API 地址等目录数据保留原样。
 var zhCN = map[string]string{
 	// TUI 批量分组和标签。

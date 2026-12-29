@@ -1,6 +1,6 @@
 # `internal/interaction`
 
-> 核对基准：2026-12-29 / 0.6.1 J04 共享呈现与路径补全
+> 核对基准：2026-12-29 / 0.6.1 J08 探测状态筛选与展示
 
 ## 职责
 
@@ -16,6 +16,7 @@ CLI 和全屏界面通过同一组函数把业务数据转成详情、预览和�
 | 目录与当前环境 | `EntryDetails`、`CurrentDetailFields` 返回按组排列的 `DetailField`，由两端分别排版。`SwitchNotice` 只用 `Entries`、`ConfigPath` 查询目录，通过激活接口判断环境变量是否仍覆盖默认配置。 |
 | 探测 | `probe_batch.go` 中的 `CollectProbes` 调用 [probe.Batch](probe.md)，保留完成顺序和取消错误。`probe_display.go` 中的 `NewProbeRow` 按错误身份选择固定诊断，保留已收到的响应；`ProbeReviewText` 按终端能力显示尝试顺序和缺失的 HTTP 状态。 |
 | 取消 | `ErrCancelled` 标记交互取消。`SSHContext` 监听终止信号，终端交接与恢复由各界面执行。 |
+| 探测状态 | `ProbeStatuses` 按菜单顺序返回独立的筛选候选。`CanonicalProbeStatus` 用完整译文解析中文输入，兼容旧称「服务可用」，未知值原样保留。`ProbeStatusText` 在探测表中显示短标签「意外 HTTP 状态」，筛选器仍使用「服务返回意外 HTTP 状态」。 |
 
 ## 常见改动
 

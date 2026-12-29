@@ -5,17 +5,11 @@ import (
 	"testing"
 )
 
-func TestTranslationPreservesCauseAndStatusNames(t *testing.T) {
+func TestTranslationPreservesCause(t *testing.T) {
 	cause := errors.New("private detail")
 	err := SimplifiedChinese.Localize(WithMessage(cause, "cannot probe this target"))
 	if !errors.Is(err, cause) || err.Error() != SimplifiedChinese.Text("cannot probe this target") {
 		t.Fatal("翻译必须保留错误身份并隐藏底层详情")
-	}
-	statuses := ProbeStatuses()
-	first := statuses[0]
-	statuses[0] = "changed"
-	if ProbeStatuses()[0] != first {
-		t.Fatal("修改筛选候选不应改变其他界面的状态名")
 	}
 }
 

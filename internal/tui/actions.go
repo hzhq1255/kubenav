@@ -264,7 +264,7 @@ func (u *terminalUI) probeDocument(rows []interaction.ProbeRow, total int) tuiDo
 	}
 	for _, row := range rows {
 		r := row.Result
-		status := l.ProbeStatusText(r.Status)
+		status := interaction.ProbeStatusText(l, r.Status)
 		if status == "" {
 			status = l.Text("not checked")
 		}

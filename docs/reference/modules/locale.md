@@ -1,6 +1,6 @@
 # `internal/common/locale`
 
-> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
+> 核对基准：2026-12-29 / 0.6.1 J08 探测状态筛选与展示
 
 ## 职责
 
@@ -11,6 +11,7 @@ CLI 和全屏界面共享语言选择与人读翻译。[settings](settings.md) �
 - `Select("auto")` 依次取 `LC_ALL`、`LC_MESSAGES`、`LANG` 中首个非空值，中文环境选简体中文，其余选英语。显式指定不支持的语言会返回错误。
 - 先翻译模板再填入用户数据。名称、路径、命令、机器字段和持久化状态保留原值。
 - 调用方先选择可公开的固定诊断。`Localize` 会保留未识别的错误文案，不能用于清除凭据或路径。
+- 探测状态的完整译文保留在翻译表。筛选候选、旧中文别名和表格短标签见 [interaction](interaction.md)，整体判定见 [probe](probe.md)。
 
 ## 接口
 
@@ -18,7 +19,6 @@ CLI 和全屏界面共享语言选择与人读翻译。[settings](settings.md) �
 | --- | --- |
 | `Language.Text`、`Dependencies` | 翻译固定文案、依赖名称和列表分隔符 |
 | `WithMessage`、`Language.Localize` | 指定展示文案或翻译错误，保留原始错误链 |
-| `ProbeStatuses`、`CanonicalProbeStatus`、`ProbeStatusText` | 提供筛选候选副本、还原规范状态和显示短标签；整体判定归 [probe](probe.md) |
 
 ## 常见改动
 
@@ -26,7 +26,7 @@ CLI 和全屏界面共享语言选择与人读翻译。[settings](settings.md) �
 
 ## 验证
 
-`go test ./internal/common/locale ./internal/commands -run 'Language|Translation|Chinese|ProbeDiagnostic' -count=1`
+`go test ./internal/common/locale ./internal/interaction ./internal/commands -run 'Language|Translation|Chinese|ProbeDiagnostic|ProbeStatus' -count=1`
 
 ## 相关文档
 

@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-29 / 0.6.1 J04 本地路径补全
+> 核对基准：2026-12-29 / 0.6.1 J08 探测状态筛选与展示
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -60,7 +60,7 @@
 | `internal/tui` | 全屏状态、交互与任务 | ✅ [tui](modules/tui.md) |
 | `internal/presentation` | 共用提示、样式角色和显示文本处理 | ✅ [presentation](modules/presentation.md) |
 | `internal/ui/completion` | 本地路径候选、异步扫描与取消 | ✅ [completion](modules/completion.md) |
-| `internal/interaction` | 导入选择、详情与预览字段、删除引用提示、切换提示和探测诊断 | ✅ [interaction](modules/interaction.md) |
+| `internal/interaction` | 导入选择、详情与预览字段、删除引用提示、切换提示、探测筛选与诊断 | ✅ [interaction](modules/interaction.md) |
 | `internal/activation` | 生效环境、全局/会话切换、删除、命名空间 | ✅ [activation](modules/activation.md) |
 | `internal/environment` | 目录、搜索、编辑、校验与接管 | ✅ [environment](modules/environment.md) |
 | `internal/importing` | 来源读取、去重、刷新、修复与提交 | ✅ [importing](modules/importing.md) |

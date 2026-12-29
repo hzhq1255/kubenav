@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-29 / 0.6.1 J04 本地路径补全
+> 核对基准：2026-12-29 / 0.6.1 J08 探测状态筛选与展示
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -201,7 +201,6 @@ flowchart TB
     preferences --> locale
     preferences --> localfs
     commands --> locale["common/locale：语言与翻译"]
-    locale --> kube
     render["common/render：字格与折行"]
     presentation["presentation：共享呈现"]
     console --> completion["ui/completion：本地路径补全"]
@@ -279,7 +278,7 @@ flowchart TB
 | `internal/storage` | SQLite、私有 YAML、库锁、摘要校验、快照清单及事务恢复 | 活动库布局和发布由这里独占；恢复提交在锁内复核目标并保留共存的偏好文件 |
 | `internal/kube` | kubeconfig 解析、拆分、合并、引用校验和 Kubernetes API 探测 | 集中处理 Kubernetes 格式和探测协议；不感知配置库 |
 | `internal/backup` | 备份与恢复编排、版本化归档和成员校验 | 定义 v1、v2 归档成员名和限额，消费库快照、准备恢复内容；不决定活动库布局和安装方式 |
-| `internal/common/locale` | 语言选择、文案翻译、状态显示 | 只引用 `kube` 的状态常量，不判定业务结果 |
+| `internal/common/locale` | 语言选择、文案翻译和错误本地化 | 不依赖项目内其他包。探测筛选名、输入别名和表格短标签由 `interaction` 组织 |
 | `internal/common/render` | 字格计量、折行与裁剪 | 只处理文本，不感知终端、业务或输出协议 |
 | `internal/common/localfs` | 文件系统基础操作，例如目录同步 | 不依赖任何业务包 |
 
