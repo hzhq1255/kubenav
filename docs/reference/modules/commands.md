@@ -42,7 +42,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 | 负责 | 不负责 |
 | --- | --- |
-| 调用 `settings` 解析路径，按 `commands.SkipLanguage` 加载偏好，通过 `wiring` 取得用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
+| 调用 `settings` 解析路径，按 `skipLanguage` 加载偏好，通过 `wiring` 取得用例 | 打开数据库、读写受管 YAML 或取得业务锁 |
 | 组装命令依赖、绑定标准流并传递执行结果 | 判定导入冲突、摘要接管或删除引用 |
 | 注入交互菜单、表单和确认回调 | 解析 kubeconfig、探测集群或生成备份归档 |
 | 全屏依赖、选择器组装与命令回调绑定 | 作为公开 Go SDK 或让界面各自实现写入 |
@@ -70,7 +70,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 - `__command_metadata commands|flags` 在读取路径和打开库之前返回；命令和选项来自 Cobra 注册，逐行输出、保持顺序，不初始化配置库。
 - `__complete` 输出成对的 ID 和名称，每项两行；允许尾随参数，但只有不带参数时才跳过语言偏好加载。`current --prompt` 固定三行：显示名称（可认领时为条目名称，否则为 context）、context、namespace；省略命名空间时按 Kubernetes 规则输出 `default`。
-- `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace` 各输出一行；用户为空时为空行，缺省 namespace 输出 `default`。`commands.SkipLanguage` 按 `current.IsShellField` 识别原始单参数请求，跳过语言偏好加载。裸 `path` 在路径初始化前调用 `path.WriteEffective`。
+- `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace` 各输出一行；用户为空时为空行，缺省 namespace 输出 `default`。`skipLanguage` 按 `current.IsShellField` 识别原始单参数请求，跳过语言偏好加载。裸 `path` 在路径初始化前调用 `path.WriteEffective`。
 - **`ls -o json|yaml` 投影。** `protocol.WriteEntries` 输出数组；空库和零匹配都写成 `[]`，不混入人读提示。输出格式由 [cli.ParseOutput](cli.md) 解析。字段顺序不构成契约。
 - 机器模式直接写原流，不经过列表、宽度、颜色、折行或本地化组件；不探测终端宽度。字段顺序、换行、空行和转义属于兼容契约。
 - **进程适配。** `shell`、`run` 在取得副本后启动进程、等待退出并清理，子进程标准流原样透传。新建交互式 `shell` 仅在 `Start` 和 `Attach` 成功后向 stderr 输出副本信息，`Wait` 后提示返回，清理失败另报。`path` 仅输出路径。`show` 与 `ls` 共享条目模型，`current` 单独报告作用域。
@@ -119,7 +119,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 | `cobraRoot` 中的备份与恢复组装 | 提供用例、语言和输出流；[恢复命令](../cli/restore.md) 完成预览写入检查后调用 `Console.Confirm` |
 | `app.tuiOptions`、`app.picker` | 全屏依赖与内联选择器组装 |
 | `run`、`executeCobra` | 读取设置前调用 `writeMetadata`，按语言调用全局或子命令帮助；`__complete` 调用 `zsh.Complete` |
-| `run`、`commands.SkipLanguage` | 按原始参数判断是否跳过偏好；需要时调用 [settings.LoadLanguage](settings.md) |
+| `run`、`skipLanguage` | 按原始参数判断是否跳过偏好；需要时调用 [settings.LoadLanguage](settings.md) |
 | [render](render.md) | 人读文本的字格、折行和裁剪，调用方提供列预算和省略符 |
 
 ## 常见改动
