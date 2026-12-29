@@ -34,5 +34,5 @@ type app struct {
 // Execute 执行命令并将结果转换为 shell 退出码。
 func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 	err := run(args, in, out, stderr)
-	return ExitCode(stderr, err)
+	return exitCode(stderr, err)
 }

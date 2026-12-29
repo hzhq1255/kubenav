@@ -21,12 +21,12 @@ import (
 )
 
 func (a app) executeCobra(args []string) error {
-	d := Dispatcher{
+	d := dispatcher{
 		Root: a.cobraRoot, Out: a.out, Lang: a.lang,
 		Shortcut: a.shortcut,
 		Complete: func() error { return zsh.Complete(a.out, a.directory.Entries) },
 	}
-	return d.Execute(args)
+	return d.execute(args)
 }
 
 func (a app) shortcut(args []string) error {
@@ -41,7 +41,7 @@ func (a app) cobraRoot() *cobra.Command {
 	picker := a.picker()
 	launch := a.launcher().Launch
 	collector := importcmd.Collector{Menu: a.importMenu(), Input: a.stdin, Importer: a.importer}
-	root := NewRoot(Options{
+	root := newRoot(rootOptions{
 		Use: use.Options{
 			Runtime: a.runtime, Switcher: a.environment, Choose: picker.Target,
 			Notice: a.switchNotice, Local: a.local, Lang: a.lang, Out: a.out, ErrOut: a.console.Out,

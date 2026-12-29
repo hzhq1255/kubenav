@@ -20,7 +20,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-type Options struct {
+type rootOptions struct {
 	List    ls.Options
 	Show    show.Options
 	Current current.Options
@@ -39,8 +39,8 @@ type Options struct {
 	Run     runcmd.Options
 }
 
-// NewRoot 也用于离线帮助、补全和 Schema。注册时不能访问配置库。
-func NewRoot(o Options) *cobra.Command {
+// newRoot 也用于离线帮助、补全和 Schema。注册时不能访问配置库。
+func newRoot(o rootOptions) *cobra.Command {
 	root := &cobra.Command{
 		Use:               "kubenav",
 		SilenceErrors:     true,
@@ -55,12 +55,12 @@ func NewRoot(o Options) *cobra.Command {
 	root.AddCommand(use.New(o.Use), ns.New(o.NS), tui.New(o.TUI))
 	root.AddCommand(shell.New(o.Shell), runcmd.New(o.Run))
 	for name, spec := range schemaCommands {
-		Find(root, name).Flags().Bool("schema", false, spec.help)
+		find(root, name).Flags().Bool("schema", false, spec.help)
 	}
 	return root
 }
 
-func Find(root *cobra.Command, name string) *cobra.Command {
+func find(root *cobra.Command, name string) *cobra.Command {
 	for _, cmd := range root.Commands() {
 		if cmd.Name() == name && !cmd.Hidden {
 			return cmd

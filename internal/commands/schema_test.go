@@ -58,7 +58,7 @@ func TestSchemaHelpWidths(t *testing.T) {
 		} {
 			for _, width := range []int{60, 80, 120} {
 				out := &layoutTTY{width: width}
-				WriteCommandHelp(out, lang, Find(root, name))
+				writeCommandHelp(out, lang, find(root, name))
 				help := out.String()
 				if strings.Contains(help, "\x1b") || !strings.Contains(withoutWhitespace(help), withoutWhitespace(lang.Text(usage))) {
 					t.Errorf("%s %d: %q", name, width, help)
@@ -95,7 +95,7 @@ func TestSchemaArguments(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{{"show", "--", "--schema"}, {"ls", "--group", "--schema"}, {"run", "id", "--", "cmd", "--schema"}} {
-		if handled, err := OfflineSchema(io.Discard, args); handled || err != nil {
+		if handled, err := offlineSchema(io.Discard, args); handled || err != nil {
 			t.Fatalf("不应截获字面参数 %v: %v", args, err)
 		}
 	}

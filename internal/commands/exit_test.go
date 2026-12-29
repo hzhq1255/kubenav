@@ -28,7 +28,7 @@ func TestExitCodePreservesErrorIdentity(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var diag bytes.Buffer
-			if code := ExitCode(&diag, tc.err); code != tc.code || diag.String() != tc.diag {
+			if code := exitCode(&diag, tc.err); code != tc.code || diag.String() != tc.diag {
 				t.Fatalf("退出码 %d，诊断 %q；预期 %d，%q", code, diag.String(), tc.code, tc.diag)
 			}
 		})

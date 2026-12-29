@@ -12,7 +12,7 @@
 | 用 `commands.Execute` 的返回值调用 `os.Exit` | 打开配置库、读取 kubeconfig、选择条目 |
 | 保持包内只有 `main.go` | 捕获信号、常驻进程或自己运行 TUI 主循环 |
 
-`commands.Execute` 调用 [commands.ExitCode](commands.md) 映射退出码：`0` 成功、`1` 错误、`2` 显式取消。取消和失败文案写 stderr，子进程状态原样返回。
+`commands.Execute` 调用 [exitCode](commands.md) 映射退出码：`0` 成功、`1` 错误、`2` 显式取消。取消和失败文案写 stderr，子进程状态原样返回。
 
 ## 边界与不变量
 
@@ -35,7 +35,7 @@
 | 改动 | 约束 |
 | --- | --- |
 | 新增全局初始化 | 放进 `commands` 的组装路径，不放在 `main` |
-| 调整退出码或错误分流 | 核对 `commands.ExitCode` 并同步契约页；`main` 保持只转发 |
+| 调整退出码或错误分流 | 核对 `exitCode` 并同步契约页；`main` 保持只转发 |
 | 接入另一种界面 | 在 `internal` 内实现并复用现有流，入口仍只调用 `Execute` |
 | 增加构建标记或平台差异 | 只在确有平台行为差异时处理，并说明两平台验证方式 |
 

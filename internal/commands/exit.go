@@ -12,8 +12,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
-// ExitCode 将已本地化的错误写入诊断流，子进程状态直接返回。
-func ExitCode(stderr io.Writer, err error) int {
+// exitCode 将已本地化的错误写入诊断流，子进程状态直接返回。
+func exitCode(stderr io.Writer, err error) int {
 	if err == nil {
 		return 0
 	}

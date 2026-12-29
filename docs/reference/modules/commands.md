@@ -1,6 +1,6 @@
 # `internal/commands`
 
-> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
+> 核对基准：2026-12-29 / 0.6.0 F1 命令根包
 
 ## 职责
 
@@ -8,13 +8,13 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 
 终端为 [CLI 选择器](cli-selector.md)组装控制台与候选来源，`selector.Picker` 判断是否回退到编号菜单。布局改动需核对[四档视觉基线](cli-selector/visual/selector.md)。
 
-`root.go` 创建命令树。`NewRoot` 按 `Options` 中各命令的依赖注册全部 16 个公开子命令。`Find` 按完整名称查找可见命令。各子包对应的命令契约见[索引](../README.md)。
+根包仅导出 `Execute`。`root.go` 创建命令树。`newRoot` 按 `rootOptions` 中各命令的依赖注册全部 16 个公开子命令。`find` 按完整名称查找可见命令。各子包对应的命令契约见[索引](../README.md)。
 
-`Dispatcher.Execute` 将裸调用转给 `use`，执行前检查完整命令名。未知命令和选项解析错误返回 `cli.ErrSyntax`，子命令帮助使用 `WriteCommandHelp`。
+`dispatcher.execute` 将裸调用转给 `use`，执行前检查完整命令名。未知命令和选项解析错误返回 `cli.ErrSyntax`，子命令帮助使用 `writeCommandHelp`。
 
-`commands/zsh` 处理插件内部的[环境操作和条目补全](../cli/help.md#机器协议)。`Dispatcher` 在构造命令树前将 `__kn_env` 后的参数传给快捷入口，在构造命令树后调用 `__complete` 回调。两者均不出现在公开命令列表中。
+`commands/zsh` 处理插件内部的[环境操作和条目补全](../cli/help.md#机器协议)。`dispatcher` 在构造命令树前将 `__kn_env` 后的参数传给快捷入口，在构造命令树后调用 `__complete` 回调。两者均不出现在公开命令列表中。
 
-`SkipLanguage` 按原始参数判断是否跳过语言偏好：`path`、单独的 `__complete`、`current` 加一个受支持的 Shell 字段。`__complete` 带尾随参数时仍执行补全，但会先加载偏好。
+`skipLanguage` 按原始参数判断是否跳过语言偏好：`path`、单独的 `__complete`、`current` 加一个受支持的 Shell 字段。`__complete` 带尾随参数时仍执行补全，但会先加载偏好。
 
 `commands/import` 的 Go 包名为 `importcmd`。导入和刷新共用该命令，来源、初始元数据、上下文名称和全选标记分别传给 `Collector.Collect`。`Menu.Source` 处理来源选择，仅本地文件使用路径编辑器。`Menu.ChooseContexts` 显示来源的上下文并解析编号。命令参数结构留在子包内。
 
@@ -30,11 +30,11 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 
 注册时不读取目录、不访问终端。全局帮助、Schema 和补全元数据可用空业务依赖构造命令树。终端组装时绑定标准流。
 
-`ExitCode` 接收已经本地化的执行结果。成功返回 0；`process.Status` 直接返回子进程退出码，不追加诊断；`interaction.ErrCancelled` 向 stderr 写中性提示并返回 2；其他错误返回 1。探测命令返回的 `Diagnostics` 逐行加 `kubenav:` 前缀。分类依据错误类型和身份，普通错误即使文本为 `cancelled` 也返回 1。
+`exitCode` 接收已经本地化的执行结果。成功返回 0；`process.Status` 直接返回子进程退出码，不追加诊断；`interaction.ErrCancelled` 向 stderr 写中性提示并返回 2；其他错误返回 1。探测命令返回的 `Diagnostics` 逐行加 `kubenav:` 前缀。分类依据错误类型和身份，普通错误即使文本为 `cancelled` 也返回 1。
 
-`WriteRootHelp` 按使用场景分组，`WriteCommandHelp` 展示单个命令的用法和可见选项。两者与 zsh 快捷帮助共用[帮助行排版](cli-view.md)。`WriteMetadata` 只接收完整的 `__command_metadata commands` 或 `__command_metadata flags COMMAND` 请求。输出顺序、未知命令和机器字段见[帮助与补全](../cli/help.md)。
+`writeRootHelp` 按使用场景分组，`writeCommandHelp` 展示单个命令的用法和可见选项。两者与 zsh 快捷帮助共用[帮助行排版](cli-view.md)。`writeMetadata` 只接收完整的 `__command_metadata commands` 或 `__command_metadata flags COMMAND` 请求。输出顺序、未知命令和机器字段见[帮助与补全](../cli/help.md)。
 
-`NewRoot` 为 `ls`、`show`、`current` 和 `probe` 注册 `--schema`。`OfflineSchema` 用各命令的选项集区分独立请求、选项值和 `--` 后的字面目标。独立请求由 [protocol.WriteSchema](protocol.md) 根据登记的实际输出类型生成，参数冲突返回 `cli.ErrSyntax`。详见[离线 Schema](../cli/help.md#离线-schema)。
+`newRoot` 为 `ls`、`show`、`current` 和 `probe` 注册 `--schema`。`offlineSchema` 用各命令的选项集区分独立请求、选项值和 `--` 后的字面目标。独立请求由 [protocol.WriteSchema](protocol.md) 根据登记的实际输出类型生成，参数冲突返回 `cli.ErrSyntax`。详见[离线 Schema](../cli/help.md#离线-schema)。
 
 SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入、输出和前台进程组，仅在满足交互条件时交出控制终端。命令根包为[全屏界面](tui.md)组装前台检查回调，`commands/tui` 传入终端属性恢复回调，`tui` 在事件循环中暂停和恢复屏幕。连接生命周期由 [importing](importing.md) 管理。
 
@@ -50,7 +50,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 ## 边界与不变量
 
-- `cli.go` 在读取设置和创建库之前调用 `OfflineSchema`。已处理的请求直接返回；字面参数继续走正常命令路径。
+- `cli.go` 在读取设置和创建库之前调用 `offlineSchema`。已处理的请求直接返回；字面参数继续走正常命令路径。
 
 ### 共享用例
 
@@ -65,7 +65,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 ### 机器协议
 
-- `cobra.go` 为[探测命令](../cli/probe.md)组装目录、探测用例、选择器、语言和输出流。命令排版人读结果，`commands.ExitCode` 将命令返回的 `Diagnostics` 逐行写入错误流。
+- `cobra.go` 为[探测命令](../cli/probe.md)组装目录、探测用例、选择器、语言和输出流。命令排版人读结果，`exitCode` 将命令返回的 `Diagnostics` 逐行写入错误流。
 - CLI 和 TUI 通过 [interaction](interaction.md) 调用 `probe.Batch`。`NewProbeRow` 通过 `errors.Is` 识别 `activation.ErrSourceChanged` 和 `probe.ErrConfigChanged`，只翻译固定诊断，不展示包装详情或按同名文本匹配。
 
 - `__command_metadata commands|flags` 在读取路径和打开库之前返回；命令和选项来自 Cobra 注册，逐行输出、保持顺序，不初始化配置库。
@@ -74,7 +74,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 - **`ls -o json|yaml` 投影。** `protocol.WriteEntries` 输出数组；空库和零匹配都写成 `[]`，不混入人读提示。输出格式由 [cli.ParseOutput](cli.md) 解析。字段顺序不构成契约。
 - 机器模式直接写原流，不经过列表、宽度、颜色、折行或本地化组件；不探测终端宽度。字段顺序、换行、空行和转义属于兼容契约。
 - **进程适配。** `shell`、`run` 在取得副本后启动进程、等待退出并清理，子进程标准流原样透传。新建交互式 `shell` 仅在 `Start` 和 `Attach` 成功后向 stderr 输出副本信息，`Wait` 后提示返回，清理失败另报。`path` 仅输出路径。`show` 与 `ls` 共享条目模型，`current` 单独报告作用域。
-- 退出码由 `ExitCode` 统一映射：成功 `0`、错误 `1`、显式取消 `2`。错误和取消写 stderr；取消是中性结果，不写成成功。
+- 退出码由 `exitCode` 统一映射：成功 `0`、错误 `1`、显式取消 `2`。错误和取消写 stderr；取消是中性结果，不写成成功。
 
 ### 输出流与能力
 
@@ -95,9 +95,9 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 - [view.UI](cli-view.md) 排版 `interaction.DetailField` 的标签、值和 `presentation.Role`；业务状态来自用例字段，界面只映射颜色和强调。
 - `interaction.EntryDetails` 把 `environment.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`interaction.CurrentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段。
 - `cobraRoot` 为 [ls](../cli/ls.md) 注入目录、默认条目查询、输出流和语言。列表和空库提示由命令包绘制。
-- `cobra.go` 为 `Dispatcher` 注入命令树、环境操作和补全回调。`catalog.go` 通过 `interaction.SwitchNotice` 提供覆盖提示文本。[use](../cli/use.md) 排版外改提示、切换结果和覆盖提示。
+- `cobra.go` 为 `dispatcher` 注入命令树、环境操作和补全回调。`catalog.go` 通过 `interaction.SwitchNotice` 提供覆盖提示文本。[use](../cli/use.md) 排版外改提示、切换结果和覆盖提示。
 - `catalog.go` 的 `picker` 组装环境和命名空间选择器。`cobra.go` 为 [ns](../cli/ns.md) 注入 `Picker.Namespace`，返回所选名称和对应的 `NamespaceTarget`。命令负责排版切换结果。
-- `process.go` 的 `chooseShellTarget` 限制菜单预读。`launcher` 为 `commands/shell` 和 `commands/run` 组装[子进程适配器](cli-process.md)，`commands.ExitCode` 将 `process.Status` 转换为退出码。
+- `process.go` 的 `chooseShellTarget` 限制菜单预读。`launcher` 为 `commands/shell` 和 `commands/run` 组装[子进程适配器](cli-process.md)，`exitCode` 将 `process.Status` 转换为退出码。
 - `cobra.go` 将 `tuiOptions()` 绑定到 [commands/tui](../cli/tui.md) 的 `Options.Start`。
 - 导入与刷新成功后按 `ImportResult.IDs` 定位，不再根据名称、来源或脱敏后的 API 地址推断条目。
 - 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。
@@ -106,7 +106,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 | 接口 | 用途 |
 | --- | --- |
-| `Execute(args, in, out, stderr) int` | 进程入口；将执行结果交给 `commands.ExitCode` |
+| `Execute(args, in, out, stderr) int` | 进程入口；将执行结果交给 `exitCode` |
 | `run`、`executeCobra` | 调用 [settings.ResolvePaths](settings.md) 取得目录，按入口加载语言和组装活动库，处理帮助旁路，调用命令分派器 |
 | `bindApp`、`app` | 按能力绑定用例；CLI 与 TUI 共用 |
 | `console.Console` | 从 `cli/console` 注入提问与确认能力；终端组装缓冲输入、stderr 和语言，按 shell 与 SSH 交接需要限制预读 |
@@ -118,7 +118,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 | `cobraRoot` 中的表单与确认组装 | [编辑](../cli/edit.md)和[导入](../cli/import.md)复用[控制台](cli-console.md)的 `MetadataForm`。两者与[删除](../cli/rm.md)共用 `Confirm`，各命令自行排版预览和结果 |
 | `cobraRoot` 中的备份与恢复组装 | 提供用例、语言和输出流；[恢复命令](../cli/restore.md) 完成预览写入检查后调用 `Console.Confirm` |
 | `app.tuiOptions`、`app.picker` | 全屏依赖与内联选择器组装 |
-| `run`、`executeCobra` | 读取设置前调用 `commands.WriteMetadata`，按语言调用全局或子命令帮助；`__complete` 调用 `zsh.Complete` |
+| `run`、`executeCobra` | 读取设置前调用 `writeMetadata`，按语言调用全局或子命令帮助；`__complete` 调用 `zsh.Complete` |
 | `run`、`commands.SkipLanguage` | 按原始参数判断是否跳过偏好；需要时调用 [settings.LoadLanguage](settings.md) |
 | [render](render.md) | 人读文本的字格、折行和裁剪，调用方提供列预算和省略符 |
 
@@ -128,7 +128,7 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 | 改动 | 约束 |
 | --- | --- |
-| 新增子命令 | 通过 `commands.NewRoot` 注册，在 `cobraRoot` 组装依赖，加入帮助分组，补参数语法和退出码说明；机器元数据从同一注册生成 |
+| 新增子命令 | 通过 `newRoot` 注册，在 `cobraRoot` 组装依赖，加入帮助分组，补参数语法和退出码说明；机器元数据从同一注册生成 |
 | 新增显示字段 | 先让用例提供结构化数据，再加入 `EntryDetails`/`CurrentDetailFields` 或 TUI 文档；不要从 CLI 字符串反解析 |
 | 新增预览/确认 | 用例返回值类型，CLI 与 TUI 分别排版；保持默认取消、阻断原因和提交只执行一次 |
 | 调整样式或断点 | 改 `cli/view/ui.go`、列表或 TUI 主题；覆盖 60/80/120、CJK、空列、`NO_COLOR` 和非 TTY，机器输出保持不变 |

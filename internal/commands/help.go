@@ -26,7 +26,7 @@ func commandDescription(lang locale.Language, cmd *cobra.Command) string {
 	return description
 }
 
-func WriteCommandHelp(out io.Writer, lang locale.Language, cmd *cobra.Command) {
+func writeCommandHelp(out io.Writer, lang locale.Language, cmd *cobra.Command) {
 	u := view.New(out, lang)
 	u.Heading("kubenav " + cmd.Use)
 	if cmd.Short != "" {
@@ -44,7 +44,7 @@ func WriteCommandHelp(out io.Writer, lang locale.Language, cmd *cobra.Command) {
 	})
 }
 
-func WriteRootHelp(out io.Writer, lang locale.Language, root *cobra.Command) {
+func writeRootHelp(out io.Writer, lang locale.Language, root *cobra.Command) {
 	t := lang.Text
 	u := view.New(out, lang)
 	u.Heading(t("KubeNav manages standalone Kubernetes contexts."))

@@ -13,10 +13,10 @@ import (
 )
 
 func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
-	if handled, err := OfflineSchema(out, args); handled {
+	if handled, err := offlineSchema(out, args); handled {
 		return err
 	}
-	if WriteMetadata(out, args) {
+	if writeMetadata(out, args) {
 		return nil
 	}
 	if len(args) == 1 && args[0] == "path" {
@@ -27,7 +27,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 		return err
 	}
 	lang := locale.English
-	if !SkipLanguage(args) {
+	if !skipLanguage(args) {
 		lang, err = settings.LoadLanguage(configRoot)
 		if err != nil {
 			return err
@@ -36,7 +36,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 	defer func() { err = lang.Localize(err) }()
 
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		WriteRootHelp(out, lang, NewRoot(Options{}))
+		writeRootHelp(out, lang, newRoot(rootOptions{}))
 		return nil
 	}
 	services, err := wiring.New(home, root)

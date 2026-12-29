@@ -6,7 +6,7 @@ import (
 )
 
 func TestRootSchemaRegistration(t *testing.T) {
-	root := NewRoot(Options{})
+	root := newRoot(rootOptions{})
 	var names []string
 	for _, cmd := range root.Commands() {
 		if flag := cmd.Flags().Lookup("schema"); flag != nil {

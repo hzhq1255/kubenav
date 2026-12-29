@@ -18,13 +18,13 @@ func TestOfflineMetadata(t *testing.T) {
 		{"flags unknown", ""},
 	} {
 		var out bytes.Buffer
-		if !WriteMetadata(&out, strings.Fields("__command_metadata "+tc.args)) || out.String() != tc.want {
+		if !writeMetadata(&out, strings.Fields("__command_metadata "+tc.args)) || out.String() != tc.want {
 			t.Errorf("%s: %q", tc.args, out.String())
 		}
 	}
 	for _, args := range []string{"", "ls", "other commands", "__command_metadata", "__command_metadata flags", "__command_metadata commands ls", "__command_metadata flags ls extra", "__command_metadata unknown ls"} {
 		var out bytes.Buffer
-		if WriteMetadata(&out, strings.Fields(args)) || out.Len() != 0 {
+		if writeMetadata(&out, strings.Fields(args)) || out.Len() != 0 {
 			t.Errorf("不应截获 %q: %q", args, out.String())
 		}
 	}
@@ -32,9 +32,9 @@ func TestOfflineMetadata(t *testing.T) {
 
 func TestRootHelpIncludesEveryCommandOnce(t *testing.T) {
 	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
-		root := NewRoot(Options{})
+		root := newRoot(rootOptions{})
 		var out bytes.Buffer
-		WriteRootHelp(&out, lang, root)
+		writeRootHelp(&out, lang, root)
 		_, groups, ok := strings.Cut(out.String(), lang.Text("Switch and inspect"))
 		if !ok {
 			t.Fatal("缺少命令分组")
