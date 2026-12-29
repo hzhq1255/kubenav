@@ -1,9 +1,12 @@
 package storage
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"syscall"
 	"testing"
 	"time"
 
@@ -127,4 +130,98 @@ func TestSnapshotProbeIsNotActiveV2(t *testing.T) {
 	requireFailure(t, err, "schema")
 	requireOK(t, s.CheckRestoreTarget())
 	assertMissing(t, filepath.Join(s.Root, "backups"))
+}
+
+func TestStorageSnapshotAndWriterShareLock(t *testing.T) {
+	parent := t.TempDir()
+	s := storeFor(t, filepath.Join(parent, "library"))
+	alias := filepath.Join(t.TempDir(), "linked-parent")
+	if err := os.Symlink(parent, alias); err != nil {
+		t.Fatal(err)
+	}
+	writerStore := storeFor(t, filepath.Join(alias, "library"))
+	a := changeFor(t, "before backup")
+	mustApply(t, s, a)
+	updated := replacement(a, "after backup")
+	done := make(chan error, 1)
+	snapshot := filepath.Join(parent, "backup.db")
+	if err := s.withSession(func(tx *session) error {
+		lock, err := os.Open(writerStore.Root + ".lock")
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); !errors.Is(err, syscall.EWOULDBLOCK) {
+			return fmt.Errorf("snapshot did not hold the writer's lock: %v", err)
+		}
+		go func() {
+			done <- writerStore.withSession(func(other *session) error { return other.Apply([]Change{updated}) })
+		}()
+		return tx.Snapshot(snapshot, SnapshotLegacy)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := ReadSnapshot(snapshot, SnapshotLegacy); err != nil || !reflect.DeepEqual(entries, []model.Entry{a.Entry}) {
+		t.Fatalf("snapshot was not isolated from the writer: %+v, %v", entries, err)
+	}
+	if err := s.withSession(func(tx *session) error {
+		assertSession(t, tx, updated)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSnapshotAndSessionBoundaries(t *testing.T) {
+	root := t.TempDir()
+	s := storeFor(t, filepath.Join(root, "library"))
+	a := fixedChange("1", "one")
+	var closed *session
+	path := filepath.Join(root, "snapshot")
+	requireOK(t, s.withSession(func(tx *session) error {
+		closed = tx
+		for _, read := range []func(model.Entry) ([]byte, error){tx.Read, tx.ReadCurrent} {
+			_, err := read(model.Entry{})
+			requireFailure(t, err, "invalid entry")
+			_, err = read(a.Entry)
+			requireFailure(t, err, "does not exist")
+		}
+		_, err := tx.CopyReferences(a.Entry.ID)
+		requireOK(t, err)
+		requireOK(t, tx.Apply([]Change{a}))
+		requireFailure(t, tx.Snapshot("", SnapshotLegacy), "empty")
+		requireOK(t, tx.Snapshot(path, SnapshotLegacy))
+		if err := tx.Snapshot(path, SnapshotLegacy); !errors.Is(err, os.ErrExist) {
+			t.Fatal(err)
+		}
+		return nil
+	}))
+	for _, read := range []func(model.Entry) ([]byte, error){closed.Read, closed.ReadCurrent} {
+		_, err := read(a.Entry)
+		requireFailure(t, err, "closed")
+	}
+	requireFailure(t, closed.Apply([]Change{a}), "closed")
+	_, err := closed.SnapshotInventory()
+	requireFailure(t, err, "closed")
+	requireFailure(t, closed.Snapshot(path, SnapshotLegacy), "closed")
+	_, err = ReadSnapshot(root, SnapshotLegacy)
+	requireFailure(t, err, "regular")
+	entries, err := ReadSnapshot(path, SnapshotLegacy)
+	requireOK(t, err)
+	if len(entries) != 1 || entries[0].ID != a.Entry.ID {
+		t.Fatal("snapshot changed")
+	}
+	// 恢复和普通打开都必须拒绝缺表、非法元数据和失效的事务标识。
+	for _, stmt := range []string{"UPDATE entries SET tags='null'", "UPDATE entries SET digest='bad'", "DELETE FROM storage_state", "DROP TABLE entries"} {
+		t.Run(stmt, func(t *testing.T) {
+			broken := storeFor(t, filepath.Join(t.TempDir(), "broken"))
+			mustApply(t, broken, a)
+			requireOK(t, broken.withSession(func(tx *session) error { _, err := tx.db.Exec(stmt); return err }))
+			requireFailure(t, broken.withSession(func(tx *session) error { _, err := tx.List(); return err }), "")
+			assertMode(t, broken.Path(a.Entry.ID), 0600)
+		})
+	}
 }

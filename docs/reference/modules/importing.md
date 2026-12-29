@@ -67,7 +67,7 @@
 
 ## 验证
 
-- `decision_test.go` 和 `import_test.go` 覆盖来源优先级、歧义和外改后的去重。`plan_test.go` 核对陈旧预览、事务失败时的写入状态与结果 ID。刷新预览、默认入口和提交分别见 `refresh_preview_test.go`、`refresh_default_test.go` 和 `refresh_test.go`。
+- `decision_test.go` 和 `import_test.go` 覆盖来源优先级、歧义和外改后的去重。`plan_test.go` 分别验证陈旧预览不会改写库、外层事务报错时不返回成功 ID，以及重新提交后返回的 ID 对应实际新增条目。刷新预览、默认入口和提交分别见 `refresh_preview_test.go`、`refresh_default_test.go` 和 `refresh_test.go`。
 
 - `go test ./internal/importing -count=1`
 - 覆盖：本地/旧文件/SSH 来源、重复摘要、同批重复、来源变化未刷新、刷新保留 ID 和管理信息并清空探测、预览后目录变化、无效 context、相对引用、SSH 超时与取消

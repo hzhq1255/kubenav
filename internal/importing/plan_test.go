@@ -126,9 +126,16 @@ contexts:
 	if err != nil || len(after) != 2 {
 		t.Fatalf("重新提交后条目数不正确: %v", err)
 	}
+	found := false
 	for _, entry := range after {
-		if entry.Context == "second" && result.IDs[0] != entry.ID {
-			t.Fatal("提交结果没有指向新增条目")
+		if entry.Context == "second" {
+			if result.IDs[0] != entry.ID {
+				t.Fatal("提交结果没有指向新增条目")
+			}
+			found = true
 		}
+	}
+	if !found {
+		t.Fatal("重新提交后缺少 second 对应的条目")
 	}
 }

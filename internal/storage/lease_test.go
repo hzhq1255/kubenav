@@ -5,9 +5,90 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
+
+func TestCopyOwnerAndPendingIdentity(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("TMPDIR", root)
+	s := storeFor(t, filepath.Join(root, "library"))
+	a, b := fixedChange("1", "one"), fixedChange("2", "two")
+	mustApply(t, s, a, b)
+	requireOK(t, s.withSession(func(tx *session) error {
+		l, err := tx.CreateCopy("run", a.Entry.ID, a.Data)
+		requireOK(t, err)
+		stale := l
+		stale.Owner++
+		requireFailure(t, tx.SetCopyOwner(stale, os.Getpid()), "owner changed")
+		requireFailure(t, tx.CloseCopy(stale), "owner changed")
+		stale = l
+		stale.EntryID = "invalid"
+		requireFailure(t, tx.ReplaceCopy(stale, b.Data), "invalid session update")
+		dir := filepath.Dir(l.Path)
+		requireOK(t, os.Chmod(dir, 0755))
+		requireFailure(t, tx.ReplaceCopy(l, b.Data), "identity")
+		requireFailure(t, tx.CloseCopy(l), "identity")
+		requireOK(t, os.Chmod(dir, 0700))
+		l.EntryID = b.Entry.ID
+		requireOK(t, tx.ReplaceCopy(l, b.Data))
+		for id, want := range map[string]int{a.Entry.ID: 0, b.Entry.ID: 1} {
+			n, err := tx.CopyReferences(id)
+			requireOK(t, err)
+			if n != want {
+				t.Fatalf("wrong references after rename: %d", n)
+			}
+		}
+		// 在更新来源记录之前，未知文件占用了暂存路径。
+		requireOK(t, createPrivateFile(l.Path+".next", a.Data))
+		current, data, err := tx.ReadCopy(l.ID, l.Path)
+		requireOK(t, err)
+		if current.EntryID != b.Entry.ID || string(data) != "two" {
+			t.Fatal("lost committed rename")
+		}
+		if err := tx.ReplaceCopy(l, a.Data); !errors.Is(err, os.ErrExist) {
+			t.Fatal(err)
+		}
+		requireOK(t, tx.CloseCopy(l))
+		assertMissing(t, l.Path)
+		assertMode(t, l.Path+".next", 0600)
+		return nil
+	}))
+}
+
+func TestCopyRegistrationAndAbandonedOwner(t *testing.T) {
+	root := t.TempDir()
+	s := storeFor(t, filepath.Join(root, "library"))
+	a := fixedChange("1", "one")
+	mustApply(t, s, a)
+	requireOK(t, s.withSession(func(tx *session) error {
+		for _, dir := range []string{root + ":other", filepath.Join(root, "missing")} {
+			t.Setenv("TMPDIR", dir)
+			_, err := tx.CreateCopy("session", a.Entry.ID, a.Data)
+			requireFailure(t, err, "")
+		}
+		t.Setenv("TMPDIR", root)
+		_, err := tx.CreateCopy("run", "invalid", a.Data)
+		requireFailure(t, err, "invalid session source")
+		_, err = tx.CreateCopy("unknown", a.Entry.ID, a.Data)
+		requireFailure(t, err, "")
+		if matches, err := filepath.Glob(filepath.Join(root, "kubenav-*")); err != nil || len(matches) != 0 {
+			t.Fatal("failed registration leaked files")
+		}
+		l, err := tx.CreateCopy("session", a.Entry.ID, a.Data)
+		requireOK(t, err)
+		// 不存在的 PID；等待进程仍在时不得回收。
+		const gone = 2147483647
+		requireOK(t, tx.SetCopyOwner(l, gone))
+		_, _, err = tx.ReadCopy(l.ID, l.Path)
+		requireFailure(t, err, "identity")
+		requireOK(t, tx.reapCopies())
+		assertMode(t, l.Path, 0600)
+		_, err = tx.db.Exec("UPDATE sessions SET waiter=? WHERE id=?", gone, l.ID)
+		requireOK(t, err)
+		requireOK(t, tx.reapCopies())
+		assertMissing(t, filepath.Dir(l.Path))
+		return nil
+	}))
+}
 
 func TestCopyCleanupOwnershipAndRetry(t *testing.T) {
 	dir := t.TempDir()
@@ -132,79 +213,4 @@ func TestCopyRecoveryAndSnapshotBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertMissing(t, filepath.Dir(l.Path))
-}
-
-func TestFailedMigrationLeavesV1Readable(t *testing.T) {
-	store := storeFor(t, filepath.Join(t.TempDir(), "library"))
-	if err := makePrivateDir(store.Root); err != nil {
-		t.Fatal(err)
-	}
-	if err := makePrivateDir(filepath.Join(store.Root, configDir)); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(store.Root, dbName)
-	if err := createPrivateFile(path, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeV1Snapshot(path, nil); err != nil {
-		t.Fatal(err)
-	}
-	failed := errors.New("backup verification failed")
-	store.MigrationBackup = func(_ SnapshotReader, _ RestoreStage, path string) error {
-		if ok, _ := filepath.Match("pre-migration-v1-????????-??????.tgz", filepath.Base(path)); !ok {
-			t.Fatal(path)
-		}
-		return failed
-	}
-	if err := store.withSession(func(*session) error { t.Fatal("opened before migration"); return nil }); !errors.Is(err, failed) {
-		t.Fatal(err)
-	}
-	if _, err := ReadSnapshot(path, SnapshotLegacy); err != nil {
-		t.Fatal(err)
-	}
-	blockUpgradeCommit(t, path, 1)
-	if _, err := ReadSnapshot(path, SnapshotLegacy); err != nil {
-		t.Fatalf("v1 schema not preserved: %v", err)
-	}
-	reader, err := openDB(path, "rw")
-	requireOK(t, err)
-	defer reader.Close()
-	requireOK(t, upgrade(reader, activeLayout(1)))
-	requireOK(t, checkSchema(reader))
-}
-
-func blockUpgradeCommit(t *testing.T, path string, version int, changed ...model.Entry) {
-	t.Helper()
-	// 独立连接持有共享读锁，允许迁移事务执行 DDL，但阻止提交。
-	writer, err := openDB(path, "rw")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer writer.Close()
-	if _, err := writer.Exec("PRAGMA busy_timeout=0"); err != nil {
-		t.Fatal(err)
-	}
-	reader, err := openDB(path, "rw")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reader.Close()
-	hold, err := reader.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer hold.Rollback()
-	var count int
-	if err := hold.QueryRow("SELECT count(*) FROM entries").Scan(&count); err != nil {
-		t.Fatal(err)
-	}
-	if err := upgrade(writer, activeLayout(version), changed...); err == nil {
-		t.Fatal("migration committed through a read lock")
-	}
-	if err := hold.Rollback(); err != nil {
-		t.Fatal(err)
-	}
-	if err := writer.Close(); err != nil {
-		t.Fatal(err)
-	}
 }

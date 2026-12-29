@@ -283,15 +283,3 @@ func TestMigrationRecoversBeforeBackup(t *testing.T) {
 		}
 	}
 }
-
-func TestRepairV2KeepsOriginalSchema(t *testing.T) {
-	s, target := repairFixture(t, 2)
-	requireOK(t, s.Repair(target, []byte(repairedConfig)))
-	assertActiveVersion(t, s, 2)
-	assertRepairBytes(t, target.BackupPath, brokenConfig)
-	want := target.Entry
-	want.Probe = model.Probe{}
-	assertRepairState(t, s, want, repairedConfig)
-	requireFailure(t, s.withSession(func(*session) error { t.Fatal("skipped migration"); return nil }), "verified migration backup")
-	assertActiveVersion(t, s, 2)
-}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
@@ -171,4 +172,48 @@ func TestTUIEditBusyNotice(t *testing.T) {
 			})
 		}
 	}
+}
+
+type tuiBlockedSwitch struct {
+	activation.Environment
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s tuiBlockedSwitch) SwitchDefault(activation.SwitchTarget) (activation.SwitchResult, error) {
+	close(s.started)
+	<-s.release
+	return activation.SwitchResult{}, errors.New("fixture write failure")
+}
+
+func TestTUIWritingDoesNotAdvertiseCancellation(t *testing.T) {
+	env := isolate(t)
+	path := filepath.Join(env.home, "fixture.yaml")
+	put(t, path, config("https://fixture.example.invalid", "test-switch-failure"))
+	invoke(t, "y\n", "import", "--no-edit", path)
+	a := testApp(env, locale.English)
+	started, release := make(chan struct{}), make(chan struct{})
+	unblock := func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}
+	defer unblock()
+	a.environment = tuiBlockedSwitch{a.environment, started, release}
+	d, quit := startTestUI(t, a)
+	d.expect("fixture")
+	d.typeText("u")
+	d.expect("Writing changes")
+	<-started
+	d.forbid("Esc Cancel operation")
+	d.press(tcell.KeyEscape, tcell.KeyCtrlC)
+	d.expect("Writing changes")
+	unblock()
+	d.expect("Could not complete global switch", "fixture write failure", "Enter / Esc Close")
+	d.forbid("select the target again")
+	d.press(tcell.KeyEnter)
+	d.expect(">   fixture", "Enter Details")
+	quit()
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -13,6 +14,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 )
 
@@ -172,5 +174,99 @@ func TestTUISSHRestoreFailureStopsAfterCleanup(t *testing.T) {
 	}
 	if _, err := os.Stat("events"); !os.IsNotExist(err) || len(entries(t, env.store)) != 0 {
 		t.Fatal("恢复失败后仍启动了 SSH 或写入库")
+	}
+}
+
+func TestTUISSHImportCancellationStopsRead(t *testing.T) {
+	env := isolate(t)
+	source := filepath.Join(env.home, "input.yaml")
+	put(t, source, strings.Replace(config("https://other.example.invalid", "test-remote"),
+		`token: "test-remote"`, `tokenFile: token.txt`, 1))
+	bin := filepath.Join(env.home, "bin")
+	ssh := filepath.Join(bin, "ssh")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(exe, ssh); err != nil {
+		t.Fatal(err)
+	}
+	started := filepath.Join(env.home, "ssh-started")
+	t.Setenv("PATH", bin)
+	t.Setenv("KN_TEST_SSH_SOURCE", source)
+	t.Setenv("KN_TEST_SSH_STARTED", started)
+
+	d, quit := startTestUI(t, testApp(env, locale.English))
+	d.expect("The library is empty")
+	d.typeText("a")
+	d.expect("Import source", "SSH host")
+	d.press(tcell.KeyDown, tcell.KeyDown, tcell.KeyEnter)
+	d.expect("SSH alias")
+	d.typeText("mock-ssh")
+	d.press(tcell.KeyEnter)
+	d.expect("Remote kubeconfig path")
+	d.press(tcell.KeyEnter)
+	d.expect("Esc Cancel operation")
+	for deadline := time.Now().Add(3 * time.Second); ; {
+		if _, err := os.Stat(started); err == nil {
+			break
+		} else if !os.IsNotExist(err) || time.Now().After(deadline) {
+			t.Fatalf("SSH did not start reading the reference: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	d.press(tcell.KeyEscape)
+	d.expect("Cancelled.", "The library is empty")
+	quit()
+	if got := entries(t, env.store); len(got) != 0 {
+		t.Fatal("cancelled SSH import wrote to the library")
+	}
+}
+
+type handoffRecorder struct {
+	importing.Importer
+	handoff importing.SSHHandoff
+}
+
+func (r handoffRecorder) WithSSHHandoff(handoff importing.SSHHandoff) importing.Importer {
+	r.handoff = handoff
+	return r
+}
+
+func TestTUIRechecksSSHForegroundForEachRead(t *testing.T) {
+	checks, foreground := 0, false
+	u := terminalUI{backend: Backend{
+		Importer: handoffRecorder{},
+		CanAuthenticateSSH: func() bool {
+			checks++
+			return foreground
+		},
+	}}
+	for _, step := range []struct {
+		kind                importing.SourceKind
+		foreground, handoff bool
+		checks              int
+	}{
+		{importing.LocalFile, true, false, 0},
+		{importing.SSHHost, false, false, 1},
+		{importing.SSHHost, true, true, 2},
+		{importing.SSHHost, false, false, 3},
+		{importing.LocalFile, true, false, 3},
+	} {
+		foreground = step.foreground
+		reads := 0
+		err := u.readSource(t.Context(), step.kind, func(_ context.Context, reader importing.Importer) error {
+			reads++
+			if got := reader.(handoffRecorder).handoff != nil; got != step.handoff {
+				t.Fatalf("%s 前台=%t，认证交接=%t", step.kind, foreground, got)
+			}
+			return nil
+		})
+		if err != nil || reads != 1 || checks != step.checks {
+			t.Fatalf("%s 前台=%t，读取 %d 次，累计检查 %d 次，预期 %d 次，错误 %v", step.kind, foreground, reads, checks, step.checks, err)
+		}
 	}
 }

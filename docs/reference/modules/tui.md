@@ -1,6 +1,6 @@
 # `internal/tui`
 
-> 核对基准：2026-12-29 / 0.6.0 全屏目录重读
+> 核对基准：2026-12-29 / 0.6.0 H3 全屏任务与交互测试
 
 ## 职责
 
@@ -23,3 +23,5 @@
 ## 验证
 
 `go test -race ./internal/tui ./internal/commands -count=1`。模拟屏幕驱动和私有状态断言在本包；跨入口场景由外部测试包接入 `commands.Execute`。非交互终端的诊断由 `commands` 测试覆盖。
+
+`app_test.go` 保留跨操作流程、空库、取消和本地化场景。探测取消见 `probe_test.go`，SSH 终端交接和取消见 `ssh_test.go`，切换目标失效见 `switch_test.go`，写入期间的操作限制见 `busy_test.go`。

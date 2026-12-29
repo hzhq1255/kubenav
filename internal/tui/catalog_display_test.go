@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -168,4 +170,115 @@ func TestCatalogDisplayNamesStableAndUnique(t *testing.T) {
 			tags[id] = tag
 		}
 	}
+}
+
+func TestTUIInputLabelUsesTerminalBackground(t *testing.T) {
+	screen := tcell.NewSimulationScreen("UTF-8")
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer screen.Fini()
+	for _, plain := range []bool{false, true} {
+		u := terminalUI{theme: tuiTheme{plain: plain}}
+		for _, width := range []int{60, 80, 120} {
+			screen.SetSize(width, 2)
+			for _, label := range []string{"  名称：", "> Tags (comma-separated): "} {
+				field := u.textField(label, "demo")
+				field.SetRect(0, 0, width, 1)
+				field.Draw(screen)
+				x := 0
+				for _, want := range label {
+					r, _, style, size := screen.GetContent(x, 0)
+					fg, bg, _ := style.Decompose()
+					if r != want || bg != tcell.ColorDefault || fg != u.theme.color(presentation.Focus) {
+						t.Fatalf("标签 %q 第 %d 格 %q (宽度 %d, plain=%t)：前景 %v，背景 %v", label, x, r, width, plain, fg, bg)
+					}
+					x += max(1, size)
+				}
+			}
+		}
+	}
+}
+
+func TestTUIDirectoryResponsiveFocusAndEffectiveContext(t *testing.T) {
+	env := isolate(t)
+	t.Setenv("NO_COLOR", "")
+	const mixed = "研发 e\u0301 [red]"
+	for _, entry := range []struct{ name, token, host string }{
+		{"Alpha", "test-alpha", "alpha"}, {mixed, "test-mixed", "cjk"},
+	} {
+		path := filepath.Join(env.home, entry.host+".yaml")
+		put(t, path, strings.Replace(config("https://"+entry.host+".example.invalid", entry.token), ", namespace: team", "", 1))
+		invoke(t, "y\n", "import", "--no-edit", "--name", entry.name, "--group", "ops", path)
+	}
+	invoke(t, "", "use", "Alpha")
+	ext := filepath.Join(env.home, "external config.yaml")
+	put(t, ext, strings.ReplaceAll(config("https://outside.example.invalid", "test-outside"), "shared", "actual-context"))
+	t.Setenv("KUBECONFIG", ext)
+
+	d, quit := startTestUI(t, testApp(env, locale.English))
+	d.expect("KubeNav  /  Context library", "Global default: Alpha", "Actions", "> * Alpha", "Status", "default (implicit)", "API Server", "* = global default")
+	d.forbid("CURRENT", "┼", "test-mixed")
+	d.press(tcell.KeyDown)
+	d.expect(">   " + mixed)
+	var selected string
+	d.ui.screen.QueueUpdate(func() {
+		item, _ := d.ui.selected()
+		selected = item.ID
+	})
+	d.typeText("g")
+	d.expect("Filter by exact group", "> ")
+	d.typeText("ops")
+	d.press(tcell.KeyEnter)
+	d.expect("Group: ops", ">   "+mixed)
+	d.press(tcell.KeyLeft)
+	d.expect("> l  Catalog", "Group: ops")
+
+	for _, size := range []struct{ w, h int }{{111, 18}, {112, 18}, {80, 18}, {71, 18}, {72, 18}, {60, 12}, {120, 24}} {
+		d.resize(size.w, size.h)
+		d.expect("Group: ops", ">   "+mixed, "not probed", "Enter Details")
+		if size.w >= presentation.Wide {
+			d.expect("Actions", "API Server")
+		} else {
+			d.forbid("Actions", "Tab Actions")
+		}
+		if output, colored := d.snapshot(); colored {
+			t.Fatalf("NO_COLOR emitted custom colors at %d × %d:\n%s", size.w, size.h, output)
+		}
+		d.ui.screen.QueueUpdate(func() {
+			item, ok := d.ui.selected()
+			if !ok || item.ID != selected || !d.ui.table.HasFocus() || d.ui.group != "ops" {
+				t.Errorf("resize changed selection/focus/filter: %q, %v, %q", item.ID, d.ui.table.HasFocus(), d.ui.group)
+			}
+		})
+	}
+	d.typeText("c")
+	d.expect("Current context", "actual-context", "Outside the library", "Activation: KUBECONFIG", "external config.yaml")
+	d.press(tcell.KeyEscape)
+	d.expect(">   "+mixed, "Group: ops")
+	d.resize(60, 12)
+	d.press(tcell.KeyEnter)
+	d.expect("Context details", selected, "Enter / Esc Close")
+	d.press(tcell.KeyEnd)
+	d.expect("Config file:", "Last probe:")
+	output, _ := d.snapshot()
+	_, pathRows, _ := strings.Cut(output, "Config file:")
+	pathRows, _, _ = strings.Cut(pathRows, "Last probe:")
+	joined := strings.Join(strings.Fields(strings.ReplaceAll(pathRows, "│", "")), "")
+	if want := strings.Join(strings.Fields(env.store.Path(selected)), ""); joined != want {
+		t.Fatalf("scrolling did not show the full config path: %q, want %q", joined, want)
+	}
+	d.press(tcell.KeyEscape)
+	d.expect(">   " + mixed)
+	d.typeText("/")
+	d.expect("Search names, groups and tags")
+	d.typeText("no such name")
+	d.press(tcell.KeyEnter)
+	d.expect("No contexts match", "0/2 contexts", "Search: no such name")
+	d.forbid("The library is empty", "Enter Details")
+	d.typeText("eud")
+	d.forbid("Save", "Delete entry")
+	d.typeText("x")
+	d.expect("2/2 contexts", "> * Alpha")
+	quit()
 }
