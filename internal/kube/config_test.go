@@ -58,7 +58,7 @@ func TestSingleContextEmbedsOnlyItsReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Managed(data); err != nil || got.Namespace != "team" || details.User != "operator" {
+	if got, err := InspectManaged(data, ""); err != nil || got.Namespace != "team" || details.User != "operator" {
 		t.Fatalf("managed details: %+v, %v", got, err)
 	}
 	if strings.Contains(string(data), "test-unused-token") || config.AuthInfos["operator"].Token != "test-inline" {

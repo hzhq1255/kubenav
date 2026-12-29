@@ -746,3 +746,9 @@ CLI 与全屏测试共用 `testdata/sshfixture`，临时软链启动测试程序
 ### F1 命令根包
 
 从 `4ac639d` 开始，`go test -count=1 ./internal/commands` 前后通过。顶层导出检查从 11 项收至 `Execute`。临时 HOME 下分别构建前后版本，对照根帮助、16 条命令帮助、命令和选项元数据、四种 Schema、未知命令和未知选项，40 组退出码和两个输出流逐字节一致。`make check` 通过。保留原分派顺序，回退时同步恢复包内调用、测试与命令模块文档。
+
+`bd5ca64` 独立评审 P0/P1 为零，发现三处旧 `commands.SkipLanguage` 引用。`3e4c80f` 修正后原代理复核关闭 P2。
+
+### F2 切换提示与配置读取
+
+起点 `3e4c80f`。新增 `TestSwitchNoticeReadOnlyDirectory` 先因缺少 `Catalog` 编译失败，改用只含 `Entries` 和 `ConfigPath` 的私有接口后通过。查询失败仍提示覆盖，不再提供未经确认的快捷命令建议。`readLimited` 保留原读取上限，原 `Managed` 的唯一测试改为直接校验 `InspectManaged(data, "")`。CLI、全屏与 kube 的 `Switch|Notice|Managed|Config` 前后通过，kube 全包及 `make check` 通过。规模命中仍为翻译表、存储和全屏。回退需同步调用、只读测试和模块契约。

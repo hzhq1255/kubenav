@@ -1,6 +1,6 @@
 # `internal/interaction`
 
-> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
+> 核对基准：2026-12-29 / 0.6.0 F2 只读接口与配置读取
 
 ## 职责
 
@@ -12,7 +12,7 @@ CLI 和全屏界面通过同一组函数把业务数据转成详情、预览和�
 | --- | --- |
 | 导入 | `ReadImportSource` 询问来源，`CollectImport` 依次打开来源并收集上下文，关闭已打开的来源。`EditImport` 把用户编辑交回计划。匹配、去重、复核和提交归 [importing](importing.md)。 |
 | 编辑与修复 | `Suggestions`、`MetadataChanges` 提供候选和差异；`RefreshPreview`、`RepairFields` 组织预览。修复诊断保留可识别的错误或固定安全文案。 |
-| 目录与当前环境 | `EntryDetails`、`CurrentDetailFields` 返回按组排列的 `DetailField`，由两端分别排版。`SwitchNotice` 通过激活接口判断环境变量是否仍覆盖默认配置。 |
+| 目录与当前环境 | `EntryDetails`、`CurrentDetailFields` 返回按组排列的 `DetailField`，由两端分别排版。`SwitchNotice` 只用 `Entries`、`ConfigPath` 查询目录，通过激活接口判断环境变量是否仍覆盖默认配置。 |
 | 探测 | `CollectProbes` 调用 [probe.Batch](probe.md)，保留完成顺序和取消错误。`NewProbeRow` 按错误身份选择固定诊断，保留已收到的响应。 |
 | 取消 | `ErrCancelled` 标记交互取消。`SSHContext` 监听终止信号，终端交接与恢复由各界面执行。 |
 

@@ -1,6 +1,6 @@
 # `internal/kube`
 
-> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
+> 核对基准：2026-12-29 / 0.6.0 F2 只读接口与配置读取
 
 kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Kubernetes API 的版本、身份和命名空间探测。`ServerOrigin` 为修复预览和全屏目录提取协议、主机与端口，不改写配置和机器输出。Kubernetes 格式和探测协议集中在这里，不感知配置库。
 
@@ -35,10 +35,10 @@ kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Ku
 | 接口 | 用途 |
 | --- | --- |
 | `Parse(data) (*api.Config, error)` | 解析 kubeconfig；至少一个 context |
-| `ReadFile`、`ReadLimited`、`MaxConfigBytes` | 读取常规文件并限制 16 MiB |
+| `ReadFile`、`MaxConfigBytes` | 读取常规文件并限制 16 MiB |
 | `Contexts`、`Describe` | 排序列出 context；校验引用并返回 `Details`（context、cluster、user、namespace、server、依赖、隐式 namespace） |
 | `Single` | 从来源配置生成单 context 配置；内嵌 CA、证书、私钥和 token 文件，按来源解析相对路径 |
-| `Managed`、`InspectManaged`、`ParseManaged` | 校验受管单 context 配置及 context 对应关系 |
+| `InspectManaged`、`ParseManaged` | 校验受管单 context 配置及 context 对应关系 |
 | `ParseManagedAt` | 用受管文件的入口目录解析相对引用，不重新读取 YAML |
 | `Active.MatchesManaged` | 按加载时各自的来源路径核对生效 context、集群和用户，忽略多文件合并中未使用的对象 |
 | `Details` | 结构化详情；`NamespaceImplicit` 区分显式 `default` 与省略值 |

@@ -8,15 +8,20 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
-	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
+
+type switchDirectory interface {
+	Entries() ([]model.Entry, error)
+	ConfigPath(string) string
+}
 
 type defaultOverrideChecker interface {
 	OverridesDefault(env, target string, relative kube.RelativeReferences) bool
 }
 
-func SwitchNotice(lang locale.Language, local bool, directory environment.Directory, checker defaultOverrideChecker, id string, relative kube.RelativeReferences) string {
+func SwitchNotice(lang locale.Language, local bool, directory switchDirectory, checker defaultOverrideChecker, id string, relative kube.RelativeReferences) string {
 	env := os.Getenv("KUBECONFIG")
 	if local || env == "" {
 		return ""
