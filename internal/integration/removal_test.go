@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"errors"
@@ -8,10 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
-	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/internal/wiring"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
@@ -25,8 +24,8 @@ func TestRemovePreviewAndGlobalGuard(t *testing.T) {
 	}
 	all := commandtest.Entries(t, env.Store)
 	invoke(t, "", "use", "keep")
-	if out, err := attempt("y\n", "rm", "keep"); err == nil || !strings.Contains(err.Error(), "global default") || strings.Contains(out, "[y/N]") {
-		t.Fatalf("global removal guard: %v\n%s", err, out)
+	if out, code := execute("y\n", "rm", "keep"); code != 1 || !strings.Contains(out, "global default") || strings.Contains(out, "[y/N]") {
+		t.Fatalf("global removal guard: %v\n%s", code, out)
 	}
 	item := all[slices.IndexFunc(all, func(e model.Entry) bool { return e.Name == "delete" })]
 	target := env.Store.Path(item.ID)
@@ -35,10 +34,10 @@ func TestRemovePreviewAndGlobalGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("KUBECONFIG", filepath.Join(env.Home, "missing")+":"+alias)
-	out, err := attempt("n\n", "rm", item.ID)
-	if !errors.Is(err, interaction.ErrCancelled) || !strings.Contains(out, "Referenced by this session's KUBECONFIG") ||
+	out, code := execute("n\n", "rm", item.ID)
+	if code != 2 || !strings.Contains(out, "Referenced by this session's KUBECONFIG") ||
 		!strings.Contains(out, target) || !strings.Contains(out, alias) {
-		t.Fatalf("cancellation or reference preview: %v\n%s", err, out)
+		t.Fatalf("cancellation or reference preview: %v\n%s", code, out)
 	}
 	if all := commandtest.Entries(t, env.Store); len(all) != 2 {
 		t.Fatal("cancelled delete changed directory")
@@ -60,17 +59,16 @@ func TestCLIRemovalPreviewOmitsServerPath(t *testing.T) {
 	clitest.Put(t, path, data)
 	invoke(t, "y\n", "import", "--no-edit", path)
 	entry := commandtest.Entries(t, env.Store)[0]
-	a := newApp(env.Home, env.Store)
-	a.lang = locale.English
+	runtime := wiring.Bind(env.Home, env.Store).Runtime
 	for _, blocked := range []bool{false, true} {
 		if blocked {
 			invoke(t, "", "use", entry.ID)
 		}
-		cli, err := attempt("n\n", "rm", entry.ID)
-		if err == nil || errors.Is(err, interaction.ErrCancelled) == blocked {
-			t.Fatalf("blocked=%v: %v", blocked, err)
+		cli, code := execute("n\n", "rm", entry.ID)
+		if (blocked && code != 1) || (!blocked && code != 2) {
+			t.Fatalf("blocked=%v: %v", blocked, code)
 		}
-		plan, err := a.environment.PlanRemoval(entry.ID, "")
+		plan, err := runtime.PlanRemoval(entry.ID, "")
 		if plan == nil || (err != nil) != blocked {
 			t.Fatalf("blocked=%v: %v", blocked, err)
 		}

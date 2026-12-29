@@ -138,7 +138,7 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
 def missing_command_files(root: Path) -> list[Path]:
     missing = []
     for directory in sorted(root.iterdir()):
-        if directory.name == "zsh" or not directory.is_dir():
+        if directory.name in {"zsh", "testdata"} or not directory.is_dir():
             continue
         for name in ("command.go", "command_test.go"):
             path = directory / name

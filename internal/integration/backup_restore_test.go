@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"bytes"
@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/environment/model"
-	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
@@ -50,7 +49,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := attempt("", "backup", bundle); err == nil {
+	if _, code := execute("", "backup", bundle); code != 1 {
 		t.Fatal("backup should not overwrite an existing output")
 	}
 	if data, err := os.ReadFile(bundle); err != nil || !bytes.Equal(data, existing) {
@@ -61,16 +60,16 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	damaged[len(damaged)-7] ^= 0xff // 破坏 tar 条目之后的 gzip CRC 尾部。
 	clitest.Put(t, corrupt, string(damaged))
 	cancelled := filepath.Join(env.Home, "cancelled")
-	if out, err := attempt("n\n", "restore", "--to", cancelled, bundle); !errors.Is(err, interaction.ErrCancelled) ||
+	if out, code := execute("n\n", "restore", "--to", cancelled, bundle); code != 2 ||
 		!strings.Contains(out, "Entries: 1") {
-		t.Fatalf("restore cancellation: %v\n%s", err, out)
+		t.Fatalf("restore cancellation: %v\n%s", code, out)
 	}
 	invalid := filepath.Join(env.Home, "invalid")
-	if out, err := attempt("y\n", "restore", "--to", invalid, corrupt); err == nil || strings.Contains(out, "Restore preview") {
-		t.Fatalf("corrupt archive passed validation: %v\n%s", err, out)
+	if out, code := execute("y\n", "restore", "--to", invalid, corrupt); code != 1 || strings.Contains(out, "Restore preview") {
+		t.Fatalf("corrupt archive passed validation: %v\n%s", code, out)
 	}
-	if _, err := attempt("y\n", "restore", bundle); err == nil || !strings.Contains(err.Error(), "not empty") {
-		t.Fatalf("nonempty guard: %v", err)
+	if out, code := execute("y\n", "restore", bundle); code != 1 || !strings.Contains(out, "not empty") {
+		t.Fatalf("nonempty guard: %v %s", code, out)
 	}
 	if !reflect.DeepEqual(original, commandtest.Entries(t, env.Store)) {
 		t.Fatal("restore altered the original metadata")
@@ -82,7 +81,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	}
 	unknown := filepath.Join(env.Home, "other-data")
 	clitest.Put(t, filepath.Join(unknown, "sentinel"), "keep")
-	if _, err := attempt("y\n", "restore", "--to", unknown, bundle); err == nil {
+	if _, code := execute("y\n", "restore", "--to", unknown, bundle); code != 1 {
 		t.Fatal("restored over unrelated files")
 	}
 	if contents, err := os.ReadFile(filepath.Join(unknown, "sentinel")); err != nil || string(contents) != "keep" {
@@ -104,8 +103,8 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 				}
 			case "settings-only":
 				clitest.Put(t, settingsPath, preferences)
-				if _, err := attempt("n\n", "restore", "--to", root, bundle); !errors.Is(err, interaction.ErrCancelled) {
-					t.Fatalf("restore to settings-only target did not allow cancellation: %v", err)
+				if _, code := execute("n\n", "restore", "--to", root, bundle); code != 2 {
+					t.Fatalf("restore to settings-only target did not allow cancellation: %v", code)
 				}
 				if items, err := os.ReadDir(root); err != nil || len(items) != 1 {
 					t.Fatalf("cancelled restore changed settings-only target: %v, %v", items, err)

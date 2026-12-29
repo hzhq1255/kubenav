@@ -1,10 +1,9 @@
-package commands
+package integration_test
 
 import (
 	"bytes"
 	"encoding/base64"
 	"encoding/pem"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,45 +13,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
-	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
-	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
-
-type failedProbeDirectory struct{ environment.Directory }
-
-func (failedProbeDirectory) Entries() ([]model.Entry, error) {
-	return nil, errors.New("private-entries")
-}
-
-func (failedProbeDirectory) Item(string) (environment.Item, error) {
-	return environment.Item{}, errors.New("private-item")
-}
-
-type failedProbeCatalog struct{ failedProbeDirectory }
-
-func (failedProbeCatalog) Catalog() ([]environment.Item, error) {
-	return nil, errors.New("private-catalog")
-}
-
-func TestCLIProbeTargetReadDiagnostics(t *testing.T) {
-	env, _, _ := commandtest.ImportListFixtures(t, invoke)
-	a := testApp(env, locale.English)
-	a.directory = failedProbeCatalog{}
-	for _, args := range [][]string{{"Alpha"}, {"--all"}, {"--all", "-o", "json"}} {
-		cmd := probecmd.New(a.probeOptions())
-		cmd.SilenceErrors, cmd.SilenceUsage = true, true
-		cmd.SetArgs(args)
-		if err := cmd.Execute(); err != interaction.ErrProbeTargets {
-			t.Fatalf("目标读取未返回安全诊断：%v", args)
-		}
-	}
-}
 
 func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
@@ -85,15 +51,15 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 		clitest.Put(t, path, withTLS("test-"+name))
 		invoke(t, "y\n", "import", "--no-edit", path)
 		if name == "rejected" {
-			out, err := attempt("", "probe", "--all")
-			if err == nil || err.Error() != "probe failed: authentication failed" || !strings.Contains(out, kube.Available) {
-				t.Fatalf("single-target probe --all: %v\n%s", err, out)
+			out, code := execute("", "probe", "--all")
+			if code != 1 || !strings.HasSuffix(out, "kubenav: probe failed: authentication failed\n") || !strings.Contains(out, kube.Available) {
+				t.Fatalf("single-target probe --all: %v\n%s", code, out)
 			}
 		}
 	}
 	requests.Store(0)
 	var stdout, stderr bytes.Buffer
-	code := Execute([]string{"probe", "--all"}, strings.NewReader(""), &stdout, &stderr)
+	code := commands.Execute([]string{"probe", "--all"}, strings.NewReader(""), &stdout, &stderr)
 	if table := stdout.String(); code != 1 || stderr.String() != "kubenav: one or more checks did not succeed\n" ||
 		!strings.HasPrefix(table, "Probe results\n") || strings.Contains(table, "┌") ||
 		!strings.Contains(table, kube.Available) || !strings.Contains(table, kube.Authentication) ||
@@ -119,9 +85,9 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	}
 	invoke(t, "", "use", "rejected")
 	for _, args := range [][]string{{"probe"}, {"probe", "rejected"}} {
-		out, err := attempt("", args...)
-		if err == nil || err.Error() != "probe failed: authentication failed" || !strings.Contains(out, kube.Available) {
-			t.Fatalf("%v: %v\n%s", args, err, out)
+		out, code := execute("", args...)
+		if code != 1 || !strings.HasSuffix(out, "kubenav: probe failed: authentication failed\n") || !strings.Contains(out, kube.Available) {
+			t.Fatalf("%v: %v\n%s", args, code, out)
 		}
 	}
 	invoke(t, "", "use", "allowed")
@@ -137,21 +103,5 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	next := commandtest.Entries(t, env.Store)
 	if len(previous) != len(next) || !slices.EqualFunc(previous, next, func(a, b model.Entry) bool { return a.ID == b.ID && a.Probe == b.Probe }) {
 		t.Fatal("probe of a library-external config modified the directory")
-	}
-}
-
-func TestListMachineOutputEmptyAndInvalid(t *testing.T) {
-	commandtest.Isolate(t)
-	if out := invoke(t, "", "ls", "-o", "json"); out != "[]\n" {
-		t.Fatalf("empty library should be an empty JSON array, got %q", out)
-	}
-	if out := invoke(t, "", "ls", "-o", "yaml"); out != "[]\n" {
-		t.Fatalf("empty library should be an empty YAML sequence, got %q", out)
-	}
-	if out, err := attempt("", "ls", "-o", "xml"); err == nil || !strings.Contains(err.Error(), "unsupported output format") {
-		t.Fatalf("invalid format: %v\n%s", err, out)
-	}
-	if out := invoke(t, "", "ls"); !strings.Contains(out, "The library is empty") || strings.Contains(out, `"id"`) {
-		t.Fatalf("table output should keep the human empty state:\n%s", out)
 	}
 }

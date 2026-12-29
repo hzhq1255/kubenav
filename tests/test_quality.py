@@ -28,6 +28,7 @@ class QualityTests(unittest.TestCase):
             command.mkdir()
             (root / "zsh").mkdir()
             (root / "zsh" / "shortcut.go").touch()
+            (root / "testdata").mkdir()
             (command / "preview.go").touch()
             (command / "preview_test.go").touch()
             for name in ("command.go", "command_test.go"):
