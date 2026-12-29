@@ -769,4 +769,12 @@ CLI 与全屏测试共用 `testdata/sshfixture`，临时软链启动测试程序
 
 `go test -count=1 -v` 在 storage、activation、backup、environment、probe、commands、tui 七包前后各 799 条通过、1 条跳过（含子用例）；仅归一化 `TestProbeMachineTargets` 名称中的随机 ID 后记录相同。`make check` 通过，规模命中仍为翻译表、存储和全屏。
 
-`COVERAGE_BASE=4ac639d make verify` 批次 `quality-3nkmow5u`（`10222de` 加 F4 代码）通过，13/13 验收、15/15 E2E，含两项迁移测试及只读接口回归。综合 93.40%、Go 91.84%、存储 87.14%、变更块 100%、E2E 74.58% 低于目标，自动基线未匹配，未做安全扫描。`results/batch-20261229T064931Z-u5dd5yp2/coverage/` 保存 F1–F4 定向、全量日志和覆盖率；归档差异与四批 Go 差异一致。
+`COVERAGE_BASE=4ac639d make verify` 批次 `quality-3nkmow5u`（`10222de` 加 F4 代码）通过，13/13 验收、15/15 E2E，含两项迁移测试及只读接口回归。综合 93.40%、Go 91.84%、存储 87.14%、变更块 100%、E2E 74.58% 低于目标，自动基线未匹配，未做安全扫描。`results/batch-20261229T064931Z-u5dd5yp2/coverage/` 保存 F1–F4 定向、全量日志和覆盖率；`changes.diff` 仅对应 `4ac639d..26b9ab1` 的 `cmd/` 和 `internal/`，不含 `testdata/clitest/style.go`。
+
+### F1–F4 整版复核
+
+`26b9ab1` 独立评审 P0–P2 均为零，P3 指出上文归档范围需要明确。已补充范围，并在 `results/batch-20261229T065503Z-sa5k35p4/coverage/` 保存含测试辅助代码的 `F1-F4.diff`。该目录的 `changes.diff` 对应 `v0.5.2..26b9ab1` 的 `cmd/` 和 `internal/`。
+
+`v0.5.2`（`d9a8c86`）至 `26b9ab1` 涉及 50 个生产包路径、207 个生产文件路径，增删 31,434 行。翻译表 632 行、存储 2,427 行、全屏 2,760 行，既有职责复审结论不变。四批未改变命令行为、写入顺序、持久化格式或机器协议。
+
+干净提交 `26b9ab1` 的 `COVERAGE_BASE=v0.5.2 make verify`（`quality-cn_9eot3`）通过。Go 471 项通过，跳过 `TestStorageCrashWorker` 辅助入口；13/13 验收、15/15 E2E。整版变更块 93.59%，其余覆盖率同上批。安全扫描和远端 CI 未核实，发布仍按实际候选另行验收。
