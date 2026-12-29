@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"bytes"
@@ -7,12 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestTargetMatchingHelp(t *testing.T) {
-	env, _, _ := importListFixtures(t)
+	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	t.Setenv("NO_COLOR", "1")
 	if err := os.Remove(env.SettingsPath); err != nil {
 		t.Fatal(err)
@@ -53,19 +54,19 @@ func TestTargetMatchingHelp(t *testing.T) {
 		}
 	}
 	other := filepath.Join(env.Home, "other.yaml")
-	clitest.Put(t, other, namedConfig("other", "https://other.invalid", ""))
+	clitest.Put(t, other, commandtest.NamedConfig("other", "https://other.invalid", ""))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "Alpha", other)
 	for _, query := range []string{"prod", "Alpha", "beta"} {
 		for _, args := range [][]string{{"run", query, "--", "/bin/echo", "started"}, {"path", query},
 			{"show", query, "-o", "json"}, {"show", query, "-o", "yaml"}} {
 			var out, diag bytes.Buffer
-			if code := Execute(args, strings.NewReader("1\n"), &out, &diag); code != 1 || out.Len() != 0 || diag.Len() == 0 {
+			if code := commands.Execute(args, strings.NewReader("1\n"), &out, &diag); code != 1 || out.Len() != 0 || diag.Len() == 0 {
 				t.Errorf("%v: code=%d stdout=%q stderr=%q", args, code, out.String(), diag.String())
 			}
 		}
 	}
 	var out, diag bytes.Buffer
-	if code := Execute([]string{"use", "Alpha"}, strings.NewReader("q\n"), &out, &diag); code != 2 || out.Len() != 0 {
+	if code := commands.Execute([]string{"use", "Alpha"}, strings.NewReader("q\n"), &out, &diag); code != 2 || out.Len() != 0 {
 		t.Fatalf("use Alpha: code=%d stderr=%q", code, diag.String())
 	}
 	if got := invoke(t, "", "run", id, "--", "/bin/echo", "started"); got != "started\n" {
@@ -81,7 +82,7 @@ func invokePath(t *testing.T, name string) string {
 func TestFirstAdoptionGuide(t *testing.T) {
 	env := commandtest.Isolate(t)
 	config := filepath.Join(env.Home, ".kube", "config")
-	source := namedConfig("dev", "https://dev.invalid", "team")
+	source := commandtest.NamedConfig("dev", "https://dev.invalid", "team")
 	clitest.Put(t, config, source)
 	private := t.TempDir()
 	backup, original := filepath.Join(private, "backup"), filepath.Join(private, "original")
@@ -103,7 +104,7 @@ func TestFirstAdoptionGuide(t *testing.T) {
 	invoke(t, "y\n", "import", "--context", "dev", "--name", "my-dev", "--no-edit", config)
 	managed := invokePath(t, "my-dev")
 	check(config)
-	if _, err := attempt("", "use", "my-dev"); err == nil {
+	if _, code := execute("", "use", "my-dev"); code != 1 {
 		t.Fatal("use overwrote a regular file")
 	}
 	check(config)

@@ -77,7 +77,7 @@
 | --- | --- |
 | 新增目录字段 | 同时更新 schema、`entryColumns`、扫描、写入和严格 schema 校验；旧库要能打开，必要时先定义迁移 |
 | 调整写入顺序 | 说明中断后如何判定回滚或完成，以及重试会看到什么；补 `store_test.go` 的故障注入用例 |
-| 修改接管 | 保持“先校验结构、后比较磁盘摘要、只更新目录”的顺序；同步 `environment`、`activation` 和 `adopt_test.go` |
+| 修改接管 | 保持“先校验结构、后比较磁盘摘要、只更新目录”的顺序；同步 `environment`、`activation` 和 `internal/commands/switch_notice_test.go` |
 | 新增文件类型 | 明确权限、大小上限和摘要规则；不要放进 `configs/` 之外的可执行路径 |
 | 修改锁或恢复 | 用旧版遗留的中断状态验证两个方向；同版本自测不能替代旧样例 |
 | 修改恢复发布 | 保持空目标复核、偏好文件保留和锁内重判；同步 `internal/backup` 的预览语义 |

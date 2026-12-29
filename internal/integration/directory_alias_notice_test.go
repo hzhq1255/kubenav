@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"bytes"
@@ -7,11 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestDirectoryAliasNotice(t *testing.T) {
-	env, _, _ := importListFixtures(t)
+	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	invoke(t, "", "use", "Alpha")
 	beta := strings.TrimSpace(invoke(t, "", "path", "Beta"))
 	globalDir := filepath.Join(env.Home, ".kube")
@@ -39,11 +41,11 @@ func TestDirectoryAliasNotice(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			invoke(t, "", "use", "Alpha")
-			data := namedConfig("beta-ctx", "https://beta.example.invalid", "")
+			data := commandtest.NamedConfig("beta-ctx", "https://beta.example.invalid", "")
 			clitest.Put(t, beta, strings.NewReplacer("{server:", "{certificate-authority: "+tc.ca+", server:", "token: t", tc.user).Replace(data))
 			t.Setenv("KUBECONFIG", filepath.Join(tc.dir, "config"))
 			var out, stderr bytes.Buffer
-			code := Execute([]string{"use", "Beta"}, strings.NewReader(""), &out, &stderr)
+			code := commands.Execute([]string{"use", "Beta"}, strings.NewReader(""), &out, &stderr)
 			if code != 0 || !strings.HasPrefix(out.String(), "Switched global default: Beta (") || strings.Contains(stderr.String(), "KUBECONFIG") != tc.warn {
 				t.Fatalf("code=%d stdout=%q stderr=%q want warning=%t", code, &out, &stderr, tc.warn)
 			}

@@ -2,10 +2,16 @@ package commands
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/base64"
+	"encoding/pem"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
@@ -14,24 +20,9 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/protocol"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
-
-func TestProbeMachineInvalidOptions(t *testing.T) {
-	commandtest.Isolate(t)
-	for _, args := range [][]string{
-		{"probe", "-o", "table"}, {"probe", "--output="}, {"probe", "-o", "xml"},
-		{"probe", "entry", "--all", "-o", "json"}, {"probe", "--output=yaml", "--timeout", "61s"},
-	} {
-		var out, diag bytes.Buffer
-		input := strings.NewReader("1\n")
-		if code := Execute(args, input, &out, &diag); code != 1 || out.Len() != 0 || diag.Len() == 0 || input.Len() != 2 {
-			t.Errorf("无效参数 %v: exit=%d stdout=%d stderr=%d", args, code, out.Len(), diag.Len())
-		}
-	}
-}
 
 type failedProbeDirectory struct{ environment.Directory }
 
@@ -49,77 +40,8 @@ func (failedProbeCatalog) Catalog() ([]environment.Item, error) {
 	return nil, errors.New("private-catalog")
 }
 
-func TestProbeMachineDiagnosticLines(t *testing.T) {
-	env, _, _ := importListFixtures(t)
-	items := commandtest.Entries(t, env.Store)
-	for _, item := range items {
-		clitest.Put(t, env.Store.Path(item.ID), "private-broken-yaml")
-	}
-	var out, diag bytes.Buffer
-	code := Execute([]string{"probe", "--all", "-o", "json"}, strings.NewReader(""), &out, &diag)
-	lines := strings.Split(strings.TrimSpace(diag.String()), "\n")
-	if code != 1 || out.Len() != 0 || len(lines) != 2 || strings.ContainsAny(diag.String(), "�\x1b") {
-		t.Fatalf("应逐目标输出两行纯文本诊断：exit=%d lines=%d", code, len(lines))
-	}
-	for _, item := range items {
-		if strings.Contains(lines[0], item.ID) == strings.Contains(lines[1], item.ID) {
-			t.Fatal("每项 ID 应仅出现在自己的诊断行")
-		}
-	}
-}
-
-func TestProbeMachineStatusCodes(t *testing.T) {
-	commandtest.Isolate(t)
-	var schema struct {
-		Defs map[string]struct {
-			Properties map[string]struct{ Enum []string }
-		} `json:"$defs"`
-	}
-	if err := json.Unmarshal([]byte(invoke(t, "", "probe", "--schema")), &schema); err != nil {
-		t.Fatal(err)
-	}
-	checkEnum := func(typ, field string, values []string) {
-		t.Helper()
-		enum := schema.Defs[typ].Properties[field].Enum
-		slices.Sort(enum)
-		slices.Sort(values)
-		if !slices.Equal(enum, values) {
-			t.Errorf("%s.%s: Schema %v 与输出 %v 不一致", typ, field, enum, values)
-		}
-	}
-	var services, identities []string
-	for status, code := range map[string]string{
-		kube.Available: "available", kube.Authentication: "authenticationFailed", kube.Forbidden: "permissionDenied",
-		kube.InvalidServiceResponse: "invalidServiceResponse", kube.UnexpectedServiceStatus: "unexpectedServiceStatus",
-		kube.Invalid: "invalidConfig", kube.TLSError: "tlsError", kube.Timeout: "timeout",
-		kube.Network: "networkUnavailable", kube.ExternalAuth: "externalAuthenticationRequired",
-	} {
-		item := protocol.ProjectProbe("", "", kube.Result{Status: status})
-		services = append(services, item.Service.Status)
-		if item.Service.Status != code || item.Success != (status == kube.Available) {
-			t.Errorf("服务状态 %q: %+v", status, item)
-		}
-	}
-	for status, code := range map[string]string{
-		"": "notChecked", kube.Verified: "verified", kube.Unverified: "unverified", kube.Authentication: "failed",
-		kube.Forbidden: "permissionDenied", kube.UnsupportedReview: "unsupported", kube.TLSError: "tlsError",
-		kube.Timeout: "timeout", kube.Network: "networkUnavailable", kube.Invalid: "invalidConfig",
-		kube.InvalidReviewResponse: "invalidReviewResponse", kube.ReviewServerError: "reviewServerError",
-		kube.UnexpectedReviewStatus: "unexpectedReviewStatus",
-	} {
-		item := protocol.ProjectProbe("", "", kube.Result{Status: kube.Available, Identity: status})
-		identities = append(identities, item.Authentication.Status)
-		if item.Authentication.Status != code || item.Success != (status != kube.Authentication) {
-			t.Errorf("认证状态 %q: %+v", status, item)
-		}
-	}
-	checkEnum("machineProbeService", "status", services)
-	checkEnum("machineProbeAuthentication", "status", identities)
-	checkEnum("machineProbeAttempt", "apiVersion", []string{"v1", "v1beta1", "v1alpha1"})
-}
-
 func TestCLIProbeTargetReadDiagnostics(t *testing.T) {
-	env, _, _ := importListFixtures(t)
+	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	a := testApp(env, locale.English)
 	a.directory = failedProbeCatalog{}
 	for _, args := range [][]string{{"Alpha"}, {"--all"}, {"--all", "-o", "json"}} {
@@ -129,5 +51,107 @@ func TestCLIProbeTargetReadDiagnostics(t *testing.T) {
 		if err := cmd.Execute(); err != interaction.ErrProbeTargets {
 			t.Fatalf("目标读取未返回安全诊断：%v", args)
 		}
+	}
+}
+
+func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	env := commandtest.Isolate(t)
+	var requests atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.URL.Path == "/version" {
+			fmt.Fprint(w, `{"gitVersion":"v1.35.0"}`)
+			return
+		}
+		switch r.Header.Get("Authorization") {
+		case "Bearer test-rejected":
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		case "Bearer test-allowed":
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(201)
+		fmt.Fprint(w, `{"kind":"SelfSubjectReview","status":{"userInfo":{"username":"test-user"}}}`)
+	}))
+	defer server.Close()
+	ca := base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
+	withTLS := func(token string) string {
+		return strings.Replace(commandtest.Config(server.URL, token), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1)
+	}
+	for _, name := range []string{"rejected", "allowed"} {
+		path := filepath.Join(env.Home, name)
+		clitest.Put(t, path, withTLS("test-"+name))
+		invoke(t, "y\n", "import", "--no-edit", path)
+		if name == "rejected" {
+			out, err := attempt("", "probe", "--all")
+			if err == nil || err.Error() != "probe failed: authentication failed" || !strings.Contains(out, kube.Available) {
+				t.Fatalf("single-target probe --all: %v\n%s", err, out)
+			}
+		}
+	}
+	requests.Store(0)
+	var stdout, stderr bytes.Buffer
+	code := Execute([]string{"probe", "--all"}, strings.NewReader(""), &stdout, &stderr)
+	if table := stdout.String(); code != 1 || stderr.String() != "kubenav: one or more checks did not succeed\n" ||
+		!strings.HasPrefix(table, "Probe results\n") || strings.Contains(table, "┌") ||
+		!strings.Contains(table, kube.Available) || !strings.Contains(table, kube.Authentication) ||
+		!strings.Contains(table, kube.UnsupportedReview) || !strings.Contains(table, "v1:404 → v1beta1:404 → v1alpha1:404") {
+		t.Fatalf("probe --all: code=%d stderr=%q\n%s", code, &stderr, table)
+	}
+	count := requests.Load()
+	if count != 6 {
+		t.Fatalf("probe did not run both checks and fall back for the unsupported review API: %d", count)
+	}
+	out := invoke(t, "", "ls", "--status", kube.Available)
+	states := make(map[string]string)
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 3 && (fields[0] == "allowed" || fields[0] == "rejected") {
+			states[fields[0]] = strings.Join(fields[2:], " ")
+		}
+	}
+	if states["allowed"] != "available" || states["rejected"] != "authentication failed" ||
+		strings.Count(out, "Kubernetes version: v1.35.0") != 2 || strings.Count(out, "API Server: "+server.URL) != 2 ||
+		strings.Contains(invoke(t, "", "ls", "--status", kube.Authentication), "rejected") || requests.Load() != count {
+		t.Fatalf("list failed to show stored results without live requests: %s", out)
+	}
+	invoke(t, "", "use", "rejected")
+	for _, args := range [][]string{{"probe"}, {"probe", "rejected"}} {
+		out, err := attempt("", args...)
+		if err == nil || err.Error() != "probe failed: authentication failed" || !strings.Contains(out, kube.Available) {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	invoke(t, "", "use", "allowed")
+	invoke(t, "", "probe")
+	if out := invoke(t, "", "probe", "allowed"); !strings.Contains(out, kube.Available) || !strings.Contains(out, kube.UnsupportedReview) {
+		t.Fatalf("unsupported review API obscured the available service:\n%s", out)
+	}
+	outside := filepath.Join(env.Home, "outside")
+	clitest.Put(t, outside, withTLS("test-outside"))
+	previous := commandtest.Entries(t, env.Store)
+	t.Setenv("KUBECONFIG", outside)
+	invoke(t, "", "probe")
+	next := commandtest.Entries(t, env.Store)
+	if len(previous) != len(next) || !slices.EqualFunc(previous, next, func(a, b model.Entry) bool { return a.ID == b.ID && a.Probe == b.Probe }) {
+		t.Fatal("probe of a library-external config modified the directory")
+	}
+}
+
+func TestListMachineOutputEmptyAndInvalid(t *testing.T) {
+	commandtest.Isolate(t)
+	if out := invoke(t, "", "ls", "-o", "json"); out != "[]\n" {
+		t.Fatalf("empty library should be an empty JSON array, got %q", out)
+	}
+	if out := invoke(t, "", "ls", "-o", "yaml"); out != "[]\n" {
+		t.Fatalf("empty library should be an empty YAML sequence, got %q", out)
+	}
+	if out, err := attempt("", "ls", "-o", "xml"); err == nil || !strings.Contains(err.Error(), "unsupported output format") {
+		t.Fatalf("invalid format: %v\n%s", err, out)
+	}
+	if out := invoke(t, "", "ls"); !strings.Contains(out, "The library is empty") || strings.Contains(out, `"id"`) {
+		t.Fatalf("table output should keep the human empty state:\n%s", out)
 	}
 }

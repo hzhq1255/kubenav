@@ -100,7 +100,7 @@ func TestShellFeedback(t *testing.T) {
 
 func TestShellLaunchLifecycle(t *testing.T) {
 	unsetShellMarker(t)
-	env, _, _ := importListFixtures(t)
+	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	t.Setenv("TMPDIR", env.Home)
 	t.Setenv("NO_COLOR", "1")
 	invoke(t, "", "use", "Alpha")
@@ -171,7 +171,7 @@ func TestShellLaunchLifecycle(t *testing.T) {
 
 func TestShellReturnBeforeCleanupFailure(t *testing.T) {
 	unsetShellMarker(t)
-	env, _, _ := importListFixtures(t)
+	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	t.Setenv("TMPDIR", env.Home)
 	t.Setenv("NO_COLOR", "")
 	a := testApp(env, locale.English)
@@ -201,7 +201,7 @@ func TestShellReturnBeforeCleanupFailure(t *testing.T) {
 
 func TestShellSwitchInPlace(t *testing.T) {
 	unsetShellMarker(t)
-	env, _, _ := importListFixtures(t)
+	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	t.Setenv("TMPDIR", env.Home)
 	parent := testApp(env, locale.English)
 	id, err := parent.exact("Alpha")

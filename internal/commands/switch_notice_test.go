@@ -11,13 +11,105 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
+func TestUseWarnsWhenAdoptingExternalChange(t *testing.T) {
+	env := commandtest.Isolate(t)
+	contents := []byte(`apiVersion: v1
+kind: Config
+current-context: ctx-a
+clusters:
+- name: c
+  cluster: {server: https://a.example.invalid}
+users:
+- name: u
+  user: {token: t}
+contexts:
+- name: ctx-a
+  context: {cluster: c, user: u, namespace: default}
+`)
+	entry := model.Entry{
+		ID: strings.Repeat("e", 32), Name: "alpha", Context: "ctx-a",
+		Digest: storage.Digest(contents),
+	}
+	if err := env.Store.InTransaction(func(tx storage.Transaction) error {
+		return tx.Apply([]storage.Change{{Entry: entry, Data: contents}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := attempt("", "use", "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(first, "Config changed") {
+		t.Fatalf("首次切换不应提示接管: %q", first)
+	}
+
+	edited := bytes.Replace(contents, []byte("namespace: default"), []byte("namespace: team-b"), 1)
+	if err := os.WriteFile(env.Store.Path(entry.ID), edited, 0600); err != nil {
+		t.Fatal(err)
+	}
+	second, err := attempt("", "use", "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(second, "Config changed; switching will use the current file.") {
+		t.Fatalf("接管切换缺少提示: %q", second)
+	}
+	if !strings.Contains(second, "Switched global default: alpha") {
+		t.Fatalf("切换未完成: %q", second)
+	}
+}
+
+func TestUseByFullIDReportsAdoption(t *testing.T) {
+	env := commandtest.Isolate(t)
+	contents := []byte(`apiVersion: v1
+kind: Config
+current-context: ctx-a
+clusters:
+- name: c
+  cluster: {server: https://a.example.invalid}
+users:
+- name: u
+  user: {token: t}
+contexts:
+- name: ctx-a
+  context: {cluster: c, user: u, namespace: default}
+`)
+	entry := model.Entry{
+		ID: strings.Repeat("f", 32), Name: "alpha", Context: "ctx-a",
+		Digest: storage.Digest(contents),
+	}
+	if err := env.Store.InTransaction(func(tx storage.Transaction) error {
+		return tx.Apply([]storage.Change{{Entry: entry, Data: contents}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	edited := bytes.Replace(contents, []byte("namespace: default"), []byte("namespace: team-b"), 1)
+	if err := os.WriteFile(env.Store.Path(entry.ID), edited, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	a := testApp(env, locale.English)
+	var output bytes.Buffer
+	a.console.Out = &output
+	a.out = &output
+	if err := a.executeCobra([]string{"use", entry.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "Config changed; switching will use the current file.") {
+		t.Fatalf("use 按完整 ID 切换时缺少外改提示: %q", output.String())
+	}
+}
+
 func TestSwitchNotice(t *testing.T) {
-	env, external, other := importListFixtures(t)
+	env, external, other := commandtest.ImportListFixtures(t, invoke)
 	clitest.AllowColor(t)
 	alpha := strings.TrimSuffix(invoke(t, "", "__kn_env", "select", "Alpha"), "\n")
 	beta := strings.TrimSuffix(invoke(t, "", "path", "Beta"), "\n")
@@ -68,7 +160,7 @@ func TestSwitchNoticeAliasReferenceBase(t *testing.T) {
 		{"no-reference", "other", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env, _, _ := importListFixtures(t)
+			env, _, _ := commandtest.ImportListFixtures(t, invoke)
 			invoke(t, "", "use", "Alpha")
 			beta := strings.TrimSuffix(invoke(t, "", "path", "Beta"), "\n")
 			globalCA := filepath.Join(env.Home, ".kube", "ca.crt")
@@ -80,7 +172,7 @@ func TestSwitchNoticeAliasReferenceBase(t *testing.T) {
 					ca = globalCA
 				}
 				// 导入后直接改写受管文件，保留未内嵌的外部引用。
-				data := namedConfig("beta-ctx", "https://beta.example.invalid", "")
+				data := commandtest.NamedConfig("beta-ctx", "https://beta.example.invalid", "")
 				clitest.Put(t, beta, strings.Replace(data, "{server:", fmt.Sprintf("{certificate-authority: %q, server:", ca), 1))
 			}
 			alias := filepath.Join(env.Home, tc.dir, "beta-alias")
@@ -98,7 +190,7 @@ func TestSwitchNoticeAliasReferenceBase(t *testing.T) {
 }
 
 func TestSwitchNoticeDoesNotAdoptOverride(t *testing.T) {
-	env, _, _ := importListFixtures(t)
+	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	a := testApp(env, locale.English)
 	before := commandtest.Entries(t, env.Store)
 	path := env.Store.Path(before[0].ID)
@@ -117,7 +209,7 @@ func TestSwitchNoticeDoesNotAdoptOverride(t *testing.T) {
 }
 
 func TestShortcutNotice(t *testing.T) {
-	env, _, _ := importListFixtures(t)
+	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	t.Setenv("KUBECONFIG", strings.TrimSpace(invoke(t, "", "path", "Alpha")))
 	for _, alias := range []string{"", "knav"} {
 		t.Setenv("KUBENAV_ALIAS", alias)
@@ -136,7 +228,7 @@ func TestShortcutNotice(t *testing.T) {
 }
 
 func TestSwitchNoticeLayout(t *testing.T) {
-	env, _, _ := importListFixtures(t)
+	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	clitest.AllowColor(t)
 	t.Setenv("KUBECONFIG", strings.TrimSuffix(invoke(t, "", "path", "Alpha"), "\n"))
 	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
@@ -181,7 +273,7 @@ func TestSwitchNoticeLayout(t *testing.T) {
 }
 
 func TestSwitchNoticeSession(t *testing.T) {
-	env, _, _ := importListFixtures(t)
+	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	t.Setenv("TMPDIR", env.Home)
 	invoke(t, "", "use", "Alpha")
 	a := testApp(env, locale.English)

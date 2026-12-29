@@ -1,48 +1,20 @@
-package commands
+package integration_test
 
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/protocol"
-	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 	"sigs.k8s.io/yaml"
 )
 
-func namedConfig(context, server, namespace string) string {
-	ns := ""
-	if namespace != "" {
-		ns = ", namespace: " + namespace
-	}
-	return fmt.Sprintf(`apiVersion: v1
-kind: Config
-current-context: %s
-clusters: [{name: c, cluster: {server: %q}}]
-users: [{name: u, user: {token: t}}]
-contexts: [{name: %s, context: {cluster: c, user: u%s}}]
-`, context, server, context, ns)
-}
-
-func importListFixtures(t *testing.T) (commandtest.Sandbox, string, string) {
-	t.Helper()
-	env := commandtest.Isolate(t)
-	alpha := filepath.Join(env.Home, "alpha.yaml")
-	beta := filepath.Join(env.Home, "beta.yaml")
-	clitest.Put(t, alpha, namedConfig("alpha-ctx", "https://alpha.example.invalid", "alpha-ns"))
-	clitest.Put(t, beta, namedConfig("beta-ctx", "https://beta.example.invalid", ""))
-	invoke(t, "y\n", "import", "--no-edit", "--name", "Alpha", "--group", "platform", "--tags", "prod,core", alpha)
-	invoke(t, "y\n", "import", "--no-edit", "--name", "Beta", "--group", "platform", "--tags", "dev", beta)
-	return env, alpha, beta
-}
-
 func TestListFilters(t *testing.T) {
-	importListFixtures(t)
+	commandtest.ImportListFixtures(t, invoke)
 	for _, tt := range []struct {
 		name string
 		args []string
@@ -73,15 +45,15 @@ func TestListFilters(t *testing.T) {
 }
 
 func TestListMachineOutput(t *testing.T) {
-	env, alphaPath, betaPath := importListFixtures(t)
+	env, alphaPath, betaPath := commandtest.ImportListFixtures(t, invoke)
 	byName := make(map[string]string)
 	for _, entry := range commandtest.Entries(t, env.Store) {
 		byName[entry.Name] = entry.ID
 	}
 
 	var stdout, stderr bytes.Buffer
-	if err := run([]string{"ls", "-o", "json"}, strings.NewReader(""), &stdout, &stderr); err != nil {
-		t.Fatal(err)
+	if code := commands.Execute([]string{"ls", "-o", "json"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
+		t.Fatalf("ls exit %d", code)
 	}
 	if stderr.Len() != 0 {
 		t.Fatalf("machine output wrote stderr: %q", stderr.String())
@@ -120,29 +92,13 @@ func TestListMachineOutput(t *testing.T) {
 	invoke(t, "", "use", "Alpha")
 	stdout.Reset()
 	stderr.Reset()
-	if err := run([]string{"ls", "-o", "json"}, strings.NewReader(""), &stdout, &stderr); err != nil {
-		t.Fatal(err)
+	if code := commands.Execute([]string{"ls", "-o", "json"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
+		t.Fatalf("ls exit %d", code)
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
 	if !got[0].GlobalDefault || got[1].GlobalDefault {
 		t.Fatalf("global default should be marked only on Alpha: %+v", got)
-	}
-}
-
-func TestListMachineOutputEmptyAndInvalid(t *testing.T) {
-	commandtest.Isolate(t)
-	if out := invoke(t, "", "ls", "-o", "json"); out != "[]\n" {
-		t.Fatalf("empty library should be an empty JSON array, got %q", out)
-	}
-	if out := invoke(t, "", "ls", "-o", "yaml"); out != "[]\n" {
-		t.Fatalf("empty library should be an empty YAML sequence, got %q", out)
-	}
-	if out, err := attempt("", "ls", "-o", "xml"); err == nil || !strings.Contains(err.Error(), "unsupported output format") {
-		t.Fatalf("invalid format: %v\n%s", err, out)
-	}
-	if out := invoke(t, "", "ls"); !strings.Contains(out, "The library is empty") || strings.Contains(out, `"id"`) {
-		t.Fatalf("table output should keep the human empty state:\n%s", out)
 	}
 }

@@ -9,19 +9,24 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands"
 )
 
+func execute(input string, args ...string) (string, int) {
+	var output bytes.Buffer
+	code := commands.Execute(args, strings.NewReader(input), &output, &output)
+	return output.String(), code
+}
+
 func invoke(t *testing.T, input string, args ...string) string {
 	t.Helper()
-	var output bytes.Buffer
-	if code := commands.Execute(args, strings.NewReader(input), &output, &output); code != 0 {
-		t.Fatalf("%v: exit %d\n%s", args, code, output.String())
+	output, code := execute(input, args...)
+	if code != 0 {
+		t.Fatalf("%v: exit %d\n%s", args, code, output)
 	}
-	return output.String()
+	return output
 }
 
 func requireFailure(t *testing.T, input string, args ...string) {
 	t.Helper()
-	var output bytes.Buffer
-	if code := commands.Execute(args, strings.NewReader(input), &output, &output); code != 1 {
-		t.Fatalf("%v: expected exit 1, got %d\n%s", args, code, output.String())
+	if output, code := execute(input, args...); code != 1 {
+		t.Fatalf("%v: expected exit 1, got %d\n%s", args, code, output)
 	}
 }

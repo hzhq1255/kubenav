@@ -83,9 +83,17 @@ func TestProbeCancellationBeforeSaveKeepsResponse(t *testing.T) {
 	for _, format := range []protocol.Format{cli.Table, protocol.JSON} {
 		ctx, cancel := context.WithCancel(t.Context())
 		var out bytes.Buffer
-		a := probecmd.Options{Observation: lateCancelProbe{cancel: cancel, err: context.Canceled}, Out: &out, Lang: locale.English}
+		calls := 0
+		stop := func() {
+			calls++
+			cancel()
+		}
+		a := probecmd.Options{Observation: lateCancelProbe{cancel: stop, err: context.Canceled}, Out: &out, Lang: locale.English}
 		err := runProbeBatch(ctx, a, []model.Entry{{Name: "first"}, {Name: "second"}}, format)
 		cancel()
+		if calls != 1 {
+			t.Fatalf("取消后应停止探测，实际调用 %d 次", calls)
+		}
 		if err == nil || !strings.Contains(out.String(), "first") || strings.Contains(out.String(), "second") ||
 			!strings.Contains(out.String(), "available") || !strings.Contains(out.String()+err.Error(), "save probe history") {
 			t.Fatalf("保存前取消应保留实时结果并停止下一项：%s %v", out.String(), err)
@@ -137,8 +145,16 @@ func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var out bytes.Buffer
-			a := probecmd.Options{Observation: lateCancelProbe{cancel: cancel, err: test.writeErr}, Out: &out, Lang: locale.English}
+			calls := 0
+			stop := func() {
+				calls++
+				cancel()
+			}
+			a := probecmd.Options{Observation: lateCancelProbe{cancel: stop, err: test.writeErr}, Out: &out, Lang: locale.English}
 			err := runProbeBatch(ctx, a, test.targets, cli.Table)
+			if calls != 1 {
+				t.Fatalf("迟到取消后应停止探测，实际调用 %d 次", calls)
+			}
 			got := out.String()
 			if (err != nil) != (test.writeErr != nil) || errors.Is(err, context.Canceled) ||
 				!strings.Contains(got, "first") || !strings.Contains(got, test.want) || strings.Contains(got, "second") {
