@@ -11,7 +11,7 @@
 | Go 单元测试 | 输入校验、匹配、排序和状态转换 | 规则所属包的 `*_test.go` |
 | Go 集成测试 | 共享用例、真实 SQLite 和文件事务、锁、回环 API | 用例或存储包的 `*_test.go` |
 | CLI/TUI 测试 | 参数与退出码、标准流、选择、取消、布局和本地化 | `internal/commands`、`internal/cli`、`internal/tui` 各包测试 |
-| CLI 集成测试 | 经 `commands.Execute` 串联真实命令，核对输出、退出码和临时库状态 | `internal/integration`，只含测试文件 |
+| 跨模块集成测试 | 经 `commands.Execute` 串联命令，核对输出、退出码和临时库状态；也通过 `wiring.Bind` 直接验证共享交互与用例之间的导入结果、SSH 取消和清理 | `internal/integration`，只含测试文件 |
 | 端到端测试 | 真实二进制、子进程、PTY、zsh 和跨入口工作流 | `tests/e2e-cases.jsonl`、`tests/e2e_scenarios.py`、`tests/shell.zsh` |
 | 兼容性测试 | 已发布版本的数据、协议、迁移和回退方向 | 固定历史样本或旧二进制，遵循[兼容契约](architecture.md#兼容契约) |
 | 产物冒烟 | 四份归档可解包、可执行位及目标平台正确；Linux amd64 包能导入、列出和切换 | [CI](../.github/workflows/ci.yml)和[发布流程](release.md#发布流程) |
