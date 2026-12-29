@@ -123,6 +123,8 @@ def session_failures(s):
     import_file(s, fixture(s.root / "prod.yaml", "prod"))
     s.cli("use", "prod")
     original = s.default.readlink()
+    s.cli("use", "prod")
+    s.check(s.default.readlink() == original, "重复切换到当前默认项保留链接目标")
     dev = entry_id(s, "dev")
     before = s.config_files()
     for args in (("import", "--legacy", source), ("import", "--context", "dev", "--all-contexts", source),

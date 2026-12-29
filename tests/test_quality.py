@@ -108,6 +108,10 @@ class QualityTests(unittest.TestCase):
         for pkg, dep, status in [
             ("importing", boundaries.MODULE + "/tests/integration", 1),
             ("tui", boundaries.MODULE + "/testdata/sshfixture", 1),
+            ("importing", boundaries.MODULE + "/tests", 1),
+            ("importing", boundaries.MODULE + "/testdata", 1),
+            ("importing", prefix + "importing/testdata/fixture", 1),
+            ("importing", boundaries.MODULE + "/testdatax", 0),
             ("environment", prefix + "storage", 0),
             ("common/localfs", prefix + "storage", 1),
             ("settings", prefix + "storage", 0),
