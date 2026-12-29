@@ -1,6 +1,6 @@
 # `internal/importing`
 
-> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
+> 核对基准：2026-12-29 / 0.6.0 H2 导入与刷新测试
 
 导入来源读取、单 context 转换、预览规划、按稳定 ID 刷新和提交。`import` 与 TUI 来源刷新共用这一套流程；SSH 读取也在这里实现。
 
@@ -67,7 +67,7 @@
 
 ## 验证
 
-- `decision_test.go` 覆盖来源优先级和歧义，`import_test.go` 与 `refresh_test.go` 核对去重、混合批次顺序、陈旧计划和事务失败。
+- `decision_test.go` 和 `import_test.go` 覆盖来源优先级、歧义和外改后的去重。`plan_test.go` 核对陈旧预览、事务失败时的写入状态与结果 ID。刷新预览、默认入口和提交分别见 `refresh_preview_test.go`、`refresh_default_test.go` 和 `refresh_test.go`。
 
 - `go test ./internal/importing -count=1`
 - 覆盖：本地/旧文件/SSH 来源、重复摘要、同批重复、来源变化未刷新、刷新保留 ID 和管理信息并清空探测、预览后目录变化、无效 context、相对引用、SSH 超时与取消
