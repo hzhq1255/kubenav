@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"bytes"
@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 
@@ -36,7 +37,7 @@ func checkMachineProbe(t *testing.T, env commandtest.Sandbox, target string, exi
 			}
 			in := strings.NewReader("1\n")
 			var out, diag bytes.Buffer
-			code := Execute(args, in, &out, &diag)
+			code := commands.Execute(args, in, &out, &diag)
 			if strings.Contains(out.String(), "probe-private-") || strings.Contains(diag.String(), "probe-private-") {
 				t.Fatal("探测输出泄露了合成凭据或响应内容")
 			}

@@ -17,7 +17,7 @@ func TestTargetMatchingHelp(t *testing.T) {
 	if err := os.Remove(env.SettingsPath); err != nil {
 		t.Fatal(err)
 	}
-	if out := invoke(t, "", "path", "--help"); !strings.Contains(withoutWhitespace(out), "uniqueexactname") {
+	if out := invoke(t, "", "path", "--help"); !strings.Contains(clitest.WithoutWhitespace(out), "uniqueexactname") {
 		t.Fatalf("path --help: %s", out)
 	}
 	if _, err := os.Stat(env.SettingsPath); !os.IsNotExist(err) {
@@ -30,10 +30,10 @@ func TestTargetMatchingHelp(t *testing.T) {
 		clitest.Put(t, env.SettingsPath, `{"language":"`+tc.lang+`"}`)
 		for _, cmd := range []string{"", "use", "run", "show", "probe"} {
 			args := strings.Fields(cmd + " --help")
-			out := withoutWhitespace(invoke(t, "", args...))
-			if (cmd == "" || cmd == "use") && !strings.Contains(out, withoutWhitespace(tc.fuzzy)) ||
-				cmd == "" && strings.Count(out, withoutWhitespace(tc.exact)) != 4 ||
-				cmd != "use" && !strings.Contains(out, withoutWhitespace(tc.exact)) ||
+			out := clitest.WithoutWhitespace(invoke(t, "", args...))
+			if (cmd == "" || cmd == "use") && !strings.Contains(out, clitest.WithoutWhitespace(tc.fuzzy)) ||
+				cmd == "" && strings.Count(out, clitest.WithoutWhitespace(tc.exact)) != 4 ||
+				cmd != "use" && !strings.Contains(out, clitest.WithoutWhitespace(tc.exact)) ||
 				(cmd == "show" || cmd == "probe") && (!strings.Contains(out, "JSON") || !strings.Contains(out, "YAML")) {
 				t.Errorf("%s %v: %s", tc.lang, args, out)
 			}

@@ -70,6 +70,8 @@
 | V08 | 通过 | `go:commands.TestSchemaOffline`、`go:protocol.TestMachineWriteFailure` |
 | V09 | 通过 | `go:interaction.TestSwitchNoticeReadOnlyDirectory`、`go:commands.TestRootHelpIncludesEveryCommandOnce` |
 
+G 阶段迁移后，V03 的 `TestSSHSelectionAndOpenFailureReleaseControl` 位于 `go:integration`。上表保留原批次 ID。当前历史回归定位见 [0.5.0 验收追踪](../2026-12-22-ssh-import/plan.md#验收追踪)。
+
 本地结果不包含 PR 安全作业。初次 CI 的模拟 SSH 夹具告警、后续修复与候选检查以 [PR #44](https://github.com/hzhq1255/kubenav/pull/44) 的审阅串和对应提交为准。
 
 - [x] 确认补丁基线已包含三项修复，按批次核对重叠文件，特别是生效配置、预览保护和本地化文案。禁止直接用旧工作区覆盖补丁。

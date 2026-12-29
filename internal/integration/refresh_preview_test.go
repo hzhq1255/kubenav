@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"bytes"
@@ -8,12 +8,13 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/internal/wiring"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
@@ -36,13 +37,13 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	a := testApp(env, locale.English)
-	copy, err := a.runtime.Open("session", activation.SwitchTarget{ID: before.ID}, "local-only")
+	a := wiring.Bind(env.Home, env.Store)
+	copy, err := a.Runtime.Open("session", activation.SwitchTarget{ID: before.ID}, "local-only")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := a.runtime.Close(copy); err != nil {
+		if err := a.Runtime.Close(copy); err != nil {
 			t.Error(err)
 		}
 	})
@@ -63,7 +64,7 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 		if answer == "y\n" {
 			wantCode = 0
 		}
-		if code := Execute(args, strings.NewReader(answer), &out, &stderr); code != wantCode || out.Len() != 0 {
+		if code := commands.Execute(args, strings.NewReader(answer), &out, &stderr); code != wantCode || out.Len() != 0 {
 			t.Fatalf("刷新退出码 %d，预期 %d，stdout 字节数 %d", code, wantCode, out.Len())
 		}
 		text := stderr.String()
@@ -76,14 +77,14 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 			"API Server after: " + server, "Namespace before: local-only", "Namespace after: default (implicit)",
 			"Global default: References this file", "Terminals that directly reference this file will use the updated configuration.",
 			"Existing shell and run copies stay unchanged.", "Refreshing clears the previous probe result.", "[y/N]"} {
-			if !strings.Contains(withoutWhitespace(text), withoutWhitespace(want)) {
+			if !strings.Contains(clitest.WithoutWhitespace(text), clitest.WithoutWhitespace(want)) {
 				t.Errorf("刷新预览缺少 %q", want)
 			}
 		}
 		after := commandtest.Entries(t, env.Store)[0]
 		data := read(managedPath)
 		if after.ID != before.ID || !after.SameMetadata(before) || after.Source != before.Source ||
-			a.environment.DefaultID() != before.ID || !bytes.Equal(copied, read(copy.Path)) {
+			a.Runtime.DefaultID() != before.ID || !bytes.Equal(copied, read(copy.Path)) {
 			t.Fatal("条目身份、管理信息、默认引用或独立会话副本发生变化")
 		}
 		if wantCode == 2 {
@@ -104,13 +105,13 @@ func TestImportFocusWithHiddenAPIPath(t *testing.T) {
 	path := filepath.Join(env.Home, "focus.yaml")
 	const origin = "https://same.invalid"
 	clitest.Put(t, path, commandtest.Config(origin+"/private", "test"))
-	a := testApp(env, locale.English)
+	a := wiring.Bind(env.Home, env.Store)
 	source := importing.ImportSource{Kind: importing.LocalFile, Locator: env.Home + "/./focus.yaml"}
-	draft, problems, err := interaction.CollectImport(t.Context(), a.importer, source, model.Metadata{}, interaction.ImportSelection{All: true})
+	draft, problems, err := interaction.CollectImport(t.Context(), a.Importer, source, model.Metadata{}, interaction.ImportSelection{All: true})
 	if err != nil || len(problems) != 0 {
 		t.Fatalf("导入来源读取失败: %v，问题数 %d", err, len(problems))
 	}
-	plan, _, err := a.importer.PlanImport(draft, false)
+	plan, _, err := a.Importer.PlanImport(draft, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,14 +134,14 @@ func TestRefreshRequiresCompletePreview(t *testing.T) {
 	clitest.Put(t, path, commandtest.Config(origin+"/sensitive-after", "test"))
 	args := []string{"import", "--refresh", "--no-edit", path}
 	var out, diag bytes.Buffer
-	if code := Execute(args, strings.NewReader("n\n"), &out, &diag); code != 2 ||
+	if code := commands.Execute(args, strings.NewReader("n\n"), &out, &diag); code != 2 ||
 		strings.Contains(diag.String(), "sensitive-") || !strings.Contains(diag.String(), "The API Server path will change.") {
 		t.Fatal("仅 API 路径变化时应提示变化而不显示原文")
 	}
 	for _, label := range []string{"API Server after", "Write the previewed changes?"} {
 		w := &failPreviewAt{label: label}
 		input := strings.NewReader("y\n")
-		code := Execute(args, input, &out, w)
+		code := commands.Execute(args, input, &out, w)
 		data, err := os.ReadFile(env.Store.Path(before.ID))
 		if !w.failed || code != 1 || input.Len() != 2 || err != nil || storage.Digest(data) != before.Digest ||
 			commandtest.Entries(t, env.Store)[0].Digest != before.Digest {

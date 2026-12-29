@@ -1,15 +1,12 @@
 package commands
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-	"unicode"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
@@ -26,7 +23,6 @@ import (
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
-	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 type layoutImport struct{ items []importing.ImportItem }
@@ -51,22 +47,6 @@ func (r layoutRestore) Restore(_, _ string, confirm func(backup.RestorePreview) 
 	return r.preview.Target, confirm(r.preview)
 }
 
-type layoutTTY struct {
-	clitest.TTY
-	width int
-}
-
-func (t *layoutTTY) TerminalWidth() int { return t.width }
-
-func withoutWhitespace(value string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) {
-			return -1
-		}
-		return r
-	}, value)
-}
-
 func TestCLIViewsAtTerminalWidths(t *testing.T) {
 	clitest.AllowColor(t)
 	id := strings.Repeat("abcdef", 15)
@@ -84,13 +64,13 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				for _, test := range []struct {
 					name  string
-					draw  func(*layoutTTY)
+					draw  func(*clitest.Screen)
 					wants []string
 				}{
-					{"show", func(out *layoutTTY) {
+					{"show", func(out *clitest.Screen) {
 						view.New(out, lang).Detail(entry.Name, interaction.EntryDetails(lang, entry, id, path)...)
 					}, []string{entry.Name, id, path, server, lang.Text("Config problem"), lang.Text("exec authentication program"), lang.Text("available"), "v1.35.0"}},
-					{"current", func(out *layoutTTY) {
+					{"current", func(out *clitest.Screen) {
 						title, fields := interaction.CurrentDetailFields(lang, activation.Current{
 							Details:       kube.Details{Context: "研发", Cluster: "edge", Server: server, Namespace: "default", NamespaceImplicit: true},
 							Sources:       []string{path, "/fallback"},
@@ -100,15 +80,15 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						}, id, true)
 						view.New(out, lang).Detail(title, fields...)
 					}, []string{id, path, "/fallback", "KUBECONFIG", lang.Text("Managed entry"), lang.Text("default (implicit)"), lang.Text("Cluster from"), lang.Text("Last probe"), lang.Text("available"), "v1.35.0"}},
-					{"kn", func(out *layoutTTY) {
+					{"kn", func(out *clitest.Screen) {
 						if err := (zsh.Options{Out: out, Lang: lang}).Shortcut([]string{"help"}); err != nil {
 							t.Fatal(err)
 						}
 					}, []string{lang.Text("Zsh shortcut only"), "--env", "--unset", "KUBECONFIG"}},
-					{"help", func(out *layoutTTY) { writeRootHelp(out, lang, (app{}).cobraRoot()) },
+					{"help", func(out *clitest.Screen) { writeRootHelp(out, lang, (app{}).cobraRoot()) },
 						[]string{lang.Text("Common examples"), lang.Text("Switch and inspect"), lang.Text("Manage and verify entries"),
 							lang.Text("Library and terminal"), "kubenav import [FILE]", "--no-edit", "--get-context", "$XDG_CONFIG_HOME/kswitch/config.json"}},
-					{"import", func(out *layoutTTY) {
+					{"import", func(out *clitest.Screen) {
 						items := []importing.ImportItem{{Metadata: entry.Metadata(), Context: entry.Context, Server: server,
 							Action: importing.ImportRefresh, Reason: importing.ImportKeepMetadata, ExistingID: id, Dependencies: entry.Dependencies,
 							Refresh: importing.RefreshDiff{Source: entry.Source, ClearsHistory: true,
@@ -127,7 +107,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						}
 					}, []string{path, id, server, lang.Text("refresh"), lang.Text("Invalid"), lang.Text("Refreshing clears the previous probe result."),
 						lang.Text("default (implicit)"), lang.Text("Namespace before") + lang.Text(":") + "—", "broken"}},
-					{"restore", func(out *layoutTTY) {
+					{"restore", func(out *clitest.Screen) {
 						cmd := restore.New(restore.Options{
 							Restorer: layoutRestore{backup.RestorePreview{Target: path, Count: 2, Dependencies: map[string]int{"exec authentication program": 2}}},
 							Lang:     lang, ErrOut: out, Out: io.Discard, Confirm: func(string) error { return nil },
@@ -137,7 +117,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 							t.Error(err)
 						}
 					}, []string{path, lang.Text("Target library"), lang.Text("Entries"), lang.Text("exec authentication program"), "KUBECONFIG"}},
-					{"rm", func(out *layoutTTY) {
+					{"rm", func(out *clitest.Screen) {
 						preview := activation.RemovalPreview{Entry: entry.Entry, Server: server, Path: path,
 							References: []activation.Reference{{Path: "/alias"}, {Path: "/unreadable", Err: errors.New("unreadable")}}}
 						cmd := rm.New(rm.Options{
@@ -151,7 +131,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 					}, []string{id, path, lang.Text("Delete entry"), lang.Text("Could not check KUBECONFIG path"), "/unreadable", "/alias"}},
 				} {
 					t.Run(test.name, func(t *testing.T) {
-						out := &layoutTTY{width: width}
+						out := &clitest.Screen{Width: width}
 						test.draw(out)
 						styled := out.String()
 						plain := clitest.Plain(styled)
@@ -164,7 +144,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 							}
 						}
 						for _, want := range test.wants {
-							if !strings.Contains(withoutWhitespace(plain), withoutWhitespace(want)) {
+							if !strings.Contains(clitest.WithoutWhitespace(plain), clitest.WithoutWhitespace(want)) {
 								t.Errorf("缺少 %q：\n%s", want, plain)
 							}
 						}
@@ -182,46 +162,5 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestCLIEmptyListAndFlowRouting(t *testing.T) {
-	env := commandtest.Isolate(t)
-	clitest.AllowColor(t)
-	const pathName = "source.yaml"
-	var out, stderr bytes.Buffer
-	if code := Execute([]string{"ls"}, strings.NewReader(""), &out, &stderr); code != 0 ||
-		!strings.Contains(out.String(), "library is empty") || !strings.Contains(out.String(), "kubenav import") || stderr.Len() != 0 {
-		t.Fatalf("空库：code=%d out=%q stderr=%q", code, &out, &stderr)
-	}
-	path := filepath.Join(env.Home, pathName)
-	clitest.Put(t, path, commandtest.Config("https://example.invalid", "fixture-secret"))
-	entry := func() model.Entry { return commandtest.Entries(t, env.Store)[0] }
-	confirmOut := &layoutTTY{width: 60}
-	out.Reset()
-	if code := Execute([]string{"import", "--no-edit", path}, strings.NewReader(""), &out, confirmOut); code != 2 ||
-		out.Len() != 0 || !strings.Contains(confirmOut.String(), "\x1b[1m") ||
-		!strings.Contains(confirmOut.String(), "[y/N]") || !strings.Contains(confirmOut.String(), "cancelled") ||
-		strings.Contains(confirmOut.String(), "fixture-secret") || len(commandtest.Entries(t, env.Store)) != 0 {
-		t.Fatalf("确认须分流，EOF 取消且无写入：%d %q %q", code, &out, confirmOut)
-	}
-	invoke(t, "y", "import", "--no-edit", path)
-	if got := invoke(t, "", "ls", "missing"); !strings.Contains(got, "No matching contexts") ||
-		strings.Contains(got, "library is empty") || strings.Contains(got, "AVAILABILITY") {
-		t.Fatalf("零匹配不是空库，也不应留表头：%q", got)
-	}
-	t.Setenv("TERM", "dumb")
-	flat := &layoutTTY{width: 60}
-	if code := Execute([]string{"ls"}, strings.NewReader(""), flat, &stderr); code != 0 ||
-		strings.ContainsAny(flat.String(), "\x1b─…") || !strings.Contains(flat.String(), "-----") {
-		t.Fatalf("TERM=dumb 无终端控制，仅使用 ASCII 装饰：%d %q", code, flat)
-	}
-	t.Setenv("TERM", "xterm-256color")
-	out.Reset()
-	stderr.Reset()
-	if code := Execute([]string{"edit", entry().ID}, strings.NewReader("\n\n\n\ny\n"), &out, &stderr); code != 0 ||
-		!strings.Contains(out.String(), "No changes to management info.") || strings.Contains(out.String(), "saved") ||
-		!strings.Contains(stderr.String(), "Edit preview") || strings.Contains(stderr.String(), "\x1b") || entry().Name != "source" {
-		t.Fatalf("无改动的编辑反馈：%d %q %q", code, &out, &stderr)
 	}
 }

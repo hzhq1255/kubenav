@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"fmt"

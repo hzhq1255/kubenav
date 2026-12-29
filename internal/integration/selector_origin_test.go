@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"bytes"
@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
@@ -42,7 +43,7 @@ func TestProbePickerOriginInNumberedStderr(t *testing.T) {
 			if width != 0 {
 				t.Setenv("NO_COLOR", "")
 			}
-			if status := Execute([]string{"probe", probePickerName}, strings.NewReader("q\n"), &stdout, output); status != 2 {
+			if status := commands.Execute([]string{"probe", probePickerName}, strings.NewReader("q\n"), &stdout, output); status != 2 {
 				t.Fatalf("两个同名条目应进入编号选择器并可取消，退出码：%d", status)
 			}
 			if stdout.Len() != 0 || strings.ContainsRune(stderr.String(), '\x1b') {

@@ -1,10 +1,11 @@
-package commands
+package integration_test
 
 import (
 	"bytes"
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
@@ -50,7 +51,7 @@ scope: environment
 `,
 	} {
 		var out, diag bytes.Buffer
-		code := Execute([]string{"current", "-o", format}, strings.NewReader(""), &out, &diag)
+		code := commands.Execute([]string{"current", "-o", format}, strings.NewReader(""), &out, &diag)
 		if code != 0 || diag.Len() != 0 || out.String() != want {
 			t.Errorf("%s: code=%d stderr=%q stdout=%q want=%q", format, code, diag.String(), out.String(), want)
 		}

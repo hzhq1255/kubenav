@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"bytes"
@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
@@ -20,10 +21,10 @@ func TestCLIImportPathNonTTY(t *testing.T) {
 		t.Setenv("TERM", term)
 		var out, stderr bytes.Buffer
 		args := []string{"import", "--no-edit", "--all-contexts"}
-		if code := Execute(args, strings.NewReader("1\n团队 dir/本\t\n"), &out, &stderr); code != 1 {
+		if code := commands.Execute(args, strings.NewReader("1\n团队 dir/本\t\n"), &out, &stderr); code != 1 {
 			t.Fatalf("typed Tab triggered completion: code=%d stderr=%s", code, &stderr)
 		}
-		if code := Execute(args, strings.NewReader("1\n团队 dir/本地 文件.yaml\nn\n"), &out, &stderr); code != 2 {
+		if code := commands.Execute(args, strings.NewReader("1\n团队 dir/本地 文件.yaml\nn\n"), &out, &stderr); code != 2 {
 			t.Fatalf("cancel: code=%d stderr=%s", code, &stderr)
 		}
 		if _, err := os.Stat(env.Root); !errors.Is(err, os.ErrNotExist) {
@@ -35,7 +36,7 @@ func TestCLIImportPathNonTTY(t *testing.T) {
 	}
 	var out, stderr bytes.Buffer
 	args := []string{"import", "--no-edit", "--all-contexts"}
-	if code := Execute(args, strings.NewReader("1\n团队 dir/本地 文件.yaml\ny\n"), &out, &stderr); code != 0 || len(commandtest.Entries(t, env.Store)) != 1 {
+	if code := commands.Execute(args, strings.NewReader("1\n团队 dir/本地 文件.yaml\ny\n"), &out, &stderr); code != 0 || len(commandtest.Entries(t, env.Store)) != 1 {
 		t.Fatalf("line input did not import: code=%d stderr=%s", code, &stderr)
 	}
 }

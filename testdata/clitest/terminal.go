@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"strings"
 	"testing"
+	"unicode"
 )
 
 type Output struct {
@@ -25,4 +27,20 @@ func AllowColor(t *testing.T) {
 	if err := os.Unsetenv("NO_COLOR"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+type Screen struct {
+	TTY
+	Width int
+}
+
+func (t *Screen) TerminalWidth() int { return t.Width }
+
+func WithoutWhitespace(value string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, value)
 }

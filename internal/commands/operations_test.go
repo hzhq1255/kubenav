@@ -382,3 +382,25 @@ func TestSSHReadRejectsOversizeOutput(t *testing.T) {
 		t.Fatalf("SSH limit did not stop import: %v\n%s", err, out)
 	}
 }
+
+func TestSSHRejectsUnsafePhysicalDirectory(t *testing.T) {
+	env := commandtest.LinkedSandbox(t)
+	commandtest.MockPathSSH(t, env)
+	clitest.Put(t, "bin/ssh", `#!/bin/sh
+for arg do :; done
+case "$arg" in
+  'cd -P '*) /bin/cat response ;;
+  *) : > unexpected-read ;;
+esac
+`)
+	for _, response := range []string{"secret\n", "/secret\n/banner\n", "/secret", "/secret/../other\n", "/secret\x00\n", "/secret\xff\n"} {
+		clitest.Put(t, "response", response)
+		out, err := attempt("y\n", "import", "--no-edit", "--ssh", "mock", "--remote-path", "link/../config")
+		if err == nil || !strings.Contains(out, "SSH read failed") || strings.Contains(out+err.Error(), "secret") {
+			t.Fatal("unsafe remote response was accepted or exposed")
+		}
+	}
+	if _, err := os.Stat("unexpected-read"); !os.IsNotExist(err) || len(commandtest.Entries(t, env.Store)) != 0 {
+		t.Fatal("invalid remote directory allowed a file read or write")
+	}
+}

@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"bytes"
@@ -9,9 +9,11 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/internal/wiring"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
@@ -35,7 +37,7 @@ func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "--name", name, input)
 	id := commandtest.Entries(t, env.Store)[0].ID
 	invoke(t, "", "use", id)
-	owner := testApp(env, locale.English).runtime
+	owner := wiring.Bind(env.Home, env.Store).Runtime
 	session, err := owner.Open("session", activation.SwitchTarget{ID: id}, namespace)
 	if err != nil {
 		t.Fatal(err)
@@ -55,9 +57,9 @@ func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%d", code, width), func(t *testing.T) {
 				run := func(args ...string) string {
 					t.Helper()
-					out := &layoutTTY{width: width}
+					out := &clitest.Screen{Width: width}
 					var diag bytes.Buffer
-					if status := Execute(append([]string{"current"}, args...), strings.NewReader(""), out, &diag); status != 0 || diag.Len() != 0 {
+					if status := commands.Execute(append([]string{"current"}, args...), strings.NewReader(""), out, &diag); status != 0 || diag.Len() != 0 {
 						t.Fatalf("current %v：exit=%d, stderr=%q", args, status, diag.String())
 					}
 					return out.String()
@@ -88,7 +90,7 @@ func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
 						}
 					}
 				}
-				if got := strings.Count(withoutWhitespace(plain), session.Path); got != wantCount {
+				if got := strings.Count(clitest.WithoutWhitespace(plain), session.Path); got != wantCount {
 					t.Errorf("%d 列下完整配置路径出现 %d 次，预期 %d 次：\n%s", width, got, wantCount, plain)
 				}
 			})
@@ -117,19 +119,19 @@ contexts:
 	clitest.Put(t, refPath, strings.ReplaceAll(refs, "current-context: shared\n", ""))
 	t.Setenv("KUBECONFIG", contextPath+string(os.PathListSeparator)+refPath)
 
-	out := &layoutTTY{width: 60}
+	out := &clitest.Screen{Width: 60}
 	var diag bytes.Buffer
-	if status := Execute([]string{"current"}, strings.NewReader(""), out, &diag); status != 0 || diag.Len() != 0 {
+	if status := commands.Execute([]string{"current"}, strings.NewReader(""), out, &diag); status != 0 || diag.Len() != 0 {
 		t.Fatalf("current：exit=%d, stderr=%q", status, diag.String())
 	}
-	displayed := withoutWhitespace(out.String())
+	displayed := clitest.WithoutWhitespace(out.String())
 	for _, path := range []string{contextPath, refPath} {
 		if strings.Count(displayed, path) != 1 {
 			t.Errorf("应恰好一次显示完整配置路径 %q：\n%s", path, out.String())
 		}
 	}
 	for _, want := range []string{"Effective context from: Config source 1", "Cluster from: Config source 2", "User from: Config source 2"} {
-		if !strings.Contains(displayed, withoutWhitespace(want)) {
+		if !strings.Contains(displayed, clitest.WithoutWhitespace(want)) {
 			t.Errorf("缺少来源关系 %q：\n%s", want, out.String())
 		}
 	}
@@ -165,9 +167,9 @@ func TestCurrentNarrowSourceFoldPreservesSpaces(t *testing.T) {
 
 			run := func() string {
 				t.Helper()
-				out := &layoutTTY{width: width}
+				out := &clitest.Screen{Width: width}
 				var diag bytes.Buffer
-				if status := Execute([]string{"current"}, strings.NewReader(""), out, &diag); status != 0 || diag.Len() != 0 {
+				if status := commands.Execute([]string{"current"}, strings.NewReader(""), out, &diag); status != 0 || diag.Len() != 0 {
 					t.Fatalf("current：exit=%d, stderr=%q", status, diag.String())
 				}
 				return out.String()

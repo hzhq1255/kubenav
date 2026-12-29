@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"bytes"
@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
@@ -34,7 +35,7 @@ func TestShortcutEnvironmentProtocol(t *testing.T) {
 		{nil, "", 1, ""},
 	} {
 		var out, diag bytes.Buffer
-		code := Execute(append([]string{"__kn_env"}, tc.args...), strings.NewReader(tc.input), &out, &diag)
+		code := commands.Execute(append([]string{"__kn_env"}, tc.args...), strings.NewReader(tc.input), &out, &diag)
 		if code != tc.code || out.String() != tc.want || (tc.input != "" || code != 0) && diag.Len() == 0 {
 			t.Errorf("%v: code=%d stdout=%q stderr=%q", tc.args, code, out.String(), diag.String())
 		}
@@ -56,7 +57,7 @@ func TestV011MachineOutputBytes(t *testing.T) {
 		t.Helper()
 		var stdout clitest.TTY
 		var stderr bytes.Buffer
-		code := Execute(args, strings.NewReader(input), &stdout, &stderr)
+		code := commands.Execute(args, strings.NewReader(input), &stdout, &stderr)
 		if code != wantCode || stdout.String() != want || code == 0 && stderr.Len() != 0 ||
 			code != 0 && !strings.Contains(stderr.String(), "kubenav:") {
 			t.Fatalf("%v: code=%d want %d, stdout=%q want %q, stderr=%q", args, code, wantCode, stdout.String(), want, stderr.String())

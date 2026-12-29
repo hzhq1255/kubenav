@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"os"
@@ -12,43 +12,17 @@ import (
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/internal/wiring"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
-func linkedSandbox(t *testing.T) commandtest.Sandbox {
-	t.Helper()
-	env := commandtest.Isolate(t)
-	t.Chdir(env.Home)
-	if err := os.MkdirAll("other/sub", 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("other/sub", "link"); err != nil {
-		t.Fatal(err)
-	}
-	return env
-}
-
-func mockPathSSH(t *testing.T, env commandtest.Sandbox) {
-	t.Helper()
-	t.Setenv("MOCK_SSH_HOME", ".")
-	clitest.Put(t, "bin/ssh", `#!/bin/sh
-cd -P "$MOCK_SSH_HOME" || exit 1
-for arg do :; done
-PATH=/usr/bin:/bin exec /bin/sh -c "$arg"
-`)
-	if err := os.Chmod("bin/ssh", 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", env.Home+"/bin")
-}
-
 func TestImportSymlinkParent(t *testing.T) {
 	for _, kind := range []string{"local", "ssh"} {
 		t.Run(kind, func(t *testing.T) {
-			env := linkedSandbox(t)
+			env := commandtest.LinkedSandbox(t)
 			if kind == "ssh" {
-				mockPathSSH(t, env)
+				commandtest.MockPathSSH(t, env)
 			}
 			load := func(path string) {
 				t.Helper()
@@ -112,7 +86,7 @@ func TestImportSymlinkParent(t *testing.T) {
 						t.Fatal("embedded credentials came from the wrong directory")
 					}
 				}
-				plan, problems, err := newApp(env.Home, env.Store).importer.PlanRefresh(t.Context(), entry.ID)
+				plan, problems, err := wiring.Bind(env.Home, env.Store).Importer.PlanRefresh(t.Context(), entry.ID)
 				if err != nil || len(problems) != 0 || plan.Items()[0].Server != want {
 					t.Fatalf("refresh by stored locator: %v, %v", problems, err)
 				}
@@ -132,7 +106,7 @@ func rotateSourceLink(t *testing.T) {
 }
 
 func TestImportRotatedLinkPrefersStoredLocator(t *testing.T) {
-	env := linkedSandbox(t)
+	env := commandtest.LinkedSandbox(t)
 	clitest.Put(t, "config", commandtest.Config("https://a.invalid", "a"))
 	clitest.Put(t, "other/config", commandtest.Config("https://b.invalid", "b"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "A", "--group", "keep", "config")
@@ -177,13 +151,13 @@ func TestImportRotatedLinkPrefersStoredLocator(t *testing.T) {
 }
 
 func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
-	env := linkedSandbox(t)
+	env := commandtest.LinkedSandbox(t)
 	clitest.Put(t, "config", commandtest.Config("https://a.invalid", "a"))
 	clitest.Put(t, "other/config", commandtest.Config("https://b.invalid", "b"))
 	invoke(t, "y\n", "import", "--no-edit", "config")
 	invoke(t, "y\n", "import", "--no-edit", "link/../config")
 	clitest.Put(t, "other/config", commandtest.Config("https://changed.invalid", "changed"))
-	importer := newApp(env.Home, env.Store).importer
+	importer := wiring.Bind(env.Home, env.Store).Importer
 	sources, err := importer.ImportSources(importing.ImportSource{Kind: importing.LocalFile, Locator: "link/../config"})
 	if err != nil {
 		t.Fatal(err)
@@ -251,9 +225,9 @@ func TestImportOpenPinsSymlinkParent(t *testing.T) {
 
 func checkPinnedSource(t *testing.T, request importing.ImportSource) {
 	t.Helper()
-	env := linkedSandbox(t)
+	env := commandtest.LinkedSandbox(t)
 	if request.Kind == importing.SSHHost {
-		mockPathSSH(t, env)
+		commandtest.MockPathSSH(t, env)
 		if err := os.Symlink("link", "-set's link"); err != nil {
 			t.Fatal(err)
 		}
@@ -277,7 +251,7 @@ func checkPinnedSource(t *testing.T, request importing.ImportSource) {
 		}
 		t.Chdir("remote")
 	}
-	importer := newApp(env.Home, env.Store).importer
+	importer := wiring.Bind(env.Home, env.Store).Importer
 	sources, err := importer.ImportSources(request)
 	if err != nil {
 		t.Fatal(err)
@@ -318,8 +292,8 @@ func checkPinnedSource(t *testing.T, request importing.ImportSource) {
 }
 
 func TestSSHStoredPathLiteralAndCleanAlias(t *testing.T) {
-	env := linkedSandbox(t)
-	mockPathSSH(t, env)
+	env := commandtest.LinkedSandbox(t)
+	commandtest.MockPathSSH(t, env)
 	clitest.Put(t, "remote/~/marker", "")
 	clitest.Put(t, "remote/config", commandtest.Config("https://literal.invalid", "literal"))
 	clitest.Put(t, "config", commandtest.Config("https://wrong.invalid", "wrong"))
@@ -331,7 +305,7 @@ func TestSSHStoredPathLiteralAndCleanAlias(t *testing.T) {
 	}
 	load("~/~/../config")
 	first := commandtest.Entries(t, env.Store)[0]
-	plan, problems, err := newApp(env.Home, env.Store).importer.PlanRefresh(t.Context(), first.ID)
+	plan, problems, err := wiring.Bind(env.Home, env.Store).Importer.PlanRefresh(t.Context(), first.ID)
 	if first.Source.Path != "~/../config" || err != nil || len(problems) != 0 || plan.Items()[0].Server != "https://literal.invalid" {
 		t.Error("stored path expanded a literal tilde during refresh")
 	}
@@ -353,8 +327,8 @@ func TestSSHStoredPathLiteralAndCleanAlias(t *testing.T) {
 }
 
 func TestSSHAbsoluteRootParentMatchesOldSource(t *testing.T) {
-	env := linkedSandbox(t)
-	mockPathSSH(t, env)
+	env := commandtest.LinkedSandbox(t)
+	commandtest.MockPathSSH(t, env)
 	load := func(path string) {
 		t.Helper()
 		invoke(t, "y\n", "import", "--refresh", "--no-edit", "--ssh", "mock", "--remote-path", path)
@@ -369,30 +343,8 @@ func TestSSHAbsoluteRootParentMatchesOldSource(t *testing.T) {
 	}
 }
 
-func TestSSHRejectsUnsafePhysicalDirectory(t *testing.T) {
-	env := linkedSandbox(t)
-	mockPathSSH(t, env)
-	clitest.Put(t, "bin/ssh", `#!/bin/sh
-for arg do :; done
-case "$arg" in
-  'cd -P '*) /bin/cat response ;;
-  *) : > unexpected-read ;;
-esac
-`)
-	for _, response := range []string{"secret\n", "/secret\n/banner\n", "/secret", "/secret/../other\n", "/secret\x00\n", "/secret\xff\n"} {
-		clitest.Put(t, "response", response)
-		out, err := attempt("y\n", "import", "--no-edit", "--ssh", "mock", "--remote-path", "link/../config")
-		if err == nil || !strings.Contains(out, "SSH read failed") || strings.Contains(out+err.Error(), "secret") {
-			t.Fatal("unsafe remote response was accepted or exposed")
-		}
-	}
-	if _, err := os.Stat("unexpected-read"); !os.IsNotExist(err) || len(commandtest.Entries(t, env.Store)) != 0 {
-		t.Fatal("invalid remote directory allowed a file read or write")
-	}
-}
-
 func TestImportExecEquivalentParent(t *testing.T) {
-	env := linkedSandbox(t)
+	env := commandtest.LinkedSandbox(t)
 	if err := os.Symlink("other", "alias"); err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +363,7 @@ func TestImportExecEquivalentParent(t *testing.T) {
 }
 
 func TestInaccessibleParentRejected(t *testing.T) {
-	env := linkedSandbox(t)
+	env := commandtest.LinkedSandbox(t)
 	clitest.Put(t, "config", commandtest.Config("https://decoy.invalid", "decoy"))
 	if err := os.Mkdir("blocked", 0600); err != nil {
 		t.Fatal(err)
@@ -419,33 +371,34 @@ func TestInaccessibleParentRejected(t *testing.T) {
 	if _, err := os.Stat("blocked/../"); !os.IsPermission(err) {
 		t.Skip("requires a user subject to directory search permissions")
 	}
-	_, err := attempt("y\n", "import", "--no-edit", "blocked/../config")
-	if err == nil || len(commandtest.Entries(t, env.Store)) != 0 {
+	requireFailure(t, "y\n", "import", "--no-edit", "blocked/../config")
+	if len(commandtest.Entries(t, env.Store)) != 0 {
 		t.Error("import bypassed an inaccessible directory")
 	}
-	_, err = attempt("", "backup", "blocked/../snapshot")
-	if _, statErr := os.Stat("snapshot"); err == nil || !os.IsNotExist(statErr) {
+	requireFailure(t, "", "backup", "blocked/../snapshot")
+	if _, statErr := os.Stat("snapshot"); !os.IsNotExist(statErr) {
 		t.Error("backup bypassed an inaccessible directory")
 	}
 }
 
 func TestBrokenSymlinkParent(t *testing.T) {
-	env := linkedSandbox(t)
+	env := commandtest.LinkedSandbox(t)
 	clitest.Put(t, "config", commandtest.Config("https://decoy.invalid", "decoy"))
 	if err := os.Remove("other/sub"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := attempt("y\n", "import", "--no-edit", "link/../config"); err == nil || len(commandtest.Entries(t, env.Store)) != 0 {
+	requireFailure(t, "y\n", "import", "--no-edit", "link/../config")
+	if len(commandtest.Entries(t, env.Store)) != 0 {
 		t.Error("import followed a broken path to the decoy")
 	}
-	_, err := attempt("", "backup", "link/../snapshot")
-	if _, statErr := os.Lstat("snapshot"); err == nil || !os.IsNotExist(statErr) {
+	requireFailure(t, "", "backup", "link/../snapshot")
+	if _, statErr := os.Lstat("snapshot"); !os.IsNotExist(statErr) {
 		t.Error("backup bypassed a broken link")
 	}
 }
 
 func TestBackupRestoreSymlinkParent(t *testing.T) {
-	env := linkedSandbox(t)
+	env := commandtest.LinkedSandbox(t)
 	clitest.Put(t, "config", commandtest.Config("https://saved.invalid", "saved"))
 	invoke(t, "y\n", "import", "--no-edit", "config")
 	clitest.Put(t, "snapshot", "decoy")
@@ -454,14 +407,12 @@ func TestBackupRestoreSymlinkParent(t *testing.T) {
 		if info, err := os.Stat("other/snapshot"); err != nil || info.Mode().Perm() != 0600 {
 			t.Fatalf("backup destination: %v, %v", info, err)
 		}
-		if _, err := attempt("", "backup", "link/../snapshot"); err == nil {
-			t.Fatal("overwrote existing backup")
-		}
+		requireFailure(t, "", "backup", "link/../snapshot")
 		if err := os.Symlink("missing", "other/dangling"); err != nil {
 			t.Fatal(err)
 		}
-		_, err := attempt("", "backup", "link/../dangling")
-		if _, statErr := os.Lstat("other/missing"); err == nil || !os.IsNotExist(statErr) {
+		requireFailure(t, "", "backup", "link/../dangling")
+		if _, statErr := os.Lstat("other/missing"); !os.IsNotExist(statErr) {
 			t.Fatal("backup followed a dangling final symlink")
 		}
 	})

@@ -1,4 +1,4 @@
-package commands
+package integration_test
 
 import (
 	"bufio"
@@ -15,9 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hzhq1255/kubenav/internal/commands"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/internal/wiring"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 	"github.com/hzhq1255/kubenav/testdata/sshfixture"
@@ -25,7 +27,7 @@ import (
 
 func TestSSHBatchParentTermination(t *testing.T) {
 	if os.Getenv("KN_TEST_BATCH_PARENT") == "1" {
-		os.Exit(Execute([]string{"import", "--ssh", "fixture", "--remote-path", "/config"}, os.Stdin, os.Stdout, os.Stderr))
+		os.Exit(commands.Execute([]string{"import", "--ssh", "fixture", "--remote-path", "/config"}, os.Stdin, os.Stdout, os.Stderr))
 	}
 	env := commandtest.Isolate(t)
 	ssh := filepath.Join(env.Home, "bin", "ssh")
@@ -100,7 +102,7 @@ func sshSourceFixture(t *testing.T) (commandtest.Sandbox, importing.Importer, im
 	clitest.Put(t, "config", strings.Replace(commandtest.Config("https://fixture.invalid", "unused"), `token: "unused"`, "client-certificate: client.crt, client-key: client.key", 1)+"- name: second\n  context: {cluster: cluster, user: operator}\n")
 	clitest.Put(t, "cert", "fixture-cert")
 	clitest.Put(t, "key", "fixture-key")
-	importer := newApp(env.Home, env.Store).importer.WithSSHHandoff(func(_ context.Context, connect func(int) error) error {
+	importer := wiring.Bind(env.Home, env.Store).Importer.WithSSHHandoff(func(_ context.Context, connect func(int) error) error {
 		return connect(-1)
 	})
 	return env, importer, importing.ImportSource{Kind: importing.SSHHost, Locator: "fixture", Path: "link/../config"}
@@ -253,7 +255,7 @@ func TestSSHSelectionAndOpenFailureReleaseControl(t *testing.T) {
 
 func TestSSHContextMenuInputHandoff(t *testing.T) {
 	if os.Getenv("KN_TEST_SSH_MENU") == "1" {
-		os.Exit(Execute([]string{"import", "--ssh", "fixture", "--remote-path", "/config", "--no-edit"}, os.Stdin, os.Stdout, os.Stderr))
+		os.Exit(commands.Execute([]string{"import", "--ssh", "fixture", "--remote-path", "/config", "--no-edit"}, os.Stdin, os.Stdout, os.Stderr))
 	}
 	exe, err := os.Executable()
 	if err != nil {

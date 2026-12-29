@@ -29,7 +29,7 @@ func TestSchemaOffline(t *testing.T) {
 	}
 	clitest.Put(t, env.SettingsPath, `{"language":"zh-CN"}`)
 	for name, schema := range want {
-		if !strings.Contains(withoutWhitespace(invoke(t, "", name, "--help")), "离线输出JSONSchema") ||
+		if !strings.Contains(clitest.WithoutWhitespace(invoke(t, "", name, "--help")), "离线输出JSONSchema") ||
 			invoke(t, "", name, "--schema") != schema {
 			t.Fatalf("%s: 帮助未翻译或 Schema 随语言变化", name)
 		}
@@ -59,10 +59,10 @@ func TestSchemaHelpWidths(t *testing.T) {
 			"probe":   "Print the JSON Schema offline; use alone. Results form an array; success does not prove identity.",
 		} {
 			for _, width := range []int{60, 80, 120} {
-				out := &layoutTTY{width: width}
+				out := &clitest.Screen{Width: width}
 				writeCommandHelp(out, lang, find(root, name))
 				help := out.String()
-				if strings.Contains(help, "\x1b") || !strings.Contains(withoutWhitespace(help), withoutWhitespace(lang.Text(usage))) {
+				if strings.Contains(help, "\x1b") || !strings.Contains(clitest.WithoutWhitespace(help), clitest.WithoutWhitespace(lang.Text(usage))) {
 					t.Errorf("%s %d: %q", name, width, help)
 				}
 				for _, line := range strings.Split(help, "\n") {
