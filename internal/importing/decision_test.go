@@ -22,6 +22,36 @@ func TestImportActionPlansWrite(t *testing.T) {
 	}
 }
 
+func TestImportSameBatchDigestFollowsPlannedWrites(t *testing.T) {
+	source := model.Source{Kind: "file", Locator: "/source"}
+	first := importCandidate{Source: source, Context: "shared", Digest: "new", Server: "https://test.example.invalid"}
+	second := first
+	second.Source.Locator = "/copy"
+	old := model.Entry{ID: "existing", Source: source, Context: first.Context, Digest: "old"}
+	identical := old
+	identical.Digest = first.Digest
+
+	for _, tc := range []struct {
+		name    string
+		entries []model.Entry
+		refresh bool
+		first   ImportAction
+		second  importDecision
+	}{
+		{"add", nil, false, ImportAdd, importDecision{Action: ImportSkip, Reason: ImportSameBatch}},
+		{"refresh", []model.Entry{old}, true, ImportRefresh, importDecision{Action: ImportSkip, Reason: ImportSameBatch}},
+		{"unchanged", []model.Entry{old}, false, ImportUnchanged, importDecision{Action: ImportAdd, Reason: ImportSameServerInBatch}},
+		{"identical", []model.Entry{identical}, false, ImportSkip, importDecision{Action: ImportSkip, Reason: ImportIdentical, ID: identical.ID, PreviousDigest: identical.Digest}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := planImport([]importCandidate{first, second}, tc.entries, tc.refresh)
+			if err != nil || len(got) != 2 || got[0].Action != tc.first || got[1] != tc.second {
+				t.Fatalf("got %+v, %v; want first action %d, second %+v", got, err, tc.first, tc.second)
+			}
+		})
+	}
+}
+
 func TestImportPrefersExactSourceBeforeCleanAlias(t *testing.T) {
 	clean := model.Source{Kind: "file", Locator: "/root/config"}
 	exact := model.Source{Kind: "file", Locator: "/root/link/../config"}
