@@ -7,6 +7,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/internal/ui/completion"
 	"github.com/rivo/tview"
 )
 
@@ -49,7 +50,7 @@ func (s plainFieldScreen) SetContent(x, y int, mainc rune, combc []rune, style t
 	s.Screen.SetContent(x, y, mainc, combc, style.Foreground(tcell.ColorDefault).Background(tcell.ColorDefault))
 }
 
-func (u *terminalUI) inputDialog(title string, prompt presentation.Note, initial string, completer *presentation.PathCompleter, done func(string, error)) {
+func (u *terminalUI) inputDialog(title string, prompt presentation.Note, initial string, completer *completion.PathCompleter, done func(string, error)) {
 	f := u.textField("> ", initial)
 	var field tview.Primitive = f
 	if completer != nil && u.theme.plain {
@@ -99,13 +100,13 @@ func (u *terminalUI) inputDialog(title string, prompt presentation.Note, initial
 // 只用内部按键事件唤醒 tview；工作协程不读写任何控件，也不等待重绘。
 const pathCompletionReadyKey tcell.Key = 0x7fff
 
-func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer *tview.TextView, layout *tview.Flex, completer *presentation.PathCompleter) (func(int), func(*tcell.EventKey) bool) {
+func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer *tview.TextView, layout *tview.Flex, completer *completion.PathCompleter) (func(int), func(*tcell.EventKey) bool) {
 	l := u.backend.Lang
 	primary := strings.TrimSpace(l.Text(" Enter Continue    Esc Cancel"))
 	tab := presentation.Bilingual(l, "Tab Complete path", "Tab 补全路径")
 	var names []string
 	var note presentation.Note
-	var request presentation.PathRequest
+	var request completion.PathRequest
 	width := 0
 	refresh := func() {
 		var lines []string
@@ -115,7 +116,7 @@ func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer
 			}
 		}
 		for _, name := range names {
-			for _, line := range presentation.PathCandidateLines(name, width) {
+			for _, line := range completion.PathCandidateLines(name, width) {
 				lines = append(lines, u.theme.paint(line, presentation.Plain))
 			}
 		}
@@ -137,8 +138,8 @@ func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer
 		}
 	}
 	f.SetAcceptanceFunc(func(value string, _ rune) bool {
-		if !presentation.SafePathText(value) {
-			setFeedback(presentation.UnsafePathNote(l), nil)
+		if !completion.SafePathText(value) {
+			setFeedback(completion.UnsafePathNote(l), nil)
 			return false
 		}
 		return true
@@ -184,7 +185,7 @@ func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer
 				if request.Active() {
 					setFeedback(presentation.Note{Text: presentation.Bilingual(l, "Looking for local paths…", "正在查找本地路径…"), Role: presentation.Plain}, nil)
 				} else {
-					setFeedback(presentation.PathLookupBusy(l), nil)
+					setFeedback(completion.PathLookupBusy(l), nil)
 				}
 				return true
 			case tcell.KeyPgUp, tcell.KeyPgDn:
@@ -193,8 +194,8 @@ func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer
 					return true
 				}
 			case tcell.KeyRune:
-				if !presentation.SafePathText(string(event.Rune())) {
-					setFeedback(presentation.UnsafePathNote(l), nil)
+				if !completion.SafePathText(string(event.Rune())) {
+					setFeedback(completion.UnsafePathNote(l), nil)
 					return true
 				}
 			}

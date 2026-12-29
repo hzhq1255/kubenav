@@ -16,6 +16,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/internal/ui/completion"
 )
 
 func (u *terminalUI) importSources() {
@@ -37,7 +38,7 @@ func (u *terminalUI) importSources() {
 		source, err := interaction.ReadImportSource(kind, lang, func(prompt string) (string, error) {
 			if kind == importing.LocalFile {
 				return interact(u, func(done func(string, error)) {
-					u.inputDialog(title, presentation.Note{Text: strings.TrimSpace(prompt), Role: presentation.Plain}, "", presentation.LocalPathCompleter(), done)
+					u.inputDialog(title, presentation.Note{Text: strings.TrimSpace(prompt), Role: presentation.Plain}, "", completion.LocalPathCompleter(), done)
 				})
 			}
 			if title == remoteTitle {

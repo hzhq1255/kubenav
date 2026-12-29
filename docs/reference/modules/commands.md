@@ -1,6 +1,6 @@
 # `internal/commands`
 
-> 核对基准：2026-12-29 / 0.6.0 I7 命令目录与测试归属
+> 核对基准：2026-12-29 / 0.6.1 J04 本地路径补全
 
 ## 职责
 
@@ -38,7 +38,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 
 SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入、输出和前台进程组，仅在满足交互条件时交出控制终端。命令根包为[全屏界面](tui.md)组装前台检查回调，`commands/tui` 传入终端属性恢复回调，`tui` 在事件循环中暂停和恢复屏幕。连接生命周期由 [importing](importing.md) 管理。
 
-[CLI 控制台](cli-console.md)和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()](presentation.md)。控制台只在前台交互终端临时切换输入模式，退出字段时恢复；TUI 使用现有输入弹窗。两者仍通过导入用例读取已提交的路径。
+[CLI 控制台](cli-console.md)和 TUI 的本地导入路径输入共用 [completion.LocalPathCompleter()](completion.md)。控制台只在前台交互终端临时切换输入模式，退出字段时恢复；TUI 使用现有输入弹窗。两者仍通过导入用例读取已提交的路径。
 
 | 负责 | 不负责 |
 | --- | --- |

@@ -89,7 +89,12 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     # 各用例可以复用环境能力。跨用例协作通过调用方接口组装。
     domains = ("activation", "importing", "probe", "backup")
     name = local.removeprefix("internal/").split("/")[0]
-    if local == "internal/cli/process":
+    if local not in ("internal/cli/console", "internal/tui") and hit(INTERNAL + "ui/completion"):
+        bad.append(INTERNAL + "ui/completion")
+    if local == "internal/ui/completion":
+        allowed = ("presentation", "common/locale", "common/render", "common/localfs")
+        bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
+    elif local == "internal/cli/process":
         allowed = ("activation", "cli/view", "common/locale", "interaction", "presentation")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
     elif local in ("internal/cli/view", "internal/cli/selector", "internal/cli/console"):
@@ -97,12 +102,12 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
         if local == "internal/cli/selector":
             allowed += ("environment", "activation", "kube", "cli/view", "cli/console")
         if local == "internal/cli/console":
-            allowed += ("cli/view", "environment/model")
+            allowed += ("cli/view", "environment/model", "ui/completion")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
     elif name in ("presentation", "protocol", "cli"):
         allowed = {
             "cli": ("cli", "protocol"),
-            "presentation": ("presentation", "common/locale", "common/render", "common/localfs"),
+            "presentation": ("presentation", "common/locale", "common/render"),
             "protocol": ("protocol", "activation", "environment", "probe", "kube"),
         }[name]
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and not any(
