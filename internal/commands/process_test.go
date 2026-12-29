@@ -17,6 +17,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 	"sigs.k8s.io/yaml"
 )
 
@@ -47,14 +48,14 @@ func unsetShellMarker(t *testing.T) {
 
 func TestShellFeedback(t *testing.T) {
 	unsetShellMarker(t)
-	env := isolate(t)
-	t.Setenv("TMPDIR", env.home)
-	allowTerminalColor(t)
+	env := commandtest.Isolate(t)
+	t.Setenv("TMPDIR", env.Home)
+	clitest.AllowColor(t)
 	name := strings.Repeat("研发e\u0301", 12)
-	path := filepath.Join(env.home, "dev.yaml")
-	put(t, path, strings.Replace(config("https://dev.invalid", "synthetic"), ", namespace: team", "", 1))
+	path := filepath.Join(env.Home, "dev.yaml")
+	clitest.Put(t, path, strings.Replace(commandtest.Config("https://dev.invalid", "synthetic"), ", namespace: team", "", 1))
 	invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
-	id := entries(t, env.store)[0].ID
+	id := commandtest.Entries(t, env.Store)[0].ID
 	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
@@ -90,7 +91,7 @@ func TestShellFeedback(t *testing.T) {
 				if got := draw(); styled == plain || got != plain {
 					t.Fatalf("NO_COLOR：%q", got)
 				}
-				allowTerminalColor(t)
+				clitest.AllowColor(t)
 				t.Setenv("TERM", "dumb")
 				if got := draw(); got != plain || out.Len() != 0 {
 					t.Fatalf("TERM=dumb：%q，stdout=%q", got, out.String())
@@ -103,7 +104,7 @@ func TestShellFeedback(t *testing.T) {
 func TestShellLaunchLifecycle(t *testing.T) {
 	unsetShellMarker(t)
 	env, _, _ := importListFixtures(t)
-	t.Setenv("TMPDIR", env.home)
+	t.Setenv("TMPDIR", env.Home)
 	t.Setenv("NO_COLOR", "1")
 	invoke(t, "", "use", "Alpha")
 	a := testApp(env, locale.English)
@@ -130,7 +131,7 @@ func TestShellLaunchLifecycle(t *testing.T) {
 		if got := diag.String(); !strings.HasPrefix(got, "Entered isolated shell: Beta\n  Namespace: local\n") || !strings.HasSuffix(got, "Returned to the parent shell.\n") {
 			t.Fatalf("会话提示：%q", got)
 		}
-		if _, err := os.Stat(out.String()); !os.IsNotExist(err) || !strings.HasPrefix(out.String(), filepath.Join(env.home, "kubenav-")) {
+		if _, err := os.Stat(out.String()); !os.IsNotExist(err) || !strings.HasPrefix(out.String(), filepath.Join(env.Home, "kubenav-")) {
 			t.Fatalf("副本异常：%q %v", out.String(), err)
 		}
 		if got, set := os.LookupEnv("KUBECONFIG"); got != config || set != configSet {
@@ -158,7 +159,7 @@ func TestShellLaunchLifecycle(t *testing.T) {
 	}
 	a.terminal, a.console.Out = true, shellPrompt{&diag, 80}
 	diag.Reset()
-	if err := a.launcher().Launch("session", activation.SwitchTarget{ID: id}, "", []string{filepath.Join(env.home, "missing")}); err == nil || diag.Len() != 0 {
+	if err := a.launcher().Launch("session", activation.SwitchTarget{ID: id}, "", []string{filepath.Join(env.Home, "missing")}); err == nil || diag.Len() != 0 {
 		t.Fatalf("启动失败：%v %q", err, diag.String())
 	}
 	failure := errors.New("owner update failed")
@@ -166,7 +167,7 @@ func TestShellLaunchLifecycle(t *testing.T) {
 	if err := a.launcher().Launch("session", activation.SwitchTarget{ID: id}, "", []string{"/bin/sleep", "10"}); !errors.Is(err, failure) || diag.Len() != 0 {
 		t.Fatalf("登记失败：%v %q", err, diag.String())
 	}
-	if files, err := filepath.Glob(filepath.Join(env.home, "kubenav-*")); err != nil || len(files) > 0 {
+	if files, err := filepath.Glob(filepath.Join(env.Home, "kubenav-*")); err != nil || len(files) > 0 {
 		t.Fatalf("副本未清理：%v %v", files, err)
 	}
 }
@@ -174,7 +175,7 @@ func TestShellLaunchLifecycle(t *testing.T) {
 func TestShellReturnBeforeCleanupFailure(t *testing.T) {
 	unsetShellMarker(t)
 	env, _, _ := importListFixtures(t)
-	t.Setenv("TMPDIR", env.home)
+	t.Setenv("TMPDIR", env.Home)
 	t.Setenv("NO_COLOR", "")
 	a := testApp(env, locale.English)
 	id, err := a.exact("Alpha")
@@ -204,7 +205,7 @@ func TestShellReturnBeforeCleanupFailure(t *testing.T) {
 func TestShellSwitchInPlace(t *testing.T) {
 	unsetShellMarker(t)
 	env, _, _ := importListFixtures(t)
-	t.Setenv("TMPDIR", env.home)
+	t.Setenv("TMPDIR", env.Home)
 	parent := testApp(env, locale.English)
 	id, err := parent.exact("Alpha")
 	if err != nil {
@@ -230,12 +231,12 @@ func TestShellSwitchInPlace(t *testing.T) {
 }
 
 func TestChildLaunchFailuresAndCleanup(t *testing.T) {
-	env := isolate(t)
-	t.Setenv("TMPDIR", env.home)
-	source := filepath.Join(env.home, "prod.yaml")
-	put(t, source, config("https://prod.invalid", "synthetic"))
+	env := commandtest.Isolate(t)
+	t.Setenv("TMPDIR", env.Home)
+	source := filepath.Join(env.Home, "prod.yaml")
+	clitest.Put(t, source, commandtest.Config("https://prod.invalid", "synthetic"))
 	invoke(t, "y\n", "import", "--no-edit", source)
-	id := entries(t, env.store)[0].ID
+	id := commandtest.Entries(t, env.Store)[0].ID
 	a := testApp(env, locale.English)
 	failure := errors.New("owner update failed")
 	a.runtime = failedAttachment{a.runtime, failure}
@@ -244,14 +245,14 @@ func TestChildLaunchFailuresAndCleanup(t *testing.T) {
 	}
 	for _, args := range [][]string{
 		{"shell", "prod", "--shell", ""}, {"shell", "prod", "extra"}, {"shell", "missing"},
-		{"run", "prod", "-n", "Bad_Name", "--", "true"}, {"run", "prod", "--", filepath.Join(env.home, "missing")},
+		{"run", "prod", "-n", "Bad_Name", "--", "true"}, {"run", "prod", "--", filepath.Join(env.Home, "missing")},
 		{"path", "one", "two"},
 	} {
 		if _, err := attempt("", args...); err == nil {
 			t.Fatalf("accepted %v", args)
 		}
 	}
-	if files, err := filepath.Glob(filepath.Join(env.home, "kubenav-*")); err != nil || len(files) > 0 {
+	if files, err := filepath.Glob(filepath.Join(env.Home, "kubenav-*")); err != nil || len(files) > 0 {
 		t.Fatalf("leaked copy: %v %v", files, err)
 	}
 	if got := invoke(t, "", "run", id, "--", "printf", "%s", "--help"); got != "--help" {
@@ -272,10 +273,10 @@ func TestChildLaunchFailuresAndCleanup(t *testing.T) {
 }
 
 func TestShellSelectionPreservesPipeAndRunRejectsMissingTarget(t *testing.T) {
-	env := isolate(t)
-	t.Setenv("TMPDIR", env.home)
-	path := filepath.Join(env.home, "echo.yaml")
-	put(t, path, config("https://echo.invalid", "synthetic"))
+	env := commandtest.Isolate(t)
+	t.Setenv("TMPDIR", env.Home)
+	path := filepath.Join(env.Home, "echo.yaml")
+	clitest.Put(t, path, commandtest.Config("https://echo.invalid", "synthetic"))
 	invoke(t, "y\n", "import", "--no-edit", path)
 	for _, selection := range []string{"", "1\n", "/echo\n1\n"} {
 		r, w, err := os.Pipe()
@@ -299,7 +300,7 @@ func TestShellSelectionPreservesPipeAndRunRejectsMissingTarget(t *testing.T) {
 			t.Errorf("selection %q: exit %d, %s", selection, code, diag.String())
 		}
 	}
-	for _, target := range []string{"echo", entries(t, env.store)[0].ID} {
+	for _, target := range []string{"echo", commandtest.Entries(t, env.Store)[0].ID} {
 		var out, diag bytes.Buffer
 		in := strings.NewReader("preserved")
 		code := Execute([]string{"run", "--", target, "--", "printf", "CHILD_STARTED"}, in, &out, &diag)
@@ -307,8 +308,8 @@ func TestShellSelectionPreservesPipeAndRunRejectsMissingTarget(t *testing.T) {
 			t.Errorf("ambiguous target %q: %d %q", target, code, out.String())
 		}
 	}
-	other := filepath.Join(env.home, "other.yaml")
-	put(t, other, config("https://other.invalid", "other"))
+	other := filepath.Join(env.Home, "other.yaml")
+	clitest.Put(t, other, commandtest.Config("https://other.invalid", "other"))
 	invoke(t, "y\n", "import", "--no-edit", "--name=-other", other)
 	if got := invoke(t, "", "run", "--", "-other", "--", "printf", "%s", "--help"); got != "--help" {
 		t.Fatalf("escaped target: %q", got)
@@ -316,10 +317,10 @@ func TestShellSelectionPreservesPipeAndRunRejectsMissingTarget(t *testing.T) {
 }
 
 func TestIsolatedRunAndMachineResults(t *testing.T) {
-	env := isolate(t)
-	t.Setenv("TMPDIR", env.home)
-	source := filepath.Join(env.home, "dev.yaml")
-	put(t, source, config("https://dev.example.invalid", "sensitive-example"))
+	env := commandtest.Isolate(t)
+	t.Setenv("TMPDIR", env.Home)
+	source := filepath.Join(env.Home, "dev.yaml")
+	clitest.Put(t, source, commandtest.Config("https://dev.example.invalid", "sensitive-example"))
 	invoke(t, "y\n", "import", source, "--no-edit", "--name", "dev")
 	invoke(t, "", "use", "dev")
 	path := strings.TrimSuffix(invoke(t, "", "path", "dev"), "\n")

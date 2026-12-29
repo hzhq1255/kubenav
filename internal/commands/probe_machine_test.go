@@ -13,17 +13,20 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
+
 	"sigs.k8s.io/yaml"
 )
 
 // 两种格式都与同一份预期比较，保留缺字段、null 和空数组之间的差别。
-func checkMachineProbe(t *testing.T, env sandbox, target string, exit int, diagnosticID string, want ...map[string]any) {
+func checkMachineProbe(t *testing.T, env commandtest.Sandbox, target string, exit int, diagnosticID string, want ...map[string]any) {
 	t.Helper()
 	for _, format := range []string{"json", "yaml"} {
 		t.Run(target+"/"+format, func(t *testing.T) {
 			if format == "yaml" {
-				put(t, env.settingsPath, `{"language":"zh-CN"}`)
-				t.Cleanup(func() { put(t, env.settingsPath, `{"language":"en"}`) })
+				clitest.Put(t, env.SettingsPath, `{"language":"zh-CN"}`)
+				t.Cleanup(func() { clitest.Put(t, env.SettingsPath, `{"language":"en"}`) })
 				t.Setenv("COLUMNS", "60")
 				t.Setenv("NO_COLOR", "1")
 			}
@@ -72,7 +75,7 @@ func checkMachineProbe(t *testing.T, env sandbox, target string, exit int, diagn
 }
 
 func TestProbeMachineTargets(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -91,10 +94,10 @@ func TestProbeMachineTargets(t *testing.T) {
 	defer server.Close()
 	add := func(source, name string) string {
 		t.Helper()
-		path := filepath.Join(env.home, source)
-		put(t, path, config(server.URL+"/"+source, "probe-private-token"))
+		path := filepath.Join(env.Home, source)
+		clitest.Put(t, path, commandtest.Config(server.URL+"/"+source, "probe-private-token"))
 		invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
-		for _, entry := range entries(t, env.store) {
+		for _, entry := range commandtest.Entries(t, env.Store) {
 			if entry.Source.Locator == path {
 				return entry.ID
 			}
@@ -114,7 +117,7 @@ func TestProbeMachineTargets(t *testing.T) {
 	invoke(t, "", "use", "Team")
 	checkMachineProbe(t, env, "", 0, "", ok)
 	// 与受管配置内容相同的源文件仍是库外配置。
-	t.Setenv("KUBECONFIG", filepath.Join(env.home, "allowed"))
+	t.Setenv("KUBECONFIG", filepath.Join(env.Home, "allowed"))
 	checkMachineProbe(t, env, "", 0, "", map[string]any{
 		"id": nil, "name": "shared", "service": service, "authentication": verified, "success": true,
 	})
@@ -128,7 +131,7 @@ func TestProbeMachineTargets(t *testing.T) {
 	}
 	checkMachineProbe(t, env, id, 0, "", ok)
 	broken := add("broken", "Broken")
-	put(t, env.store.Path(broken), "probe-private-damaged")
+	clitest.Put(t, env.Store.Path(broken), "probe-private-damaged")
 	checkMachineProbe(t, env, "--all", 1, broken, ok, map[string]any{
 		"id": denied, "name": "Team", "service": service, "success": false,
 		"authentication": map[string]any{"status": "failed", "attempts": []any{
@@ -138,13 +141,13 @@ func TestProbeMachineTargets(t *testing.T) {
 }
 
 func TestProbeMachineNoResponseAndExternalAuth(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	server := httptest.NewServer(http.NotFoundHandler())
 	server.Close()
-	path := filepath.Join(env.home, "outside")
+	path := filepath.Join(env.Home, "outside")
 	t.Setenv("KUBECONFIG", path)
-	data := config(server.URL, "probe-private-token")
-	put(t, path, data)
+	data := commandtest.Config(server.URL, "probe-private-token")
+	clitest.Put(t, path, data)
 	checkMachineProbe(t, env, "", 1, "", map[string]any{
 		"id": nil, "name": "shared", "success": false,
 		"service": map[string]any{"status": "networkUnavailable", "version": ""},
@@ -153,8 +156,8 @@ func TestProbeMachineNoResponseAndExternalAuth(t *testing.T) {
 		}},
 	})
 
-	marker := filepath.Join(env.home, "probe-private-executed")
-	put(t, path, strings.Replace(data, `{token: "probe-private-token"}`, fmt.Sprintf(`
+	marker := filepath.Join(env.Home, "probe-private-executed")
+	clitest.Put(t, path, strings.Replace(data, `{token: "probe-private-token"}`, fmt.Sprintf(`
     exec:
       apiVersion: client.authentication.k8s.io/v1
       interactiveMode: Never

@@ -18,6 +18,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 	"github.com/hzhq1255/kubenav/testdata/sshfixture"
 )
 
@@ -25,9 +27,9 @@ func TestSSHBatchParentTermination(t *testing.T) {
 	if os.Getenv("KN_TEST_BATCH_PARENT") == "1" {
 		os.Exit(Execute([]string{"import", "--ssh", "fixture", "--remote-path", "/config"}, os.Stdin, os.Stdout, os.Stderr))
 	}
-	env := isolate(t)
-	ssh := filepath.Join(env.home, "bin", "ssh")
-	put(t, ssh, `#!/bin/sh
+	env := commandtest.Isolate(t)
+	ssh := filepath.Join(env.Home, "bin", "ssh")
+	clitest.Put(t, ssh, `#!/bin/sh
 set -eu
 [ "$3" = BatchMode=yes ] || exit 10
 echo $$ > "$HOME/ssh.pid"
@@ -43,7 +45,7 @@ exec /bin/sleep 30
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestSSHBatchParentTermination$")
-	cmd.Env = []string{"KN_TEST_BATCH_PARENT=1", "HOME=" + env.home, "PATH=" + filepath.Dir(ssh), "KUBENAV_HOME=" + env.root}
+	cmd.Env = []string{"KN_TEST_BATCH_PARENT=1", "HOME=" + env.Home, "PATH=" + filepath.Dir(ssh), "KUBENAV_HOME=" + env.Root}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +60,7 @@ exec /bin/sleep 30
 		if ctx.Err() != nil {
 			t.Fatal("非交互 SSH 未启动")
 		}
-		data, err := os.ReadFile(filepath.Join(env.home, "ssh.pid"))
+		data, err := os.ReadFile(filepath.Join(env.Home, "ssh.pid"))
 		if err == nil {
 			pid, _ = strconv.Atoi(strings.TrimSpace(string(data)))
 		}
@@ -85,20 +87,20 @@ exec /bin/sleep 30
 	if ctx.Err() != nil || cmd.ProcessState.ExitCode() != 2 {
 		t.Errorf("期望 CLI 取消退出，得到 %v", cmd.ProcessState)
 	}
-	if len(entries(t, env.store)) != 0 {
+	if len(commandtest.Entries(t, env.Store)) != 0 {
 		t.Fatal("终止读取后写入了库")
 	}
 }
 
 // 只接受本次主进程创建的路径。所有读取缺少复用参数或改用直连都会失败。
-func sshSourceFixture(t *testing.T) (sandbox, importing.Importer, importing.ImportSource) {
+func sshSourceFixture(t *testing.T) (commandtest.Sandbox, importing.Importer, importing.ImportSource) {
 	t.Helper()
-	env := isolate(t)
-	sshfixture.InstallControl(t, env.home)
-	put(t, "config", strings.Replace(config("https://fixture.invalid", "unused"), `token: "unused"`, "client-certificate: client.crt, client-key: client.key", 1)+"- name: second\n  context: {cluster: cluster, user: operator}\n")
-	put(t, "cert", "fixture-cert")
-	put(t, "key", "fixture-key")
-	importer := newApp(env.home, env.store).importer.WithSSHHandoff(func(_ context.Context, connect func(int) error) error {
+	env := commandtest.Isolate(t)
+	sshfixture.InstallControl(t, env.Home)
+	clitest.Put(t, "config", strings.Replace(commandtest.Config("https://fixture.invalid", "unused"), `token: "unused"`, "client-certificate: client.crt, client-key: client.key", 1)+"- name: second\n  context: {cluster: cluster, user: operator}\n")
+	clitest.Put(t, "cert", "fixture-cert")
+	clitest.Put(t, "key", "fixture-key")
+	importer := newApp(env.Home, env.Store).importer.WithSSHHandoff(func(_ context.Context, connect func(int) error) error {
 		return connect(-1)
 	})
 	return env, importer, importing.ImportSource{Kind: importing.SSHHost, Locator: "fixture", Path: "link/../config"}
@@ -107,7 +109,7 @@ func sshSourceFixture(t *testing.T) (sandbox, importing.Importer, importing.Impo
 func TestSSHFixtureRejectsLinkedControlDirectory(t *testing.T) {
 	outside := t.TempDir()
 	target := filepath.Join(outside, "m")
-	put(t, target, "unchanged")
+	clitest.Put(t, target, "unchanged")
 	sshSourceFixture(t)
 	if err := os.Symlink(outside, "kn-linked"); err != nil {
 		t.Fatal(err)
@@ -132,7 +134,7 @@ func TestSSHFixturePreservesExistingControlMarker(t *testing.T) {
 	t.Setenv("SSH_ASKPASS_REQUIRE", "never")
 	t.Setenv("SSH_ASKPASS", "")
 	const marker = "./kn-existing/m"
-	put(t, marker, "unchanged")
+	clitest.Put(t, marker, "unchanged")
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ssh", "-M", "-N", "-T", "-S", marker)
@@ -165,7 +167,7 @@ func checkSSHReads(t *testing.T, want string) {
 	if dirs, err := filepath.Glob("kn-*"); err != nil || len(dirs) > 0 {
 		t.Fatal("读取结束后控制目录仍存在")
 	}
-	put(t, "events", "")
+	clitest.Put(t, "events", "")
 }
 
 func TestSSHImportAndRefreshShareControl(t *testing.T) {
@@ -185,8 +187,8 @@ func TestSSHImportAndRefreshShareControl(t *testing.T) {
 	if result, err := plan.Commit(); err != nil || len(result.IDs) != 1 {
 		t.Fatal("写入失败", err)
 	}
-	old := entries(t, env.store)[0]
-	before, err := os.ReadFile(env.store.Path(old.ID))
+	old := commandtest.Entries(t, env.Store)[0]
+	before, err := os.ReadFile(env.Store.Path(old.ID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,11 +200,11 @@ func TestSSHImportAndRefreshShareControl(t *testing.T) {
 		t.Fatal("引用失败仍允许写入")
 	}
 	checkSSHReads(t, reads)
-	after, err := os.ReadFile(env.store.Path(old.ID))
-	if err != nil || string(before) != string(after) || entries(t, env.store)[0].Digest != old.Digest {
+	after, err := os.ReadFile(env.Store.Path(old.ID))
+	if err != nil || string(before) != string(after) || commandtest.Entries(t, env.Store)[0].Digest != old.Digest {
 		t.Fatal("失败刷新修改了配置或摘要")
 	}
-	put(t, "key", "rotated")
+	clitest.Put(t, "key", "rotated")
 	plan, problems, err = importer.PlanRefresh(ctx, old.ID)
 	if err != nil || len(problems) != 0 || !plan.HasChanges() {
 		t.Fatal("刷新失败", err)
@@ -211,7 +213,7 @@ func TestSSHImportAndRefreshShareControl(t *testing.T) {
 	if result, err := plan.Commit(); err != nil || len(result.IDs) != 1 {
 		t.Fatal("刷新写入失败", err)
 	}
-	got := entries(t, env.store)[0]
+	got := commandtest.Entries(t, env.Store)[0]
 	if got.ID != old.ID || got.Name != old.Name || got.Source != old.Source || got.Digest == old.Digest {
 		t.Fatal("刷新未保留来源及管理信息或未更新摘要")
 	}
@@ -239,12 +241,12 @@ func TestSSHSelectionAndOpenFailureReleaseControl(t *testing.T) {
 		t.Fatal("不存在的 context 未拒绝")
 	}
 	checkSSHReads(t, "master bind config")
-	put(t, "config", "invalid")
+	clitest.Put(t, "config", "invalid")
 	if _, problems, err := interaction.CollectImport(ctx, importer, source, model.Metadata{}, selection); err != nil || len(problems) != 1 {
 		t.Fatal("主文件解析失败未传回")
 	}
 	checkSSHReads(t, "master bind config")
-	if len(entries(t, env.store)) != 0 {
+	if len(commandtest.Entries(t, env.Store)) != 0 {
 		t.Fatal("取消或失败后写入了库")
 	}
 }
@@ -266,9 +268,9 @@ func TestSSHContextMenuInputHandoff(t *testing.T) {
 		{"accept", "1\ny\n", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env := isolate(t)
-			ssh := filepath.Join(env.home, "bin", "ssh")
-			put(t, ssh, `#!/bin/sh
+			env := commandtest.Isolate(t)
+			ssh := filepath.Join(env.Home, "bin", "ssh")
+			clitest.Put(t, ssh, `#!/bin/sh
 set -eu
 [ "$3" = BatchMode=yes ] && [ "$9" = fixture ] && [ "${10}" = "cat < '/config'" ] || exit 10
 exec /bin/cat "$HOME/config"
@@ -276,12 +278,12 @@ exec /bin/cat "$HOME/config"
 			if err := os.Chmod(ssh, 0700); err != nil {
 				t.Fatal(err)
 			}
-			put(t, filepath.Join(env.home, "config"), config("https://fixture.invalid", "synthetic")+
+			clitest.Put(t, filepath.Join(env.Home, "config"), commandtest.Config("https://fixture.invalid", "synthetic")+
 				"- name: second\n  context: {cluster: cluster, user: operator}\n")
 			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, exe, "-test.run=^TestSSHContextMenuInputHandoff$")
-			cmd.Env = []string{"KN_TEST_SSH_MENU=1", "HOME=" + env.home, "PATH=" + filepath.Dir(ssh), "KUBENAV_HOME=" + env.root}
+			cmd.Env = []string{"KN_TEST_SSH_MENU=1", "HOME=" + env.Home, "PATH=" + filepath.Dir(ssh), "KUBENAV_HOME=" + env.Root}
 			var out bytes.Buffer
 			cmd.Stdout = &out
 			in, err := cmd.StdinPipe()
@@ -335,10 +337,10 @@ exec /bin/cat "$HOME/config"
 				t.Fatalf("确认提示与选择状态不符：%q", rest)
 			}
 			if tc.exit == 2 {
-				if _, err := os.Stat(env.root); !errors.Is(err, os.ErrNotExist) {
+				if _, err := os.Stat(env.Root); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("取消后创建了活动库：%v", err)
 				}
-			} else if rows := entries(t, env.store); len(rows) != 1 || rows[0].Context != "second" {
+			} else if rows := commandtest.Entries(t, env.Store); len(rows) != 1 || rows[0].Context != "second" {
 				t.Fatal("确认后应只写入所选上下文")
 			}
 		})

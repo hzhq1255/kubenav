@@ -21,11 +21,13 @@ import (
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	var requests atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -47,11 +49,11 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	defer server.Close()
 	ca := base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
 	withTLS := func(token string) string {
-		return strings.Replace(config(server.URL, token), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1)
+		return strings.Replace(commandtest.Config(server.URL, token), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1)
 	}
 	for _, name := range []string{"rejected", "allowed"} {
-		path := filepath.Join(env.home, name)
-		put(t, path, withTLS("test-"+name))
+		path := filepath.Join(env.Home, name)
+		clitest.Put(t, path, withTLS("test-"+name))
 		invoke(t, "y\n", "import", "--no-edit", path)
 		if name == "rejected" {
 			out, err := attempt("", "probe", "--all")
@@ -98,33 +100,33 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	if out := invoke(t, "", "probe", "allowed"); !strings.Contains(out, kube.Available) || !strings.Contains(out, kube.UnsupportedReview) {
 		t.Fatalf("unsupported review API obscured the available service:\n%s", out)
 	}
-	outside := filepath.Join(env.home, "outside")
-	put(t, outside, withTLS("test-outside"))
-	previous := entries(t, env.store)
+	outside := filepath.Join(env.Home, "outside")
+	clitest.Put(t, outside, withTLS("test-outside"))
+	previous := commandtest.Entries(t, env.Store)
 	t.Setenv("KUBECONFIG", outside)
 	invoke(t, "", "probe")
-	next := entries(t, env.store)
+	next := commandtest.Entries(t, env.Store)
 	if len(previous) != len(next) || !slices.EqualFunc(previous, next, func(a, b model.Entry) bool { return a.ID == b.ID && a.Probe == b.Probe }) {
 		t.Fatal("probe of a library-external config modified the directory")
 	}
 }
 
 func TestCurrentWaitsForAtomicDefaultSwitch(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	for _, name := range []string{"first", "second"} {
-		source := filepath.Join(env.home, name)
-		put(t, source, config("https://"+name+".example.invalid", "test-only"))
+		source := filepath.Join(env.Home, name)
+		clitest.Put(t, source, commandtest.Config("https://"+name+".example.invalid", "test-only"))
 		invoke(t, "y\n", "import", "--no-edit", source)
 	}
 	invoke(t, "", "use", "first")
-	all := entries(t, env.store)
+	all := commandtest.Entries(t, env.Store)
 	second := all[slices.IndexFunc(all, func(entry model.Entry) bool { return entry.Name == "second" })]
 	type outcome struct {
 		out string
 		err error
 	}
 	done := make(chan outcome, 1)
-	if err := storage.Lock(filepath.Join(env.home, ".kswitch-default.guard"), func() error {
+	if err := storage.Lock(filepath.Join(env.Home, ".kswitch-default.guard"), func() error {
 		go func() {
 			out, err := attempt("", "current")
 			done <- outcome{out, err}
@@ -134,11 +136,11 @@ func TestCurrentWaitsForAtomicDefaultSwitch(t *testing.T) {
 			return fmt.Errorf("current returned before default was stable: %v\n%s", result.err, result.out)
 		case <-time.After(75 * time.Millisecond):
 		}
-		link := filepath.Join(env.home, ".kube", "next")
-		if err := os.Symlink(env.store.Path(second.ID), link); err != nil {
+		link := filepath.Join(env.Home, ".kube", "next")
+		if err := os.Symlink(env.Store.Path(second.ID), link); err != nil {
 			return err
 		}
-		return os.Rename(link, filepath.Join(env.home, ".kube", "config"))
+		return os.Rename(link, filepath.Join(env.Home, ".kube", "config"))
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +152,7 @@ func TestCurrentWaitsForAtomicDefaultSwitch(t *testing.T) {
 }
 
 func TestCurrentProbeRetainsIdentityAcrossSwitch(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	waiting, release := make(chan struct{}), make(chan struct{})
 	var finish sync.Once
 	unblock := func() { finish.Do(func() { close(release) }) }
@@ -170,10 +172,10 @@ func TestCurrentProbeRetainsIdentityAcrossSwitch(t *testing.T) {
 	defer server.Close()
 	defer unblock()
 	ca := base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
-	first := filepath.Join(env.home, "first")
-	second := filepath.Join(env.home, "second")
-	put(t, first, strings.Replace(config(server.URL, "test-first"), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1))
-	put(t, second, config("https://second.example.invalid", "test-second"))
+	first := filepath.Join(env.Home, "first")
+	second := filepath.Join(env.Home, "second")
+	clitest.Put(t, first, strings.Replace(commandtest.Config(server.URL, "test-first"), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1))
+	clitest.Put(t, second, commandtest.Config("https://second.example.invalid", "test-second"))
 	invoke(t, "y\n", "import", "--no-edit", first)
 	invoke(t, "y\n", "import", "--no-edit", second)
 	invoke(t, "", "use", "first")
@@ -192,7 +194,7 @@ func TestCurrentProbeRetainsIdentityAcrossSwitch(t *testing.T) {
 	if err := <-probed; err != nil {
 		t.Fatal(err)
 	}
-	for _, entry := range entries(t, env.store) {
+	for _, entry := range commandtest.Entries(t, env.Store) {
 		if (entry.Name == "first" && entry.Probe.Status != kube.Available) ||
 			(entry.Name == "second" && !entry.Probe.Time.IsZero()) {
 			t.Fatal("probe result was associated with the wrong generation")
@@ -201,11 +203,11 @@ func TestCurrentProbeRetainsIdentityAcrossSwitch(t *testing.T) {
 }
 
 func TestSymlinkParentTraversalDoesNotAssignManagedIdentity(t *testing.T) {
-	env := isolate(t)
-	managed := filepath.Join(env.home, "source")
-	put(t, managed, config("https://managed.example.invalid", "test-managed"))
+	env := commandtest.Isolate(t)
+	managed := filepath.Join(env.Home, "source")
+	clitest.Put(t, managed, commandtest.Config("https://managed.example.invalid", "test-managed"))
 	invoke(t, "y\n", "import", "--no-edit", managed)
-	before := entries(t, env.store)
+	before := commandtest.Entries(t, env.Store)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/version" {
 			fmt.Fprint(w, `{"gitVersion":"v1.35.0"}`)
@@ -216,33 +218,33 @@ func TestSymlinkParentTraversalDoesNotAssignManagedIdentity(t *testing.T) {
 	}))
 	defer server.Close()
 	ca := base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
-	other := filepath.Join(env.home, "outside")
-	put(t, filepath.Join(other, "configs", before[0].ID+".yaml"),
-		strings.Replace(config(server.URL, "test-external"), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1))
+	other := filepath.Join(env.Home, "outside")
+	clitest.Put(t, filepath.Join(other, "configs", before[0].ID+".yaml"),
+		strings.Replace(commandtest.Config(server.URL, "test-external"), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1))
 	if err := os.Mkdir(filepath.Join(other, "child"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(other, "child"), filepath.Join(env.store.Root, "jump")); err != nil {
+	if err := os.Symlink(filepath.Join(other, "child"), filepath.Join(env.Store.Root, "jump")); err != nil {
 		t.Fatal(err)
 	}
 	// filepath.Join 会消去这里要测试的软链接加 .. 路径。
-	t.Setenv("KUBECONFIG", env.store.Root+"/jump/../configs/"+before[0].ID+".yaml")
+	t.Setenv("KUBECONFIG", env.Store.Root+"/jump/../configs/"+before[0].ID+".yaml")
 	out := invoke(t, "", "current")
 	if !strings.Contains(out, server.URL) || !strings.Contains(out, "Outside the library") {
 		t.Fatalf("external configuration reported as managed:\n%s", out)
 	}
 	invoke(t, "", "probe")
-	after := entries(t, env.store)
+	after := commandtest.Entries(t, env.Store)
 	if len(after) != 1 || after[0].Probe != before[0].Probe {
 		t.Fatal("external probe altered managed history")
 	}
 }
 
 func TestGlobalAndLibraryLocksDoNotCollide(t *testing.T) {
-	env := isolate(t)
-	t.Setenv("KUBENAV_HOME", filepath.Join(env.home, ".kswitch-default"))
-	source := filepath.Join(env.home, "source")
-	put(t, source, config("https://guards.example.invalid", "test-only"))
+	env := commandtest.Isolate(t)
+	t.Setenv("KUBENAV_HOME", filepath.Join(env.Home, ".kswitch-default"))
+	source := filepath.Join(env.Home, "source")
+	clitest.Put(t, source, commandtest.Config("https://guards.example.invalid", "test-only"))
 	invoke(t, "y\n", "import", "--no-edit", source)
 	done := make(chan error, 1)
 	go func() {
@@ -261,51 +263,51 @@ func TestGlobalAndLibraryLocksDoNotCollide(t *testing.T) {
 }
 
 func TestRemovePreviewAndGlobalGuard(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	for _, name := range []string{"keep", "delete"} {
-		path := filepath.Join(env.home, name)
-		put(t, path, config("https://"+name+".example.invalid", "test-token"))
+		path := filepath.Join(env.Home, name)
+		clitest.Put(t, path, commandtest.Config("https://"+name+".example.invalid", "test-token"))
 		invoke(t, "y\n", "import", "--no-edit", path)
 	}
-	all := entries(t, env.store)
+	all := commandtest.Entries(t, env.Store)
 	invoke(t, "", "use", "keep")
 	if out, err := attempt("y\n", "rm", "keep"); err == nil || !strings.Contains(err.Error(), "global default") || strings.Contains(out, "[y/N]") {
 		t.Fatalf("global removal guard: %v\n%s", err, out)
 	}
 	item := all[slices.IndexFunc(all, func(e model.Entry) bool { return e.Name == "delete" })]
-	target := env.store.Path(item.ID)
-	alias := filepath.Join(env.home, "shell-alias")
+	target := env.Store.Path(item.ID)
+	alias := filepath.Join(env.Home, "shell-alias")
 	if err := os.Symlink(target, alias); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("KUBECONFIG", filepath.Join(env.home, "missing")+":"+alias)
+	t.Setenv("KUBECONFIG", filepath.Join(env.Home, "missing")+":"+alias)
 	out, err := attempt("n\n", "rm", item.ID)
 	if !errors.Is(err, interaction.ErrCancelled) || !strings.Contains(out, "Referenced by this session's KUBECONFIG") ||
 		!strings.Contains(out, target) || !strings.Contains(out, alias) {
 		t.Fatalf("cancellation or reference preview: %v\n%s", err, out)
 	}
-	if all := entries(t, env.store); len(all) != 2 {
+	if all := commandtest.Entries(t, env.Store); len(all) != 2 {
 		t.Fatal("cancelled delete changed directory")
 	}
 	invoke(t, "y\n", "rm", item.ID)
 	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("removed credential file still present: %v", err)
 	}
-	if all := entries(t, env.store); len(all) != 1 || all[0].Name != "keep" {
+	if all := commandtest.Entries(t, env.Store); len(all) != 1 || all[0].Name != "keep" {
 		t.Fatal("delete affected the wrong entries")
 	}
 }
 
 func TestSSHImportResolvesRemoteFilesAndPreservesOldEntryOnFailure(t *testing.T) {
-	env := isolate(t)
-	remote := filepath.Join(env.home, "mock-remote")
-	bindir := filepath.Join(env.home, "mock-bin")
-	trace := filepath.Join(env.home, "ssh-trace")
+	env := commandtest.Isolate(t)
+	remote := filepath.Join(env.Home, "mock-remote")
+	bindir := filepath.Join(env.Home, "mock-bin")
+	trace := filepath.Join(env.Home, "ssh-trace")
 	t.Setenv("PATH", bindir)
 	t.Setenv("KS_TEST_REMOTE", remote)
 	t.Setenv("KS_TEST_SSH_TRACE", trace)
 	exe := filepath.Join(bindir, "ssh")
-	put(t, exe, `#!/bin/sh
+	clitest.Put(t, exe, `#!/bin/sh
 set -eu
 [ "$#" -eq 10 ] && [ "$1" = -T ] && [ "$3" = BatchMode=yes ] && [ "$8" = -- ] && [ "$9" = deploy@master-alias ] || exit 1
 [ "$6" = -oControlMaster=no ] && [ "$7" = -oControlPersist=no ] || exit 1
@@ -322,23 +324,23 @@ exec /bin/sh -c "${10}"
 	}
 	relative := "project 'space'/config;touch injected"
 	input := filepath.Join(remote, relative)
-	configWithCA := strings.Replace(config("https://ssh.example.invalid", "test-ssh"), "cluster: {server: \"https://ssh.example.invalid\"}", `
+	configWithCA := strings.Replace(commandtest.Config("https://ssh.example.invalid", "test-ssh"), "cluster: {server: \"https://ssh.example.invalid\"}", `
   cluster:
     server: https://ssh.example.invalid
     certificate-authority: certificates/my-ca`, 1)
-	put(t, input, configWithCA)
+	clitest.Put(t, input, configWithCA)
 	certPath := filepath.Join(filepath.Dir(input), "certificates", "my-ca")
-	put(t, certPath, "test-mock-ca")
+	clitest.Put(t, certPath, "test-mock-ca")
 	args := []string{"import", "--no-edit", "--ssh", "deploy@master-alias", "--remote-path", "~/" + relative}
 	out := invoke(t, "y\n", args...)
 	if strings.Contains(out, "test-diagnostic-secret") {
 		t.Fatal("SSH stderr was unexpectedly exposed")
 	}
-	first := entries(t, env.store)
+	first := commandtest.Entries(t, env.Store)
 	if len(first) != 1 || first[0].Source.Kind != "ssh" || first[0].Source.Path != relative {
 		t.Fatal("SSH source metadata not preserved")
 	}
-	data, err := os.ReadFile(env.store.Path(first[0].ID))
+	data, err := os.ReadFile(env.Store.Path(first[0].ID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,8 +359,8 @@ exec /bin/sh -c "${10}"
 		strings.Contains(output, "test-diagnostic-secret") {
 		t.Fatalf("failed remote refresh: %v\n%s", err, output)
 	}
-	retained, err := os.ReadFile(env.store.Path(first[0].ID))
-	if err != nil || storage.Digest(data) != storage.Digest(retained) || len(entries(t, env.store)) != 1 {
+	retained, err := os.ReadFile(env.Store.Path(first[0].ID))
+	if err != nil || storage.Digest(data) != storage.Digest(retained) || len(commandtest.Entries(t, env.Store)) != 1 {
 		t.Fatal("failed SSH refresh modified the existing entry")
 	}
 	if _, err := os.Stat(trace); err != nil {
@@ -367,16 +369,16 @@ exec /bin/sh -c "${10}"
 }
 
 func TestSSHReadRejectsOversizeOutput(t *testing.T) {
-	env := isolate(t)
-	bin := filepath.Join(env.home, "bin")
+	env := commandtest.Isolate(t)
+	bin := filepath.Join(env.Home, "bin")
 	mock := filepath.Join(bin, "ssh")
-	put(t, mock, fmt.Sprintf("#!/bin/sh\nexec /usr/bin/head -c %d /dev/zero\n", kube.MaxConfigBytes+1))
+	clitest.Put(t, mock, fmt.Sprintf("#!/bin/sh\nexec /usr/bin/head -c %d /dev/zero\n", kube.MaxConfigBytes+1))
 	if err := os.Chmod(mock, 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
 	out, err := attempt("", "import", "--no-edit", "--ssh", "test-host", "--remote-path", "/test-config")
-	if err == nil || !strings.Contains(out, "exceeds 16 MiB") || len(entries(t, env.store)) != 0 {
+	if err == nil || !strings.Contains(out, "exceeds 16 MiB") || len(commandtest.Entries(t, env.Store)) != 0 {
 		t.Fatalf("SSH limit did not stop import: %v\n%s", err, out)
 	}
 }

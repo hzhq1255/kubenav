@@ -24,6 +24,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 const (
@@ -32,23 +33,23 @@ const (
 	repairTestToken  = "synthetic-new-secret"
 )
 
-func repairCLIFixture(t *testing.T) (sandbox, model.Entry, string) {
+func repairCLIFixture(t *testing.T) (commandtest.Sandbox, model.Entry, string) {
 	t.Helper()
-	env := isolate(t)
-	source := filepath.Join(env.home, "original.yaml")
-	put(t, source, config("https://original.example.invalid", "synthetic-old"))
+	env := commandtest.Isolate(t)
+	source := filepath.Join(env.Home, "original.yaml")
+	clitest.Put(t, source, commandtest.Config("https://original.example.invalid", "synthetic-old"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", repairTestName, "--group", "lab", "--tags", "green", source)
 	invoke(t, "", "use", repairTestName)
-	entry := entries(t, env.store)[0]
+	entry := commandtest.Entries(t, env.Store)[0]
 	entry.Probe = model.Probe{Time: time.Unix(20, 0).UTC(), Status: "available", Version: "v1.36.0"}
-	if err := env.store.InTransaction(func(tx storage.Transaction) error {
+	if err := env.Store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry}})
 	}); err != nil {
 		t.Fatal(err)
 	}
-	candidate := filepath.Join(env.home, "替换 config.yaml")
-	put(t, candidate, config("https://replacement.example.invalid:6443", repairTestToken))
-	put(t, env.store.Path(entry.ID), repairTestBroken)
+	candidate := filepath.Join(env.Home, "替换 config.yaml")
+	clitest.Put(t, candidate, commandtest.Config("https://replacement.example.invalid:6443", repairTestToken))
+	clitest.Put(t, env.Store.Path(entry.ID), repairTestBroken)
 	return env, entry, candidate
 }
 
@@ -77,8 +78,8 @@ func TestRepairCLIRequiresExactIDAndConfirmation(t *testing.T) {
 			t.Fatalf("repair help does not describe the accepted syntax: %s", help)
 		}
 	}
-	managed := env.store.Path(entry.ID)
-	put(t, candidate, config("https://replacement.example.invalid:6443/synthetic-path-secret?token=synthetic-query-secret", repairTestToken))
+	managed := env.Store.Path(entry.ID)
+	clitest.Put(t, candidate, commandtest.Config("https://replacement.example.invalid:6443/synthetic-path-secret?token=synthetic-query-secret", repairTestToken))
 	t.Setenv("KUBECONFIG", managed)
 	args := []string{"repair", entry.ID, "--from", candidate}
 	for _, tc := range []struct {
@@ -104,7 +105,7 @@ func TestRepairCLIRequiresExactIDAndConfirmation(t *testing.T) {
 				t.Fatalf("exit=%d stdout=%q stderr=%q", got, &out, &diag)
 			}
 			assertRepairTestFile(t, managed, repairTestBroken)
-			assertRepairTestNoRescue(t, env.store.RootPath())
+			assertRepairTestNoRescue(t, env.Store.RootPath())
 		})
 	}
 	var out, diag bytes.Buffer
@@ -123,10 +124,10 @@ func TestRepairCLIRequiresExactIDAndConfirmation(t *testing.T) {
 		t.Fatalf("full rescue path missing: %s", &diag)
 	}
 	assertRepairTestFile(t, match[1], repairTestBroken)
-	if link, err := os.Readlink(filepath.Join(env.home, ".kube", "config")); err != nil || link != managed || os.Getenv("KUBECONFIG") != managed {
+	if link, err := os.Readlink(filepath.Join(env.Home, ".kube", "config")); err != nil || link != managed || os.Getenv("KUBECONFIG") != managed {
 		t.Fatal("repair changed the global link or KUBECONFIG")
 	}
-	after := entries(t, env.store)[0]
+	after := commandtest.Entries(t, env.Store)[0]
 	if after.Digest == entry.Digest || after.Probe != (model.Probe{}) {
 		t.Fatal("repair did not update the digest and clear probe history")
 	}
@@ -145,15 +146,15 @@ func TestRepairResultWriteFailureKeepsCommittedRepair(t *testing.T) {
 		t.Fatalf("结果写入失败：code=%d failed=%v", code, out.failed)
 	}
 	assertRepairRedacted(t, diag.String())
-	after := entries(t, env.store)[0]
+	after := commandtest.Entries(t, env.Store)[0]
 	if after.ID != entry.ID || after.Digest == entry.Digest || after.Probe != (model.Probe{}) {
 		t.Fatal("输出失败后应保留已提交的修复")
 	}
-	data, err := os.ReadFile(env.store.Path(entry.ID))
+	data, err := os.ReadFile(env.Store.Path(entry.ID))
 	if err != nil || !bytes.Contains(data, []byte("replacement.example.invalid")) {
 		t.Fatalf("受管文件未保留替换配置：%v", err)
 	}
-	copies, err := filepath.Glob(filepath.Join(env.store.Root, "backups", "repair-*.yaml"))
+	copies, err := filepath.Glob(filepath.Join(env.Store.Root, "backups", "repair-*.yaml"))
 	if err != nil || len(copies) != 1 {
 		t.Fatalf("救援副本数=%d err=%v", len(copies), err)
 	}
@@ -182,22 +183,22 @@ func TestRepairCLIFailureDoesNotOverwrite(t *testing.T) {
 		t.Run(failure, func(t *testing.T) {
 			env, entry, candidate := repairCLIFixture(t)
 			var out, diag bytes.Buffer
-			managed, want := env.store.Path(entry.ID), repairTestBroken
+			managed, want := env.Store.Path(entry.ID), repairTestBroken
 			preview := failure != "candidate context"
 			if !preview {
-				put(t, candidate, strings.ReplaceAll(config("https://replacement.example.invalid", repairTestToken), "shared", "other"))
+				clitest.Put(t, candidate, strings.ReplaceAll(commandtest.Config("https://replacement.example.invalid", repairTestToken), "shared", "other"))
 			}
 			input := onRepairInput(func() {
 				if !preview || !strings.Contains(diag.String(), "Original rescue path:") {
 					t.Fatal("confirmation read before displaying a valid preview")
 				}
-				assertRepairTestNoRescue(t, env.store.RootPath())
+				assertRepairTestNoRescue(t, env.Store.RootPath())
 				switch failure {
 				case "changed after preview":
 					want = "synthetic concurrent writer\n"
-					put(t, managed, want)
+					clitest.Put(t, managed, want)
 				case "rescue blocked":
-					put(t, filepath.Join(env.store.RootPath(), "backups"), "not a directory")
+					clitest.Put(t, filepath.Join(env.Store.RootPath(), "backups"), "not a directory")
 				}
 			})
 			code := Execute([]string{"repair", entry.ID, "--from", candidate}, input, &out, &diag)
@@ -206,8 +207,8 @@ func TestRepairCLIFailureDoesNotOverwrite(t *testing.T) {
 			}
 			assertRepairRedacted(t, diag.String())
 			assertRepairTestFile(t, managed, want)
-			assertRepairTestNoRescue(t, env.store.RootPath())
-			if got := entries(t, env.store)[0]; !reflect.DeepEqual(got, entry) {
+			assertRepairTestNoRescue(t, env.Store.RootPath())
+			if got := commandtest.Entries(t, env.Store)[0]; !reflect.DeepEqual(got, entry) {
 				t.Fatal("failed repair changed the catalog record")
 			}
 		})
@@ -216,12 +217,12 @@ func TestRepairCLIFailureDoesNotOverwrite(t *testing.T) {
 
 func TestRepairCLIDamagedV1DoesNotMigrate(t *testing.T) {
 	env, entry, candidate := repairCLIFixture(t)
-	root := filepath.Join(env.home, "damaged-v1-library")
+	root := filepath.Join(env.Home, "damaged-v1-library")
 	managed := filepath.Join(root, "configs", entry.ID+".yaml")
-	put(t, managed, repairTestBroken)
+	clitest.Put(t, managed, repairTestBroken)
 	database := filepath.Join(root, "kswitch.db")
 	// 用真实归档使用的 v1 快照生成器准备迁移边界，再放入损坏的受管文件。
-	if err := env.store.WithSnapshot(func(tx storage.SnapshotReader) error { return tx.Snapshot(database, storage.SnapshotLegacy) }); err != nil {
+	if err := env.Store.WithSnapshot(func(tx storage.SnapshotReader) error { return tx.Snapshot(database, storage.SnapshotLegacy) }); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("KUBENAV_HOME", root)
@@ -264,7 +265,7 @@ func (p terminalRepairPlan) Preview() importing.RepairPreview { return p.preview
 func (p terminalRepairPlan) Commit() error { return p.commit() }
 
 func TestRepairPreviewTerminalWidths(t *testing.T) {
-	allowTerminalColor(t)
+	clitest.AllowColor(t)
 	preview := importing.RepairPreview{Name: repairTestName, ID: strings.Repeat("abcdef", 15), Context: "原上下文",
 		Server: "https://example.invalid:6443", Fault: importing.RepairInvalidReferences,
 		BackupPath: "/" + strings.Repeat("研发e\u0301", 20) + "/original.yaml", AffectsShared: true, ClearsProbe: true}

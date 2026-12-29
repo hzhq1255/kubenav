@@ -6,25 +6,28 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestTargetMatchingHelp(t *testing.T) {
 	env, _, _ := importListFixtures(t)
 	t.Setenv("NO_COLOR", "1")
-	if err := os.Remove(env.settingsPath); err != nil {
+	if err := os.Remove(env.SettingsPath); err != nil {
 		t.Fatal(err)
 	}
 	if out := invoke(t, "", "path", "--help"); !strings.Contains(withoutWhitespace(out), "uniqueexactname") {
 		t.Fatalf("path --help: %s", out)
 	}
-	if _, err := os.Stat(env.settingsPath); !os.IsNotExist(err) {
+	if _, err := os.Stat(env.SettingsPath); !os.IsNotExist(err) {
 		t.Fatalf("path --help initialized settings: %v", err)
 	}
 	for _, tc := range []struct{ lang, fuzzy, exact string }{
 		{"zh-CN", "模糊搜索（含标签）", "完整 ID 或唯一精确名称（区分大小写）"},
 		{"en", "fuzzy search (including tags)", "full ID or a unique exact name (case-sensitive)"},
 	} {
-		put(t, env.settingsPath, `{"language":"`+tc.lang+`"}`)
+		clitest.Put(t, env.SettingsPath, `{"language":"`+tc.lang+`"}`)
 		for _, cmd := range []string{"", "use", "run", "show", "probe"} {
 			args := strings.Fields(cmd + " --help")
 			out := withoutWhitespace(invoke(t, "", args...))
@@ -39,7 +42,7 @@ func TestTargetMatchingHelp(t *testing.T) {
 
 	// prod 仅为 Alpha 的标签。另一个 Alpha 导入后，名称也不能用于自动选择。
 	var id string
-	for _, entry := range entries(t, env.store) {
+	for _, entry := range commandtest.Entries(t, env.Store) {
 		if entry.Name == "Alpha" {
 			id = entry.ID
 		}
@@ -49,8 +52,8 @@ func TestTargetMatchingHelp(t *testing.T) {
 			t.Fatalf("%s prod: %s", cmd, out)
 		}
 	}
-	other := filepath.Join(env.home, "other.yaml")
-	put(t, other, namedConfig("other", "https://other.invalid", ""))
+	other := filepath.Join(env.Home, "other.yaml")
+	clitest.Put(t, other, namedConfig("other", "https://other.invalid", ""))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "Alpha", other)
 	for _, query := range []string{"prod", "Alpha", "beta"} {
 		for _, args := range [][]string{{"run", query, "--", "/bin/echo", "started"}, {"path", query},
@@ -76,10 +79,10 @@ func invokePath(t *testing.T, name string) string {
 }
 
 func TestFirstAdoptionGuide(t *testing.T) {
-	env := isolate(t)
-	config := filepath.Join(env.home, ".kube", "config")
+	env := commandtest.Isolate(t)
+	config := filepath.Join(env.Home, ".kube", "config")
 	source := namedConfig("dev", "https://dev.invalid", "team")
-	put(t, config, source)
+	clitest.Put(t, config, source)
 	private := t.TempDir()
 	backup, original := filepath.Join(private, "backup"), filepath.Join(private, "original")
 	check := func(path string) {
@@ -96,7 +99,7 @@ func TestFirstAdoptionGuide(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	put(t, backup, string(data))
+	clitest.Put(t, backup, string(data))
 	invoke(t, "y\n", "import", "--context", "dev", "--name", "my-dev", "--no-edit", config)
 	managed := invokePath(t, "my-dev")
 	check(config)

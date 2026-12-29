@@ -8,12 +8,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/hzhq1255/kubenav/internal/environment"
-	"github.com/hzhq1255/kubenav/internal/environment/model"
-	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/protocol"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 	"sigs.k8s.io/yaml"
 )
 
@@ -31,13 +29,13 @@ contexts: [{name: %s, context: {cluster: c, user: u%s}}]
 `, context, server, context, ns)
 }
 
-func importListFixtures(t *testing.T) (sandbox, string, string) {
+func importListFixtures(t *testing.T) (commandtest.Sandbox, string, string) {
 	t.Helper()
-	env := isolate(t)
-	alpha := filepath.Join(env.home, "alpha.yaml")
-	beta := filepath.Join(env.home, "beta.yaml")
-	put(t, alpha, namedConfig("alpha-ctx", "https://alpha.example.invalid", "alpha-ns"))
-	put(t, beta, namedConfig("beta-ctx", "https://beta.example.invalid", ""))
+	env := commandtest.Isolate(t)
+	alpha := filepath.Join(env.Home, "alpha.yaml")
+	beta := filepath.Join(env.Home, "beta.yaml")
+	clitest.Put(t, alpha, namedConfig("alpha-ctx", "https://alpha.example.invalid", "alpha-ns"))
+	clitest.Put(t, beta, namedConfig("beta-ctx", "https://beta.example.invalid", ""))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "Alpha", "--group", "platform", "--tags", "prod,core", alpha)
 	invoke(t, "y\n", "import", "--no-edit", "--name", "Beta", "--group", "platform", "--tags", "dev", beta)
 	return env, alpha, beta
@@ -77,7 +75,7 @@ func TestListFilters(t *testing.T) {
 func TestListMachineOutput(t *testing.T) {
 	env, alphaPath, betaPath := importListFixtures(t)
 	byName := make(map[string]string)
-	for _, entry := range entries(t, env.store) {
+	for _, entry := range commandtest.Entries(t, env.Store) {
 		byName[entry.Name] = entry.ID
 	}
 
@@ -96,7 +94,7 @@ func TestListMachineOutput(t *testing.T) {
 		t.Fatalf("unexpected order or size: %+v", got)
 	}
 	alpha, beta := got[0], got[1]
-	if alpha.ID != byName["Alpha"] || alpha.ConfigPath != env.store.Path(alpha.ID) ||
+	if alpha.ID != byName["Alpha"] || alpha.ConfigPath != env.Store.Path(alpha.ID) ||
 		alpha.Source.Kind != "file" || alpha.Source.Locator != alphaPath ||
 		alpha.Namespace != "alpha-ns" || alpha.NamespaceImplicit ||
 		alpha.Status != "not probed" || alpha.Probe.Status != "" || alpha.GlobalDefault {
@@ -134,7 +132,7 @@ func TestListMachineOutput(t *testing.T) {
 }
 
 func TestListMachineOutputEmptyAndInvalid(t *testing.T) {
-	isolate(t)
+	commandtest.Isolate(t)
 	if out := invoke(t, "", "ls", "-o", "json"); out != "[]\n" {
 		t.Fatalf("empty library should be an empty JSON array, got %q", out)
 	}
@@ -146,29 +144,5 @@ func TestListMachineOutputEmptyAndInvalid(t *testing.T) {
 	}
 	if out := invoke(t, "", "ls"); !strings.Contains(out, "The library is empty") || strings.Contains(out, `"id"`) {
 		t.Fatalf("table output should keep the human empty state:\n%s", out)
-	}
-}
-
-func TestCatalogMachineProbeTimeAndProblem(t *testing.T) {
-	at := time.Date(2026, 12, 15, 7, 20, 0, 123000000, time.UTC)
-	item := environment.Item{
-		Entry: model.Entry{
-			ID: "0123456789abcdef0123456789abcdef", Name: "prod", Context: "prod",
-			Probe: model.Probe{Time: at, Status: kube.Available, Version: "v1.35.0"},
-		},
-		ConfigProblem: fmt.Errorf("broken reference"),
-	}
-	var out bytes.Buffer
-	if err := protocol.WriteEntries(&out, []environment.Item{item}, "", func(string) string { return "/tmp/config.yaml" }, protocol.JSON); err != nil {
-		t.Fatal(err)
-	}
-	var got []protocol.Entry
-	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 || got[0].Probe.Time != "2026-12-15T07:20:00.123Z" ||
-		got[0].Probe.Status != kube.Available || got[0].Status != kube.Invalid ||
-		got[0].ConfigProblem != "broken reference" {
-		t.Fatalf("unexpected machine fields: %+v", got)
 	}
 }

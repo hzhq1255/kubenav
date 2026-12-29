@@ -18,6 +18,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 type menuConfirmation func()
@@ -28,13 +30,13 @@ func (confirm menuConfirmation) Read(p []byte) (int, error) {
 }
 
 func TestNumberedNamespaceRejectsStaleCopy(t *testing.T) {
-	env := isolate(t)
-	t.Setenv("TMPDIR", env.home)
+	env := commandtest.Isolate(t)
+	t.Setenv("TMPDIR", env.Home)
 	for _, name := range []string{"alpha", "beta"} {
-		path := filepath.Join(env.home, name+".yaml")
-		data := strings.Replace(config("https://"+name+".invalid", "test"), "namespace: team", "namespace: team-"+name, 1)
+		path := filepath.Join(env.Home, name+".yaml")
+		data := strings.Replace(commandtest.Config("https://"+name+".invalid", "test"), "namespace: team", "namespace: team-"+name, 1)
 		data = strings.Replace(data, `user: {token: "test"}`, `user: {exec: {command: unused, apiVersion: client.authentication.k8s.io/v1, interactiveMode: Never}}`, 1)
-		put(t, path, data)
+		clitest.Put(t, path, data)
 		invoke(t, "y\n", "import", "--no-edit", path)
 	}
 	invoke(t, "", "use", "alpha")
@@ -102,8 +104,8 @@ func (f fakeNamespaces) Switch(env, namespace string) (activation.NamespaceChang
 }
 
 func TestNamespaceDirectSwitch(t *testing.T) {
-	env := isolate(t)
-	path := filepath.Join(env.home, "session.yaml")
+	env := commandtest.Isolate(t)
+	path := filepath.Join(env.Home, "session.yaml")
 	t.Setenv("KUBECONFIG", path)
 	var out, stderr bytes.Buffer
 	a := testApp(env, locale.English)
@@ -125,9 +127,9 @@ func TestNamespaceDirectSwitch(t *testing.T) {
 }
 
 func TestNamespaceNumberedMenu(t *testing.T) {
-	env := isolate(t)
-	path := filepath.Join(env.home, "effective.yaml")
-	put(t, path, config("https://namespace.example.invalid", "test-only"))
+	env := commandtest.Isolate(t)
+	path := filepath.Join(env.Home, "effective.yaml")
+	clitest.Put(t, path, commandtest.Config("https://namespace.example.invalid", "test-only"))
 	t.Setenv("KUBECONFIG", path)
 	for _, tc := range []struct {
 		name, input string
@@ -238,12 +240,12 @@ func TestNamespaceNumberedMenu(t *testing.T) {
 }
 
 func TestNamespaceRoutingAndHelp(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	t.Setenv("_KSWITCH_ZSH_WRAPPER", "")
-	source := filepath.Join(env.home, "source.yaml")
-	put(t, source, config("https://namespace.example.invalid", "test-only"))
+	source := filepath.Join(env.Home, "source.yaml")
+	clitest.Put(t, source, commandtest.Config("https://namespace.example.invalid", "test-only"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "ns", source)
-	entry := entries(t, env.store)[0]
+	entry := commandtest.Entries(t, env.Store)[0]
 	if got := invoke(t, "", "--help"); !strings.Contains(got, "kubenav ns [NAMESPACE]") {
 		t.Errorf("ns missing from help: %q", got)
 	}
@@ -255,7 +257,7 @@ func TestNamespaceRoutingAndHelp(t *testing.T) {
 		out.Len() != 0 || !strings.Contains(stderr.String(), "specify a namespace with 'kubenav ns NAMESPACE'") {
 		t.Fatalf("bare ns without input: exit %d, stdout %q, stderr %q", code, &out, &stderr)
 	}
-	if got := invoke(t, "", "path", "ns"); got != env.store.Path(entry.ID)+"\n" {
+	if got := invoke(t, "", "path", "ns"); got != env.Store.Path(entry.ID)+"\n" {
 		t.Errorf("unexpected session path: %q", got)
 	}
 	if got := invoke(t, "", "use", "ns"); !strings.HasPrefix(got, "Switched global default: ns (") {
@@ -270,8 +272,8 @@ func TestNamespaceRoutingAndHelp(t *testing.T) {
 }
 
 func TestNamespaceInvalidNameLocalized(t *testing.T) {
-	env := isolate(t)
-	put(t, env.settingsPath, `{"language":"zh-CN"}`)
+	env := commandtest.Isolate(t)
+	clitest.Put(t, env.SettingsPath, `{"language":"zh-CN"}`)
 	longName := strings.Repeat("a", 64)
 	for _, tc := range []struct{ arg, want string }{
 		{"", "命名空间不能为空。"},

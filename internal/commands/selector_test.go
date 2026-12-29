@@ -10,13 +10,15 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestSwitchMenuShowsNamesWithoutFullIDs(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	for _, name := range []string{"alpha", "beta"} {
-		path := filepath.Join(env.home, name+".yaml")
-		put(t, path, config("https://"+name+".example.invalid", "test-token"))
+		path := filepath.Join(env.Home, name+".yaml")
+		clitest.Put(t, path, commandtest.Config("https://"+name+".example.invalid", "test-token"))
 		invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
 	}
 	output, err := attempt("q\n")
@@ -28,7 +30,7 @@ func TestSwitchMenuShowsNamesWithoutFullIDs(t *testing.T) {
 			t.Errorf("切换菜单缺少 %q: %s", want, output)
 		}
 	}
-	for _, row := range entries(t, env.store) {
+	for _, row := range commandtest.Entries(t, env.Store) {
 		if strings.Contains(output, row.ID) {
 			t.Errorf("切换菜单显示了完整 ID: %s", output)
 		}
@@ -36,14 +38,14 @@ func TestSwitchMenuShowsNamesWithoutFullIDs(t *testing.T) {
 }
 
 func TestNumberedPickerRejectsHiddenNumbersAndKeepsExplicitID(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	for _, name := range []string{"Alpha", "Beta"} {
-		path := filepath.Join(env.home, name+".yaml")
-		put(t, path, config("https://api."+strings.ToLower(name)+".invalid", "test-token"))
+		path := filepath.Join(env.Home, name+".yaml")
+		clitest.Put(t, path, commandtest.Config("https://api."+strings.ToLower(name)+".invalid", "test-token"))
 		invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
 	}
 	var alpha string
-	for _, entry := range entries(t, env.store) {
+	for _, entry := range commandtest.Entries(t, env.Store) {
 		if entry.Name == "Alpha" {
 			alpha = entry.ID
 		}
@@ -62,7 +64,7 @@ func TestNumberedPickerRejectsHiddenNumbersAndKeepsExplicitID(t *testing.T) {
 		}
 	}
 	var menu bytes.Buffer
-	a := newApp(env.home, env.store)
+	a := newApp(env.Home, env.Store)
 	a.terminal = true // 输入来自用户，但菜单写入普通 writer，触发行式回退。
 	a.console = console.Console{In: bufio.NewReader(strings.NewReader("/api.beta.invalid\n1\n2\n")), Out: &menu}
 	got, err := a.picker().Entry("")

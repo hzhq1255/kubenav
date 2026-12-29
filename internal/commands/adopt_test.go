@@ -9,10 +9,11 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestUseWarnsWhenAdoptingExternalChange(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	contents := []byte(`apiVersion: v1
 kind: Config
 current-context: ctx-a
@@ -30,7 +31,7 @@ contexts:
 		ID: strings.Repeat("e", 32), Name: "alpha", Context: "ctx-a",
 		Digest: storage.Digest(contents),
 	}
-	if err := env.store.InTransaction(func(tx storage.Transaction) error {
+	if err := env.Store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: contents}})
 	}); err != nil {
 		t.Fatal(err)
@@ -45,7 +46,7 @@ contexts:
 	}
 
 	edited := bytes.Replace(contents, []byte("namespace: default"), []byte("namespace: team-b"), 1)
-	if err := os.WriteFile(env.store.Path(entry.ID), edited, 0600); err != nil {
+	if err := os.WriteFile(env.Store.Path(entry.ID), edited, 0600); err != nil {
 		t.Fatal(err)
 	}
 	second, err := attempt("", "use", "alpha")
@@ -61,7 +62,7 @@ contexts:
 }
 
 func TestUseByFullIDReportsAdoption(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	contents := []byte(`apiVersion: v1
 kind: Config
 current-context: ctx-a
@@ -79,13 +80,13 @@ contexts:
 		ID: strings.Repeat("f", 32), Name: "alpha", Context: "ctx-a",
 		Digest: storage.Digest(contents),
 	}
-	if err := env.store.InTransaction(func(tx storage.Transaction) error {
+	if err := env.Store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: contents}})
 	}); err != nil {
 		t.Fatal(err)
 	}
 	edited := bytes.Replace(contents, []byte("namespace: default"), []byte("namespace: team-b"), 1)
-	if err := os.WriteFile(env.store.Path(entry.ID), edited, 0600); err != nil {
+	if err := os.WriteFile(env.Store.Path(entry.ID), edited, 0600); err != nil {
 		t.Fatal(err)
 	}
 

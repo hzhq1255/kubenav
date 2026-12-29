@@ -5,47 +5,18 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
-	"github.com/hzhq1255/kubenav/internal/settings"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 const defaultSettings = "{\n  \"language\": \"zh-CN\"\n}\n"
 
-func TestConcurrentSettingsInitialization(t *testing.T) {
-	root := filepath.Join(t.TempDir(), ".config", "kswitch")
-	const workers = 12
-	var wg sync.WaitGroup
-	for range workers {
-		wg.Go(func() {
-			lang, err := settings.LoadLanguage(root)
-			if err != nil || lang != locale.SimplifiedChinese {
-				t.Errorf("loadLanguage = %v, %v", lang, err)
-			}
-		})
-	}
-	wg.Wait()
-	path := filepath.Join(root, storage.SettingsFilename)
-	got, err := os.ReadFile(path)
-	if err != nil || string(got) != defaultSettings {
-		t.Fatalf("unexpected default settings: %q, %v", got, err)
-	}
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0600 {
-		t.Fatalf("unexpected settings mode: %v, %v", info, err)
-	}
-	items, err := os.ReadDir(root)
-	if err != nil || len(items) != 1 {
-		t.Fatalf("initialization left extra files: %v, %v", items, err)
-	}
-}
-
 func TestSettingsUseXDGAndKeepExistingFiles(t *testing.T) {
-	env := isolate(t)
-	xdg := filepath.Join(env.home, "preferences")
+	env := commandtest.Isolate(t)
+	xdg := filepath.Join(env.Home, "preferences")
 	t.Setenv("XDG_CONFIG_HOME", xdg)
 	path := filepath.Join(xdg, "kswitch", storage.SettingsFilename)
 	if out := invoke(t, "", "__complete"); out != "" {
@@ -69,7 +40,7 @@ func TestSettingsUseXDGAndKeepExistingFiles(t *testing.T) {
 	assertUnchanged(defaultSettings)
 
 	const existing = "{\n  \"language\": \"en\",\n  \"custom\": {\"keep\": true}\n}\n"
-	put(t, path, existing)
+	clitest.Put(t, path, existing)
 	if out := invoke(t, "", "--help"); !strings.Contains(out, "Show the effective kubeconfig") {
 		t.Fatalf("did not apply saved language:\n%s", out)
 	}
@@ -79,28 +50,13 @@ func TestSettingsUseXDGAndKeepExistingFiles(t *testing.T) {
 	}
 
 	for _, malformed := range []string{`{"language":`, `{"language":"fr"}`, `null`} {
-		put(t, path, malformed)
+		clitest.Put(t, path, malformed)
 		if _, err := attempt("", "ls"); err == nil || !strings.Contains(err.Error(), storage.SettingsFilename) {
 			t.Fatalf("missing configuration error: %v", err)
 		}
 		assertUnchanged(malformed)
 	}
-	if _, err := os.Lstat(filepath.Join(env.root, storage.SettingsFilename)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(env.Root, storage.SettingsFilename)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("KUBENAV_HOME unexpectedly contains preferences: %v", err)
-	}
-}
-
-func TestSettingsDoNotFollowSymlink(t *testing.T) {
-	root := t.TempDir()
-	target := filepath.Join(root, "original")
-	put(t, target, `{"language":"en"}`)
-	if err := os.Symlink(target, filepath.Join(root, storage.SettingsFilename)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := settings.LoadLanguage(root); err == nil {
-		t.Fatal("settings loader followed a symbolic link")
-	}
-	if data, err := os.ReadFile(target); err != nil || string(data) != `{"language":"en"}` {
-		t.Fatalf("configured symlink target was modified: %q, %v", data, err)
 	}
 }

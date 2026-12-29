@@ -9,22 +9,24 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestCobraUseLiteralNamesAndSelectors(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	t.Setenv("_KSWITCH_ZSH_WRAPPER", "")
 	names := []string{"completion", "__completeNoDesc", "cur", "current", "use", "--help", "-e", "--env", "--", "--env=true"}
 	for i, name := range names {
-		source := filepath.Join(env.home, name+".yaml")
-		put(t, source, config(fmt.Sprintf("https://cobra-%d.example.invalid", i), "synthetic-token"))
+		source := filepath.Join(env.Home, name+".yaml")
+		clitest.Put(t, source, commandtest.Config(fmt.Sprintf("https://cobra-%d.example.invalid", i), "synthetic-token"))
 		invoke(t, "y\n", "import", "--no-edit", "--name", name, source)
 	}
 	paths := make(map[string]string, len(names))
-	for _, entry := range entries(t, env.store) {
-		paths[entry.Name] = env.store.Path(entry.ID)
+	for _, entry := range commandtest.Entries(t, env.Store) {
+		paths[entry.Name] = env.Store.Path(entry.ID)
 	}
-	defaultPath := filepath.Join(env.home, ".kube", "config")
+	defaultPath := filepath.Join(env.Home, ".kube", "config")
 	for _, tt := range []struct {
 		args []string
 		name string
@@ -69,7 +71,7 @@ func TestCobraUseLiteralNamesAndSelectors(t *testing.T) {
 }
 
 func TestHelpFlagsTargetKnownCommand(t *testing.T) {
-	isolate(t)
+	commandtest.Isolate(t)
 	for _, tt := range []struct {
 		args []string
 		want []string
@@ -91,9 +93,9 @@ func TestHelpFlagsTargetKnownCommand(t *testing.T) {
 }
 
 func TestCurrentGettersUseEffectiveConfig(t *testing.T) {
-	env := isolate(t)
-	path := filepath.Join(env.home, "external.yaml")
-	put(t, path, strings.Replace(config("https://external.example.invalid", "test-token"), "user: operator, ", "", 1))
+	env := commandtest.Isolate(t)
+	path := filepath.Join(env.Home, "external.yaml")
+	clitest.Put(t, path, strings.Replace(commandtest.Config("https://external.example.invalid", "test-token"), "user: operator, ", "", 1))
 	t.Setenv("KUBECONFIG", path)
 	for _, tc := range []struct{ flag, want string }{
 		{"--get-config-name", "shared\n"},
@@ -110,7 +112,7 @@ func TestCurrentGettersUseEffectiveConfig(t *testing.T) {
 			}
 		})
 	}
-	t.Setenv("KUBECONFIG", filepath.Join(env.home, "missing.yaml"))
+	t.Setenv("KUBECONFIG", filepath.Join(env.Home, "missing.yaml"))
 	var out, stderr bytes.Buffer
 	code := Execute([]string{"current", "--get-context"}, strings.NewReader(""), &out, &stderr)
 	if code != 1 || out.Len() != 0 || stderr.Len() == 0 {
@@ -119,7 +121,7 @@ func TestCurrentGettersUseEffectiveConfig(t *testing.T) {
 }
 
 func TestCobraCommandsPreserveSyntaxErrorsAndStreams(t *testing.T) {
-	isolate(t)
+	commandtest.Isolate(t)
 	for _, args := range [][]string{
 		{"help"}, {"help", "use"}, {"cur"}, {"-e"}, {"use", "-e"}, {"use", "--env"},
 		{"current", "--", "--prompt"},

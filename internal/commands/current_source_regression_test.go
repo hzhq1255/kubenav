@@ -13,26 +13,27 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	t.Setenv("KUBENAV_SESSION", "")
 	if err := os.Unsetenv("KUBENAV_SESSION"); err != nil {
 		t.Fatal(err)
 	}
-	allowTerminalColor(t)
-	tmp := filepath.Join(env.home, strings.Repeat("研发e\u0301", 12), strings.Repeat("namespace", 10))
+	clitest.AllowColor(t)
+	tmp := filepath.Join(env.Home, strings.Repeat("研发e\u0301", 12), strings.Repeat("namespace", 10))
 	if err := os.MkdirAll(tmp, 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("TMPDIR", tmp)
 
 	const name, namespace = "当前环境e\u0301", "session-team"
-	input := filepath.Join(env.home, "original.yaml")
-	put(t, input, config("https://session.example.invalid", "synthetic"))
+	input := filepath.Join(env.Home, "original.yaml")
+	clitest.Put(t, input, commandtest.Config("https://session.example.invalid", "synthetic"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", name, input)
-	id := entries(t, env.store)[0].ID
+	id := commandtest.Entries(t, env.Store)[0].ID
 	invoke(t, "", "use", id)
 	owner := testApp(env, locale.English).runtime
 	session, err := owner.Open("session", activation.SwitchTarget{ID: id}, namespace)
@@ -49,7 +50,7 @@ func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
 
 	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		code := presentation.Bilingual(lang, "en", "zh-CN")
-		put(t, env.settingsPath, fmt.Sprintf(`{"language":%q}`, code))
+		clitest.Put(t, env.SettingsPath, fmt.Sprintf(`{"language":%q}`, code))
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%s/%d", code, width), func(t *testing.T) {
 				run := func(args ...string) string {
@@ -101,19 +102,19 @@ func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
 }
 
 func TestCurrentNarrowKeepsDistinctSourceReferences(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	t.Setenv("NO_COLOR", "")
-	contextPath := filepath.Join(env.home, "context.yaml")
-	refPath := filepath.Join(env.home, "references.yaml")
-	put(t, contextPath, `apiVersion: v1
+	contextPath := filepath.Join(env.Home, "context.yaml")
+	refPath := filepath.Join(env.Home, "references.yaml")
+	clitest.Put(t, contextPath, `apiVersion: v1
 kind: Config
 current-context: shared
 contexts:
 - name: shared
   context: {cluster: cluster, user: operator, namespace: team}
 `)
-	refs, _, _ := strings.Cut(config("https://example.invalid", "synthetic"), "contexts:\n")
-	put(t, refPath, strings.ReplaceAll(refs, "current-context: shared\n", ""))
+	refs, _, _ := strings.Cut(commandtest.Config("https://example.invalid", "synthetic"), "contexts:\n")
+	clitest.Put(t, refPath, strings.ReplaceAll(refs, "current-context: shared\n", ""))
 	t.Setenv("KUBECONFIG", contextPath+string(os.PathListSeparator)+refPath)
 
 	out := &layoutTTY{width: 60}
@@ -138,10 +139,10 @@ func TestCurrentNarrowSourceFoldPreservesSpaces(t *testing.T) {
 	const width = 60
 	for _, code := range []string{"en", "zh-CN"} {
 		t.Run(code, func(t *testing.T) {
-			env := isolate(t)
-			t.Chdir(env.home)
-			allowTerminalColor(t)
-			put(t, env.settingsPath, fmt.Sprintf(`{"language":%q}`, code))
+			env := commandtest.Isolate(t)
+			t.Chdir(env.Home)
+			clitest.AllowColor(t)
+			clitest.Put(t, env.SettingsPath, fmt.Sprintf(`{"language":%q}`, code))
 
 			prefix := func(number int) string {
 				if code == "en" {
@@ -158,7 +159,7 @@ func TestCurrentNarrowSourceFoldPreservesSpaces(t *testing.T) {
 			left, right := strings.Repeat("a", 30), strings.Repeat("b", 12)
 			paths := []string{left + "  " + right, left + " " + right, edge + nextLine}
 			for _, path := range paths {
-				put(t, path, config("https://example.invalid", "synthetic"))
+				clitest.Put(t, path, commandtest.Config("https://example.invalid", "synthetic"))
 			}
 			t.Setenv("KUBECONFIG", strings.Join(paths, string(os.PathListSeparator)))
 

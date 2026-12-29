@@ -7,14 +7,16 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestShortcutEnvironmentProtocol(t *testing.T) {
-	env := isolate(t)
-	source := filepath.Join(env.home, "dev.yaml")
-	put(t, source, config("https://dev.invalid", "test-only"))
+	env := commandtest.Isolate(t)
+	source := filepath.Join(env.Home, "dev.yaml")
+	clitest.Put(t, source, commandtest.Config("https://dev.invalid", "test-only"))
 	invoke(t, "y\n", "import", "--no-edit", source)
-	path := env.store.Path(entries(t, env.store)[0].ID)
+	path := env.Store.Path(commandtest.Entries(t, env.Store)[0].ID)
 	for _, tc := range []struct {
 		args  []string
 		input string
@@ -41,10 +43,10 @@ func TestShortcutEnvironmentProtocol(t *testing.T) {
 
 // 固定 v0.1.1 的字节，而不是用活动 Cobra 注册或生产 display 函数计算期望值。
 func TestV011MachineOutputBytes(t *testing.T) {
-	env := isolate(t)
-	allowTerminalColor(t)
+	env := commandtest.Isolate(t)
+	clitest.AllowColor(t)
 	t.Setenv("_KSWITCH_ZSH_WRAPPER", "")
-	root := filepath.Join(env.home, "library space\n第二行")
+	root := filepath.Join(env.Home, "library space\n第二行")
 	t.Setenv("KUBENAV_HOME", root)
 	store, err := storage.New(root)
 	if err != nil {
@@ -52,7 +54,7 @@ func TestV011MachineOutputBytes(t *testing.T) {
 	}
 	check := func(wantCode int, want string, input string, args ...string) {
 		t.Helper()
-		var stdout fakeTTY
+		var stdout clitest.TTY
 		var stderr bytes.Buffer
 		code := Execute(args, strings.NewReader(input), &stdout, &stderr)
 		if code != wantCode || stdout.String() != want || code == 0 && stderr.Len() != 0 ||
@@ -79,11 +81,11 @@ func TestV011MachineOutputBytes(t *testing.T) {
 	} {
 		check(0, want, "", "__command_metadata", "flags", name)
 	}
-	source := filepath.Join(env.home, "source.yaml")
-	put(t, source, strings.Replace(config("https://example.invalid", "unused"),
+	source := filepath.Join(env.Home, "source.yaml")
+	clitest.Put(t, source, strings.Replace(commandtest.Config("https://example.invalid", "unused"),
 		`{cluster: cluster, user: operator, namespace: team}`, `{cluster: cluster}`, 1))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "e\u0301环境\t[red]", source)
-	entry := entries(t, store)[0]
+	entry := commandtest.Entries(t, store)[0]
 	path := store.Path(entry.ID)
 	check(1, "", "", "__kn_env", "select", entry.ID)
 	for _, ws := range []string{"", "1", "tty"} {
@@ -115,9 +117,9 @@ func TestV011MachineOutputBytes(t *testing.T) {
 	if got := invoke(t, "", "current"); !strings.Contains(got, "Namespace: default (implicit)") {
 		t.Fatalf("仅人读详情标注隐式命名空间：%q", got)
 	}
-	t.Setenv("KUBECONFIG", filepath.Join(env.home, "missing"))
+	t.Setenv("KUBECONFIG", filepath.Join(env.Home, "missing"))
 	check(1, "", "", "current", "--prompt")
 	check(1, "", "", "current", "--get-user")
-	put(t, env.settingsPath, `{"language":"zh-CN"}`)
+	clitest.Put(t, env.SettingsPath, `{"language":"zh-CN"}`)
 	check(1, "", "", "-e", entry.ID)
 }

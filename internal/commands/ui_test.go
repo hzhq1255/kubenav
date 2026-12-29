@@ -14,7 +14,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/commands/import"
+	importcmd "github.com/hzhq1255/kubenav/internal/commands/import"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
 	"github.com/hzhq1255/kubenav/internal/commands/rm"
 	"github.com/hzhq1255/kubenav/internal/commands/zsh"
@@ -26,6 +26,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 type layoutImport struct{ items []importing.ImportItem }
@@ -51,7 +52,7 @@ func (r layoutRestore) Restore(_, _ string, confirm func(backup.RestorePreview) 
 }
 
 type layoutTTY struct {
-	fakeTTY
+	clitest.TTY
 	width int
 }
 
@@ -67,7 +68,7 @@ func withoutWhitespace(value string) string {
 }
 
 func TestCLIViewsAtTerminalWidths(t *testing.T) {
-	allowTerminalColor(t)
+	clitest.AllowColor(t)
 	id := strings.Repeat("abcdef", 15)
 	path := "/configs/" + strings.Repeat("命名e\u0301", 25) + ".yaml"
 	server := "https://" + strings.Repeat("test.", 20) + "example.invalid:6443"
@@ -185,23 +186,23 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 }
 
 func TestCLIEmptyListAndFlowRouting(t *testing.T) {
-	env := isolate(t)
-	allowTerminalColor(t)
+	env := commandtest.Isolate(t)
+	clitest.AllowColor(t)
 	const pathName = "source.yaml"
 	var out, stderr bytes.Buffer
 	if code := Execute([]string{"ls"}, strings.NewReader(""), &out, &stderr); code != 0 ||
 		!strings.Contains(out.String(), "library is empty") || !strings.Contains(out.String(), "kubenav import") || stderr.Len() != 0 {
 		t.Fatalf("空库：code=%d out=%q stderr=%q", code, &out, &stderr)
 	}
-	path := filepath.Join(env.home, pathName)
-	put(t, path, config("https://example.invalid", "fixture-secret"))
-	entry := func() model.Entry { return entries(t, env.store)[0] }
+	path := filepath.Join(env.Home, pathName)
+	clitest.Put(t, path, commandtest.Config("https://example.invalid", "fixture-secret"))
+	entry := func() model.Entry { return commandtest.Entries(t, env.Store)[0] }
 	confirmOut := &layoutTTY{width: 60}
 	out.Reset()
 	if code := Execute([]string{"import", "--no-edit", path}, strings.NewReader(""), &out, confirmOut); code != 2 ||
 		out.Len() != 0 || !strings.Contains(confirmOut.String(), "\x1b[1m") ||
 		!strings.Contains(confirmOut.String(), "[y/N]") || !strings.Contains(confirmOut.String(), "cancelled") ||
-		strings.Contains(confirmOut.String(), "fixture-secret") || len(entries(t, env.store)) != 0 {
+		strings.Contains(confirmOut.String(), "fixture-secret") || len(commandtest.Entries(t, env.Store)) != 0 {
 		t.Fatalf("确认须分流，EOF 取消且无写入：%d %q %q", code, &out, confirmOut)
 	}
 	invoke(t, "y", "import", "--no-edit", path)

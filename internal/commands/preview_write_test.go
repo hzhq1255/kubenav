@@ -12,6 +12,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 type failPreviewAt struct {
@@ -41,8 +43,8 @@ func TestRepairRequiresCompletePreview(t *testing.T) {
 			if !w.failed || code != 1 || input.Len() != 2 {
 				t.Fatalf("failed=%v exit=%d unread=%d", w.failed, code, input.Len())
 			}
-			assertRepairTestFile(t, env.store.Path(entry.ID), repairTestBroken)
-			assertRepairTestNoRescue(t, env.store.Root)
+			assertRepairTestFile(t, env.Store.Path(entry.ID), repairTestBroken)
+			assertRepairTestNoRescue(t, env.Store.Root)
 		})
 	}
 }
@@ -60,17 +62,17 @@ func TestWriteRequiresCompletePreview(t *testing.T) {
 			name += "/short-write"
 		}
 		t.Run(name, func(t *testing.T) {
-			env := isolate(t)
-			path := filepath.Join(env.home, "demo")
-			put(t, path, config("https://demo.example.invalid", "test-token"))
+			env := commandtest.Isolate(t)
+			path := filepath.Join(env.Home, "demo")
+			clitest.Put(t, path, commandtest.Config("https://demo.example.invalid", "test-token"))
 			invoke(t, "y\n", "import", "--no-edit", path)
-			entry := entries(t, env.store)[0]
+			entry := commandtest.Entries(t, env.Store)[0]
 			args := []string{tc.command, entry.ID}
-			target := filepath.Join(env.home, "restored")
+			target := filepath.Join(env.Home, "restored")
 			var form string
 			switch tc.command {
 			case "restore":
-				bundle := filepath.Join(env.home, "snapshot.tar.gz")
+				bundle := filepath.Join(env.Home, "snapshot.tar.gz")
 				invoke(t, "", "backup", bundle)
 				args = []string{"restore", "--to", target, bundle}
 			case "edit":
@@ -83,10 +85,10 @@ func TestWriteRequiresCompletePreview(t *testing.T) {
 			if !w.failed || code != 1 || answer.Len() != 2 {
 				t.Errorf("failed=%v exit=%d unread=%d", w.failed, code, answer.Len())
 			}
-			if got := entries(t, env.store); len(got) != 1 || got[0].Name != entry.Name || got[0].Digest != entry.Digest {
+			if got := commandtest.Entries(t, env.Store); len(got) != 1 || got[0].Name != entry.Name || got[0].Digest != entry.Digest {
 				t.Error("预览失败仍修改了目录")
 			}
-			if data, err := os.ReadFile(env.store.Path(entry.ID)); err != nil || storage.Digest(data) != entry.Digest {
+			if data, err := os.ReadFile(env.Store.Path(entry.ID)); err != nil || storage.Digest(data) != entry.Digest {
 				t.Error("预览失败后原件丢失或被改写")
 			}
 			if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
@@ -97,14 +99,14 @@ func TestWriteRequiresCompletePreview(t *testing.T) {
 }
 
 func TestCLIRemovalPreviewOmitsServerPath(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	const origin = "https://demo.example.invalid:6443"
-	path := filepath.Join(env.home, "demo")
-	data := config(origin+"/sensitive-marker", "test-token")
-	put(t, path, data)
+	path := filepath.Join(env.Home, "demo")
+	data := commandtest.Config(origin+"/sensitive-marker", "test-token")
+	clitest.Put(t, path, data)
 	invoke(t, "y\n", "import", "--no-edit", path)
-	entry := entries(t, env.store)[0]
-	a := newApp(env.home, env.store)
+	entry := commandtest.Entries(t, env.Store)[0]
+	a := newApp(env.Home, env.Store)
 	a.lang = locale.English
 	for _, blocked := range []bool{false, true} {
 		if blocked {
@@ -123,8 +125,8 @@ func TestCLIRemovalPreviewOmitsServerPath(t *testing.T) {
 				t.Errorf("%s blocked=%v: 删除预览应仅显示 API 来源", mode, blocked)
 			}
 		}
-		data, err := os.ReadFile(env.store.Path(entry.ID))
-		if err != nil || storage.Digest(data) != entry.Digest || len(entries(t, env.store)) != 1 {
+		data, err := os.ReadFile(env.Store.Path(entry.ID))
+		if err != nil || storage.Digest(data) != entry.Digest || len(commandtest.Entries(t, env.Store)) != 1 {
 			t.Fatal("取消或拒绝删除后原件或目录发生变化")
 		}
 	}

@@ -13,10 +13,12 @@ import (
 	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestSchemaOffline(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	want := make(map[string]string)
 	for _, name := range []string{"ls", "show", "current", "probe"} {
 		help := invoke(t, "", name, "--help")
@@ -25,7 +27,7 @@ func TestSchemaOffline(t *testing.T) {
 		}
 		want[name] = invoke(t, "", name, "--schema")
 	}
-	put(t, env.settingsPath, `{"language":"zh-CN"}`)
+	clitest.Put(t, env.SettingsPath, `{"language":"zh-CN"}`)
 	for name, schema := range want {
 		if !strings.Contains(withoutWhitespace(invoke(t, "", name, "--help")), "离线输出JSONSchema") ||
 			invoke(t, "", name, "--schema") != schema {
@@ -35,7 +37,7 @@ func TestSchemaOffline(t *testing.T) {
 	// 即使无法初始化库、读取设置或定位 HOME，也不应触发任何业务查询。
 	t.Setenv("KUBENAV_HOME", "/")
 	t.Setenv("HOME", "")
-	put(t, env.settingsPath, "{")
+	clitest.Put(t, env.SettingsPath, "{")
 	for name, schema := range want {
 		var out, diag bytes.Buffer
 		if code := Execute([]string{name, "--schema"}, strings.NewReader(""), &out, &diag); code != 0 ||
@@ -74,7 +76,7 @@ func TestSchemaHelpWidths(t *testing.T) {
 }
 
 func TestSchemaArguments(t *testing.T) {
-	isolate(t)
+	commandtest.Isolate(t)
 	t.Setenv("HOME", "")
 	conflicts := [][]string{
 		{"probe", "--all=bad", "--schema"}, {"probe", "--schema", "--all=bad"},
@@ -102,8 +104,8 @@ func TestSchemaArguments(t *testing.T) {
 }
 
 func TestSchemaLiteralFlagDiagnostic(t *testing.T) {
-	env := isolate(t)
-	put(t, env.settingsPath, `{"language":"zh-CN"}`)
+	env := commandtest.Isolate(t)
+	clitest.Put(t, env.SettingsPath, `{"language":"zh-CN"}`)
 	for _, args := range [][]string{{"ls", "--group", "--schema", "--bogus"}, {"ls", "--group=--schema", "--bogus"}} {
 		var out, diag bytes.Buffer
 		if code := Execute(args, strings.NewReader(""), &out, &diag); code != 1 || out.Len() != 0 || !strings.Contains(diag.String(), "参数无效") {
@@ -113,7 +115,7 @@ func TestSchemaLiteralFlagDiagnostic(t *testing.T) {
 }
 
 func TestSchemaOutputContract(t *testing.T) {
-	isolate(t)
+	commandtest.Isolate(t)
 	type property struct {
 		Description string                  `json:"description"`
 		OneOf       []struct{ Type string } `json:"oneOf"`

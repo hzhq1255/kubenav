@@ -13,19 +13,20 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestSwitchNotice(t *testing.T) {
 	env, external, other := importListFixtures(t)
-	allowTerminalColor(t)
+	clitest.AllowColor(t)
 	alpha := strings.TrimSuffix(invoke(t, "", "__kn_env", "select", "Alpha"), "\n")
 	beta := strings.TrimSuffix(invoke(t, "", "path", "Beta"), "\n")
-	global := filepath.Join(env.home, ".kube", "config")
-	alias := filepath.Join(env.home, "别名 e\u0301")
+	global := filepath.Join(env.Home, ".kube", "config")
+	alias := filepath.Join(env.Home, "别名 e\u0301")
 	if err := os.Symlink(global, alias); err != nil {
 		t.Fatal(err)
 	}
-	hard := filepath.Join(env.home, "hard")
+	hard := filepath.Join(env.Home, "hard")
 	if err := os.Link(beta, hard); err != nil {
 		t.Fatal(err)
 	}
@@ -70,9 +71,9 @@ func TestSwitchNoticeAliasReferenceBase(t *testing.T) {
 			env, _, _ := importListFixtures(t)
 			invoke(t, "", "use", "Alpha")
 			beta := strings.TrimSuffix(invoke(t, "", "path", "Beta"), "\n")
-			globalCA := filepath.Join(env.home, ".kube", "ca.crt")
-			put(t, globalCA, "global CA")
-			put(t, filepath.Join(env.home, "other", "ca.crt"), "other CA")
+			globalCA := filepath.Join(env.Home, ".kube", "ca.crt")
+			clitest.Put(t, globalCA, "global CA")
+			clitest.Put(t, filepath.Join(env.Home, "other", "ca.crt"), "other CA")
 			if tc.reference != "" {
 				ca := "ca.crt"
 				if tc.reference == "absolute" {
@@ -80,9 +81,9 @@ func TestSwitchNoticeAliasReferenceBase(t *testing.T) {
 				}
 				// 导入后直接改写受管文件，保留未内嵌的外部引用。
 				data := namedConfig("beta-ctx", "https://beta.example.invalid", "")
-				put(t, beta, strings.Replace(data, "{server:", fmt.Sprintf("{certificate-authority: %q, server:", ca), 1))
+				clitest.Put(t, beta, strings.Replace(data, "{server:", fmt.Sprintf("{certificate-authority: %q, server:", ca), 1))
 			}
-			alias := filepath.Join(env.home, tc.dir, "beta-alias")
+			alias := filepath.Join(env.Home, tc.dir, "beta-alias")
 			if err := os.Symlink(beta, alias); err != nil {
 				t.Fatal(err)
 			}
@@ -99,18 +100,18 @@ func TestSwitchNoticeAliasReferenceBase(t *testing.T) {
 func TestSwitchNoticeDoesNotAdoptOverride(t *testing.T) {
 	env, _, _ := importListFixtures(t)
 	a := testApp(env, locale.English)
-	before := entries(t, env.store)
-	path := env.store.Path(before[0].ID)
+	before := commandtest.Entries(t, env.Store)
+	path := env.Store.Path(before[0].ID)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	put(t, path, string(data)+"\n# external edit\n")
+	clitest.Put(t, path, string(data)+"\n# external edit\n")
 	t.Setenv("KUBECONFIG", path)
 	if got := a.switchNotice(before[1].ID, kube.NoRelativeReferences); !strings.Contains(got, "--unset") {
 		t.Fatal(got)
 	}
-	if entries(t, env.store)[0].Digest != before[0].Digest {
+	if commandtest.Entries(t, env.Store)[0].Digest != before[0].Digest {
 		t.Fatal("提示接管了其他条目的修改")
 	}
 }
@@ -136,7 +137,7 @@ func TestShortcutNotice(t *testing.T) {
 
 func TestSwitchNoticeLayout(t *testing.T) {
 	env, _, _ := importListFixtures(t)
-	allowTerminalColor(t)
+	clitest.AllowColor(t)
 	t.Setenv("KUBECONFIG", strings.TrimSuffix(invoke(t, "", "path", "Alpha"), "\n"))
 	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		a := testApp(env, lang)
@@ -169,7 +170,7 @@ func TestSwitchNoticeLayout(t *testing.T) {
 				if got := draw(); got != plain {
 					t.Fatalf("NO_COLOR：%q", got)
 				}
-				allowTerminalColor(t)
+				clitest.AllowColor(t)
 				t.Setenv("TERM", "dumb")
 				if got := draw(); got != plain {
 					t.Fatalf("TERM=dumb：%q", got)
@@ -181,7 +182,7 @@ func TestSwitchNoticeLayout(t *testing.T) {
 
 func TestSwitchNoticeSession(t *testing.T) {
 	env, _, _ := importListFixtures(t)
-	t.Setenv("TMPDIR", env.home)
+	t.Setenv("TMPDIR", env.Home)
 	invoke(t, "", "use", "Alpha")
 	a := testApp(env, locale.English)
 	id := a.environment.DefaultID()

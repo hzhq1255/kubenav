@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
 )
 
 // 在编号菜单输出后、读取答复前，让另一调用修改展示过的条目。
@@ -28,7 +29,7 @@ func TestNumberedPickerRejectsChangedTarget(t *testing.T) {
 		for _, change := range []string{"rename", "refresh"} {
 			t.Run(args[0]+"/"+change, func(t *testing.T) {
 				env, _, path := importListFixtures(t)
-				t.Setenv("TMPDIR", env.home)
+				t.Setenv("TMPDIR", env.Home)
 				invoke(t, "", "use", "Alpha")
 				a := testApp(env, locale.English)
 				initial := a.environment.DefaultID()
@@ -42,7 +43,7 @@ func TestNumberedPickerRejectsChangedTarget(t *testing.T) {
 						t.Fatal("尚未展示目标")
 					}
 					if change == "refresh" {
-						put(t, path, namedConfig("beta-ctx", "https://changed.invalid", "prod"))
+						clitest.Put(t, path, namedConfig("beta-ctx", "https://changed.invalid", "prod"))
 						invoke(t, "y\n", "import", "--refresh", "--no-edit", path)
 						return
 					}

@@ -7,15 +7,18 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestRootCommandRouting(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	t.Setenv("_KSWITCH_ZSH_WRAPPER", "")
-	source := filepath.Join(env.home, "source.yaml")
-	put(t, source, config("https://registry.example.invalid", "test-token"))
+	source := filepath.Join(env.Home, "source.yaml")
+	clitest.Put(t, source, commandtest.Config("https://registry.example.invalid", "test-token"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "ls", source)
-	entry := entries(t, env.store)[0]
+	entry := commandtest.Entries(t, env.Store)[0]
 
 	help := invoke(t, "", "--help")
 	for _, part := range []string{"KubeNav", "kubenav import", "--context", "repeatable", "kubenav probe", "--timeout", "$XDG_CONFIG_HOME/kswitch/config.json"} {
@@ -64,17 +67,17 @@ func TestRootCommandRouting(t *testing.T) {
 			t.Errorf("%v: exit code = %d, want %d; stderr: %s", tt.args, got, tt.code, &stderr)
 		}
 	}
-	if _, err := os.Lstat(filepath.Join(env.home, ".kube", "config")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(env.Home, ".kube", "config")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("routing checks must not change the global default: %v", err)
 	}
 }
 
 func TestRootShellDataBypassesLanguageOnlyForExactCalls(t *testing.T) {
-	env := isolate(t)
-	source := filepath.Join(env.home, "effective.yaml")
-	put(t, source, config("https://prompt.example.invalid", "test-token"))
+	env := commandtest.Isolate(t)
+	source := filepath.Join(env.Home, "effective.yaml")
+	clitest.Put(t, source, commandtest.Config("https://prompt.example.invalid", "test-token"))
 	t.Setenv("KUBECONFIG", source)
-	put(t, env.settingsPath, `{`)
+	clitest.Put(t, env.SettingsPath, `{`)
 
 	if got := invoke(t, "", "__command_metadata", "flags", "use"); got != "" {
 		t.Errorf("unexpected completion metadata: %q", got)

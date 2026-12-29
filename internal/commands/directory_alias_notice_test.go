@@ -6,17 +6,19 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/hzhq1255/kubenav/testdata/clitest"
 )
 
 func TestDirectoryAliasNotice(t *testing.T) {
 	env, _, _ := importListFixtures(t)
 	invoke(t, "", "use", "Alpha")
 	beta := strings.TrimSpace(invoke(t, "", "path", "Beta"))
-	globalDir := filepath.Join(env.home, ".kube")
-	other := filepath.Join(env.home, "other")
-	put(t, filepath.Join(globalDir, "ca.crt"), "global CA")
-	put(t, filepath.Join(other, "ca.crt"), "other CA")
-	put(t, filepath.Join(env.home, "ca.crt"), "parent CA")
+	globalDir := filepath.Join(env.Home, ".kube")
+	other := filepath.Join(env.Home, "other")
+	clitest.Put(t, filepath.Join(globalDir, "ca.crt"), "global CA")
+	clitest.Put(t, filepath.Join(other, "ca.crt"), "other CA")
+	clitest.Put(t, filepath.Join(env.Home, "ca.crt"), "parent CA")
 	alias := filepath.Join(other, "目录 alias")
 	if err := os.Symlink(globalDir, alias); err != nil {
 		t.Fatal(err)
@@ -38,7 +40,7 @@ func TestDirectoryAliasNotice(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			invoke(t, "", "use", "Alpha")
 			data := namedConfig("beta-ctx", "https://beta.example.invalid", "")
-			put(t, beta, strings.NewReplacer("{server:", "{certificate-authority: "+tc.ca+", server:", "token: t", tc.user).Replace(data))
+			clitest.Put(t, beta, strings.NewReplacer("{server:", "{certificate-authority: "+tc.ca+", server:", "token: t", tc.user).Replace(data))
 			t.Setenv("KUBECONFIG", filepath.Join(tc.dir, "config"))
 			var out, stderr bytes.Buffer
 			code := Execute([]string{"use", "Beta"}, strings.NewReader(""), &out, &stderr)

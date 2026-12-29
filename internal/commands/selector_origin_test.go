@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 const (
@@ -16,27 +18,27 @@ const (
 	probePickerPath   = "/fake-"
 )
 
-func seedProbePicker(t *testing.T) sandbox {
+func seedProbePicker(t *testing.T) commandtest.Sandbox {
 	t.Helper()
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	for i, context := range []string{"西区", "东区"} {
-		source := filepath.Join(env.home, context+".yaml")
+		source := filepath.Join(env.Home, context+".yaml")
 		server := probePickerOrigin + probePickerPath + fmt.Sprint(i+1)
-		data := strings.ReplaceAll(config(server, "test-token"), "shared", context)
-		put(t, source, data)
+		data := strings.ReplaceAll(commandtest.Config(server, "test-token"), "shared", context)
+		clitest.Put(t, source, data)
 		invoke(t, "y\n", "import", "--no-edit", "--name", probePickerName, source)
 	}
-	put(t, env.settingsPath, `{"language":"zh-CN"}`)
+	clitest.Put(t, env.SettingsPath, `{"language":"zh-CN"}`)
 	return env
 }
 
 func TestProbePickerOriginInNumberedStderr(t *testing.T) {
 	seedProbePicker(t)
-	allowTerminalColor(t)
+	clitest.AllowColor(t)
 	for _, width := range []int{0, 60, 80, 120} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			output := tableOutput{Writer: &stderr, width: width}
+			output := clitest.Output{Writer: &stderr, Width: width}
 			if width != 0 {
 				t.Setenv("NO_COLOR", "")
 			}

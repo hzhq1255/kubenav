@@ -177,7 +177,7 @@ storage → environment/model → Go 标准库
 
 ### 现有 CLI 契约
 
-以[离线 Schema 契约](../../../docs/reference/cli/help.md#离线-schema)、[选项注册与识别](../../../internal/commands/schema.go)、[Schema 生成](../../../internal/protocol/schema.go)和历史二进制为基准。以下四项描述现有输出，迁移时不增加统一外层对象。
+以[离线 Schema 契约](../../../docs/reference/cli/help.md#离线-schema)、[选项注册与识别](../../../internal/commands/offline.go)、[Schema 生成](../../../internal/protocol/schema.go)和历史二进制为基准。以下四项描述现有输出，迁移时不增加统一外层对象。
 
 | 命令 | 顶层形状 | 必须对照的边界 |
 | --- | --- | --- |

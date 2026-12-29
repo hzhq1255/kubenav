@@ -14,22 +14,24 @@ import (
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
-	env := isolate(t)
-	t.Setenv("TMPDIR", env.home)
+	env := commandtest.Isolate(t)
+	t.Setenv("TMPDIR", env.Home)
 	t.Setenv("NO_COLOR", "")
-	source := filepath.Join(env.home, "配置 e\u0301.yaml")
+	source := filepath.Join(env.Home, "配置 e\u0301.yaml")
 	const server, token, query = "https://same.invalid:6443", "fixture-token", "fixture-query"
-	put(t, source, strings.Replace(config(server+"?auth="+query, token), ", namespace: team", "", 1))
+	clitest.Put(t, source, strings.Replace(commandtest.Config(server+"?auth="+query, token), ", namespace: team", "", 1))
 	invoke(t, "y\n", "import", "--no-edit", "--group", "team", "--tags", "blue", source)
-	initial := entries(t, env.store)[0]
+	initial := commandtest.Entries(t, env.Store)[0]
 	invoke(t, "", "use", initial.ID)
 	invoke(t, "", "ns", "local-only")
-	before := entries(t, env.store)[0]
+	before := commandtest.Entries(t, env.Store)[0]
 	before.Probe = model.Probe{Status: kube.Available, Version: "v1.35.0"}
-	if err := env.store.InTransaction(func(tx storage.Transaction) error {
+	if err := env.Store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: before}})
 	}); err != nil {
 		t.Fatal(err)
@@ -52,7 +54,7 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 		}
 		return data
 	}
-	managedPath := env.store.Path(before.ID)
+	managedPath := env.Store.Path(before.ID)
 	prior, copied := read(managedPath), read(copy.Path)
 	args := []string{"import", "--refresh", "--no-edit", source}
 	for _, answer := range []string{"\n", "y\n"} {
@@ -78,7 +80,7 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 				t.Errorf("刷新预览缺少 %q", want)
 			}
 		}
-		after := entries(t, env.store)[0]
+		after := commandtest.Entries(t, env.Store)[0]
 		data := read(managedPath)
 		if after.ID != before.ID || !after.SameMetadata(before) || after.Source != before.Source ||
 			a.environment.DefaultID() != before.ID || !bytes.Equal(copied, read(copy.Path)) {
@@ -98,12 +100,12 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 }
 
 func TestImportFocusWithHiddenAPIPath(t *testing.T) {
-	env := isolate(t)
-	path := filepath.Join(env.home, "focus.yaml")
+	env := commandtest.Isolate(t)
+	path := filepath.Join(env.Home, "focus.yaml")
 	const origin = "https://same.invalid"
-	put(t, path, config(origin+"/private", "test"))
+	clitest.Put(t, path, commandtest.Config(origin+"/private", "test"))
 	a := testApp(env, locale.English)
-	source := importing.ImportSource{Kind: importing.LocalFile, Locator: env.home + "/./focus.yaml"}
+	source := importing.ImportSource{Kind: importing.LocalFile, Locator: env.Home + "/./focus.yaml"}
 	draft, problems, err := interaction.CollectImport(t.Context(), a.importer, source, model.Metadata{}, interaction.ImportSelection{All: true})
 	if err != nil || len(problems) != 0 {
 		t.Fatalf("导入来源读取失败: %v，问题数 %d", err, len(problems))
@@ -116,19 +118,19 @@ func TestImportFocusWithHiddenAPIPath(t *testing.T) {
 		t.Fatal("预览应隐藏 API 路径")
 	}
 	result, err := plan.Commit()
-	if err != nil || len(result.IDs) != 1 || result.IDs[0] != entries(t, env.store)[0].ID {
+	if err != nil || len(result.IDs) != 1 || result.IDs[0] != commandtest.Entries(t, env.Store)[0].ID {
 		t.Fatal("隐藏 API 路径后未能定位新增条目")
 	}
 }
 
 func TestRefreshRequiresCompletePreview(t *testing.T) {
-	env := isolate(t)
-	path := filepath.Join(env.home, "refresh.yaml")
+	env := commandtest.Isolate(t)
+	path := filepath.Join(env.Home, "refresh.yaml")
 	const origin = "https://same.invalid"
-	put(t, path, config(origin+"/sensitive-before", "test"))
+	clitest.Put(t, path, commandtest.Config(origin+"/sensitive-before", "test"))
 	invoke(t, "y\n", "import", "--no-edit", path)
-	before := entries(t, env.store)[0]
-	put(t, path, config(origin+"/sensitive-after", "test"))
+	before := commandtest.Entries(t, env.Store)[0]
+	clitest.Put(t, path, commandtest.Config(origin+"/sensitive-after", "test"))
 	args := []string{"import", "--refresh", "--no-edit", path}
 	var out, diag bytes.Buffer
 	if code := Execute(args, strings.NewReader("n\n"), &out, &diag); code != 2 ||
@@ -139,9 +141,9 @@ func TestRefreshRequiresCompletePreview(t *testing.T) {
 		w := &failPreviewAt{label: label}
 		input := strings.NewReader("y\n")
 		code := Execute(args, input, &out, w)
-		data, err := os.ReadFile(env.store.Path(before.ID))
+		data, err := os.ReadFile(env.Store.Path(before.ID))
 		if !w.failed || code != 1 || input.Len() != 2 || err != nil || storage.Digest(data) != before.Digest ||
-			entries(t, env.store)[0].Digest != before.Digest {
+			commandtest.Entries(t, env.Store)[0].Digest != before.Digest {
 			t.Fatalf("%s: failed=%v exit=%d unread=%d err=%v", label, w.failed, code, input.Len(), err)
 		}
 	}

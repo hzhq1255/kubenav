@@ -14,15 +14,17 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
 func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
-	env := isolate(t)
-	path := filepath.Join(env.home, "source")
-	put(t, path, config("https://backup.example.invalid", "test-original"))
+	env := commandtest.Isolate(t)
+	path := filepath.Join(env.Home, "source")
+	clitest.Put(t, path, commandtest.Config("https://backup.example.invalid", "test-original"))
 	invoke(t, "y\n", "import", "--no-edit", "--group", "lab", "--tags", "warm,one", "--description", "backup case", path)
 	invoke(t, "", "use", "source")
-	if err := env.store.InTransaction(func(tx storage.Transaction) error {
+	if err := env.Store.InTransaction(func(tx storage.Transaction) error {
 		all, err := tx.List()
 		if err != nil {
 			return err
@@ -32,15 +34,15 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	original := entries(t, env.store)
-	originalPath := env.store.Path(original[0].ID)
+	original := commandtest.Entries(t, env.Store)
+	originalPath := env.Store.Path(original[0].ID)
 	originalBytes, err := os.ReadFile(originalPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("KUBECONFIG", originalPath)
-	global := filepath.Join(env.home, ".kube", "config")
-	bundle := filepath.Join(env.home, "snapshot.tar.gz")
+	global := filepath.Join(env.Home, ".kube", "config")
+	bundle := filepath.Join(env.Home, "snapshot.tar.gz")
 	invoke(t, "", "backup", bundle)
 	if info, err := os.Stat(bundle); err != nil || info.Mode().Perm() != 0600 {
 		t.Fatalf("unsafe archive permissions: %v %v", info, err)
@@ -55,23 +57,23 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	if data, err := os.ReadFile(bundle); err != nil || !bytes.Equal(data, existing) {
 		t.Fatal("preexisting backup changed")
 	}
-	corrupt := filepath.Join(env.home, "corrupt.tar.gz")
+	corrupt := filepath.Join(env.Home, "corrupt.tar.gz")
 	damaged := bytes.Clone(existing)
 	damaged[len(damaged)-7] ^= 0xff // 破坏 tar 条目之后的 gzip CRC 尾部。
-	put(t, corrupt, string(damaged))
-	cancelled := filepath.Join(env.home, "cancelled")
+	clitest.Put(t, corrupt, string(damaged))
+	cancelled := filepath.Join(env.Home, "cancelled")
 	if out, err := attempt("n\n", "restore", "--to", cancelled, bundle); !errors.Is(err, interaction.ErrCancelled) ||
 		!strings.Contains(out, "Entries: 1") {
 		t.Fatalf("restore cancellation: %v\n%s", err, out)
 	}
-	invalid := filepath.Join(env.home, "invalid")
+	invalid := filepath.Join(env.Home, "invalid")
 	if out, err := attempt("y\n", "restore", "--to", invalid, corrupt); err == nil || strings.Contains(out, "Restore preview") {
 		t.Fatalf("corrupt archive passed validation: %v\n%s", err, out)
 	}
 	if _, err := attempt("y\n", "restore", bundle); err == nil || !strings.Contains(err.Error(), "not empty") {
 		t.Fatalf("nonempty guard: %v", err)
 	}
-	if !reflect.DeepEqual(original, entries(t, env.store)) {
+	if !reflect.DeepEqual(original, commandtest.Entries(t, env.Store)) {
 		t.Fatal("restore altered the original metadata")
 	}
 	for _, path := range []string{cancelled, invalid} {
@@ -79,8 +81,8 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 			t.Fatalf("unsuccessful restore published a library: %s, %v", path, err)
 		}
 	}
-	unknown := filepath.Join(env.home, "other-data")
-	put(t, filepath.Join(unknown, "sentinel"), "keep")
+	unknown := filepath.Join(env.Home, "other-data")
+	clitest.Put(t, filepath.Join(unknown, "sentinel"), "keep")
 	if _, err := attempt("y\n", "restore", "--to", unknown, bundle); err == nil {
 		t.Fatal("restored over unrelated files")
 	}
@@ -89,7 +91,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	}
 	for _, state := range []string{"absent", "empty-dir", "settings-only", "empty-initialized"} {
 		t.Run(state, func(t *testing.T) {
-			root := filepath.Join(env.home, state)
+			root := filepath.Join(env.Home, state)
 			store, err := storage.New(root)
 			if err != nil {
 				t.Fatal(err)
@@ -102,7 +104,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "settings-only":
-				put(t, settingsPath, preferences)
+				clitest.Put(t, settingsPath, preferences)
 				if _, err := attempt("n\n", "restore", "--to", root, bundle); !errors.Is(err, interaction.ErrCancelled) {
 					t.Fatalf("restore to settings-only target did not allow cancellation: %v", err)
 				}
@@ -115,7 +117,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 				t.Setenv("KUBECONFIG", "")
 				invoke(t, "y\n", "rm", "source")
 				t.Setenv("KUBECONFIG", originalPath)
-				put(t, settingsPath, preferences)
+				clitest.Put(t, settingsPath, preferences)
 			}
 			invoke(t, "y\n", "restore", "--to", root, bundle)
 			if state == "settings-only" || state == "empty-initialized" {
@@ -125,7 +127,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 			} else if _, err := os.Stat(settingsPath); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("restore unexpectedly installed preferences: %v", err)
 			}
-			restored := entries(t, store)
+			restored := commandtest.Entries(t, store)
 			if !reflect.DeepEqual(original, restored) {
 				t.Fatal("restored ID, metadata or probe history changed")
 			}
@@ -143,22 +145,22 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	if value, err := os.Readlink(global); err != nil || value != originalPath || os.Getenv("KUBECONFIG") != originalPath {
 		t.Fatal("restore changed the existing default or KUBECONFIG")
 	}
-	if matches, err := filepath.Glob(filepath.Join(env.home, ".kswitch-restore-*")); err != nil || len(matches) != 0 {
+	if matches, err := filepath.Glob(filepath.Join(env.Home, ".kswitch-restore-*")); err != nil || len(matches) != 0 {
 		t.Fatal("restore leaked a staging directory")
 	}
 }
 
 func TestBackupWaitsForConcurrentRefresh(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	for _, name := range []string{"first", "second"} {
-		p := filepath.Join(env.home, name)
-		put(t, p, config("https://backup.example.invalid", "test-old-"+name))
+		p := filepath.Join(env.Home, name)
+		clitest.Put(t, p, commandtest.Config("https://backup.example.invalid", "test-old-"+name))
 		invoke(t, "y\n", "import", "--no-edit", p)
 	}
 	locked, release := make(chan struct{}), make(chan struct{})
 	refreshResult := make(chan error, 1)
 	go func() {
-		refreshResult <- env.store.InTransaction(func(tx storage.Transaction) error {
+		refreshResult <- env.Store.InTransaction(func(tx storage.Transaction) error {
 			close(locked)
 			<-release
 			all, err := tx.List()
@@ -183,9 +185,9 @@ func TestBackupWaitsForConcurrentRefresh(t *testing.T) {
 	case err := <-refreshResult:
 		t.Fatalf("refresh could not lock: %v", err)
 	}
-	path := filepath.Join(env.home, "working.tar.gz")
+	path := filepath.Join(env.Home, "working.tar.gz")
 	snapshotResult := make(chan error, 1)
-	go func() { snapshotResult <- backup.New().Create(env.store, path) }()
+	go func() { snapshotResult <- backup.New().Create(env.Store, path) }()
 	select {
 	case err := <-snapshotResult:
 		close(release)
@@ -198,7 +200,7 @@ func TestBackupWaitsForConcurrentRefresh(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	root := filepath.Join(env.home, "restored")
+	root := filepath.Join(env.Home, "restored")
 	invoke(t, "y\n", "restore", "--to", root, path)
 	store, err := storage.New(root)
 	if err != nil {

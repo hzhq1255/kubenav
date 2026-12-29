@@ -11,18 +11,14 @@ import (
 	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/settings"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
 
-func testApp(env sandbox, lang locale.Language) app {
-	a := newApp(env.home, env.store)
-	a.lang = lang
-	return a
-}
-
 func TestTUIBackendUsesTerminalSettingsAndStreams(t *testing.T) {
-	env := isolate(t)
-	put(t, env.settingsPath, defaultSettings)
-	lang, err := settings.LoadLanguage(filepath.Dir(env.settingsPath))
+	env := commandtest.Isolate(t)
+	clitest.Put(t, env.SettingsPath, defaultSettings)
+	lang, err := settings.LoadLanguage(filepath.Dir(env.SettingsPath))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,11 +43,11 @@ func TestTUIBackendUsesTerminalSettingsAndStreams(t *testing.T) {
 }
 
 func TestTUINonTTYOffersAlternativesWithoutControlSequences(t *testing.T) {
-	env := isolate(t)
+	env := commandtest.Isolate(t)
 	for _, tc := range []struct{ language, reason string }{
 		{"en", "tui requires an interactive terminal"}, {"zh-CN", "TUI 需要在交互式终端中运行"},
 	} {
-		put(t, env.settingsPath, fmt.Sprintf(`{"language":%q}`, tc.language))
+		clitest.Put(t, env.SettingsPath, fmt.Sprintf(`{"language":%q}`, tc.language))
 		var out, diag bytes.Buffer
 		if code := Execute([]string{"tui"}, strings.NewReader(""), &out, &diag); code != 1 || out.Len() != 0 {
 			t.Fatalf("non-interactive tui: exit %d, stdout %q", code, out.String())

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
 	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
@@ -21,23 +20,9 @@ import (
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/probe"
 	"github.com/hzhq1255/kubenav/internal/protocol"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
-
-func TestProbeDiagnosticUsesErrorIdentity(t *testing.T) {
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
-		a := app{lang: lang}
-		for _, reason := range []error{activation.ErrSourceChanged, probe.ErrConfigChanged} {
-			row := interaction.NewProbeRow(a.lang, "", "", kube.Result{}, fmt.Errorf("private-detail: %w", reason))
-			if row.Err == nil || row.Err.Error() != lang.Text(reason.Error()) {
-				t.Error("包装后的错误只应显示固定诊断")
-			}
-			row = interaction.NewProbeRow(a.lang, "", "", kube.Result{}, errors.New(reason.Error()))
-			if row.Err == nil || row.Err.Error() != lang.Text("cannot probe this target") {
-				t.Error("不能通过下游错误文案推断错误类型")
-			}
-		}
-	}
-}
 
 type lateCancelProbe struct {
 	probe.Observation
@@ -75,7 +60,7 @@ func (p fixedProbe) ProbeEntry(context.Context, string, time.Duration) (kube.Res
 }
 
 func TestProbeMachineInvalidOptions(t *testing.T) {
-	isolate(t)
+	commandtest.Isolate(t)
 	for _, args := range [][]string{
 		{"probe", "-o", "table"}, {"probe", "--output="}, {"probe", "-o", "xml"},
 		{"probe", "entry", "--all", "-o", "json"}, {"probe", "--output=yaml", "--timeout", "61s"},
@@ -124,9 +109,9 @@ func (failedProbeCatalog) Catalog() ([]environment.Item, error) {
 
 func TestProbeMachineDiagnosticLines(t *testing.T) {
 	env, _, _ := importListFixtures(t)
-	items := entries(t, env.store)
+	items := commandtest.Entries(t, env.Store)
 	for _, item := range items {
-		put(t, env.store.Path(item.ID), "private-broken-yaml")
+		clitest.Put(t, env.Store.Path(item.ID), "private-broken-yaml")
 	}
 	var out, diag bytes.Buffer
 	code := Execute([]string{"probe", "--all", "-o", "json"}, strings.NewReader(""), &out, &diag)
@@ -142,7 +127,7 @@ func TestProbeMachineDiagnosticLines(t *testing.T) {
 }
 
 func TestProbeMachineStatusCodes(t *testing.T) {
-	isolate(t)
+	commandtest.Isolate(t)
 	var schema struct {
 		Defs map[string]struct {
 			Properties map[string]struct{ Enum []string }
@@ -238,20 +223,6 @@ func TestProbeResultExitDecision(t *testing.T) {
 				t.Fatalf("退出原因不匹配: got %v, want %q", err, test.failure)
 			}
 		})
-	}
-}
-
-func TestProbeStatusTranslationsCanFilterHistory(t *testing.T) {
-	for display, want := range map[string]string{
-		"可用":             kube.Available,
-		"服务可用":           kube.Available, // 旧值继续可用
-		"服务响应无效":         kube.InvalidServiceResponse,
-		"服务返回意外 HTTP 状态": kube.UnexpectedServiceStatus,
-		"身份检查接口不可用":      kube.UnsupportedReview,
-	} {
-		if got := locale.SimplifiedChinese.CanonicalProbeStatus(display); got != want {
-			t.Errorf("状态筛选 %q = %q, want %q", display, got, want)
-		}
 	}
 }
 
