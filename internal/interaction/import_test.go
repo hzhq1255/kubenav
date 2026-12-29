@@ -12,7 +12,8 @@ import (
 
 type editPlan struct {
 	importing.ImportPlan
-	edited []int
+	edited   []int
+	metadata model.Metadata
 }
 
 func (*editPlan) Items() []importing.ImportItem {
@@ -27,6 +28,7 @@ func (*editPlan) Items() []importing.ImportItem {
 
 func (p *editPlan) EditNew(index int, metadata model.Metadata) error {
 	p.edited = append(p.edited, index)
+	p.metadata = metadata
 	return nil
 }
 
@@ -49,5 +51,8 @@ func TestEditImportCarriesSuggestionsUntilCancellation(t *testing.T) {
 	if !errors.Is(err, interaction.ErrCancelled) || !slices.Equal(prompted, []string{"first", "second"}) ||
 		!slices.Equal(plan.edited, []int{1}) {
 		t.Fatalf("取消后不应更新计划或继续提问：%v %v %v", prompted, plan.edited, err)
+	}
+	if plan.metadata.Group != "dev" || !slices.Equal(plan.metadata.Tags, []string{"shared", "new"}) {
+		t.Fatalf("计划应收到编辑后的分组和去重后的非空标签：%+v", plan.metadata)
 	}
 }
