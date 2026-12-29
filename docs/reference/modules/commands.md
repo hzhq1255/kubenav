@@ -1,6 +1,6 @@
 # `internal/commands`
 
-> 核对基准：2026-12-29 / 0.6.0 F1 命令根包
+> 核对基准：2026-12-29 / 0.6.0 G1 命令根包
 
 ## 职责
 
@@ -95,9 +95,9 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 - [view.UI](cli-view.md) 排版 `interaction.DetailField` 的标签、值和 `presentation.Role`；业务状态来自用例字段，界面只映射颜色和强调。
 - `interaction.EntryDetails` 把 `environment.Item` 组织为条目、Kubernetes 引用、来源/配置和历史探测分组；`interaction.CurrentDetailFields` 把 `activation.Current` 组织为作用域、实际引用和配置来源。CLI 的 `show`/`current` 与 TUI 的快速/完整详情共用这些字段。
 - `cobraRoot` 为 [ls](../cli/ls.md) 注入目录、默认条目查询、输出流和语言。列表和空库提示由命令包绘制。
-- `cobra.go` 为 `dispatcher` 注入命令树、环境操作和补全回调。`catalog.go` 通过 `interaction.SwitchNotice` 提供覆盖提示文本。[use](../cli/use.md) 排版外改提示、切换结果和覆盖提示。
-- `catalog.go` 的 `picker` 组装环境和命名空间选择器。`cobra.go` 为 [ns](../cli/ns.md) 注入 `Picker.Namespace`，返回所选名称和对应的 `NamespaceTarget`。命令负责排版切换结果。
-- `process.go` 的 `chooseShellTarget` 限制菜单预读。`launcher` 为 `commands/shell` 和 `commands/run` 组装[子进程适配器](cli-process.md)，`exitCode` 将 `process.Status` 转换为退出码。
+- `cobra.go` 为 `dispatcher` 注入命令树、环境操作和补全回调。`bindings.go` 通过 `interaction.SwitchNotice` 提供覆盖提示文本。[use](../cli/use.md) 排版外改提示、切换结果和覆盖提示。
+- `bindings.go` 的 `picker` 组装环境和命名空间选择器。`cobra.go` 为 [ns](../cli/ns.md) 注入 `Picker.Namespace`，返回所选名称和对应的 `NamespaceTarget`。命令负责排版切换结果。
+- `bindings.go` 的 `chooseShellTarget` 限制菜单预读。`launcher` 为 `commands/shell` 和 `commands/run` 组装[子进程适配器](cli-process.md)，`exitCode` 将 `process.Status` 转换为退出码。
 - `cobra.go` 将 `tuiOptions()` 绑定到 [commands/tui](../cli/tui.md) 的 `Options.Start`。
 - 导入与刷新成功后按 `ImportResult.IDs` 定位，不再根据名称、来源或脱敏后的 API 地址推断条目。
 - 焦点 `>`、全局默认 `*`、导入来源当前 context 的 `*` 和勾选 `[x]` 是不同标记；TUI 重绘、筛选和尺寸变化按稳定 ID 保留有效焦点。
