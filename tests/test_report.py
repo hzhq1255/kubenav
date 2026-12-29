@@ -39,18 +39,34 @@ class ReportTests(unittest.TestCase):
         self.assertTrue(all(any(k.startswith(r + '-') for k in rows) for r in req))
         self.assertTrue(all(row['evidence'] for row in rows.values()))
 
+    def test_integration_keeps_evidence_ids(self):
+        states = {}
+        for package, test, action in [
+            ('mod/tests/integration', 'TestImport/ssh', 'fail'),
+            ('mod/tests/integration', 'TestImport', 'pass'),
+            ('mod/tests/integration', 'TestProbe', 'pass'),
+            ('mod/internal/commands/import', 'TestImport', 'pass'),
+        ]:
+            quality.record_go(states, dict(Package=package, Test=test, Action=action))
+        self.assertEqual(states, {
+            'go:integration.TestImport': 'FAILED',
+            'go:integration.TestProbe': 'PASSED',
+            'go:commands/import.TestImport': 'PASSED',
+        })
+
     def test_frozen_go_references_follow_package_moves(self):
         # 只检查清单能定位测试；是否通过仍由同批执行结果决定。
         _, rows = report.trace(report.SPEC.read_text(), {})
         refs = {ref for row in rows.values() for ref in row['evidence'] if ref.startswith('go:')}
         self.assertTrue(refs)
         declarations = set()
-        for path in Path('internal').rglob('*_test.go'):
-            package = path.parent.relative_to('internal').as_posix()
-            for line in path.read_text().splitlines():
-                if line.startswith('func Test'):
-                    name = line[5:].partition('(')[0]
-                    declarations.add(f'go:{package}.{name}')
+        for root, base in [(Path('internal'), 'internal'), (Path('tests/integration'), 'tests')]:
+            for path in root.rglob('*_test.go'):
+                package = path.parent.relative_to(base).as_posix()
+                for line in path.read_text().splitlines():
+                    if line.startswith('func Test'):
+                        name = line[5:].partition('(')[0]
+                        declarations.add(f'go:{package}.{name}')
         self.assertEqual(sorted(refs - declarations), [])
 
     def setUp(self):

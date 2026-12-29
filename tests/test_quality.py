@@ -21,6 +21,15 @@ import check_boundaries as boundaries
 
 
 class QualityTests(unittest.TestCase):
+    def test_integration_layout(self):
+        # 保证 go:integration 只对应一个纯测试包。
+        self.assertFalse(Path('internal/integration').exists())
+        files = list(Path('tests/integration').rglob('*.go'))
+        self.assertTrue(files)
+        for path in files:
+            self.assertEqual(path.parent, Path('tests/integration'))
+            self.assertTrue(path.name.endswith('_test.go'), path)
+
     def test_command_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -97,6 +106,8 @@ class QualityTests(unittest.TestCase):
     def test_dependency_gate(self):
         prefix = boundaries.INTERNAL
         for pkg, dep, status in [
+            ("importing", boundaries.MODULE + "/tests/integration", 1),
+            ("tui", boundaries.MODULE + "/testdata/sshfixture", 1),
             ("environment", prefix + "storage", 0),
             ("common/localfs", prefix + "storage", 1),
             ("settings", prefix + "storage", 0),

@@ -45,6 +45,8 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     def hit(target: str) -> bool:
         return any(imp == target or imp.startswith(target + "/") for imp in imports)
 
+    # go list 的 Imports 不含测试依赖。生产代码不得使用测试包或夹具。
+    bad += [imp for imp in imports if imp.startswith((MODULE + "/tests/", MODULE + "/testdata/"))]
     # 活动库由 storage 独占，其他包不能直接打开数据库。
     if local != "internal/storage":
         bad += [imp for imp in imports if imp in {"database/sql", "modernc.org/sqlite", "github.com/mattn/go-sqlite3"}]

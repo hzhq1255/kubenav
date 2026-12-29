@@ -77,19 +77,27 @@ internal/ui/             仅组织目录，不设根 Go 包
 
 原依赖门禁拒绝控制台接入新包，却允许补全调用业务用例。新增正反例后复现，调整门禁后通过。补全实现只改包名、导入和呈现符号限定；两端仍共享同一实例。迁移前后 `-run 'Path|Completion'` 各 44 条通过事件，包名映射后名称、次数及结果一致，三包定向 Race 通过。历史清单保留 185 处 Go 引用，只改 V08-AC01 中 4 处包定位。
 
-## 后续拆分的决策条件
+## SSH 和集成测试的归属决定
 
 ### J07：导入 SSH
 
-仅导入使用的 SSH 实现留在导入域。候选依赖为 `importing → importing/ssh`，子包不得反向导入根包，也不依赖终端或存储。导入域保留来源语义、候选、去重、刷新、修复和事务；子包只考虑连接复用、远程读取、等待和进程组清理。
+保留 `importing` 包内的来源、控制连接及平台进程文件。`sshSource` 生成私有 `source`，同时用于新导入和按原来源刷新。`source.Open` 在有 `SSHHandoff` 时调用 `openSSHControl`，先验证前台，再创建私有目录并连接。连接失败先关闭控制进程再交还终端；交接结束后取消也关闭连接。没有交接时使用非交互读取。
 
-先画出打开、交接、取消、关闭及失败时的调用顺序，标明每个资源的释放者。若需要复制来源类型、扩大私有接口或分散关闭责任，保留现有文件组织。用模拟 SSH 核验连接复用、读取顺序、取消、父进程退出、控制目录清理和清理错误；分别记录 macOS、Linux 实测与交叉构建证据。
+`bindSSH` 将解析后的目录和同一个控制连接绑定到读取闭包。主文件和引用共享该闭包，复用失败不能直连。解析失败由 `Open` 合并关闭错误，打开成功由持有 `OpenSource` 的调用方关闭。`sshControl` 统一管理进程组、等待与幂等关闭。
+
+只迁控制连接会让 `readOptions`、`sshEnvironment` 和控制句柄跨包；连同读取迁移又涉及私有 `source`、远程路径绑定和错误身份。没有第二个消费者，保持当前分文件方式。`quality-qa_4hvy4` 已在 macOS 上验证 SSH 交接、取消、代理回收、控制连接清理及模拟 SSH E2E；Linux 实际进程行为仍需对应环境验证。
 
 ### J05、J09：测试归属与目录
 
-按[测试分层](../../../docs/testing.md)逐例核对。规则、单命令、协议投影和存储事务优先随所属包；需真实命令分派、跨模块状态或 SSH 子进程才能证明的行为保留集成验证。私有回调和原始错误身份仍在可直接断言处验证。
+按[测试分层](../../../docs/testing.md)复核 69 个普通入口。保留真实分派、跨模块状态、退出码与双流、临时库及子进程的联合断言。几个容易误归类的用例：
 
-迁移 `internal/integration` 前先验证 `tests/quality.py` 的包名解析、测试发现范围、验收定位、Race、覆盖率及 CI。以迁移前后的测试名、结果、次数和跳过项对照，核实历史清单 185 处 Go 引用和 SSH `TestMain`。若有漏跑、统计口径变化无法解释或需要长期维护两套测试入口，保留现路径。
+- `TestProbeMachineInvalidOptions` 经过 `commands.Execute`，同时断言退出码、双流和输入未消费，子命令层不能单独证明这些条件。
+- `TestImportOpenPinsSymlinkParent` 经 `wiring.Bind` 串联打开、软链轮换、计划提交和落盘内容检查，保留来源与存储联动。
+- `TestSSHFixtureRejectsLinkedControlDirectory` 和 `TestSSHFixturePreservesExistingControlMarker` 依赖本测试程序的 `TestMain` 与临时 SSH 进程，保留在同一测试包。
+
+`691ffda` 的 `internal/integration` 整体迁到 `tests/integration`。27 个文件内容不变。`go:integration` 沿用原标识，禁止旧目录并存。格式检查显式纳入新目录，测试、Race、覆盖率和 CI 继续使用 `./...`，生产依赖检查拒绝测试目录与夹具。
+
+先用反例复现 `go:.TestImport` 空包名和两项生产依赖漏报，再修复。`results/batch-J09-691ffda` 保存迁移前后事件：只映射包路径与 `TestProbeMachineTargets` 的随机 ID，全仓 1,235 通过、1 个崩溃辅助入口跳过，集成 Race 165 项全部通过，两组名称、结果及次数一致。历史 185 处 Go 引用均匹配通过事件，其中集成引用 44 处。
 
 ### J10、J11：保留与复核
 
