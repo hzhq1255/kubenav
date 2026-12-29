@@ -104,6 +104,29 @@ func sshSourceFixture(t *testing.T) (sandbox, importing.Importer, importing.Impo
 	return env, importer, importing.ImportSource{Kind: importing.SSHHost, Locator: "fixture", Path: "link/../config"}
 }
 
+func TestSSHFixtureRejectsLinkedControlDirectory(t *testing.T) {
+	outside := t.TempDir()
+	target := filepath.Join(outside, "m")
+	put(t, target, "unchanged")
+	sshSourceFixture(t)
+	if err := os.Symlink(outside, "kn-linked"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSH_ASKPASS_REQUIRE", "never")
+	t.Setenv("SSH_ASKPASS", "")
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ssh", "-M", "-N", "-T", "-S", "./kn-linked/m")
+	runErr := cmd.Run()
+	if data, err := os.ReadFile(target); err != nil || string(data) != "unchanged" {
+		t.Fatalf("模拟 SSH 改动了夹具目录外的文件：%v", err)
+	}
+	var exit *exec.ExitError
+	if !errors.As(runErr, &exit) || exit.ExitCode() != 10 {
+		t.Fatalf("模拟 SSH 未明确拒绝软链目录：%v", runErr)
+	}
+}
+
 func checkSSHReads(t *testing.T, want string) {
 	t.Helper()
 	events, err := os.ReadFile("events")

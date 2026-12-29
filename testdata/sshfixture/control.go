@@ -59,28 +59,41 @@ func control(args []string) int {
 	if slices.Equal(args, []string{"-oForkAfterAuthentication=no", "-V"}) {
 		return 0
 	}
+	// 控制路径来自子进程参数。所有标记都限制在测试工作目录内。
+	root, err := os.OpenRoot(".")
+	if err != nil {
+		return 1
+	}
+	defer root.Close()
 	if len(args) >= 5 && args[0] == "-M" && args[3] == "-S" {
-		dir, file := filepath.Split(filepath.Clean(args[4]))
-		if file != "m" || !strings.HasPrefix(dir, "kn-") || strings.Count(dir, "/") != 1 {
+		dir := filepath.Dir(args[4])
+		if !strings.HasPrefix(dir, "kn-") || filepath.Base(dir) != dir ||
+			(args[4] != "./"+dir+"/m" && args[4] != dir+"/m") {
+			return 10
+		}
+		if info, err := root.Lstat(dir); err != nil || !info.IsDir() {
 			return 10
 		}
 		event("master")
-		if os.WriteFile("master.pid", []byte(strconv.Itoa(os.Getpid())), 0600) != nil ||
-			os.WriteFile("path", []byte(args[4]), 0600) != nil ||
-			os.WriteFile(args[4], nil, 0600) != nil {
+		if root.WriteFile("master.pid", []byte(strconv.Itoa(os.Getpid())), 0600) != nil ||
+			root.WriteFile("path", []byte(args[4]), 0600) != nil {
+			return 1
+		}
+		marker, err := root.OpenFile(args[4], os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil || marker.Close() != nil {
 			return 1
 		}
 		time.Sleep(30 * time.Second)
 		return 0
 	}
-	path, err := os.ReadFile("path")
+	path, err := root.ReadFile("path")
 	if err != nil || len(args) != 10 || !slices.Equal(args[:6], []string{
 		"-F", os.DevNull, "-S", string(path), "-oBatchMode=yes", "-oProxyCommand=/usr/bin/false",
 	}) {
 		event("fallback")
 		return 10
 	}
-	if _, err := os.Stat(string(path)); err != nil {
+	if info, err := root.Lstat(string(path)); err != nil || !info.Mode().IsRegular() {
 		return 10
 	}
 	if slices.Equal(args[6:], []string{"-O", "check", "--", "fixture"}) {
