@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """检查 KubeNav 的包依赖方向。
 
-规则来自 docs/architecture.md 的「包职责与依赖」。只检查生产代码的 import，
-不检查测试依赖；结果用于评审，不替代人工判断。
+检查生产依赖和公开命令目录的必备文件，不检查测试依赖。
 """
 
 from __future__ import annotations
 
 import subprocess
 import sys
+from pathlib import Path
 
 MODULE = "github.com/hzhq1255/kubenav"
 INTERNAL = MODULE + "/internal/"
@@ -135,7 +135,25 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     return sorted(set(bad))
 
 
+def missing_command_files(root: Path) -> list[Path]:
+    missing = []
+    for directory in sorted(root.iterdir()):
+        if directory.name == "zsh" or not directory.is_dir():
+            continue
+        for name in ("command.go", "command_test.go"):
+            path = directory / name
+            if not path.is_file():
+                missing.append(path)
+    return missing
+
+
 def main() -> int:
+    missing = missing_command_files(Path("internal/commands"))
+    for path in missing:
+        print(f"ERROR 公开命令缺少 {path}", file=sys.stderr)
+    if missing:
+        return 1
+
     packages = go_list()
     violations: list[tuple[str, str]] = []
     for pkg, imports in sorted(packages.items()):

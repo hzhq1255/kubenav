@@ -21,6 +21,21 @@ import check_boundaries as boundaries
 
 
 class QualityTests(unittest.TestCase):
+    def test_command_layout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            command = root / "backup"
+            command.mkdir()
+            (root / "zsh").mkdir()
+            (root / "zsh" / "shortcut.go").touch()
+            (command / "preview.go").touch()
+            (command / "preview_test.go").touch()
+            for name in ("command.go", "command_test.go"):
+                path = command / name
+                self.assertIn(path, boundaries.missing_command_files(root))
+                path.touch()
+            self.assertEqual(boundaries.missing_command_files(root), [])
+
     def test_manual_cases_are_separate(self):
         cases = e2e.read_cases(e2e.ROOT / "tests/e2e-manual.jsonl")
         ids = [case["id"] for case in cases]
