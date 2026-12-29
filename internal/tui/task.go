@@ -102,6 +102,11 @@ func (u *terminalUI) clearNotice() {
 	u.cancelled = false
 }
 
+func (u *terminalUI) reloadFailure() tuiSection {
+	msg := presentation.Bilingual(u.backend.Lang, "Could not reload the library. The list may be out of date.", "无法重新读取配置库，列表可能已过时。")
+	return tuiSection{notes: []presentation.Note{{Text: msg, Role: presentation.Failure}}}
+}
+
 func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error)) {
 	u.busy = true
 	u.clearNotice()
@@ -133,8 +138,7 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 					u.renderRows(nil)
 				}
 				// 目录刷新是独立的读取步骤，失败不能误报为操作失败或暴露下游路径。
-				msg := presentation.Bilingual(lang, "Could not reload the library. The list may be out of date.", "无法重新读取配置库，列表可能已过时。")
-				result.doc = append(tuiDocument{{notes: []presentation.Note{{Text: msg, Role: presentation.Failure}}}}, result.doc...)
+				result.doc = append(tuiDocument{u.reloadFailure()}, result.doc...)
 			}
 			u.notice = result.notice
 			u.renderKeys()

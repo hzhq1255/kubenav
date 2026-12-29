@@ -288,14 +288,18 @@ func (u *terminalUI) restore() {
 		if err != nil {
 			return tuiOutcome{}, err
 		}
+		confirmed := false
 		target, err := u.backend.Transfer.Restore(path, root, func(preview backup.RestorePreview) error {
-			return u.confirm("Restore preview", restoreDocument(l, preview), "Restore to this empty library?", "Restore", "")
+			err := u.confirm("Restore preview", restoreDocument(l, preview), "Restore to this empty library?", "Restore", "")
+			confirmed = err == nil
+			return err
 		})
 		if err != nil {
+			result := tuiOutcome{reload: confirmed}
 			if target != "" {
-				return tuiOutcome{doc: tuiFields("", []interaction.DetailField{interaction.Field("Target library", target)})}, err
+				result.doc = tuiFields("", []interaction.DetailField{interaction.Field("Target library", target)})
 			}
-			return tuiOutcome{}, err
+			return result, err
 		}
 		return tuiOutcome{notice: u.resultNote("Restored library", target, presentation.Success), reload: true}, nil
 	})

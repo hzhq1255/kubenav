@@ -30,6 +30,9 @@ func (u *terminalUI) renderKeys() {
 			hint := lang.Text("  Esc Cancel operation")
 			text = render.Clip(presentation.Display(text), max(1, width-render.Width(hint)), false, "…") + hint
 		}
+	case u.catalogStale:
+		text = presentation.Bilingual(lang, "Stale list: Enter Reload  q Quit", "目录已过时：Enter 重读  q 退出")
+		note.Role = presentation.Warning
 	case note.Text != "":
 		text = note.Text
 	case u.cancelled:
@@ -119,6 +122,20 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 			u.cancelBusy()
 			u.cancelBusy = nil
 			u.setBusy(presentation.Bilingual(u.backend.Lang, "Cancelling request…", "正在取消请求…"))
+		}
+		return nil
+	}
+	if u.catalogStale {
+		// 只重读目录，不能把这次按键继续交给原来的表格或侧栏操作。
+		switch {
+		case event.Key() == tcell.KeyEnter:
+			u.clearNotice()
+			if u.reload(u.reloadFocus) != nil {
+				u.message("Catalog", tuiDocument{u.reloadFailure()})
+			}
+			u.renderKeys()
+		case event.Key() == tcell.KeyEscape || event.Key() == tcell.KeyCtrlC || (event.Key() == tcell.KeyRune && event.Rune() == 'q'):
+			u.screen.Stop()
 		}
 		return nil
 	}

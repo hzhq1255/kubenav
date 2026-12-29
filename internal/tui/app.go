@@ -44,6 +44,8 @@ type terminalUI struct {
 	switchScope                           string
 	width, height, innerWidth             int
 	sideVisible, tooSmall                 bool
+	catalogStale                          bool
+	reloadFocus                           []string
 
 	notice, busyNotice presentation.Note
 	cancelled          bool

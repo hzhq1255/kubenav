@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
+> 核对基准：2026-12-29 / 0.6.0 全屏目录重读
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -19,7 +19,7 @@
 | `restore` | `commands/restore`、`backup` | ✅ [restore](cli/restore.md) |
 | `rm` | `commands/rm`、`activation` | ✅ [rm：删除预览脱敏与确认](cli/rm.md) |
 | `show` | `commands/show`、`environment` | ✅ [show](cli/show.md) |
-| `tui` | `commands/tui`、`commands`、`tui` | ✅ [全屏管理、批量编辑与目标失效提示](cli/tui.md) |
+| `tui` | `commands/tui`、`commands`、`tui` | ✅ [全屏管理、批量编辑与目录重读](cli/tui.md) |
 | `use`、裸 `kubenav`、zsh `kn` | `commands/use`、`activation` | ✅ [切换作用域、过期选择与终端覆盖提示](cli/use.md) |
 | `shell` | `commands/shell`、`activation` | ✅ [独立会话提示、编号选择与输入继承](cli/shell.md) |
 | `run` | `commands/run`、`activation` | ✅ [run：目标与命令分隔](cli/run.md) |

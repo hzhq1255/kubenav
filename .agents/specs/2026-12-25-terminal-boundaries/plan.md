@@ -38,7 +38,8 @@ KubeNav 的核心任务是管理 Kubernetes 集群环境，并把选中的环境
 ```text
 internal/
 ├── commands/
-│   ├── root.go                     注册、组装、分派和退出码
+│   ├── root.go 等                  注册、组装、分派和退出码按职责分文件
+│   ├── zsh/                        隐藏的插件入口，不注册公开命令
 │   ├── ls/  show/  edit/  rm/  path/
 │   ├── use/  current/  ns/  shell/  run/
 │   ├── import/  repair/  probe/  backup/  restore/
@@ -68,7 +69,9 @@ internal/
 
 ### 子命令保持精简
 
-`cmd/kubenav/main.go` 仍为唯一进程入口。`commands/` 顶层只列 `root.go` 和真实子命令。以 `commands/ls/` 为例，默认只有 `command.go` 和 `command_test.go`。`command.go` 注册参数、调用用例、输出结果。只有具体命令的复杂度需要时才拆文件，不预建选项、服务、模型或输出目录。
+`cmd/kubenav/main.go` 仍为唯一进程入口。E1 后复核决定保留 `commands` 根包的分文件结构：`root.go` 负责注册，`cli.go`、`console.go`、`cobra.go` 等绑定入口和标准流，`catalog.go`、`process.go`、`tui_backend.go` 绑定选择器、进程与全屏回调。分派、退出码、帮助、元数据和离线 Schema 各自维护。原案把这些职责集中在一个文件会超过 500 行复审阈值。选择规则、进程执行和业务判定仍归各自模块。
+
+子命令默认使用 `command.go` 和 `command_test.go`。`command.go` 注册参数、调用用例、输出结果。仅在实际需要时分文件，例如 `commands/ls/layout.go` 负责列表布局，`commands/import` 单独组织来源采集和菜单。
 
 `commands/import` 可声明为 `importcmd`；`commands/tui` 只启动 `tui`，全屏内部操作直接调用领域能力。别名和裸命令复用规范命令。只有导入使用的 SSH 控制连接留在 `importing`。全屏主题、弹窗和焦点逻辑留在 `tui`。
 
@@ -168,7 +171,7 @@ storage → environment/model → Go 标准库
 
 ### 现有 CLI 契约
 
-以[离线 Schema 契约](../../../docs/reference/cli/help.md#离线-schema)、[当前 Schema 定义](../../../internal/terminal/schema.go)和历史二进制为基准。以下四项描述现有输出，迁移时不增加统一外层对象。
+以[离线 Schema 契约](../../../docs/reference/cli/help.md#离线-schema)、[选项注册与识别](../../../internal/commands/schema.go)、[Schema 生成](../../../internal/protocol/schema.go)和历史二进制为基准。以下四项描述现有输出，迁移时不增加统一外层对象。
 
 | 命令 | 顶层形状 | 必须对照的边界 |
 | --- | --- | --- |

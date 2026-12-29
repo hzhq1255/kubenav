@@ -15,8 +15,10 @@ import (
 func (u *terminalUI) reload(prefer []string) error {
 	rows, err := u.backend.Directory.Catalog()
 	if err != nil {
+		u.catalogStale, u.reloadFocus = true, prefer
 		return err
 	}
+	u.catalogStale, u.reloadFocus = false, nil
 	u.rows = rows
 	u.globalID = u.backend.Environment.DefaultID()
 	scope, scopeErr := u.backend.Runtime.Scope()
