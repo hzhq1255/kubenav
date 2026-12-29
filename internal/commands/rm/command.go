@@ -64,16 +64,12 @@ func writePreview(u view.UI, preview activation.RemovalPreview, includeReference
 	if !includeReferences {
 		return
 	}
-	u.Note(tr("Global default: not referenced"), presentation.Plain)
-	if preview.Copies > 0 {
-		u.Note(tr("Active sessions will keep using their copies after deletion."), presentation.Warning)
+	refs := interaction.RemovalReferences(u.Lang, preview)
+	for _, note := range refs.Summary {
+		u.Note(note.Text, note.Role)
 	}
-	for _, ref := range preview.References {
-		label := "Referenced by this session's KUBECONFIG"
-		if ref.Err != nil {
-			label = "Could not check KUBECONFIG path"
-		}
-		u.Fields(presentation.Indent, interaction.DetailField{Label: label, Value: ref.Path, Role: presentation.Warning})
+	for _, field := range refs.Paths {
+		u.Fields(presentation.Indent, field)
 	}
-	u.Note(tr("Other shells may still reference this config; they cannot be checked here."), presentation.Warning)
+	u.Note(refs.OtherShells.Text, refs.OtherShells.Role)
 }

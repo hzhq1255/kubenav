@@ -222,19 +222,12 @@ func removalDocument(l locale.Language, preview activation.RemovalPreview, allow
 		interaction.Field("ID", preview.Entry.ID), interaction.Field("Config file", preview.Path), interaction.Field("API Server", preview.Server),
 	}}}
 	if allowed {
-		references := tuiSection{title: presentation.Bilingual(l, "References", "引用"), notes: []presentation.Note{{Text: l.Text("Global default: not referenced"), Role: presentation.Plain}}}
-		if preview.Copies > 0 {
-			references.notes = append(references.notes, presentation.Note{Text: l.Text("Active sessions will keep using their copies after deletion."), Role: presentation.Warning})
-		}
-		for _, ref := range preview.References {
-			label := "Referenced by this session's KUBECONFIG"
-			if ref.Err != nil {
-				label = "Could not check KUBECONFIG path"
-			}
-			references.fields = append(references.fields, interaction.DetailField{Label: label, Value: ref.Path, Role: presentation.Warning})
-		}
-		references.notes = append(references.notes, presentation.Note{Text: l.Text("Other shells may still reference this config; they cannot be checked here."), Role: presentation.Warning})
-		doc = append(doc, references)
+		refs := interaction.RemovalReferences(l, preview)
+		doc = append(doc, tuiSection{
+			title:  presentation.Bilingual(l, "References", "引用"),
+			fields: refs.Paths,
+			notes:  append(refs.Summary, refs.OtherShells),
+		})
 	}
 	return doc
 }
