@@ -2,6 +2,7 @@ package integration_test
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -89,4 +90,37 @@ func TestBackupWaitsForConcurrentRefresh(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestBackupRestoreSymlinkParent(t *testing.T) {
+	env := commandtest.LinkedSandbox(t)
+	clitest.Put(t, "config", commandtest.Config("https://saved.invalid", "saved"))
+	invoke(t, "y\n", "import", "--no-edit", "config")
+	clitest.Put(t, "snapshot", "decoy")
+	t.Run("backup", func(t *testing.T) {
+		invoke(t, "", "backup", "link/../snapshot")
+		if info, err := os.Stat("other/snapshot"); err != nil || info.Mode().Perm() != 0600 {
+			t.Fatalf("backup destination: %v, %v", info, err)
+		}
+		requireFailure(t, "", "backup", "link/../snapshot")
+		if err := os.Symlink("missing", "other/dangling"); err != nil {
+			t.Fatal(err)
+		}
+		requireFailure(t, "", "backup", "link/../dangling")
+		if _, statErr := os.Lstat("other/missing"); !os.IsNotExist(statErr) {
+			t.Fatal("backup followed a dangling final symlink")
+		}
+	})
+	t.Run("restore", func(t *testing.T) {
+		invoke(t, "", "backup", "other/input")
+		clitest.Put(t, "input", "decoy")
+		invoke(t, "y\n", "restore", "--to", "restored", "~/link/../input")
+		store, err := storage.New("restored")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := commandtest.Entries(t, store); len(got) != 1 || got[0].ID != commandtest.Entries(t, env.Store)[0].ID {
+			t.Fatal("wrong restored entry")
+		}
+	})
 }
