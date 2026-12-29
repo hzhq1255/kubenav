@@ -44,7 +44,25 @@
 | V06 命令适配 | G06 会话窄接口、终端职责整理 | D1–D3、E1 `38b38e3`、`8f9d477`、`5a2d6ee` | 16 个公开命令及隐藏入口、前台 shell 18 组对照 |
 | V07 全屏与选择器 | G06 对话框与任务、G08 布局、视觉基线与对应更新日志 | C1、D3、E1 `4509acf`、`add9eb0`、`9be6bdd` | 四档画面对照旧快照，全屏焦点与退出对照正式补丁 |
 | V08 机器协议 | G06 `terminal/protocol` 与四个 Schema 对照 | A4、D1、D2 `cee78dd`、`62947e1` | 四份 Schema、历史引用、JSON/YAML 和 Shell 字段字节对照 |
-| V09 共享能力与治理 | G06 `locale`、`render`，G09 知识库与门禁 | A3、C1、E1 `3f58810`、`415a14a`、`e44a662`、`b208c7b` | 41 包依赖、58 页文档、13 条验收条件通过 |
+| V09 共享能力与治理 | G06 `locale`、`render`，G09 知识库与门禁 | A3、C1、E1 `3f58810`、`415a14a`、`e44a662`、`b208c7b` | 41 包依赖、58 页文档、命令和存储导出面复核 |
+
+#### 0.6.0 冻结范围的本地核验
+
+2026-12-29，按上表及[验收矩阵](plan.md#验收矩阵)逐项复核。下列定位来自 `6e65802` 的 `COVERAGE_BASE=v0.5.2 make verify`（`results/quality-vbvcqr3w/test.json`）。它们与上表的分批对照共同作为本版依据。`report.json` 的 13/13 对应 [0.5.0 冻结清单](../2026-12-22-ssh-import/plan.md#验收追踪)，包括 V10-AC01，编号只在各版规格内有效。
+
+| 交付项 | 本地结果 | 代表性测试 |
+| --- | --- | --- |
+| V01 | 通过 | `go:environment.TestReconcileAdoptsValidExternalEdit`、`go:environment.TestReconcileRejectsBrokenConfig` |
+| V02 | 通过 | `go:activation.TestNamespaceRejectsChangedDigestOnReread`、`go:activation.TestSessionReferencesAndFailedSwitch` |
+| V03 | 通过 | `go:commands/import.TestImportCountsCommittedIDsInsteadOfPreviewActions`、`go:importing.TestRepairPreviewAndCommit`、`go:commands.TestSSHSelectionAndOpenFailureReleaseControl` |
+| V04 | 通过 | `go:probe.TestSaveProbeCanceledAfterDigestCheck`、`go:backup.TestArchiveSnapshotFormats`、`go:backup.TestRestoreRechecksDestinationAfterConfirmation` |
+| V05 | 通过 | `go:storage.TestStorageCrashRecovery`、`go:storage.TestMigrationRechecksFilesAndRetries` |
+| V06 | 通过 | `go:commands.TestRootCommandRouting`、`go:commands.TestOfflineMetadata` |
+| V07 | 通过 | `go:cli/selector.TestProbePickerOriginOnScreen`、`go:tui.TestRestoreSuccessVisibleAfterReloadFailure` |
+| V08 | 通过 | `go:commands.TestSchemaOffline`、`go:protocol.TestMachineWriteFailure` |
+| V09 | 通过 | `go:interaction.TestSwitchNoticeReadOnlyDirectory`、`go:commands.TestRootHelpIncludesEveryCommandOnce` |
+
+本地结果不包含 PR 安全作业。初次 CI 的模拟 SSH 夹具告警、后续修复与候选检查以 [PR #44](https://github.com/hzhq1255/kubenav/pull/44) 的审阅串和对应提交为准。
 
 - [x] 确认补丁基线已包含三项修复，按批次核对重叠文件，特别是生效配置、预览保护和本地化文案。禁止直接用旧工作区覆盖补丁。
 - [x] 为每项记录已复用的提交、仍需实现的部分及本版验收证据。选择器视觉变化与原补丁输出分开比较，补丁中的安全回归必须继续通过。
