@@ -127,6 +127,35 @@ func TestSSHFixtureRejectsLinkedControlDirectory(t *testing.T) {
 	}
 }
 
+func TestSSHFixturePreservesExistingControlMarker(t *testing.T) {
+	sshSourceFixture(t)
+	t.Setenv("SSH_ASKPASS_REQUIRE", "never")
+	t.Setenv("SSH_ASKPASS", "")
+	const marker = "./kn-existing/m"
+	put(t, marker, "unchanged")
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ssh", "-M", "-N", "-T", "-S", marker)
+	var exit *exec.ExitError
+	if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Fatalf("模拟 SSH 未拒绝已有标记：%v", err)
+	}
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "unchanged" {
+		t.Fatalf("模拟 SSH 覆盖了已有标记：%v", err)
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../master.pid", marker); err != nil {
+		t.Fatal(err)
+	}
+	check := exec.CommandContext(ctx, "ssh", "-F", os.DevNull, "-S", marker,
+		"-oBatchMode=yes", "-oProxyCommand=/usr/bin/false", "-O", "check", "--", "fixture")
+	if err := check.Run(); !errors.As(err, &exit) || exit.ExitCode() != 10 {
+		t.Fatalf("复用检查未拒绝软链标记：%v", err)
+	}
+}
+
 func checkSSHReads(t *testing.T, want string) {
 	t.Helper()
 	events, err := os.ReadFile("events")
