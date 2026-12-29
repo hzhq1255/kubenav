@@ -26,7 +26,7 @@ func tableOutputWidth(out io.Writer) int {
 	}
 }
 
-func ColorEnabled(out io.Writer) bool {
+func colorEnabled(out io.Writer) bool {
 	if presentation.PlainColors() {
 		return false
 	}

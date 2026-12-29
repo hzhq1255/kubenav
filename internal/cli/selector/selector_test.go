@@ -459,7 +459,7 @@ func runPicker(t *testing.T, rows []environment.Item, screen *pickerScreen) (env
 	}
 	done := make(chan result, 1)
 	go func() {
-		item, err := Choose(screen, locale.English, func() string { return "" }, rows, "Choose a context")
+		item, err := choose(screen, locale.English, func() string { return "" }, rows, "Choose a context")
 		done <- result{item, err}
 	}()
 	select {

@@ -14,9 +14,9 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli/process"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"sigs.k8s.io/yaml"
 )
 
@@ -69,7 +69,7 @@ func TestShellFeedback(t *testing.T) {
 					return diag.String()
 				}
 				styled := draw()
-				plain := view.StripStyle(styled)
+				plain := clitest.Plain(styled)
 				want := []string{"Entered isolated shell", name, "Namespace", "default (implicit)", "only this copy", "exit", "Returned to the parent shell."}
 				if lang == locale.SimplifiedChinese {
 					want = []string{"已进入独立会话", name, "命名空间", "default（隐式）", "只修改当前副本", "exit", "已返回父终端。"}

@@ -22,8 +22,8 @@ type NamespaceSource interface {
 	CandidatesContext(context.Context, string, time.Duration, *activation.NamespaceTarget) (activation.NamespaceCandidates, error)
 }
 
-// ChooseNamespace 始终返回本地候选的目标快照，在线刷新只更新可选名称。
-func ChooseNamespace(screen tcell.Screen, lang locale.Language, source NamespaceSource, env string) (string, activation.NamespaceTarget, error) {
+// chooseNamespace 始终返回本地候选的目标快照，在线刷新只更新可选名称。
+func chooseNamespace(screen tcell.Screen, lang locale.Language, source NamespaceSource, env string) (string, activation.NamespaceTarget, error) {
 	local, err := source.LocalCandidates(env)
 	if err != nil {
 		return "", activation.NamespaceTarget{}, err

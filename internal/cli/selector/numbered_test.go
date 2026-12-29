@@ -24,7 +24,7 @@ func TestNumberedEntryRetriesOnlyOnTerminal(t *testing.T) {
 		var out bytes.Buffer
 		in := bufio.NewReader(strings.NewReader("/WEST\n1\n2\nnext\n"))
 		c := console.Console{In: in, Out: &out, Lang: locale.English}
-		got, err := ChooseNumbered(c, terminal, func() string { return "beta-id" }, rows, "same", "Choose a context")
+		got, err := chooseNumbered(c, terminal, func() string { return "beta-id" }, rows, "same", "Choose a context")
 		if strings.Contains(out.String(), "/private") || !strings.Contains(out.String(), "2. * same") {
 			t.Fatalf("菜单标记或脱敏异常：%q", out.String())
 		}
@@ -46,7 +46,7 @@ func TestNumberedEntryHidesConfigErrorAndCancelsOnEOF(t *testing.T) {
 	}}
 	var out bytes.Buffer
 	c := console.Console{In: bufio.NewReader(strings.NewReader("")), Out: &out, Lang: locale.English}
-	got, err := ChooseNumbered(c, false, func() string { return "" }, rows, "", "Choose a context")
+	got, err := chooseNumbered(c, false, func() string { return "" }, rows, "", "Choose a context")
 	if !errors.Is(err, interaction.ErrCancelled) || got.ID != "" {
 		t.Fatalf("EOF 时不应选中条目：%q %v", got.ID, err)
 	}
@@ -60,7 +60,7 @@ func TestNumberedNamespaceReturnsOriginalName(t *testing.T) {
 	for _, input := range []string{"1\n", "q\n", "", "0\n"} {
 		var out bytes.Buffer
 		c := console.Console{In: bufio.NewReader(strings.NewReader(input)), Out: &out, Lang: locale.English}
-		got, err := ChooseNumberedNamespace(c, candidates)
+		got, err := chooseNumberedNamespace(c, candidates)
 		if !strings.Contains(out.String(), "2. * default") || !strings.Contains(out.String(), "Candidates from the API Server.") {
 			t.Fatalf("缺少默认标记或来源：%q", out.String())
 		}

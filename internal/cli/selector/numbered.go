@@ -15,7 +15,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
-func ChooseNumbered(c console.Console, terminal bool, readDefaultID func() string, rows []environment.Item, query, title string) (environment.Item, error) {
+func chooseNumbered(c console.Console, terminal bool, readDefaultID func() string, rows []environment.Item, query, title string) (environment.Item, error) {
 	u := view.New(c.Out, c.Lang)
 	u.Heading(c.Lang.Text(title))
 	if query != "" {
@@ -106,7 +106,7 @@ func ChooseNumbered(c console.Console, terminal bool, readDefaultID func() strin
 	}
 }
 
-func ChooseNumberedNamespace(c console.Console, candidates activation.NamespaceCandidates) (string, error) {
+func chooseNumberedNamespace(c console.Console, candidates activation.NamespaceCandidates) (string, error) {
 	current := candidates.Current
 	if current == "" {
 		current = "default"

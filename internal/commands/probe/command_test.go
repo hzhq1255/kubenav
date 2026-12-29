@@ -12,7 +12,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
@@ -21,6 +20,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/probe"
 	"github.com/hzhq1255/kubenav/internal/protocol"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
 )
 
 type mixedTargets struct {
@@ -140,7 +140,7 @@ func TestProbeResultsAtTerminalWidths(t *testing.T) {
 					lang.Text("identity authentication failed"), "v1:404 → v1beta1:401", lang.Text("selected entry no longer exists")}
 				draw()
 				styled := out.String()
-				plain := view.StripStyle(styled)
+				plain := clitest.Plain(styled)
 				if styled == plain {
 					t.Error("彩色终端没有标题或语义样式")
 				}

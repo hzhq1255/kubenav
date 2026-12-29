@@ -36,7 +36,7 @@ func TestNamespaceLocalFailurePrecedesScreenAndRefresh(t *testing.T) {
 	source := fakeNamespaces{localCandidates: func(string) (activation.NamespaceCandidates, error) {
 		return activation.NamespaceCandidates{}, failure
 	}}
-	name, target, err := ChooseNamespace(failedPickerInitScreen{}, locale.English, source, "")
+	name, target, err := chooseNamespace(failedPickerInitScreen{}, locale.English, source, "")
 	if err != failure || name != "" || target != (activation.NamespaceTarget{}) {
 		t.Fatalf("name=%q target=%v err=%v", name, target, err)
 	}
@@ -162,7 +162,7 @@ func simulateNamespacePicker(t *testing.T, a namespaceFixture, env string, event
 		},
 	}
 	go func() {
-		name, _, err := ChooseNamespace(p.screen, a.lang, a.namespaces, env)
+		name, _, err := chooseNamespace(p.screen, a.lang, a.namespaces, env)
 		p.done <- namespaceSelection{name, err}
 	}()
 	t.Cleanup(func() { _ = p.screen.PostEvent(pickerKey(tcell.KeyEscape)) })

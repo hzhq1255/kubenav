@@ -752,3 +752,11 @@ CLI 与全屏测试共用 `testdata/sshfixture`，临时软链启动测试程序
 ### F2 切换提示与配置读取
 
 起点 `3e4c80f`。新增 `TestSwitchNoticeReadOnlyDirectory` 先因缺少 `Catalog` 编译失败，改用只含 `Entries` 和 `ConfigPath` 的私有接口后通过。查询失败仍提示覆盖，不再提供未经确认的快捷命令建议。`readLimited` 保留原读取上限，原 `Managed` 的唯一测试改为直接校验 `InspectManaged(data, "")`。CLI、全屏与 kube 的 `Switch|Notice|Managed|Config` 前后通过，kube 全包及 `make check` 通过。规模命中仍为翻译表、存储和全屏。回退需同步调用、只读测试和模块契约。
+
+`b757c89` 独立评审通过，P0–P3 均为零。
+
+### F3 选择器和排版工具
+
+起点 `b757c89`。收回四个选择函数和三个排版函数。两个跨包屏幕测试迁入 `cli/selector` 外部测试包，`export_test.go` 仅在测试编译时提供屏幕入口。仍由 CLI 导入合成配置。冻结清单只改 `TestProbePickerOriginOnScreen` 的包路径。编号菜单按 80 列默认值独立断言，颜色从 `view.New` 的实际结果读取；`testdata/clitest` 仅移除原先允许的七种控制序列。
+
+首次迁移测试将同名 context 写到同一来源，`use beta` 找不到第二条配置，已改为每次独立临时目录。`go test -count=1 -v ./internal/commands ./internal/commands/probe ./internal/cli/selector ./internal/cli/view -run 'Picker|Selector|Namespace|Numbered|ColorEnabled|CLIViews|Layout|TerminalWidths|SwitchNotice|Repair|Process|Current'` 前后 349 个通过记录（含子用例）名称和次数一致；选择器及展示包 Race、`make check` 通过。规模命中不变。回退需连同测试位置、清单和模块契约一起恢复。

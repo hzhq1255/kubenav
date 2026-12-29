@@ -23,6 +23,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
 )
 
 const (
@@ -282,7 +283,7 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 					return diag.String()
 				}
 				styled := draw()
-				plain := view.StripStyle(styled)
+				plain := clitest.Plain(styled)
 				if styled == plain {
 					t.Fatal("expected existing semantic styles")
 				}

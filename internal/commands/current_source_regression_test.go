@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
 )
 
 func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
@@ -61,7 +61,7 @@ func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
 					}
 					return out.String()
 				}
-				plain := view.StripStyle(run())
+				plain := clitest.Plain(run())
 				t.Setenv("NO_COLOR", "")
 				if got := run(); got != plain || strings.ContainsRune(got, '\x1b') {
 					t.Errorf("NO_COLOR 改变了文本内容或仍有控制序列：\n%s", got)
@@ -171,7 +171,7 @@ func TestCurrentNarrowSourceFoldPreservesSpaces(t *testing.T) {
 				}
 				return out.String()
 			}
-			plain := view.StripStyle(run())
+			plain := clitest.Plain(run())
 			t.Setenv("NO_COLOR", "")
 			if got := run(); got != plain || strings.ContainsRune(got, '\x1b') {
 				t.Errorf("NO_COLOR 改变了折行或路径空格：%q", got)

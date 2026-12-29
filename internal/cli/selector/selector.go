@@ -57,7 +57,7 @@ func (s *selectorPasteScreen) PollEvent() tcell.Event {
 
 // screen 为 nil 时，tcell 在 macOS 和 Linux 上使用控制终端 /dev/tty，
 // 不接触用于返回会话路径的 stdout；测试可以传入模拟屏幕。
-func Choose(screen tcell.Screen, lang locale.Language, defaultID func() string, rows []environment.Item, title string) (environment.Item, error) {
+func choose(screen tcell.Screen, lang locale.Language, defaultID func() string, rows []environment.Item, title string) (environment.Item, error) {
 	useDefaultScreen := screen == nil
 	if useDefaultScreen {
 		var err error

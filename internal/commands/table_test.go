@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 )
 
 type tableOutput struct {
@@ -59,7 +60,7 @@ func TestColorEnabled(t *testing.T) {
 			if tt.key != "" {
 				t.Setenv(tt.key, tt.value)
 			}
-			if got := view.ColorEnabled(tt.out); got != tt.enable {
+			if got := view.New(tt.out, locale.English).ANSI; got != tt.enable {
 				t.Errorf("colorEnabled = %t, want %t", got, tt.enable)
 			}
 		})

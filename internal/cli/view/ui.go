@@ -61,10 +61,10 @@ func (w *PreviewWriter) Write(p []byte) (int, error) {
 
 func New(out io.Writer, lang locale.Language) UI {
 	width := tableOutputWidth(out)
-	return UI{out, lang, WidthOrDefault(width), width > 0, ColorEnabled(out), os.Getenv("TERM") == "dumb"}
+	return UI{out, lang, widthOrDefault(width), width > 0, colorEnabled(out), os.Getenv("TERM") == "dumb"}
 }
 
-func WidthOrDefault(width int) int {
+func widthOrDefault(width int) int {
 	if width <= 0 {
 		return 80
 	}
@@ -189,7 +189,7 @@ func (u UI) writeValue(prefix, continuation, text string, role presentation.Role
 			_, err := fmt.Fprintln(u.Out, prefix+u.Paint(text, role))
 			return err
 		}
-		budget := max(2, u.Width-render.Width(StripStyle(prefix)))
+		budget := max(2, u.Width-render.Width(stripStyle(prefix)))
 		head, tail := render.SplitLine(text, budget, !keepSpaces)
 		line := prefix + u.Paint(head, role)
 		if !keepSpaces {
@@ -205,7 +205,7 @@ func (u UI) writeValue(prefix, continuation, text string, role presentation.Role
 	}
 }
 
-func StripStyle(s string) string {
+func stripStyle(s string) string {
 	for _, style := range cliStyles {
 		if style != "" {
 			s = strings.ReplaceAll(s, style, "")

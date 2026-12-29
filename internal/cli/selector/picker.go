@@ -78,17 +78,17 @@ func (p Picker) selectEntry(rows []environment.Item, query, title string) (item 
 
 func (p Picker) chooseMenu(rows []environment.Item, query, title string) (environment.Item, error) {
 	if p.fullScreen() {
-		item, err := Choose(nil, p.Console.Lang, p.DefaultID, rows, title)
+		item, err := choose(nil, p.Console.Lang, p.DefaultID, rows, title)
 		if !errors.Is(err, ErrUnavailable) {
 			return item, err
 		}
 	}
-	return ChooseNumbered(p.Console, p.Terminal, p.DefaultID, rows, query, title)
+	return chooseNumbered(p.Console, p.Terminal, p.DefaultID, rows, query, title)
 }
 
 func (p Picker) Namespace(env string) (string, activation.NamespaceTarget, error) {
 	if p.fullScreen() {
-		name, target, err := ChooseNamespace(nil, p.Console.Lang, p.Namespaces, env)
+		name, target, err := chooseNamespace(nil, p.Console.Lang, p.Namespaces, env)
 		if !errors.Is(err, ErrUnavailable) {
 			return name, target, err
 		}
@@ -103,6 +103,6 @@ func (p Picker) Namespace(env string) (string, activation.NamespaceTarget, error
 	if err != nil {
 		return "", activation.NamespaceTarget{}, err
 	}
-	name, err := ChooseNumberedNamespace(p.Console, candidates)
+	name, err := chooseNumberedNamespace(p.Console, candidates)
 	return name, candidates.Target, err
 }

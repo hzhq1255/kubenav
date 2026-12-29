@@ -25,6 +25,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
 )
 
 type layoutImport struct{ items []importing.ImportItem }
@@ -152,7 +153,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						out := &layoutTTY{width: width}
 						test.draw(out)
 						styled := out.String()
-						plain := view.StripStyle(styled)
+						plain := clitest.Plain(styled)
 						if styled == plain {
 							t.Error("彩色终端没有标题或语义样式")
 						}
