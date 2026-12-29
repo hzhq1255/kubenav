@@ -103,9 +103,9 @@ def report(directory, baseline=None, diff=None, strict=False):
             continue
         print(f"| {group} | {size} | " + " | ".join(f"{n/size:.1%}" for n in counts) + " |")
     size, go, tmux, _, combined = totals["Total"]
-    library = totals["internal/library"]
+    storage = totals["internal/storage"]
     metrics = {"Go": go / size, "E2E": tmux / size, "Combined": combined / size,
-               "Storage": library[-1] / library[0]}
+               "Storage": storage[-1] / storage[0]}
     print()
     changed = totals.get("Changed blocks")
     if changed and changed[0]:

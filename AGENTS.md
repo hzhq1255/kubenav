@@ -4,11 +4,17 @@
 
 ## 修改代码
 
-- `cmd/kubenav` 只保留 `main.go`。`internal/terminal` 负责 CLI/TUI 适配、注册和组装；按命令职责组织 `internal/commands`，相关命令可同包。独立规则或有多个调用方的能力可单独成包，不要求对应子命令。
+- `cmd/kubenav` 只保留 `main.go`，调用 `commands.Execute`。`internal/commands` 根包通过 `settings` 解析路径和加载语言，通过 `wiring` 取得用例，绑定命令和全屏依赖。`internal/tui` 管理全屏事件、交互状态和绘制，不依赖命令、机器协议或存储。业务用例按职责组织，不要求对应子命令。
+- `internal/commands` 注册全部公开命令，子命令在 `commands/<命令名>` 处理参数、用例调用与输出。命令不直接依赖存储，子命令不依赖根包、其他命令、`settings` 或 `wiring`。仅 `commands/tui` 可直接依赖全屏包。`internal/cli` 提供共用声明、语法错误和格式解析；`internal/cli/view` 提供 CLI 人读排版和预览写入检查。
 - CLI 和 TUI 复用同一用例；新交互用结构化数据，别借用 CLI 参数或输出。需要用户确认的操作先预览，确认后在锁内复核写入条件。
+- `interaction` 负责两端共用的交互步骤与业务数据展示，不依赖命令、屏幕、机器协议或存储。具体输入和绘制留在各自入口。
+- `protocol` 负责机器字段投影、JSON/YAML 编码与离线 Schema。参数识别、帮助和诊断由 CLI 处理；业务包不依赖机器输出类型。
+- `presentation` 保存 CLI 和全屏共用的呈现规则与路径补全，`common/locale` 和 `common/render` 供界面翻译和排版，领域包不得依赖这些界面能力。`common/localfs` 只处理路径与目录同步。
+- `environment/model` 只依赖标准库，定义唯一的条目模型。`environment` 负责查询、编辑和外改接管；`storage` 不得反向依赖环境用例。只读检查不得接管摘要。
+- `importing` 负责来源、去重、导入、刷新、修复与 SSH。事务成功后按预览顺序返回实际写入的 ID，界面不能靠名称或脱敏字段推断。
 - 跨模块的业务调用走 Go 接口，调用方只依赖所需能力；具体实现不作为用例接口返回，预览和结果用值类型。
-- 核心切换和独立进程环境由 Go 管理。zsh 插件只提供补全与可改名的 `kn`，保留已有命令和补全。
-- 活动库布局、受管 YAML、SQLite 和事务恢复由 `library` 管理；`backup` 负责版本化交换格式。保留稳定 ID、摘要检查和旧库、备份兼容性。
+- `activation` 管理生效配置、切换、命名空间、删除引用和隔离会话。需要两把锁时先取默认锁再取库锁。进程标准流和退出码留在终端层。zsh 插件只提供补全与可改名的 `kn`，保留已有命令和补全。
+- 活动库布局、受管 YAML、SQLite 和事务恢复由 `storage` 管理；`backup` 负责编排备份和恢复、校验版本化归档。保留稳定 ID、摘要检查和旧库、备份兼容性。
 - 源码和测试注释默认用简体中文。检查用户文案的中英文；zsh 数据协议和持久化字段不翻译。
 - `skills/kubenav/` 是面向编码代理的使用说明与评测；命令、选项、机器协议或安全边界变化时同步更新。按 [Skill 测试流程](skills/kubenav/TESTING.md) 验证，新产物写入根目录 `workspace/kubenav/`，`skills/kubenav/workspace/` 仅留历史脱敏归档。
 - 在读取边界校验外部输入，预览、日志和错误不带凭据。导入和探测不执行 kubeconfig 中的外部认证程序。
@@ -27,6 +33,7 @@
 
 ## 版本与发布
 
+- 所有版本（含 PATCH）按[架构治理门禁](docs/release.md#架构治理门禁)复核上一正式标签到候选提交的全部差异。专项未完成时暂停发布。
 - 行为变化记入 `CHANGELOG.md` 的 `[Unreleased]`。发版按 [release](.agents/skills/release/SKILL.md) 和[版本策略](docs/release.md#发布策略)执行。未经授权或必检未通过不得发版，已发布的标签和产物不可覆盖。
 
 ## 验证与交付

@@ -29,9 +29,11 @@ cov="$tmp/coverage"
 mode=$1
 set --
 if [[ $mode == coverage ]]; then
-  mkdir -p "$cov/raw" "$cov/shell"
-  "$go" test -mod=readonly -count=1 -covermode=set -coverpkg=./... -coverprofile="$cov/unit.out" ./...
-  set -- -cover -covermode=set -coverpkg=./...
+  mkdir -p "$cov/raw" "$cov/shell" "$cov/shell-alpha" "$cov/shell-beta"
+  # 先展开同一份包清单，避免仅由测试导入的 testdata 夹具只出现在单测分母。
+  packages=$("$go" list -mod=readonly ./... | paste -sd, -)
+  "$go" test -mod=readonly -count=1 -covermode=set -coverpkg="$packages" -coverprofile="$cov/unit.out" ./...
+  set -- -cover -covermode=set -coverpkg="$packages"
   export GOCOVERDIR="$cov/raw"
 fi
 "$go" build -mod=readonly "$@" -o "$tmp/kubenav" ./cmd/kubenav
@@ -40,9 +42,13 @@ if [[ $mode != coverage ]]; then
   zsh -f tests/shell.zsh "$tmp/kubenav"
   exit 0
 fi
-GOCOVERDIR="$cov/shell" zsh -f tests/shell.zsh "$tmp/kubenav"
+GOCOVERDIR="$cov/shell" zsh -f tests/shell.zsh "$tmp/kubenav" "$cov/shell" 2>&1 | tee "$cov/shell.log"
+if grep -Eq 'coverage (meta-data|counter data) emit failed' "$cov/shell.log"; then
+  echo "zsh 覆盖率写入失败" >&2
+  exit 1
+fi
 "$go" tool covdata textfmt -i="$cov/raw" -o="$cov/e2e.out"
-"$go" tool covdata textfmt -i="$cov/shell" -o="$cov/zsh.out"
+"$go" tool covdata textfmt -i="$cov/shell,$cov/shell-alpha,$cov/shell-beta" -o="$cov/zsh.out"
 out=${COVERAGE_DIR:-results/coverage}
 mkdir -p "$out"
 cp "$cov"/*.out "$out/"

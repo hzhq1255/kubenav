@@ -17,10 +17,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/common/localfs"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/library"
-	"github.com/hzhq1255/kubenav/internal/localfs"
+	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 const (
@@ -56,14 +56,14 @@ var hashName = regexp.MustCompile(`^[a-f0-9]{64}$`)
 func nameFor(id string) string { return configs + "/" + id + ".yaml" }
 
 type SnapshotSource interface {
-	WithSnapshot(func(library.SnapshotReader) error) error
+	WithSnapshot(func(storage.SnapshotReader) error) error
 }
 
 type RestoreDestination interface {
 	SnapshotPath() string
 	ConfigPath(id string) string
-	ReadEntries(library.SnapshotFormat) ([]catalog.Entry, error)
-	Seal([]catalog.Entry) error
+	ReadEntries(storage.SnapshotFormat) ([]model.Entry, error)
+	Seal([]model.Entry) error
 }
 
 type Archive interface {
@@ -76,25 +76,25 @@ type archive struct{ legacyOnly bool }
 
 func New() Archive { return archive{} }
 
-func (a archive) snapshotFormat(v int) (library.SnapshotFormat, error) {
+func (a archive) snapshotFormat(v int) (storage.SnapshotFormat, error) {
 	switch {
 	case v == legacyVersion:
-		return library.SnapshotLegacy, nil
+		return storage.SnapshotLegacy, nil
 	case v == version && !a.legacyOnly:
-		return library.SnapshotProbe, nil
+		return storage.SnapshotProbe, nil
 	default:
 		return 0, errors.New("unsupported backup format version")
 	}
 }
 
 // 升级期间已经持有库锁，直接使用同一份快照，避免二次加锁。
-type lockedSource struct{ library.SnapshotReader }
+type lockedSource struct{ storage.SnapshotReader }
 
-func (s lockedSource) WithSnapshot(fn func(library.SnapshotReader) error) error {
+func (s lockedSource) WithSnapshot(fn func(storage.SnapshotReader) error) error {
 	return fn(s.SnapshotReader)
 }
 
-func MigrationBackup(reader library.SnapshotReader, stage library.RestoreStage, path string) error {
+func MigrationBackup(reader storage.SnapshotReader, stage storage.RestoreStage, path string) error {
 	a := archive{legacyOnly: true}
 	if err := a.Create(lockedSource{reader}, path); err != nil {
 		return err
@@ -131,7 +131,7 @@ func (a archive) Create(store SnapshotSource, output string) error {
 	}
 	g := gzip.NewWriter(file)
 	t := tar.NewWriter(g)
-	err = store.WithSnapshot(func(tx library.SnapshotReader) error {
+	err = store.WithSnapshot(func(tx storage.SnapshotReader) error {
 		return a.writeSnapshot(tx, stage, t)
 	})
 	if err := errors.Join(err, t.Close(), g.Close(), file.Sync(), file.Close()); err != nil {
@@ -144,7 +144,7 @@ func (a archive) Create(store SnapshotSource, output string) error {
 	return localfs.SyncDirectory(parent)
 }
 
-func (a archive) writeSnapshot(tx library.SnapshotReader, stage string, w *tar.Writer) error {
+func (a archive) writeSnapshot(tx storage.SnapshotReader, stage string, w *tar.Writer) error {
 	entries, err := tx.SnapshotInventory()
 	if err != nil {
 		return err
@@ -250,7 +250,7 @@ func fileRecords(description manifest) (map[string]record, error) {
 }
 
 type inventory struct {
-	format library.SnapshotFormat
+	format storage.SnapshotFormat
 	files  map[string]record
 }
 
@@ -311,7 +311,7 @@ func (a archive) unpack(input string, stage RestoreDestination) (*inventory, err
 		}
 		output := stage.SnapshotPath()
 		if rec.Path != database {
-			// fileRecords 已验证成员名；只将 ID 交给 library 映射到实际布局。
+			// fileRecords 已验证成员名；只将 ID 交给 storage 映射到实际布局。
 			id := strings.TrimSuffix(strings.TrimPrefix(rec.Path, configs+"/"), ".yaml")
 			output = stage.ConfigPath(id)
 		}

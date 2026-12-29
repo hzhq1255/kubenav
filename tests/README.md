@@ -20,6 +20,8 @@
 
 ### SSH 交互专项验收
 
+CLI 与全屏的控制连接测试使用[共享模拟 SSH](../testdata/sshfixture/control.go)。临时 `ssh` 软链指向正在运行的 Go 测试程序，避免首次执行新脚本的等待耗尽能力检查时限。测试保留独立进程、控制路径和读取顺序检查；仅在辅助进程中取消 Race 退出前的额外等待。该夹具位于根模块的 `testdata/`，与下方独立模块的回环服务分开。
+
 回环服务的依赖单独锁定在 [tests/testdata/go.mod](testdata/go.mod) 和 `go.sum`，不加入产品模块。首次运行专项验收或本地安全扫描前，在仓库根目录执行：
 
 ```sh
@@ -86,6 +88,8 @@ make e2e
 
 ## 覆盖率复核
 
+`make coverage` 为独立 zsh 脚本及其 `alpha`、`beta` 两个并发会话分别设置采集目录，再用 `go tool covdata textfmt` 合并为 `zsh.out`。如果脚本日志出现 Go 覆盖率元数据或计数写入失败，采集返回非零。单独执行 `zsh -f tests/shell.zsh <二进制>` 时无需指定采集目录。
+
 `COVERAGE_BASE=v0.4.1 make coverage` 比较基准到工作区的已跟踪变更。`COVERAGE_BASELINE` 指定另存的 `summary.json`，`COVERAGE_STRICT=1` 启用参考下限。采集步骤见 [CI 的 `e2e` 作业](../.github/workflows/ci.yml)，口径见[测试规范](../docs/testing.md#覆盖率与回退)。将本次 CI 产物（含 `toolchain.json`）解压到 `cov/` 后可重算：
 
 ```sh
@@ -99,5 +103,5 @@ python3 tests/coverage.py cov --baseline /path/to/base/summary.json --diff cov/c
 
 - 本地套件覆盖 CLI/TUI/zsh 交互、合成旧文件迁移、模拟 SSH、回环探测、命名空间切换（在线列表与 exec 离线兜底）和同版本整库恢复。真实 SSH、目标集群、外部认证及真实迁移/回退需另行授权。严格流程及触发完整 CI 的补丁须通过四平台交叉构建、归档检查和 Linux amd64 运行测试，详见[发布策略](../docs/release.md#发布策略)。
 - `historical-cli-protocol` 用 `KUBENAV_HOME` 和旧版的 `KSWITCH_HOME` 指向同一个旧库，比较退出码和机器输出的原始字节，并验证当前命令仍能用 `KSWITCH_HOME` 读取旧库。历史事务恢复、旧 v1 归档及不同版本并发用库需使用相应历史样本单独验证。
-- 备份端到端案例检查真实恢复结果；并发时点与中途故障使用既有 `internal/terminal: TestBackupWaitsForConcurrentRefresh`、`internal/library: TestStorageSnapshotAndWriterShareLock`、`TestStorageCommitFailureRollsBack`、`TestStorageCrashRecovery`。过期预览和探测取消由 `internal/commands/importconfig: TestImportPlanRejectsAStalePreviewWithoutWriting`、`internal/terminal: TestTUIProbeCancellationReachesRequest` 等项目测试提供确定性覆盖，这些检查不由此脚本启动。
+- 备份端到端案例检查真实恢复结果；并发时点与中途故障使用既有 `internal/integration: TestBackupWaitsForConcurrentRefresh`、`internal/storage: TestStorageSnapshotAndWriterShareLock`、`TestStorageCommitFailureRollsBack`、`TestStorageCrashRecovery`。过期预览和探测取消由 `internal/importing: TestImportPlanRejectsAStalePreviewWithoutWriting`、`internal/tui: TestTUIProbeCancellationReachesRequest` 等项目测试提供确定性覆盖，这些检查不由此脚本启动。
 - 导入向导路径补全、TUI 批量元数据、已知的路径解析及受管 YAML 修复差距按规格移交继续跟踪。

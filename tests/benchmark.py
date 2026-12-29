@@ -98,7 +98,7 @@ def main():
             return (time.perf_counter() - start) * 1000, p.stdout
 
         result["cases"] = measure(root, run, samples)
-        log = subprocess.check_output([go, "test", "./internal/library", "-run=^$",
+        log = subprocess.check_output([go, "test", "./internal/storage", "-run=^$",
                                        "-bench=^BenchmarkLibrary$", "-benchmem"], env=build, text=True)
         print(log)
         result["microbench"] = log.splitlines()

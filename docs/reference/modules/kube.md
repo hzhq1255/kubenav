@@ -1,6 +1,6 @@
 # `internal/kube`
 
-> 核对基准：2026-12-24 / 0.5.0 V05
+> 核对基准：2026-12-29 / 0.6.0 F2 只读接口与配置读取
 
 kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Kubernetes API 的版本、身份和命名空间探测。`ServerOrigin` 为修复预览和全屏目录提取协议、主机与端口，不改写配置和机器输出。Kubernetes 格式和探测协议集中在这里，不感知配置库。
 
@@ -20,10 +20,11 @@ kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Ku
 - **正文不进错误。** 解析失败、读取失败和探测失败只返回分类或固定文案，忽略下游响应正文，不泄露 token、私钥或 kubeconfig 内容。
 - **单 context 是受管格式。** `InspectManaged`/`ParseManaged` 要求恰好一个 context、一个 cluster，以及至多一个对应 user；可选校验 context 名与目录记录一致。
 - **相对引用依赖入口目录。** `ParseManaged` 按 client-go 的文件引用清单检查 CA、客户端证书、私钥、令牌文件和带路径的认证命令，区分无相对引用、目录内引用和越出目录的引用。不打开引用文件或运行认证程序，分类不写入机器输出。
-- **摘要不在这里解释。** 本包只读取内容并校验结构；摘要比较和接管由 `managed` 与 `library` 完成。
+- **摘要不在这里解释。** 本包只读取内容并校验结构；摘要比较和接管由 `environment` 与 `storage` 完成。
 - **探测以服务可用性为准。** 只有 `/version` 返回 HTTP `200` 且 `gitVersion` 合法才记为 `available`。身份检查是附注，不改变 `Status`；身份 `401`/匿名身份单独分类，由调用方决定命令结果。
 - **超时只限制网络。** 探测和命名空间列表使用调用方提供的超时；取消直接返回，不用回退候选项掩盖。
 - **外部认证前置失败不发请求。** `exec`、`auth-provider` 视为本地凭据条件不满足，返回 `external authentication required`。
+- **探测和命名空间列表共用 `apiClient`。** 缺少配置返回 `Invalid`；客户端禁止跟随重定向，保留服务路径并清除查询和片段。各调用方控制总时限并关闭空闲连接。
 - **命名空间列表有界。** 每页 100 条、最多 500 个名称、20 页、单页 1 MiB，默认超时 5 秒；只接受通过 DNS-1123 校验的名称。
 - **不跟随重定向。** 探测和列表都把 HTTP 重定向当作最终响应处理。
 
@@ -34,10 +35,10 @@ kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Ku
 | 接口 | 用途 |
 | --- | --- |
 | `Parse(data) (*api.Config, error)` | 解析 kubeconfig；至少一个 context |
-| `ReadFile`、`ReadLimited`、`MaxConfigBytes` | 读取常规文件并限制 16 MiB |
+| `ReadFile`、`MaxConfigBytes` | 读取常规文件并限制 16 MiB |
 | `Contexts`、`Describe` | 排序列出 context；校验引用并返回 `Details`（context、cluster、user、namespace、server、依赖、隐式 namespace） |
 | `Single` | 从来源配置生成单 context 配置；内嵌 CA、证书、私钥和 token 文件，按来源解析相对路径 |
-| `Managed`、`InspectManaged`、`ParseManaged` | 校验受管单 context 配置及 context 对应关系 |
+| `InspectManaged`、`ParseManaged` | 校验受管单 context 配置及 context 对应关系 |
 | `ParseManagedAt` | 用受管文件的入口目录解析相对引用，不重新读取 YAML |
 | `Active.MatchesManaged` | 按加载时各自的来源路径核对生效 context、集群和用户，忽略多文件合并中未使用的对象 |
 | `Details` | 结构化详情；`NamespaceImplicit` 区分显式 `default` 与省略值 |
@@ -71,7 +72,7 @@ kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Ku
 
 | 改动 | 约束 |
 | --- | --- |
-| 新增探测状态 | 同步 `internal/terminal` 的中英文映射和契约页；不要把身份分类写进持久化状态 |
+| 新增探测状态 | 同步 `internal/common/locale` 的中英文映射和契约页；不要把身份分类写进持久化状态 |
 | 调整引用内嵌规则 | 明确相对路径按来源机器解析、绝对路径和 `exec` 的处理；补合成样例，不运行认证程序 |
 | 放宽受管格式 | 说明旧条目和旧备份的读取方向；不能用同版本自测代替旧样例 |
 | 新增 API 请求 | 沿用超时、正文上限、不跟随重定向和不执行认证程序的边界 |
@@ -88,6 +89,6 @@ kubeconfig 解析、单 context 拆分、合并读取、引用校验，以及 Ku
 
 - [架构设计：切换与状态](../../architecture.md#切换与状态)
 - [架构设计：配置库与外部文件](../../architecture.md#配置库与外部文件)
-- [`internal/managed`](managed.md)
-- [`internal/commands/probe`](probe.md)
-- [`internal/commands/activation`](activation.md)
+- [`internal/environment`](environment.md)
+- [`internal/probe`](probe.md)
+- [`internal/activation`](activation.md)

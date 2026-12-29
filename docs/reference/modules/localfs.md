@@ -1,6 +1,6 @@
-# `internal/localfs`
+# `internal/common/localfs`
 
-> 核对基准：2026-12-23 / 0.5.0 V02
+> 核对基准：2026-12-28 / 0.6.0 C1a 共享语言、字格和路径处理
 
 文件系统基础操作，供导入、备份、恢复和全局切换复用。
 
@@ -16,7 +16,7 @@
 
 - `Absolute` 只展开 `~/`，家目录由调用方提供。相对路径补当前工作目录，单独的 `~` 和 `~user` 不展开。保留 `..` 供文件系统逐段解析，不读取配置或解析软链。
 - `SyncDirectory` 需要真实目录路径，使用 `O_DIRECTORY|O_NONBLOCK` 打开后 `Sync`。错误原样返回，`ENOENT` 是否可忽略由调用方决定。
-- 不拥有归档格式、库布局或锁；这些分别属于 `internal/backup` 和 `internal/library`。
+- 不拥有归档格式、库布局或锁；这些分别属于 `internal/backup` 和 `internal/storage`。
 - 不依赖任何业务包，新增函数也应保持这一方向。
 
 ## 接口
@@ -37,13 +37,13 @@
 
 ## 验证
 
-- `go test ./internal/localfs`：当前无专属测试，主要保证包可编译
-- 实际行为由调用方测试覆盖：`go test ./internal/backup ./internal/commands/transfer ./internal/commands/activation`
+- `go test ./internal/common/localfs`：当前无专属测试，主要保证包可编译
+- 实际行为由调用方测试覆盖：`go test ./internal/backup ./internal/activation`
 - 涉及跨目录发布时，在临时目录验证目标已存在、父目录缺失和 `ENOENT` 容忍路径
 
 ## 相关文档
 
 - [架构设计：包职责与依赖](../../architecture.md#包职责与依赖)
 - [架构设计：已知实现差距](../../architecture.md#已知实现差距)
-- [`internal/library`](library.md)
+- [`internal/storage`](storage.md)
 - [`internal/backup`](backup.md)

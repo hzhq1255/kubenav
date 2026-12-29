@@ -47,16 +47,18 @@ git diff --name-only <base>...HEAD
 python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 ```
 
-脚本用 `go list` 检查依赖方向：`catalog` 只依赖标准库，`localfs` 不依赖业务包，命令包不互相 import、不反向依赖 `terminal`，仅 `library` 可直接导入 SQL 和 SQLite 驱动，`managed`/`kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
+脚本用 `go list` 检查依赖方向：`environment/model` 只依赖标准库，`storage` 的内部依赖仅限该模型，`common/localfs` 与 `common/render` 不依赖项目内其他包，`common/locale` 只引用 `kube` 的状态常量，领域包不得依赖呈现能力，仅 `storage` 可直接导入 SQL 和 SQLite 驱动。`activation`、`importing`、`probe`、`backup` 可调用 `environment`，不得反向依赖或互相导入。导入与探测分别通过接口使用默认锁和生效配置。领域包和 `kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
 
 ### 4. 按视角逐项检查
 
 | 视角 | 要回答的问题 | 典型违规 |
 | --- | --- | --- |
-| 依赖方向 | 调用是否只朝 `terminal → commands → 领域包` 单向流动 | 命令包 import 另一个命令包；业务包 import `terminal`；`catalog` 引入文件/网络依赖 |
+| 依赖方向 | 终端是否通过业务用例操作环境；共享呈现是否只使用自身和 `common` 下的翻译、排版、路径能力 | 业务包 import `terminal`、`tui`、`presentation` 或其子包；`presentation` 依赖业务包；全屏或子命令引用 `commands` 根包；`importing/decision.go` 引入文件/网络依赖 |
+| 共用交互 | `interaction` 是否只通过结构化数据和回调支持两端 | 反向依赖命令、屏幕、存储或协议；领域包引用 `interaction`；重复实现业务判定 |
+| 机器投影 | `protocol` 是否显式选择业务字段、保留历史 Schema 定义名 | 依赖命令、界面或存储；直接序列化业务结构；从本地化状态推算机器枚举 |
 | 职责归属 | 代码是否放在架构表指定的包；有没有为单个命令造新包 | 把目录规则塞进 `terminal`；把库写入放进命令包 |
 | 用例复用 | CLI 与 TUI 是否走同一用例；是否复制了一套逻辑 | TUI 自己拼 `FlagSet`；两边各写一份校验 |
-| 写入路径 | 是否经 `library` 事务；是否在锁内复核；锁顺序是否正确 | 直接写 `configs/*.yaml`；持库锁等网络；先写文件后校验 |
+| 写入路径 | 是否经 `storage` 事务；是否在锁内复核；锁顺序是否正确 | 直接写 `configs/*.yaml`；持库锁等网络；先写文件后校验 |
 | 交互边界 | 预览、确认、提交是否分离；结构化数据是否替代 CLI 输出解析 | 截取 `ls` 文本当确认正文；确认后不复核摘要 |
 | 兼容性 | CLI、退出码、机器协议、库/备份格式、旧值是否保留 | 改 `__complete` 顺序；删除旧中文状态值；无迁移改 schema |
 | 完整性 | 受影响的入口、帮助、README、docs、skills 是否同步 | 只改 CLI 不改 TUI；新 flag 不进补全/帮助 |
@@ -70,7 +72,7 @@ python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 - **投机抽象**：只有一个调用方的接口、为“以后可能”加的插件层、没有第二个实现的策略。
 - **重复实现**：同一规则在两个入口各写一遍，或复制粘贴后只改一处。
 - **静默兜底**：错误被吞掉、失败退化成空值、无法判断时继续写库。
-- **职责渗漏**：终端层做业务决策，业务层拼用户文案，`catalog` 读文件。
+- **职责渗漏**：终端层做业务决策，业务层拼用户文案，`importing/decision.go` 读文件。
 - **状态不一致**：ID、摘要、目录记录、文件内容四者可能不同步，且没有复核。
 - **隐式契约**：顺序、字段、路径靠约定维持，却没有测试或文档固定。
 - **过度防御**：为不存在的边界加层层校验，或为假设性兼容引入分叉。

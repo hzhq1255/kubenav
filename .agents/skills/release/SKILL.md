@@ -26,6 +26,10 @@ git diff --check "$prev".."$candidate"
 
 `prev` 为核实的上一标签，`candidate` 为候选 SHA。未提交内容不在报告内。对照实际差异按兼容契约判定版本，核对 CHANGELOG 对应版本、日期、说明及迁移要求。
 
+## 每个版本先评估架构治理
+
+包括 PATCH。按 [architecture-governance](../architecture-governance/SKILL.md) 运行范围统计并核对职责和安全边界，报告基线、候选 SHA、命中项和结论。按[架构治理门禁](../../../docs/release.md#架构治理门禁)，只在「无需专项」或「治理完成」时继续逐项放行。证据不足或进入治理时暂停发布，不能用 CI 通过代替。基线或候选变化后重评。
+
 ## 逐项放行
 
 1. 所有版本核对候选的单测和[文档核验](../docs-maintenance/SKILL.md)证据：`make test`、`python3 .agents/skills/docs-maintenance/scripts/check_docs.py`，并对照差异说明文档更新或无需修改的依据。

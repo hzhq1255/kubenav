@@ -27,7 +27,7 @@ def classify(path: str) -> str:
         return "docs"
     if path.startswith("skills/kubenav/"):
         return "skill"
-    if path == "kubenav.plugin.zsh" or path.startswith("internal/terminal/"):
+    if path == "kubenav.plugin.zsh" or path.startswith(("internal/commands/", "internal/cli/", "internal/tui/", "internal/terminal/")):
         return "terminal"
     if path.startswith(("internal/", "cmd/")):
         return "code"

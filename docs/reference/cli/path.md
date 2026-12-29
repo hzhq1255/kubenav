@@ -1,6 +1,8 @@
 # `kubenav path`
 
-> 核对基准：2026-12-23 / 0.4.5 开发工作区
+> 核对基准：2026-12-28 / 0.6.0 D2a 生效配置和路径查询
+
+`internal/commands/path/command.go` 提供两个入口：无参数时由终端直接调用 `WriteEffective`，在加载偏好和初始化库之前返回；指定目标时通过 `LookupEntries` 读取目录，再按精确匹配的 ID 取路径。
 
 `kubenav path` 原样输出非空 `KUBECONFIG`，包括相对路径、空格和多路径顺序；为空或未设置时输出 `~/.kube/config` 的绝对入口，不解析软链。独立会话内通常是副本路径。
 

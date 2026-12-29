@@ -40,6 +40,8 @@ description: Keep KubeNav's specification docs in sync with the implementation. 
 | 新增包或拆分命令包 | `docs/reference/README.md` 的模块/命令表；`architecture.md` 的包职责与命令归属 |
 | 用户工作流变化（旧做法不再正确） | 更新或新增 `docs/guides/` 页面，并登记到 `docs/guides/README.md` |
 | 机器协议、持久化格式、备份格式变化 | 契约页 + `architecture.md` 兼容契约 + `CHANGELOG.md` |
+| `internal/protocol` 的字段投影与 Schema | `docs/reference/modules/protocol.md` 和对应的 CLI 契约 |
+| `internal/commands`、`internal/cli`、`internal/commands/<命令>` | 根注册和共用参数规则分别见 `modules/commands.md`、`modules/cli.md`；具体命令的源码职责和用法合写在 `docs/reference/cli/<命令>.md` |
 | 纯修复，行为不变 | 只需 `CHANGELOG.md`；除非原文档描述有误 |
 
 不确定是否算“行为变化”时，按用户可观察的输出、退出码、文件状态和兼容性判断。
@@ -60,8 +62,8 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 
 | 变更区域 | 复核重点 |
 | --- | --- |
-| `internal/terminal` 的 CLI 参数、输出、选择器或 TUI | `docs/reference/cli/*`；界面规则变化同步 `docs/design.md` |
-| `internal/commands/*`、`internal/catalog`、`internal/managed`、`internal/library`、`internal/kube`、`internal/backup`、`internal/localfs` | `docs/architecture.md` 和对应 `docs/reference/modules/*` |
+| `internal/commands`、`internal/cli` 的参数、输出、选择器或 `internal/tui` 的全屏交互 | `docs/reference/cli/*`、对应模块契约；界面规则变化同步 `docs/design.md` |
+| `internal/activation`、`internal/probe`、`internal/importing`、`internal/environment`、`internal/storage`、`internal/kube`、`internal/backup`、`internal/interaction`、`internal/presentation`、`internal/common/*` | `docs/architecture.md` 和对应 `docs/reference/modules/*` |
 | 用户工作流、新增场景或旧做法不再正确 | `docs/guides/*` 和 `docs/guides/README.md` |
 | 新增、删除命令、模块或页面 | `docs/reference/README.md`、`docs/README.md`、索引和相对链接 |
 | 仅内部重构、构建或测试改动，无行为变化 | 在交付说明中写明「无需更新契约」，不能默认跳过 |

@@ -59,10 +59,10 @@ func ReadFile(path string) ([]byte, error) {
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, errors.New("cannot read a regular file at the specified path")
 	}
-	return ReadLimited(file)
+	return readLimited(file)
 }
 
-func ReadLimited(reader io.Reader) ([]byte, error) {
+func readLimited(reader io.Reader) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(reader, MaxConfigBytes+1))
 	if err != nil || len(data) > MaxConfigBytes {
 		return nil, errors.New("cannot read file or file exceeds 16 MiB")
@@ -197,10 +197,6 @@ func embed(label string, path *string, data *[]byte, readReference func(string) 
 	}
 	*data, *path = contents, ""
 	return nil
-}
-
-func Managed(data []byte) (Details, error) {
-	return InspectManaged(data, "")
 }
 
 // InspectManaged 校验单 context 配置及其与目录记录的对应关系。

@@ -21,6 +21,22 @@ import check_boundaries as boundaries
 
 
 class QualityTests(unittest.TestCase):
+    def test_command_layout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            command = root / "backup"
+            command.mkdir()
+            (root / "zsh").mkdir()
+            (root / "zsh" / "shortcut.go").touch()
+            (root / "testdata").mkdir()
+            (command / "preview.go").touch()
+            (command / "preview_test.go").touch()
+            for name in ("command.go", "command_test.go"):
+                path = command / name
+                self.assertIn(path, boundaries.missing_command_files(root))
+                path.touch()
+            self.assertEqual(boundaries.missing_command_files(root), [])
+
     def test_manual_cases_are_separate(self):
         cases = e2e.read_cases(e2e.ROOT / "tests/e2e-manual.jsonl")
         ids = [case["id"] for case in cases]
@@ -81,16 +97,204 @@ class QualityTests(unittest.TestCase):
     def test_dependency_gate(self):
         prefix = boundaries.INTERNAL
         for pkg, dep, status in [
-            ("commands/directory", prefix + "library", 0),
-            ("commands/directory", prefix + "commands/activation", 1),
-            ("library", prefix + "terminal", 1),
-            ("commands/probe", "database/sql", 1),
+            ("environment", prefix + "storage", 0),
+            ("common/localfs", prefix + "storage", 1),
+            ("settings", prefix + "storage", 0),
+            ("settings", prefix + "common/locale", 0),
+            ("settings", prefix + "common/localfs", 0),
+            ("settings", prefix + "commands", 1),
+            ("settings", prefix + "activation", 1),
+            ("commands", prefix + "settings", 0),
+            ("commands", prefix + "wiring", 0),
+            ("terminal", prefix + "settings", 1),
+            ("terminal", prefix + "wiring", 1),
+            ("terminal", prefix + "storage", 1),
+            ("wiring", prefix + "storage", 0),
+            ("wiring", prefix + "activation", 0),
+            ("wiring", prefix + "commands", 1),
+            ("wiring", prefix + "tui", 1),
+            ("wiring", prefix + "cli", 1),
+            ("commands/use", prefix + "wiring", 1),
+            ("activation", prefix + "wiring", 1),
+            ("commands/use", prefix + "settings", 1),
+            ("common/render", prefix + "kube", 1),
+            ("common/locale", prefix + "kube", 0),
+            ("common/locale", prefix + "probe", 1),
+            ("common/locale", prefix + "terminal", 1),
+            ("activation", prefix + "common/localfs", 0),
+            ("activation", prefix + "common/render", 1),
+            ("probe", prefix + "common/locale", 1),
+            ("commands", prefix + "common/render", 0),
+            ("commands", prefix + "presentation", 0),
+            ("tui", prefix + "presentation", 0),
+            ("presentation", prefix + "common/render", 0),
+            ("presentation", prefix + "common/locale", 0),
+            ("presentation", prefix + "tui", 1),
+            ("presentation", prefix + "commands/import", 1),
+            ("presentation", prefix + "storage", 1),
+            ("importing", prefix + "presentation", 1),
+            ("environment", prefix + "tui", 1),
+            ("tui", prefix + "commands/import", 1),
+            ("tui", prefix + "commands", 1),
+            ("tui/dialog", prefix + "commands/import", 1),
+            ("tui", prefix + "importing", 0),
+            ("tui", prefix + "interaction", 0),
+            ("commands", prefix + "commands/tui", 0),
+            ("commands/tui", prefix + "tui", 0),
+            ("commands", prefix + "tui", 1),
+            ("commands/use", prefix + "tui", 1),
+            ("tui", prefix + "terminal", 1),
+            ("tui", prefix + "protocol", 1),
+            ("tui", "github.com/spf13/cobra", 1),
+            ("tui", "github.com/rivo/tview", 0),
+            ("commands/import", prefix + "interaction", 0),
+            ("interaction", prefix + "importing", 0),
+            ("interaction", prefix + "presentation", 0),
+            ("interaction", prefix + "storage", 1),
+            ("interaction", prefix + "tui", 1),
+            ("interaction", prefix + "commands/import", 1),
+            ("interaction", prefix + "protocol", 1),
+            ("interaction", "github.com/spf13/cobra", 1),
+            ("interaction", "github.com/rivo/tview", 1),
+            ("probe", prefix + "interaction", 1),
+            ("commands", prefix + "protocol", 0),
+            ("commands", prefix + "storage", 1),
+            ("commands/ls", prefix + "protocol", 0),
+            ("commands", prefix + "commands/ls", 0),
+            ("commands/show", prefix + "cli", 0),
+            ("commands/show", prefix + "storage", 1),
+            ("commands/ls", prefix + "storage", 1),
+            ("cli", prefix + "protocol", 0),
+            ("cli/view", prefix + "interaction", 0),
+            ("cli/view", prefix + "presentation", 0),
+            ("cli/view", prefix + "common/locale", 0),
+            ("cli/view", prefix + "common/render", 0),
+            ("cli/view", prefix + "protocol", 1),
+            ("cli/view", prefix + "commands/ls", 1),
+            ("cli/view", prefix + "storage", 1),
+            ("cli/view", prefix + "terminal", 1),
+            ("cli/view", prefix + "environment", 1),
+            ("commands/ls", prefix + "cli/view", 0),
+            ("tui", prefix + "cli/view", 1),
+            ("commands", prefix + "cli/selector", 0),
+            ("cli/selector", prefix + "environment", 0),
+            ("cli/selector", prefix + "activation", 0),
+            ("cli/selector", prefix + "kube", 0),
+            ("cli/selector", prefix + "interaction", 0),
+            ("cli/selector", prefix + "presentation", 0),
+            ("cli/selector", prefix + "common/render", 0),
+            ("cli/selector", prefix + "common/locale", 0),
+            ("cli/selector", prefix + "terminal", 1),
+            ("cli/selector", prefix + "storage", 1),
+            ("cli/selector", prefix + "commands/use", 1),
+            ("cli/selector", prefix + "protocol", 1),
+            ("cli/selector", prefix + "tui", 1),
+            ("cli/selector", prefix + "cli/view", 0),
+            ("cli/selector", prefix + "cli/console", 0),
+            ("cli/selector", prefix + "cli", 1),
+            ("tui", prefix + "cli/selector", 1),
+            ("commands", prefix + "cli/console", 0),
+            ("cli/process", prefix + "activation", 0),
+            ("cli/process", prefix + "cli/view", 0),
+            ("cli/process", prefix + "cli/console", 1),
+            ("cli/process", prefix + "protocol", 1),
+            ("cli/process", prefix + "storage", 1),
+            ("cli/console", prefix + "cli/view", 0),
+            ("cli/console", prefix + "common/locale", 0),
+            ("cli/console", prefix + "common/render", 0),
+            ("cli/console", prefix + "presentation", 0),
+            ("cli/console", prefix + "interaction", 0),
+            ("cli/console", prefix + "environment/model", 0),
+            ("cli/console", prefix + "environment", 1),
+            ("cli/console", prefix + "protocol", 1),
+            ("cli/console", prefix + "cli/selector", 1),
+            ("cli/console", prefix + "terminal", 1),
+            ("cli/console", prefix + "commands/import", 1),
+            ("cli/console", prefix + "storage", 1),
+            ("tui", prefix + "cli/console", 1),
+            ("cli", prefix + "commands", 1),
+            ("cli", prefix + "storage", 1),
+            ("cli", prefix + "environment", 1),
+            ("interaction", prefix + "cli", 1),
+            ("tui", prefix + "cli", 1),
+            ("environment", prefix + "cli", 1),
+            ("protocol", prefix + "environment/model", 0),
+            ("protocol", prefix + "activation", 0),
+            ("protocol", prefix + "probe", 0),
+            ("protocol", prefix + "kube", 0),
+            ("protocol", prefix + "storage", 1),
+            ("protocol", prefix + "common/locale", 1),
+            ("protocol", prefix + "interaction", 1),
+            ("protocol", prefix + "commands/show", 1),
+            ("protocol", prefix + "tui", 1),
+            ("protocol", prefix + "presentation", 1),
+            ("protocol", "github.com/spf13/cobra", 1),
+            ("environment", prefix + "protocol", 1),
+            ("probe", prefix + "protocol", 1),
+            ("presentation", prefix + "interaction", 1),
+            ("presentation", prefix + "commands", 1),
+            ("presentation", prefix + "importing", 1),
+            ("presentation/input", prefix + "importing/ssh", 1),
+            ("presentation", prefix + "common/localfs", 0),
+            ("importing", prefix + "presentation/sub", 1),
+            ("importing/ssh", prefix + "tui/dialog", 1),
+            ("activation", prefix + "commands", 1),
+            ("commands/import", prefix + "commands", 1),
+            ("environment", prefix + "activation", 1),
+            ("activation", prefix + "environment", 0),
+            ("activation", prefix + "storage", 0),
+            ("activation", prefix + "commands/probe", 1),
+            ("activation", prefix + "terminal", 1),
+            ("commands/transfer", prefix + "commands/probe", 1),
+            ("backup", prefix + "environment", 0),
+            ("backup", prefix + "storage", 0),
+            ("backup", prefix + "commands/restore", 1),
+            ("backup", prefix + "activation", 1),
+            ("backup", prefix + "importing", 1),
+            ("backup", prefix + "probe", 1),
+            ("environment", prefix + "backup", 1),
+            ("activation", prefix + "backup", 1),
+            ("activation", prefix + "importing", 1),
+            ("importing", prefix + "backup", 1),
+            ("probe", prefix + "backup", 1),
+            ("importing", prefix + "environment/model", 0),
+            ("importing", prefix + "environment", 0),
+            ("importing", prefix + "activation", 1),
+            ("importing", prefix + "commands/probe", 1),
+            ("importing", prefix + "probe", 1),
+            ("probe", prefix + "importing", 1),
+            ("importing", prefix + "terminal", 1),
+            ("environment", prefix + "importing", 1),
+            ("environment/model", "strings", 0),
+            ("environment/model", "example.com/lib", 1),
+            ("environment/model", prefix + "storage", 1),
+            ("storage", prefix + "environment/model", 0),
+            ("storage", prefix + "environment", 1),
+            ("storage", prefix + "importing", 1),
+            ("storage", "database/sql", 0),
+            ("storage", "modernc.org/sqlite", 0),
+            ("storage", prefix + "activation", 1),
+            ("storage", prefix + "terminal", 1),
+            ("probe", "database/sql", 1),
+            ("probe", prefix + "commands/transfer", 1),
+            ("probe", prefix + "activation", 1),
+            ("probe", prefix + "environment", 0),
+            ("probe", prefix + "terminal", 1),
+            ("environment", prefix + "probe", 1),
+            ("activation", prefix + "probe", 1),
             ("terminal", "modernc.org/sqlite", 1),
-            ("catalog", "example.com/lib", 1),
+            ("commands", "modernc.org/sqlite", 1),
         ]:
             with self.subTest(pkg=pkg, dep=dep), redirect_stderr(io.StringIO()), \
                     patch.object(boundaries, "go_list", return_value={prefix + pkg: [dep]}):
                 self.assertEqual(boundaries.main(), status)
+
+    def test_main_only_imports_command_root(self):
+        main = boundaries.MODULE + "/cmd/kubenav"
+        for dep in ("commands", "commands/use", "terminal", "storage", "wiring"):
+            with self.subTest(dep=dep):
+                self.assertEqual(boundaries.forbidden(main, [boundaries.INTERNAL + dep]),
+                                 [] if dep == "commands" else [boundaries.INTERNAL + dep])
 
     def test_coverage_exit_and_regression(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -98,7 +302,7 @@ class QualityTests(unittest.TestCase):
             (root / "toolchain.json").write_text('{"GOOS":"linux","GOARCH":"amd64"}')
             for name in ("unit", "e2e", "zsh"):
                 (root / f"{name}.out").write_text(
-                    "mode: set\ninternal/library/a.go:1.1,2.1 9 1\ninternal/library/a.go:3.1,4.1 1 0\n")
+                    "mode: set\ninternal/storage/a.go:1.1,2.1 9 1\ninternal/storage/a.go:3.1,4.1 1 0\n")
             with redirect_stdout(io.StringIO()) as log:
                 self.assertEqual(coverage.report(root, strict=True), 0)
             self.assertIn("Changed blocks: N/A", log.getvalue())
@@ -116,7 +320,7 @@ class QualityTests(unittest.TestCase):
                     coverage.evaluate({"Combined": .90}, old)
                 self.assertEqual("dropped" in log.getvalue(), warn)
             diff = root / "diff"
-            diff.write_text("+++ b/internal/library/a.go\n@@ -0,0 +3 @@\n+x\n")
+            diff.write_text("+++ b/internal/storage/a.go\n@@ -0,0 +3 @@\n+x\n")
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(coverage.report(root, diff=diff), 0)
                 self.assertEqual(coverage.report(root, diff=diff, strict=True), 1)

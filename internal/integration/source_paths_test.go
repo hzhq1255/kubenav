@@ -1,0 +1,346 @@
+package integration_test
+
+import (
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/importing"
+	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/internal/wiring"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
+)
+
+func TestImportSymlinkParent(t *testing.T) {
+	for _, kind := range []string{"local", "ssh"} {
+		t.Run(kind, func(t *testing.T) {
+			env := commandtest.LinkedSandbox(t)
+			if kind == "ssh" {
+				commandtest.MockPathSSH(t, env)
+			}
+			load := func(path string) {
+				t.Helper()
+				args := []string{"import", "--no-edit", "--refresh"}
+				if kind == "ssh" {
+					args = append(args, "--ssh", "mock", "--remote-path")
+				}
+				invoke(t, "y\n", append(args, path)...)
+			}
+			clitest.Put(t, "config", commandtest.Config("https://old.invalid", "old"))
+			load("config")
+			old := commandtest.Entries(t, env.Store)[0]
+			clitest.Put(t, "config", commandtest.Config("https://changed.invalid", "changed"))
+			load("~/./config")
+			if kind == "local" {
+				clitest.Put(t, "config", commandtest.Config("https://changed.invalid", "rotated"))
+				load("other/../config")
+			}
+			if got := commandtest.Entries(t, env.Store); len(got) != 1 || got[0].ID != old.ID || got[0].Digest == old.Digest {
+				t.Fatal("ordinary path did not refresh the original entry")
+			}
+			// 入口文件本身也是软链。CA 相对入口目录，其他引用还需逐段解析 link/..。
+			if err := os.Symlink("../payload", "other/config"); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll("refs/sub", 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("../refs/sub", "other/link"); err != nil {
+				t.Fatal(err)
+			}
+			payload := strings.Replace(commandtest.Config("https://other.invalid", "unused"), "cluster: {server:", "cluster: {certificate-authority: ca, server:", 1)
+			payload = strings.Replace(payload, `user: {token: "unused"}`, `user: {tokenFile: link/../token, client-certificate: link/../cert, client-key: link/../key}`, 1)
+			clitest.Put(t, "payload", payload)
+			for _, name := range []string{"token", "cert", "key"} {
+				clitest.Put(t, "other/"+name, "wrong")
+				clitest.Put(t, "refs/"+name, name)
+			}
+			clitest.Put(t, "ca", "wrong")
+			clitest.Put(t, "other/ca", "ca")
+			load("~/link/../config")
+			all := commandtest.Entries(t, env.Store)
+			if len(all) != 2 {
+				t.Fatal("link/../config matched the old source")
+			}
+			for _, entry := range all {
+				want := "https://other.invalid"
+				if entry.ID == old.ID {
+					want = "https://changed.invalid"
+				} else {
+					data, err := os.ReadFile(env.Store.Path(entry.ID))
+					if err != nil {
+						t.Fatal(err)
+					}
+					parsed, err := kube.Parse(data)
+					if err != nil {
+						t.Fatal(err)
+					}
+					u := parsed.AuthInfos["operator"]
+					if string(parsed.Clusters["cluster"].CertificateAuthorityData) != "ca" || u.Token != "token" || string(u.ClientCertificateData) != "cert" || string(u.ClientKeyData) != "key" {
+						t.Fatal("embedded credentials came from the wrong directory")
+					}
+				}
+				plan, problems, err := wiring.Bind(env.Home, env.Store).Importer.PlanRefresh(t.Context(), entry.ID)
+				if err != nil || len(problems) != 0 || plan.Items()[0].Server != want {
+					t.Fatalf("refresh by stored locator: %v, %v", problems, err)
+				}
+			}
+		})
+	}
+}
+
+func rotateSourceLink(t *testing.T) {
+	t.Helper()
+	if err := os.Symlink("other", "next"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename("next", "link"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestImportRotatedLinkPrefersStoredLocator(t *testing.T) {
+	env := commandtest.LinkedSandbox(t)
+	clitest.Put(t, "config", commandtest.Config("https://a.invalid", "a"))
+	clitest.Put(t, "other/config", commandtest.Config("https://b.invalid", "b"))
+	invoke(t, "y\n", "import", "--no-edit", "--name", "A", "--group", "keep", "config")
+	a := commandtest.Entries(t, env.Store)[0]
+	a.Probe = model.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: "available", Version: "v1.30.0"}
+	if err := env.Store.InTransaction(func(tx storage.Transaction) error {
+		return tx.Apply([]storage.Change{{Entry: a}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const locator = "link/../config"
+	invoke(t, "y\n", "import", "--no-edit", "--name", "B", locator)
+	before := commandtest.Entries(t, env.Store)
+	if len(before) != 2 {
+		t.Fatal("expected two independent sources")
+	}
+	rotateSourceLink(t)
+	clitest.Put(t, "config", commandtest.Config("https://rotated.invalid", "rotated"))
+	invoke(t, "y\n", "import", "--no-edit", "--refresh", "./link//../config")
+	after := commandtest.Entries(t, env.Store)
+	if len(after) != 2 {
+		t.Fatal("refresh changed entry count")
+	}
+	for _, entry := range before {
+		i := slices.IndexFunc(after, func(e model.Entry) bool { return e.ID == entry.ID })
+		if i < 0 {
+			t.Fatal("refresh replaced an existing entry")
+		}
+		got := after[i]
+		data, err := os.ReadFile(env.Store.Path(entry.ID))
+		if err != nil || storage.Digest(data) != got.Digest {
+			t.Fatal("managed file does not match its directory digest")
+		}
+		if entry.ID == a.ID {
+			if !reflect.DeepEqual(got, entry) || got.Probe.Status != "available" {
+				t.Error("refresh changed A's digest, metadata or probe history")
+			}
+		} else if got.Source != entry.Source || got.Name != "B" || got.Digest == entry.Digest {
+			t.Error("refresh did not update B in place")
+		}
+	}
+}
+
+func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
+	env := commandtest.LinkedSandbox(t)
+	clitest.Put(t, "config", commandtest.Config("https://a.invalid", "a"))
+	clitest.Put(t, "other/config", commandtest.Config("https://b.invalid", "b"))
+	invoke(t, "y\n", "import", "--no-edit", "config")
+	invoke(t, "y\n", "import", "--no-edit", "link/../config")
+	clitest.Put(t, "other/config", commandtest.Config("https://changed.invalid", "changed"))
+	importer := wiring.Bind(env.Home, env.Store).Importer
+	sources, err := importer.ImportSources(importing.ImportSource{Kind: importing.LocalFile, Locator: "link/../config"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := sources[0].Open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft := importing.NewImportDraft()
+	if problems := draft.Add(t.Context(), opened, []string{"shared"}, model.Metadata{}); len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	plan, _, err := importer.PlanImport(draft, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 模拟预览后出现另一个使用旧拼写的同来源条目。
+	if err := env.Store.InTransaction(func(tx storage.Transaction) error {
+		all, err := tx.List()
+		if err != nil {
+			return err
+		}
+		for _, e := range all {
+			if e.Source.Locator == env.Home+"/config" {
+				e.Source.Locator = env.Home + "/./link//../config"
+				return tx.Apply([]storage.Change{{Entry: e}})
+			}
+		}
+		return os.ErrNotExist
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before := commandtest.Entries(t, env.Store)
+	if result, err := plan.Commit(); err == nil || len(result.IDs) != 0 {
+		t.Fatal("ambiguous commit selected an entry")
+	}
+	if _, _, err := importer.PlanImport(draft, true); err == nil || !reflect.DeepEqual(before, commandtest.Entries(t, env.Store)) {
+		t.Fatal("ambiguous preview selected an entry or changed the library")
+	}
+}
+
+func TestImportOpenPinsSymlinkParent(t *testing.T) {
+	t.Run("local", func(t *testing.T) {
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.LocalFile, Locator: "link/../config"})
+	})
+	t.Run("ssh", func(t *testing.T) {
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.SSHHost, Locator: "mock", Path: "-set's link/../config"})
+	})
+	t.Run("local-current", func(t *testing.T) {
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.LocalFile, Locator: "current/config"})
+	})
+	t.Run("ssh-current", func(t *testing.T) {
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.SSHHost, Locator: "mock", Path: "current/config"})
+	})
+	t.Run("ssh-parent-current", func(t *testing.T) {
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.SSHHost, Locator: "mock", Path: "../current/config"})
+	})
+	t.Run("ssh-login", func(t *testing.T) {
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.SSHHost, Locator: "mock", Path: "config"})
+	})
+	t.Run("ssh-login-tilde", func(t *testing.T) {
+		checkPinnedSource(t, importing.ImportSource{Kind: importing.SSHHost, Locator: "mock", Path: "~/config"})
+	})
+}
+
+func checkPinnedSource(t *testing.T, request importing.ImportSource) {
+	t.Helper()
+	env := commandtest.LinkedSandbox(t)
+	if request.Kind == importing.SSHHost {
+		commandtest.MockPathSSH(t, env)
+		if err := os.Symlink("link", "-set's link"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clitest.Put(t, "payload", strings.Replace(commandtest.Config("https://original.invalid", "unused"), `token: "unused"`, "tokenFile: token", 1))
+	if err := os.Symlink("../payload", "other/config"); err != nil {
+		t.Fatal(err)
+	}
+	clitest.Put(t, "other/token", "original")
+	clitest.Put(t, "token", "rotated")
+	clitest.Put(t, "config", commandtest.Config("https://rotated.invalid", "rotated"))
+	if err := os.Symlink("other", "current"); err != nil {
+		t.Fatal(err)
+	}
+	if request.Path == "config" || request.Path == "~/config" {
+		t.Setenv("MOCK_SSH_HOME", env.Home+"/current")
+	}
+	if request.Path == "../current/config" {
+		if err := os.Mkdir("remote", 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir("remote")
+	}
+	importer := wiring.Bind(env.Home, env.Store).Importer
+	sources, err := importer.ImportSources(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := sources[0].Open(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(".", env.Home+"/rotated"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(env.Home+"/rotated", env.Home+"/current"); err != nil {
+		t.Fatal(err)
+	}
+	if request.Path != "../current/config" {
+		rotateSourceLink(t)
+	}
+	draft := importing.NewImportDraft()
+	if problems := draft.Add(t.Context(), opened, []string{"shared"}, model.Metadata{}); len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	plan, _, err := importer.PlanImport(draft, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plan.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	entry := commandtest.Entries(t, env.Store)[0]
+	data, err := os.ReadFile(env.Store.Path(entry.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := kube.Parse(data)
+	if err != nil || parsed.Clusters["cluster"].Server != "https://original.invalid" || parsed.AuthInfos["operator"].Token != "original" {
+		t.Fatal("source rotation mixed the original config with a different credential directory")
+	}
+}
+
+func TestImportExecEquivalentParent(t *testing.T) {
+	env := commandtest.LinkedSandbox(t)
+	if err := os.Symlink("other", "alias"); err != nil {
+		t.Fatal(err)
+	}
+	clitest.Put(t, "other/config", strings.Replace(commandtest.Config("https://exec.invalid", "unused"), `token: "unused"`, `exec: {command: tools/../auth, apiVersion: client.authentication.k8s.io/v1, interactiveMode: Never}`, 1))
+	invoke(t, "y\n", "import", "--no-edit", "alias/config")
+	old := commandtest.Entries(t, env.Store)[0]
+	invoke(t, "y\n", "import", "--no-edit", "--refresh", "alias/sub/../config")
+	got := commandtest.Entries(t, env.Store)
+	if len(got) != 1 || got[0].ID != old.ID || got[0].Digest != old.Digest {
+		t.Fatal("equivalent source produced different exec bytes")
+	}
+	data, err := os.ReadFile(env.Store.Path(old.ID))
+	if err != nil || !strings.Contains(string(data), "/alias/tools/../auth") {
+		t.Fatal("relative command components were lost")
+	}
+}
+
+func TestInaccessibleParentRejected(t *testing.T) {
+	env := commandtest.LinkedSandbox(t)
+	clitest.Put(t, "config", commandtest.Config("https://decoy.invalid", "decoy"))
+	if err := os.Mkdir("blocked", 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat("blocked/../"); !os.IsPermission(err) {
+		t.Skip("requires a user subject to directory search permissions")
+	}
+	requireFailure(t, "y\n", "import", "--no-edit", "blocked/../config")
+	if len(commandtest.Entries(t, env.Store)) != 0 {
+		t.Error("import bypassed an inaccessible directory")
+	}
+	requireFailure(t, "", "backup", "blocked/../snapshot")
+	if _, statErr := os.Stat("snapshot"); !os.IsNotExist(statErr) {
+		t.Error("backup bypassed an inaccessible directory")
+	}
+}
+
+func TestBrokenSymlinkParent(t *testing.T) {
+	env := commandtest.LinkedSandbox(t)
+	clitest.Put(t, "config", commandtest.Config("https://decoy.invalid", "decoy"))
+	if err := os.Remove("other/sub"); err != nil {
+		t.Fatal(err)
+	}
+	requireFailure(t, "y\n", "import", "--no-edit", "link/../config")
+	if len(commandtest.Entries(t, env.Store)) != 0 {
+		t.Error("import followed a broken path to the decoy")
+	}
+	requireFailure(t, "", "backup", "link/../snapshot")
+	if _, statErr := os.Lstat("snapshot"); !os.IsNotExist(statErr) {
+		t.Error("backup bypassed a broken link")
+	}
+}

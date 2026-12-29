@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-24 / 0.5.0 发布准备
+> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -21,25 +21,217 @@ KubeNav 的核心域是**受管 context 的生命周期**。条目用稳定 ID �
 ```mermaid
 flowchart TB
     user["用户 / 脚本"] --> main["cmd/kubenav/main.go"]
-    main --> terminal["terminal：CLI / TUI"]
-    terminal --> commands["commands：按命令职责组织的用例"]
-    commands --> catalog["catalog：纯目录规则"]
-    commands --> managed["managed：受管条目读取与校验"]
-    commands --> library["library：库锁与事务"]
+    main --> commands["commands：组装、注册和分派"]
+    cli["cli：命令声明与格式解析"]
+    commands --> catalogCommands["commands/ls、commands/show"]
+    commands --> currentCommand["commands/current"]
+    commands --> pathCommand["commands/path"]
+    commands --> editCommand["commands/edit"]
+    commands --> rmCommand["commands/rm"]
+    commands --> repairCommand["commands/repair"]
+    commands --> useCommand["commands/use"]
+    commands --> zshCommand["commands/zsh：快捷入口和条目补全"]
+    zshCommand --> activation
+    zshCommand --> model
+    zshCommand --> cli
+    zshCommand --> cliView
+    zshCommand --> locale
+    zshCommand --> presentation
+    useCommand --> activation
+    useCommand --> cli
+    useCommand --> cliView
+    useCommand --> locale
+    useCommand --> presentation
+    useCommand --> kube
+    commands --> nsCommand["commands/ns"]
+    nsCommand --> activation
+    nsCommand --> cli
+    nsCommand --> cliView
+    nsCommand --> locale
+    nsCommand --> presentation
+    commands --> processCommands["commands/shell、commands/run"]
+    commands --> launcher["cli/process：隔离进程适配"]
+    launcher --> activation
+    launcher --> cliView
+    launcher --> interaction
+    launcher --> presentation
+    launcher --> locale
+    processCommands --> cli
+    processCommands --> activation
+    processCommands --> kube
+    commands --> tuiCommand["commands/tui"]
+    tuiCommand --> cli
+    tuiCommand --> cliView
+    tuiCommand --> console
+    tuiCommand --> presentation
+    tuiCommand --> tui
+    commands --> probeCommand["commands/probe"]
+    probeCommand --> cli
+    probeCommand --> cliView
+    probeCommand --> render
+    probeCommand --> presentation
+    probeCommand --> locale
+    probeCommand --> environment
+    probeCommand --> model
+    probeCommand --> interaction
+    probeCommand --> probe
+    probeCommand --> kube
+    probeCommand --> protocol
+    commands --> importCommand["commands/import"]
+    importCommand --> importing
+    importCommand --> model
+    importCommand --> cli
+    importCommand --> cliView
+    importCommand --> console
+    importCommand --> interaction
+    importCommand --> locale
+    importCommand --> presentation
+    repairCommand --> importing
+    repairCommand --> cli
+    repairCommand --> cliView
+    repairCommand --> presentation
+    repairCommand --> interaction
+    repairCommand --> locale
+    commands --> transferCommands["commands/backup、commands/restore"]
+    transferCommands --> backup
+    transferCommands --> cli
+    transferCommands --> cliView
+    transferCommands --> interaction
+    transferCommands --> presentation
+    transferCommands --> locale
+    editCommand --> cli
+    editCommand --> cliView
+    editCommand --> presentation
+    editCommand --> environment
+    editCommand --> interaction
+    editCommand --> locale
+    rmCommand --> cli
+    rmCommand --> cliView
+    rmCommand --> interaction
+    rmCommand --> presentation
+    rmCommand --> activation
+    rmCommand --> environment
+    rmCommand --> locale
+    currentCommand --> activation
+    currentCommand --> cliView
+    currentCommand --> interaction
+    currentCommand --> locale
+    currentCommand --> presentation
+    currentCommand --> protocol
+    currentCommand --> cli
+    pathCommand --> environment
+    pathCommand --> cli
+    catalogCommands --> cli
+    catalogCommands --> cliView
+    catalogCommands --> model
+    catalogCommands --> render
+    catalogCommands --> presentation
+    catalogCommands --> kube
+    catalogCommands --> environment
+    catalogCommands --> interaction
+    catalogCommands --> locale
+    catalogCommands --> protocol
+    cli --> protocol
+    commands --> cliView["cli/view：CLI 排版与预览写入检查"]
+    commands --> console["cli/console：行式输入与本地路径编辑"]
+    console --> cliView
+    console --> model
+    console --> interaction
+    console --> presentation
+    console --> locale
+    console --> render
+    commands --> selector["cli/selector：环境与命名空间选择器"]
+    selector --> console
+    selector --> cliView
+    selector --> environment
+    selector --> activation
+    selector --> interaction
+    selector --> presentation
+    selector --> kube
+    selector --> locale
+    selector --> render
+    cliView --> interaction
+    cliView --> presentation
+    cliView --> locale
+    cliView --> render
+    commands --> protocol["protocol：机器输出与 Schema"]
+    commands --> cli
+    commands --> presentation
+    protocol --> environment
+    protocol --> activation
+    protocol --> probe
+    protocol --> kube
+    tui["tui：全屏管理"]
+    tui --> interaction
+    tui --> presentation
+    tui --> locale
+    tui --> render
+    tui --> importing
+    tui --> environment
+    tui --> activation
+    tui --> probe
+    tui --> backup
+    tui --> kube
+    commands --> importing["importing：来源、导入、刷新与修复"]
+    commands --> environment["environment：目录、编辑和接管"]
+    commands --> activation["activation：切换、删除与会话"]
+    commands --> probe["probe：单项与批量探测"]
+    probe --> environment
+    probe --> storage
+    probe --> kube
+    activation --> environment
+    activation --> storage
+    activation --> kube
+    commands --> wiring["wiring：用例组装"]
+    wiring --> storage["storage：库锁与事务"]
+    wiring --> activation
+    wiring --> environment
+    wiring --> model
+    wiring --> importing
+    wiring --> probe
+    wiring --> backup
     commands --> kube["kube：配置解析与探测"]
-    commands --> backup["backup：版本化归档"]
-    commands --> localfs["localfs：文件系统操作"]
-    managed --> kube
-    library --> catalog
-    backup --> library
+    commands --> backup["backup：备份、恢复与版本化归档"]
+    backup --> environment
+    backup --> localfs["common/localfs：文件系统操作"]
+    importing --> localfs
+    activation --> localfs
+    commands --> preferences["settings：目录解析与语言偏好"]
+    preferences --> storage
+    preferences --> locale
+    preferences --> localfs
+    commands --> locale["common/locale：语言与翻译"]
+    locale --> kube
+    render["common/render：字格与折行"]
+    presentation["presentation：共享呈现与本地路径补全"]
+    commands --> interaction["interaction：共用交互步骤和详情字段"]
+    interaction --> presentation
+    interaction --> activation
+    interaction --> importing
+    interaction --> environment
+    interaction --> probe
+    interaction --> kube
+    interaction --> locale
+    presentation --> locale
+    presentation --> render
+    presentation --> localfs
+    environment --> kube
+    environment --> storage
+    storage --> model["environment/model：环境实体和状态转换"]
+    environment --> model
+    importing --> model
+    importing --> environment
+    importing --> storage
+    importing --> kube
+    backup --> storage
     backup --> kube
 
-    sources["本地及旧版 kubeconfig / SSH"] -. 导入 .-> commands
-    library -. 一致性读写 .-> store["SQLite 与私有 YAML"]
-    terminal -. 读写语言偏好 .-> settings["config.json：不随库备份"]
+    sources["本地及旧版 kubeconfig / SSH"] -. 导入 .-> importing
+    storage -. 一致性读写 .-> store["SQLite 与私有 YAML"]
+    preferences -. 读取和首次初始化 .-> settings["config.json：不随库备份"]
     backup -. 归档读写 .-> archive["备份文件"]
     kube -. 探测 .-> api["Kubernetes API"]
-    commands -. 全局切换 .-> defaultConfig["全局默认软链"]
+    activation -. 全局切换 .-> defaultConfig["全局默认软链"]
 ```
 
 全局默认软链指向受管 YAML，`shell` 和 `run` 使用库外副本。`current` 按进程环境读取生效配置。配置库、备份和语言偏好是不同的持久化边界。默认语言偏好路径为 `~/.config/kswitch/config.json`；设置 `XDG_CONFIG_HOME` 时，从其 `kswitch` 子目录读取。
@@ -48,31 +240,58 @@ flowchart TB
 
 | 位置 | 负责 | 边界 |
 | --- | --- | --- |
-| `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `terminal.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
-| `internal/terminal` | 组装与注册、命令专属 CLI 参数、TUI 交互、本地化和 zsh 数据输出 | 根只做通用分派和兼容路由；两种界面都调用用例接口 |
-| `internal/commands` | 命令用例与结构化结果 | 按下表分组；不解析 shell 参数，不反向依赖终端 |
-| `internal/catalog` | 条目、管理信息、来源、搜索规则和导入冲突判定 | 只依赖标准库；规则由传入的数据决定，无文件、数据库、网络和界面依赖 |
-| `internal/managed` | 按 ID 读条目、核对受管 YAML、接管合法外改 | 复用库事务和 kubeconfig 校验；接管时更新目录摘要、重置探测整体结论，不重写 YAML，没有自己的命令 |
-| `internal/library` | SQLite、私有 YAML、库锁、摘要校验、快照清单及事务恢复 | 活动库布局和发布由这里独占；恢复提交在锁内复核目标并保留共存的偏好文件 |
+| `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `commands.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
+| `internal/wiring` | 构造活动库、设置迁移备份回调、按进程环境组装各用例 | 仅依赖存储、业务模块和实体；不注册命令、处理标准流或执行业务写入 |
+| `internal/settings` | 解析配置目录与活动库路径，读取和初始化语言偏好，调用 `locale` 选择语言 | 解析路径时不创建目录；初始化偏好时复用 `storage` 的目录锁与设置文件名，终端决定何时加载 |
+| `internal/commands` | 组装命令和全屏依赖，注册和分派公开命令，识别隐藏入口及语言加载例外，生成帮助与补全元数据，输出诊断并映射退出码 | 复用各命令的选项集识别离线请求，交给 `protocol` 生成 Schema，通过 `wiring` 取得业务能力，不直接依赖存储 |
+| `internal/commands/shell`、`internal/commands/run` | 校验副本命名空间、解析目标和子进程参数，调用共用启动函数 | 会话生命周期由 `activation` 管理，进程适配由 `cli/process` 负责 |
+| `internal/cli/process` | 启动与等待子进程，转发信号、透传标准流，显示交互提示并返回退出状态 | 通过 `Open`、`Attach`、`Close` 管理副本，不访问存储或解析命令 |
+| `internal/commands/backup`、`internal/commands/restore` | 解析归档路径和恢复目标，排版结果与恢复预览，检查预览完整性后调用确认函数 | 分别使用 `backup.Backup`、`backup.Restore`，不直接读写归档或发布配置库 |
+| `internal/commands/repair` | 校验参数，调用专用修复计划，排版预览与结果，按阶段返回安全诊断 | 不经普通目录选择，不直接写入救援副本和受管文件 |
+| `internal/commands/use` | 按作用域选择目标，向准备与切换步骤传递同一份快照，排版结果和警告 | 写入与过期复核归 `activation`，终端选择交互方式，覆盖提示由 `interaction` 生成 |
+| `internal/commands/zsh` | 处理 `__kn_env` 的参数、作用域和路径检查，输出 `__complete` 条目 | 只调用 `PrepareSwitch` 复核选择，父 Shell 的变量由插件设置；不注册公开命令 |
+| `internal/commands/ns` | 检查作用域，区分直接指定和菜单选择，传递选择时的目标快照，排版结果及影响范围 | 终端获取并展示候选，`activation` 复核目标后写入 |
+| `internal/commands/tui` | 校验参数和终端条件，传入终端属性恢复回调并调用 `tui.Run` | 命令中仅此包可直接依赖 `tui`，不持有屏幕或全屏交互状态 |
+| `internal/commands/probe` | 区分当前配置、指定目标与全部条目，排版人读结果，处理逐项诊断和退出判断 | 探测与历史保存交给 `probe`，机器字段投影与编码交给 `protocol` |
+| `internal/commands/import` | 解析来源、上下文与元数据选项，组织来源采集和菜单，排版预览并检查完整性后请求确认，按实际提交的 ID 计数 | CLI 的 SSH 前台交接由 `cli/console` 负责，匹配、去重与提交由 `importing` 负责 |
+| `internal/commands/edit`、`internal/commands/rm` | 调用选择器和表单，排版预览与结果，确认后调用编辑或删除用例 | 预览不完整或操作被阻断时不确认；锁内复核和写入由用例负责 |
+| `internal/commands/current`、`internal/commands/path` | 查询当前配置、提示符、单字段和路径；`current` 排版配置详情 | 裸 `path` 先于配置库初始化；提示符与单字段只读生效配置 |
+| `internal/commands/ls`、`internal/commands/show` | 声明选项、查询目录、排版列表和条目详情、分派机器输出 | 不依赖根包、兄弟命令、终端组装或存储 |
+| `internal/cli` | 复用命令声明、语法错误和输出格式解析 | 不引用具体命令和业务包 |
+| `internal/cli/view` | CLI 人读字段、颜色、宽度、帮助行排版、折行与完整预览写入检查 | 只消费展示字段和呈现规则，不做业务决策，不处理机器协议或全屏绘制 |
+| `internal/cli/console` | 行式提问、确认、限制预读、管理信息表单、本地路径编辑、SSH 前台检查与终端恢复 | 表单使用 `environment/model` 校验名称，路径扫描交给 `presentation`，不提交业务写入 |
+| `internal/cli/selector` | 环境与命名空间选择、屏幕与编号菜单回退、候选刷新和目标快照传递 | 终端注入输入能力和候选来源；选择器不写入配置，不依赖命令、终端组装、存储或全屏管理应用 |
+| `internal/tui` | 全屏事件循环、目录与焦点、输入与确认、任务取消、SSH 屏幕交接 | 通过 `Backend` 接收业务能力；不解析 CLI 参数或机器输出，不依赖存储 |
+| `internal/protocol` | 将目录、当前配置和探测结果投影为机器字段，编码 JSON/YAML、生成 Schema | 不解析命令、不处理本地化与诊断、不访问存储；业务包不引用协议类型 |
+| `internal/presentation` | CLI 和全屏共用的提示、样式角色、显示文本处理、路径候选与扫描请求 | 不操作屏幕和标准流，不调用命令或读写受管库；目录扫描只服务于输入补全 |
+| `internal/interaction` | 从业务数据生成两端共用的详情、预览与诊断；通过回调收集来源、上下文和元数据 | 不依赖具体命令、屏幕、存储或机器协议；导入决策、批次执行、事务和写入仍归业务用例 |
+| `internal/activation` | 默认入口、生效配置、切换、命名空间、隔离会话和删除复核 | 复用环境读取和存储事务，先默认锁再库锁；不依赖命令或终端层 |
+| `internal/environment/model` | 条目、管理信息、来源、探测历史和配置状态转换 | 只依赖标准库，不读文件或调用业务用例 |
+| `internal/environment` | 目录、筛选、精确定位、元数据编辑、受管文件校验与外改接管 | 查询只读，接管复用调用方事务和 kubeconfig 校验；更新目录摘要、重置探测整体结论，不重写 YAML |
+| `internal/importing` | 来源读取、导入决策、刷新、修复和 SSH 连接 | 通过接口使用默认锁，事务成功后返回实际写入的 ID；`decision.go` 只处理数据 |
+| `internal/probe` | 单项与批量探测、取消、整体判定和历史保存 | 通过接口读取生效配置；网络请求在库锁外执行，保存前复核摘要。界面决定展示与退出码 |
+| `internal/storage` | SQLite、私有 YAML、库锁、摘要校验、快照清单及事务恢复 | 活动库布局和发布由这里独占；恢复提交在锁内复核目标并保留共存的偏好文件 |
 | `internal/kube` | kubeconfig 解析、拆分、合并、引用校验和 Kubernetes API 探测 | 集中处理 Kubernetes 格式和探测协议；不感知配置库 |
-| `internal/backup` | 版本化归档格式、归档成员及校验 | 定义 v1、v2 归档成员名和限额，消费库快照、准备恢复内容；不决定活动库布局和安装方式 |
-| `internal/localfs` | 文件系统基础操作，例如目录同步 | 不依赖任何业务包 |
+| `internal/backup` | 备份与恢复编排、版本化归档和成员校验 | 定义 v1、v2 归档成员名和限额，消费库快照、准备恢复内容；不决定活动库布局和安装方式 |
+| `internal/common/locale` | 语言选择、文案翻译、状态显示 | 只引用 `kube` 的状态常量，不判定业务结果 |
+| `internal/common/render` | 字格计量、折行与裁剪 | 只处理文本，不感知终端、业务或输出协议 |
+| `internal/common/localfs` | 文件系统基础操作，例如目录同步 | 不依赖任何业务包 |
 
 ### 命令归属
 
 | 命令 | 用例包 | 同包原因 |
 | --- | --- | --- |
-| `use`、`shell`、`run`、`current`、`rm` | `commands/activation` | 管理作用域和副本生命周期；删除提交在锁内复核引用。进程标准流与退出状态由终端适配 |
-| `path` | `library`、`catalog` | 只读目录，精确定位；无目标直接输出进程配置入口 |
-| `ls`、`show`、`edit` | `commands/directory` | 共享目录读模型、候选筛选和按 ID 的管理信息更新 |
-| `repair`、TUI 损坏条目修复 | `commands/importconfig` | 复用本地来源和 context 校验；`library` 复核原件、保存救援副本并提交事务 |
-| `import`、TUI 来源刷新 | `commands/importconfig` | 共享来源读取、转换和提交；刷新按稳定 ID 绑定目标 |
-| `probe` | `commands/probe` | 负责读取配置、执行探测、取消和历史结果保存 |
-| `backup`、`restore` | `commands/transfer` | 共享整库快照、归档和恢复确认边界 |
+| `use`、`shell`、`run`、`current`、`ns`、`rm` | `activation` | 管理作用域和副本生命周期；删除提交在锁内复核引用。进程标准流与退出状态由终端适配 |
+| `path` | `storage`、`environment` | 只读目录，精确定位；无目标直接输出进程配置入口 |
+| `ls`、`show`、`edit` | `environment` | 共享目录读模型、候选筛选和按 ID 的管理信息更新 |
+| `repair`、TUI 损坏条目修复 | `importing` | 复用本地来源和 context 校验；`storage` 复核原件、保存救援副本并提交事务 |
+| `import`、TUI 来源刷新 | `importing` | 共享来源读取、转换和提交；刷新按稳定 ID 绑定目标 |
+| `probe` | `probe` | 负责读取配置、执行探测、取消和历史结果保存 |
+| `backup`、`restore` | `backup` | 共享整库快照、归档和恢复确认边界 |
 
-`tui`、帮助和 `__complete` 是终端入口，不另建业务包。`terminal/wiring.go` 按能力组装接口，不再有一个合并全部业务的 `workspace`。探测通过自己定义的生效配置读取接口复用 `activation`，两个包不直接互相 import。导入草稿、写入计划和存储会话也通过接口使用；数据和纯规则不为此再套接口。
+`tui`、帮助和 `__complete` 是终端入口，不另建业务包。`wiring` 构造用例，入口把各项能力分别传给消费者。探测通过自己定义的生效配置读取接口复用 `activation`，两个包不直接互相 import。导入草稿、写入计划和存储会话也通过接口使用；数据和纯规则不为此再套接口。
 
-子命令不是划包的硬要求。`catalog`、`managed`、`library` 和 `kube` 都有独立职责或多个调用方，不需要造同名命令。仅给导入使用的 SSH 读取则和导入实现放在一起。
+`environment`、`storage` 和 `kube` 都有独立职责或多个调用方，不需要造同名命令。仅给导入使用的 SSH 读取则和导入实现放在一起。
 
 ## 用例与界面
 
@@ -80,15 +299,15 @@ flowchart TB
 - 需要确认的操作按「准备、确认、提交」组织。预览返回条目、计划动作、冲突和依赖等摘要，不返回 kubeconfig 正文。确认前不发布条目、备份恢复结果或切换结果；恢复允许先在私有临时目录解包校验。
 - 不持库锁等待用户或远端网络。提交时在相应锁内复核目标、冲突判定和写入条件；例如导入重新计算决策、删除检查全局引用、恢复重查目标库是否为空。对已变化的条件明确报错，要求重新预览。
 - SSH 读取和 API 探测等耗时操作接收 `context.Context`。TUI 支持取消相关读取和请求；取消不写入探测历史，也不截断已进入发布阶段的事务恢复。
-- SSH 导入和刷新由 `importconfig` 管理连接及其释放，`terminal` 只判断交互条件、暂停和恢复终端。认证由 OpenSSH 完成，不经应用转交密码。读取和选择期间不占库锁，写入确认前释放连接。
+- SSH 导入和刷新由 `importing` 管理连接及其释放。`cli/console` 检查前台交互条件并恢复控制终端属性。`commands` 为全屏入口组装前台检查回调，`commands/tui` 传入恢复回调，`tui` 在事件循环中暂停和恢复屏幕。认证由 OpenSSH 完成，不经应用转交密码。读取和选择期间不占库锁，写入确认前释放连接。
 
 ## 扩展路径
 
 | 需求 | 扩展位置 | 应保持的边界 |
 | --- | --- | --- |
-| 新增 kubeconfig 来源 | 在 `commands/importconfig` 接入来源识别、读取和引用解析，复用生成单 context、预览与提交的流程；界面补对应输入 | 先定义可持久化的来源标识和刷新匹配规则；同步核对 CLI、TUI（含来源刷新）和 zsh 补全；传输方式变化不应单独推动库格式升级 |
+| 新增 kubeconfig 来源 | 在 `importing` 接入来源识别、读取和引用解析，复用生成单 context、预览与提交的流程；界面补对应输入 | 先定义可持久化的来源标识和刷新匹配规则；同步核对 CLI、TUI（含来源刷新）和 zsh 补全；传输方式变化不应单独推动库格式升级 |
 | 新增查询字段或展示方式 | 对应的用例包提供必要的结构化数据，界面决定字段顺序、选项和本地化 | 只改展示时不改搜索、来源识别或持久化；现有命令与 zsh 输出不随新增视图改变 |
-| 新增会写库的操作，例如受管配置修复 | 在职责相近的用例包开发，或在有独立边界时新增包；写入沿用 `library` 的事务 | 保护原数据，提交时复核，保持 ID、文件路径和其他操作的一致性；CLI/TUI 不各自实现写入 |
+| 新增会写库的操作，例如受管配置修复 | 在职责相近的用例包开发，或在有独立边界时新增包；写入沿用 `storage` 的事务 | 保护原数据，提交时复核，保持 ID、文件路径和其他操作的一致性；CLI/TUI 不各自实现写入 |
 | 增加同进程界面 | 依赖相应的用例接口，界面负责输入、取消和结果展示 | `internal` 不是公开 Go SDK。若以后需要跨进程集成，再单独定义和验证协议 |
 
 现有本地、旧版批量和 SSH 来源已共用导入流程，没必要提前做插件注册机制。新增实现如果只需一处分派，继续使用既有结构；实际出现独立调用方或重复规则时，再提取职责。可替换数据库、可动态加载来源和跨进程界面均不是当前承诺。
@@ -96,9 +315,9 @@ flowchart TB
 ## 配置库与外部文件
 
 - 库内以稳定 ID 标识条目。同名 context、同名显示名称或同一 API 地址都不能作为唯一键。重复导入和按来源、context 刷新由目录规则判定；刷新保留 ID、路径和管理信息，清除不再代表新配置的探测记录。
-- SQLite 存目录记录和摘要，不存凭据正文。每个条目的凭据正文在 `configs/<id>.yaml`，文件权限为 `0600`。管理信息更新只提交数据库变更；更换凭据时通过 `library` 一起更新文件、摘要及目录记录。
-- 库锁协调 KubeNav 进程；SQLite 和 YAML 的跨资源写入走同一套可恢复事务。不直接绕过 `library` 修改受管文件。需要同时持有全局默认锁和库锁时，先取全局默认锁。
-- `ls` 通过 `managed.InspectCurrent` 校验磁盘上的单 context 和引用，不接管外改、不更新目录摘要。切换、指定条目探测和整库归档会接管合法外改；`current` 查询实际生效环境，能认领时同步目录摘要。
+- SQLite 存目录记录和摘要，不存凭据正文。每个条目的凭据正文在 `configs/<id>.yaml`，文件权限为 `0600`。管理信息更新只提交数据库变更；更换凭据时通过 `storage` 一起更新文件、摘要及目录记录。
+- 库锁协调 KubeNav 进程；SQLite 和 YAML 的跨资源写入走同一套可恢复事务。不直接绕过 `storage` 修改受管文件。需要同时持有全局默认锁和库锁时，先取全局默认锁。
+- `ls` 通过 `environment.InspectCurrent` 校验磁盘上的单 context 和引用，不接管外改、不更新目录摘要。切换、指定条目探测和整库归档会接管合法外改；`current` 查询实际生效环境，能认领时同步目录摘要。
 - 原始本地 kubeconfig、远端文件和旧版 `config-*` 是导入来源，导入不改写它们。外部工具可能通过全局软链或 `KUBECONFIG` 改写受管 YAML。接管时更新目录摘要，保留上次探测时间、服务状态和版本，将整体结论重置为未知；校验失败时拒绝接管。
 - 整库备份使用同一时点的 SQLite 与 YAML，保留版本和完整性校验。恢复先校验后发布，只接受空目标，保留条目 ID；备份不含语言偏好，也不会接管默认入口或当前 shell。备份包含凭据，输出权限为 `0600`。
 
@@ -110,7 +329,7 @@ flowchart TB
 - `current` 优先读调用进程的 `KUBECONFIG`，按 Kubernetes 客户端规则合并多路径；未设置或为空才用全局默认。实际生效配置可能在库外；能读到配置也不等于它通过了库内摘要校验。
 - 独立会话之外，`ns` 在同一库事务内复核摘要、重写受管 YAML 并更新目录摘要，ID、管理信息和探测历史保持不变。候选来自集群 `namespaces` 列表，失败或外部认证配置时退回库内已知命名空间加 `default`；在线读取复用探测的连接边界，不运行认证程序。库外非会话配置拒绝写入。
 - 列表和详情不发起探测。探测分别读取 API 版本和检查身份；身份检查通过不代表有业务资源权限。探测不运行外部认证程序；保存结果前核对条目 ID、目录摘要和磁盘实际摘要，以免把旧凭据的结果写到刷新后的条目。
-- `/version` 返回合法版本即服务可用。身份检查按 `v1`、`v1beta1`、`v1alpha1` 调用 `SelfSubjectReview`，仅在端点返回 `404`、`405` 或 `410` 时在同一个探测超时内尝试下一版。`commands/probe.FailureReason` 统一判定：服务失败优先；服务可用时，只有身份明确失败（`401` 或匿名身份）才使整体失败。历史保存服务状态和整体结论，不保存身份诊断和尝试链。
+- `/version` 返回合法版本即服务可用。身份检查按 `v1`、`v1beta1`、`v1alpha1` 调用 `SelfSubjectReview`，仅在端点返回 `404`、`405` 或 `410` 时在同一个探测超时内尝试下一版。`probe.FailureReason` 统一判定：服务失败优先；服务可用时，只有身份明确失败（`401` 或匿名身份）才使整体失败。历史保存服务状态和整体结论，不保存身份诊断和尝试链。
 
 ### 可选的 shell 集成
 
@@ -121,12 +340,12 @@ flowchart TB
 ## 活动库迁移与备份适配
 
 1. **独立版本化。** 程序版本、活动库 Schema 和备份格式分别演进。打开活动库时按数据库版本判断，读取备份时按归档清单版本判断，不从程序版本推断格式。
-2. **活动库增量迁移，备份按版本适配。** `library` 负责按顺序迁移活动库、校验和生成 SQLite 快照、发布恢复结果。`backup` 负责归档版本识别和格式适配。各版本适配器通过统一的逻辑快照交换条目及其受管配置，不为每对版本编写转换器。读取旧格式与导出旧格式分别定义和验证；遇到未知版本或无法无损导出的数据，明确报错。
+2. **活动库增量迁移，备份按版本适配。** `storage` 负责按顺序迁移活动库、校验和生成 SQLite 快照、发布恢复结果。`backup` 负责归档版本识别和格式适配。各版本适配器通过统一的逻辑快照交换条目及其受管配置，不为每对版本编写转换器。读取旧格式与导出旧格式分别定义和验证；遇到未知版本或无法无损导出的数据，明确报错。
 3. **只备份可迁移的持久化业务数据。** 逻辑快照保留同一时点的条目 ID、元数据、摘要和受管 YAML，排除运行时会话、临时副本、进程及锁状态。恢复不重建会话。归档格式所需的内部结构由对应版本规则决定，不直接继承活动库的全部内容。
 
 ## 兼容契约
 
-`ls`、`show`、`current` 和 `probe` 的 [`--schema`](reference/cli/help.md#离线-schema) 从终端层实际输出类型生成，描述该程序版本的机器数据，不另设版本号。Schema 与实际 JSON 及解码后的 YAML 对照；不能用生成结果代替旧版输出兼容性验证。
+`ls`、`show`、`current` 和 `probe` 的 [`--schema`](reference/cli/help.md#离线-schema) 从 [protocol](reference/modules/protocol.md) 实际输出类型生成，描述该程序版本的机器数据，不另设版本号。Schema 与实际 JSON 及解码后的 YAML 对照；不能用生成结果代替旧版输出兼容性验证。
 
 活动库使用 Schema v3。v1、v2 先恢复原版本事务，活跃旧会话退出后才能升级。按磁盘内容创建并验证迁前 v1 归档，复核受管文件后将合法的摘要变化与版本升级一并提交。旧记录不根据服务状态推断整体结论。普通备份使用 v2 归档。拒绝未知格式。
 
@@ -147,7 +366,7 @@ flowchart TB
 
 项目改名不迁移默认配置目录、数据库文件名、锁文件或备份包内的文件名。已有条目路径和全局软链继续可用。
 
-`internal/terminal` 使用 Cobra/pflag 统一注册、解析、分派并生成帮助和补全元数据。选项可在目标前后，`--` 终止解析。旧命令可复用既有 `FlagSet` 声明，不再单独解析。
+解析、分派、帮助和补全元数据均使用 `newRoot` 注册的命令和选项。全局帮助和补全元数据用空业务依赖构造命令树。选项可在目标前后，`--` 终止解析。`cli.FlagCommand` 复用既有 `FlagSet` 声明，不再单独解析。
 
 兼容的默认方向是新版本继续支持此前已发布的调用和数据格式。旧二进制能否打开新库或新备份、不同版本能否并发打开同一库，必须有对应版本的验证才可承诺。改格式、锁协议或对外协议前，写清支持方向、失败时如何保留旧数据，以及迁移后如何回退。同版本自测不能替代旧样例和跨版本验证。
 
