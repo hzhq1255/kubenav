@@ -11,7 +11,7 @@ import (
 )
 
 // ReadCurrent 读取条目的当前文件，不校验目录摘要。接管和修复须单独校验内容。
-func (tx *Session) ReadCurrent(e model.Entry) ([]byte, error) {
+func (tx *session) ReadCurrent(e model.Entry) ([]byte, error) {
 	if tx.err != nil {
 		return nil, tx.err
 	}
@@ -25,7 +25,7 @@ func (tx *Session) ReadCurrent(e model.Entry) ([]byte, error) {
 	return readPrivateConfig(path)
 }
 
-func (tx *Session) Read(e model.Entry) ([]byte, error) {
+func (tx *session) Read(e model.Entry) ([]byte, error) {
 	if tx.err != nil {
 		return nil, tx.err
 	}

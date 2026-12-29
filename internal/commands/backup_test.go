@@ -22,7 +22,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	put(t, path, config("https://backup.example.invalid", "test-original"))
 	invoke(t, "y\n", "import", "--no-edit", "--group", "lab", "--tags", "warm,one", "--description", "backup case", path)
 	invoke(t, "", "use", "source")
-	if err := env.store.With(func(tx *storage.Session) error {
+	if err := env.store.InTransaction(func(tx storage.Transaction) error {
 		all, err := tx.List()
 		if err != nil {
 			return err
@@ -158,7 +158,7 @@ func TestBackupWaitsForConcurrentRefresh(t *testing.T) {
 	locked, release := make(chan struct{}), make(chan struct{})
 	refreshResult := make(chan error, 1)
 	go func() {
-		refreshResult <- env.store.With(func(tx *storage.Session) error {
+		refreshResult <- env.store.InTransaction(func(tx storage.Transaction) error {
 			close(locked)
 			<-release
 			all, err := tx.List()
@@ -204,7 +204,7 @@ func TestBackupWaitsForConcurrentRefresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		restored, err := tx.List()
 		if err != nil {
 			return err

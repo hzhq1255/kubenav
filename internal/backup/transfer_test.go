@@ -35,7 +35,7 @@ func TestBackupAdoptsExternalEdit(t *testing.T) {
 		ID: strings.Repeat("f", 32), Name: "alpha", Context: "ctx-a",
 		Digest: storage.Digest([]byte(backupConfig)),
 	}
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: []byte(backupConfig)}})
 	}); err != nil {
 		t.Fatal(err)

@@ -50,7 +50,7 @@ func TestBackupDoesNotPublishOnConflict(t *testing.T) {
 	}
 	data := []byte(devConfig)
 	entry := model.Entry{ID: strings.Repeat("1", 32), Name: "dev", Context: "dev", Digest: storage.Digest(data)}
-	if err := store.With(func(tx *storage.Session) error { return tx.Apply([]storage.Change{{Entry: entry, Data: data}}) }); err != nil {
+	if err := store.InTransaction(func(tx storage.Transaction) error { return tx.Apply([]storage.Change{{Entry: entry, Data: data}}) }); err != nil {
 		t.Fatal(err)
 	}
 	output := filepath.Join(root, "backup.tgz")
@@ -122,7 +122,7 @@ func TestArchiveSnapshotFormats(t *testing.T) {
 				}
 				changes = append(changes, storage.Change{Entry: entry, Data: data})
 			}
-			if err := source.With(func(tx *storage.Session) error {
+			if err := source.WithCopies(func(tx storage.Copies) error {
 				if err := tx.Apply(changes); err != nil {
 					return err
 				}

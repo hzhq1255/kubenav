@@ -37,7 +37,7 @@ func writeSnapshot(path string, entries []model.Entry, layout dbLayout) error {
 // 升级前只在内存中更新摘要。归档写入时逐条复核摘要、YAML 和原 context，
 // 回读验证成功后才将新摘要和 Schema 在同一事务提交。
 type migrationSnapshot struct {
-	tx      *Session
+	tx      *session
 	entries []model.Entry
 }
 
@@ -54,7 +54,7 @@ func (s migrationSnapshot) Snapshot(path string, format SnapshotFormat) error {
 
 func (s migrationSnapshot) Read(e model.Entry) ([]byte, error) { return s.tx.Read(e) }
 
-func (tx *Session) checkLegacyIntegrity() error {
+func (tx *session) checkLegacyIntegrity() error {
 	if _, err := databaseToken(tx.db); err != nil {
 		return err
 	}
@@ -65,7 +65,7 @@ func (tx *Session) checkLegacyIntegrity() error {
 	return nil
 }
 
-func (tx *Session) migrate() error {
+func (tx *session) migrate() error {
 	if tx.store.MigrationBackup == nil {
 		return fmt.Errorf("v%d library requires a verified migration backup", tx.version)
 	}
@@ -138,7 +138,7 @@ func migrationBackupPath(dir string, version int, now time.Time) (string, error)
 }
 
 // 只判断旧进程是否仍在使用副本。过期记录保留给正常回收流程，升级失败不改动会话。
-func (tx *Session) checkMigrationSessions() error {
+func (tx *session) checkMigrationSessions() error {
 	rows, err := tx.db.Query("SELECT owner,waiter,owner_start,waiter_start FROM sessions")
 	if err != nil {
 		return err

@@ -41,7 +41,7 @@ func reconcileFixture(t *testing.T) (storage.Store, model.Entry) {
 			Time: time.Unix(1700000000, 0).UTC(), Status: kube.Available, Version: "v1.30.0", Outcome: model.ProbeFailed,
 		},
 	}
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: []byte(reconcileConfig)}})
 	}); err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestReconcileAdoptsValidExternalEdit(t *testing.T) {
 	var adopted model.Entry
 	var namespace string
 	var changed bool
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		updated, details, wasAdopted, err := Reconcile(tx, entry)
 		adopted, namespace, changed = updated, details.Namespace, wasAdopted
 		return err
@@ -74,7 +74,7 @@ func TestReconcileAdoptsValidExternalEdit(t *testing.T) {
 	if adopted.Probe != want {
 		t.Fatalf("adopted history = %+v; want %+v", adopted.Probe, want)
 	}
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		saved, err := Find(tx, entry.ID)
 		if err == nil && saved.Probe != want {
 			t.Errorf("saved history = %+v; want %+v", saved.Probe, want)
@@ -87,7 +87,7 @@ func TestReconcileAdoptsValidExternalEdit(t *testing.T) {
 
 func TestReconcilePreservesHistoryForMatchingDigest(t *testing.T) {
 	store, entry := reconcileFixture(t)
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		got, _, changed, err := Reconcile(tx, entry)
 		if changed || got.Probe != entry.Probe {
 			t.Errorf("changed=%v history=%+v", changed, got.Probe)
@@ -136,7 +136,7 @@ func TestReconcileRejectsBrokenConfig(t *testing.T) {
 	if err := os.WriteFile(store.Path(entry.ID), []byte("not-a-kubeconfig"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	err := store.With(func(tx *storage.Session) error {
+	err := store.InTransaction(func(tx storage.Transaction) error {
 		_, _, _, err := Reconcile(tx, entry)
 		return err
 	})

@@ -760,3 +760,13 @@ CLI 与全屏测试共用 `testdata/sshfixture`，临时软链启动测试程序
 起点 `b757c89`。收回四个选择函数和三个排版函数。两个跨包屏幕测试迁入 `cli/selector` 外部测试包，`export_test.go` 仅在测试编译时提供屏幕入口。仍由 CLI 导入合成配置。冻结清单只改 `TestProbePickerOriginOnScreen` 的包路径。编号菜单按 80 列默认值独立断言，颜色从 `view.New` 的实际结果读取；`testdata/clitest` 仅移除原先允许的七种控制序列。
 
 首次迁移测试将同名 context 写到同一来源，`use beta` 找不到第二条配置，已改为每次独立临时目录。`go test -count=1 -v ./internal/commands ./internal/commands/probe ./internal/cli/selector ./internal/cli/view -run 'Picker|Selector|Namespace|Numbered|ColorEnabled|CLIViews|Layout|TerminalWidths|SwitchNotice|Repair|Process|Current'` 前后 349 个通过记录（含子用例）名称和次数一致；选择器及展示包 Race、`make check` 通过。规模命中不变。回退需连同测试位置、清单和模块契约一起恢复。
+
+`10222de` 独立评审通过，P0–P3 均为零。代理确认断言保留、测试环境隔离及清单定位有效。
+
+### F4 存储会话
+
+从 `10222de` 开始，先将 17 个跨包测试文件的 34 处 `Store.With` 迁入 `InTransaction`（32）、`WithSnapshot`（1）、`WithCopies`（1）。编译全部内部包后收回 `session` 和 `withSession`。逐行比对回调体不变；归档夹具的 `Apply` 与 `CreateCopy` 仍在同一把库锁内。存储包内只改两个标识符，打开、恢复、关闭及回调失败处理均不变。回退时需连同跨包测试与存储契约一起恢复。
+
+`go test -count=1 -v` 在 storage、activation、backup、environment、probe、commands、tui 七包前后各 799 条通过、1 条跳过（含子用例）；仅归一化 `TestProbeMachineTargets` 名称中的随机 ID 后记录相同。`make check` 通过，规模命中仍为翻译表、存储和全屏。
+
+`COVERAGE_BASE=4ac639d make verify` 批次 `quality-3nkmow5u`（`10222de` 加 F4 代码）通过，13/13 验收、15/15 E2E，含两项迁移测试及只读接口回归。综合 93.40%、Go 91.84%、存储 87.14%、变更块 100%、E2E 74.58% 低于目标，自动基线未匹配，未做安全扫描。`results/batch-20261229T064931Z-u5dd5yp2/coverage/` 保存 F1–F4 定向、全量日志和覆盖率；归档差异与四批 Go 差异一致。

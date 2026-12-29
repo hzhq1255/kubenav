@@ -30,7 +30,7 @@ contexts:
 		ID: strings.Repeat("e", 32), Name: "alpha", Context: "ctx-a",
 		Digest: storage.Digest(contents),
 	}
-	if err := env.store.With(func(tx *storage.Session) error {
+	if err := env.store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: contents}})
 	}); err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ contexts:
 		ID: strings.Repeat("f", 32), Name: "alpha", Context: "ctx-a",
 		Digest: storage.Digest(contents),
 	}
-	if err := env.store.With(func(tx *storage.Session) error {
+	if err := env.store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: contents}})
 	}); err != nil {
 		t.Fatal(err)

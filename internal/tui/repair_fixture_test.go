@@ -27,7 +27,7 @@ func repairCLIFixture(t *testing.T) (sandbox, model.Entry, string) {
 	invoke(t, "", "use", repairTestName)
 	entry := entries(t, env.store)[0]
 	entry.Probe = model.Probe{Time: time.Unix(20, 0).UTC(), Status: "available", Version: "v1.36.0"}
-	if err := env.store.With(func(tx *storage.Session) error {
+	if err := env.store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry}})
 	}); err != nil {
 		t.Fatal(err)

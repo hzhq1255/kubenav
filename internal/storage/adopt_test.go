@@ -11,7 +11,7 @@ import (
 func TestAdoptUpdatesDigestWithoutRewritingFile(t *testing.T) {
 	store := storeFor(t, filepath.Join(t.TempDir(), "library"))
 	original := fixedChange("a", "apiVersion: v1\n")
-	if err := store.With(func(tx *Session) error {
+	if err := store.withSession(func(tx *session) error {
 		return tx.Apply([]Change{original})
 	}); err != nil {
 		t.Fatal(err)
@@ -23,13 +23,13 @@ func TestAdoptUpdatesDigestWithoutRewritingFile(t *testing.T) {
 	}
 	adopted := original.Entry
 	adopted.Digest = Digest(edited)
-	if err := store.With(func(tx *Session) error {
+	if err := store.withSession(func(tx *session) error {
 		return tx.Apply([]Change{{Entry: adopted, Adopt: true}})
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := store.With(func(tx *Session) error {
+	if err := store.withSession(func(tx *session) error {
 		data, err := tx.Read(adopted)
 		if err != nil {
 			return err
@@ -51,14 +51,14 @@ func TestAdoptUpdatesDigestWithoutRewritingFile(t *testing.T) {
 
 	wrong := adopted
 	wrong.Digest = Digest([]byte("other"))
-	err := store.With(func(tx *Session) error {
+	err := store.withSession(func(tx *session) error {
 		return tx.Apply([]Change{{Entry: wrong, Adopt: true}})
 	})
 	if err == nil || !strings.Contains(err.Error(), "adopted digest does not match current file") {
 		t.Fatalf("err = %v; want adopted digest mismatch", err)
 	}
 
-	err = store.With(func(tx *Session) error {
+	err = store.withSession(func(tx *session) error {
 		return tx.Apply([]Change{{Entry: adopted, Data: edited, Adopt: true}})
 	})
 	if err == nil || !strings.Contains(err.Error(), "adopt change cannot contain config data") {

@@ -25,7 +25,7 @@ clusters:
 	}
 	mustApply(b, store, changes...)
 	entry := changes[0].Entry
-	if err := store.With(func(tx *Session) error {
+	if err := store.withSession(func(tx *session) error {
 		measure := func(name string, op func() error) {
 			b.Run(name, func(b *testing.B) {
 				b.ReportAllocs()

@@ -42,7 +42,7 @@ func TestManagedContextMismatchCannotBeUsedAsAnEntry(t *testing.T) {
 	}
 	write := func(contents []byte) {
 		t.Helper()
-		if err := store.With(func(tx *storage.Session) error {
+		if err := store.InTransaction(func(tx storage.Transaction) error {
 			return tx.Apply([]storage.Change{{Entry: entry, Data: contents}})
 		}); err != nil {
 			t.Fatal(err)
@@ -93,7 +93,7 @@ func TestRefreshPlanStaysBoundToSelectedID(t *testing.T) {
 			ID: strings.Repeat(digit, 32), Name: digit, Context: "sample", Digest: storage.Digest(data),
 			Source: model.Source{Kind: string(importing.LocalFile), Locator: source},
 		}
-		if err := store.With(func(tx *storage.Session) error {
+		if err := store.InTransaction(func(tx storage.Transaction) error {
 			return tx.Apply([]storage.Change{{Entry: entry, Data: data}})
 		}); err != nil {
 			t.Fatal(err)
@@ -136,7 +136,7 @@ func TestCancelledProbeLeavesHistoryUntouched(t *testing.T) {
 		ID: strings.Repeat("a", 32), Name: "managed", Context: "sample", Digest: storage.Digest(data),
 		Probe: model.Probe{Status: "historic"},
 	}
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: data}})
 	}); err != nil {
 		t.Fatal(err)

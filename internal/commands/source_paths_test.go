@@ -136,7 +136,7 @@ func TestImportRotatedLinkPrefersStoredLocator(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "--name", "A", "--group", "keep", "config")
 	a := entries(t, env.store)[0]
 	a.Probe = model.Probe{Time: time.Unix(1700000000, 0).UTC(), Status: "available", Version: "v1.30.0"}
-	if err := env.store.With(func(tx *storage.Session) error {
+	if err := env.store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: a}})
 	}); err != nil {
 		t.Fatal(err)
@@ -199,7 +199,7 @@ func TestImportRejectsSourceAliasAfterPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 模拟预览后出现另一个使用旧拼写的同来源条目。
-	if err := env.store.With(func(tx *storage.Session) error {
+	if err := env.store.InTransaction(func(tx storage.Transaction) error {
 		all, err := tx.List()
 		if err != nil {
 			return err

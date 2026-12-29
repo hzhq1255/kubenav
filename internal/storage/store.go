@@ -43,8 +43,8 @@ type Store struct {
 	MigrationBackup func(SnapshotReader, RestoreStage, string) error
 }
 
-// Session 仅在 With 回调期间有效，且必须串行使用。
-type Session struct {
+// session 仅在 withSession 回调期间有效，且必须串行使用。
+type session struct {
 	store   Store
 	db      *sql.DB
 	err     error
@@ -129,7 +129,7 @@ func (s Store) withLock(fn func(Store) error) error {
 	return Lock(s.Root+".lock", func() error { return fn(s) })
 }
 
-func (s Store) With(fn func(*Session) error) error {
+func (s Store) withSession(fn func(*session) error) error {
 	return s.withLock(func(s Store) error { return s.lockedSession(openNormal, fn) })
 }
 
@@ -142,8 +142,8 @@ const (
 )
 
 // lockedSession 要求调用方已持有库锁；预检不恢复事务或升级。
-func (s Store) lockedSession(mode openMode, fn func(*Session) error) error {
-	tx := &Session{store: s, version: schemaVersion}
+func (s Store) lockedSession(mode openMode, fn func(*session) error) error {
+	tx := &session{store: s, version: schemaVersion}
 	defer func() {
 		tx.err = errors.New("library session is closed")
 		if tx.db != nil {
@@ -179,7 +179,7 @@ func Lock(path string, fn func() error) error {
 	return fn()
 }
 
-func (tx *Session) open(openAs openMode) error {
+func (tx *session) open(openAs openMode) error {
 	if err := privateDir(tx.store.Root); errors.Is(err, os.ErrNotExist) {
 		return nil
 	} else if err != nil {
@@ -254,7 +254,7 @@ func (tx *Session) open(openAs openMode) error {
 	return nil
 }
 
-func (tx *Session) initialize() error {
+func (tx *session) initialize() error {
 	root := tx.store.Root
 	if err := makePrivateDir(root); err != nil {
 		return err

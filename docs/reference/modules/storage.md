@@ -1,6 +1,6 @@
 # `internal/storage`
 
-> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
+> 核对基准：2026-12-29 / 0.6.0 F4 私有存储会话
 
 `kswitch.db` 使用 `modernc.org/sqlite` 单连接。活动库 v1、v2 在库锁内先恢复事务。v2 仍有活跃会话时拒绝升级。通过 `MigrationBackup` 生成并回读迁前 v1 归档，复核文件后在同一事务中依次升级到 v3。旧记录的 `probe_success` 为 NULL，失败和通过分别为 0、1。
 
@@ -59,7 +59,7 @@
 | 接口 | 用途 |
 | --- | --- |
 | `Store`、`New(root)` | 解析并校验库根；`Path`、`RootPath`、`IDForPath` 提供路径映射 |
-| `Store.With`、`InTransaction` | 在库锁内打开会话并执行回调；会话关闭后不可复用 |
+| `Store.InTransaction` | 在库锁内通过 `Transaction` 读写条目。具体会话留在包内；事务、快照和副本接口仅在对应回调内串行使用 |
 | `Store.WithLock` | 只持库锁、不打开数据库，供目录发布等互斥操作 |
 | `Transaction` | 事务内 `List`、`Read`（校验摘要）、`ReadCurrent`（不校验摘要）、`Apply` |
 | `Change` | 条目变更；`Data` 写 YAML，`Delete` 删除，`Adopt` 保存目录记录而不重写 YAML |

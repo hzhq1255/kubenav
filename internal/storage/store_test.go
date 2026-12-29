@@ -23,7 +23,7 @@ func TestStorageLifecycle(t *testing.T) {
 	s := storeFor(t, filepath.Join(parent, "new", "library"))
 	assertMissing(t, filepath.Dir(s.Root))
 	empty := filepath.Join(parent, "empty.db")
-	if err := s.With(func(tx *Session) error {
+	if err := s.withSession(func(tx *session) error {
 		entries, err := tx.List()
 		if err != nil || len(entries) != 0 {
 			return fmt.Errorf("empty list: %+v, %w", entries, err)
@@ -68,7 +68,7 @@ func TestStorageLifecycle(t *testing.T) {
 	}
 	assertMissing(t, s.Path(b.Entry.ID))
 	snapshot := filepath.Join(parent, "backup?with a name.db")
-	if err := s.With(func(tx *Session) error {
+	if err := s.withSession(func(tx *session) error {
 		data, err := tx.Read(a.Entry)
 		if err != nil || !bytes.Equal(data, a.Data) {
 			return fmt.Errorf("config changed unexpectedly: %w", err)
@@ -91,11 +91,11 @@ func TestStorageRejectsBadFilesAndSnapshots(t *testing.T) {
 	if err := os.Chmod(path, 0644); err != nil {
 		t.Fatal(err)
 	}
-	read := func(tx *Session) error {
+	read := func(tx *session) error {
 		_, err := tx.Read(a.Entry)
 		return err
 	}
-	if err := s.With(read); err == nil {
+	if err := s.withSession(read); err == nil {
 		t.Fatal("nonprivate config accepted")
 	}
 	if err := os.Chmod(path, 0600); err != nil {
@@ -104,7 +104,7 @@ func TestStorageRejectsBadFilesAndSnapshots(t *testing.T) {
 	if err := os.WriteFile(path, []byte("external edit"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.With(read); err == nil {
+	if err := s.withSession(read); err == nil {
 		t.Fatal("digest mismatch accepted")
 	}
 	for _, query := range []string{
@@ -119,7 +119,7 @@ func TestStorageRejectsBadFilesAndSnapshots(t *testing.T) {
 	} {
 		t.Run(query, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "backup.db")
-			if err := s.With(func(tx *Session) error { return tx.Snapshot(path, SnapshotLegacy) }); err != nil {
+			if err := s.withSession(func(tx *session) error { return tx.Snapshot(path, SnapshotLegacy) }); err != nil {
 				t.Fatal(err)
 			}
 			db, err := openDB(path, "rw")
@@ -169,7 +169,7 @@ func TestStorageSnapshotAndWriterShareLock(t *testing.T) {
 	updated := replacement(a, "after backup")
 	done := make(chan error, 1)
 	snapshot := filepath.Join(parent, "backup.db")
-	if err := s.With(func(tx *Session) error {
+	if err := s.withSession(func(tx *session) error {
 		lock, err := os.Open(writerStore.Root + ".lock")
 		if err != nil {
 			return err
@@ -179,7 +179,7 @@ func TestStorageSnapshotAndWriterShareLock(t *testing.T) {
 			return fmt.Errorf("snapshot did not hold the writer's lock: %v", err)
 		}
 		go func() {
-			done <- writerStore.With(func(other *Session) error { return other.Apply([]Change{updated}) })
+			done <- writerStore.withSession(func(other *session) error { return other.Apply([]Change{updated}) })
 		}()
 		return tx.Snapshot(snapshot, SnapshotLegacy)
 	}); err != nil {
@@ -191,7 +191,7 @@ func TestStorageSnapshotAndWriterShareLock(t *testing.T) {
 	if entries, err := ReadSnapshot(snapshot, SnapshotLegacy); err != nil || !reflect.DeepEqual(entries, []model.Entry{a.Entry}) {
 		t.Fatalf("snapshot was not isolated from the writer: %+v, %v", entries, err)
 	}
-	if err := s.With(func(tx *Session) error {
+	if err := s.withSession(func(tx *session) error {
 		assertSession(t, tx, updated)
 		return nil
 	}); err != nil {
@@ -204,7 +204,7 @@ func TestStorageRollsBackAfterFileOperation(t *testing.T) {
 	a, b := changeFor(t, "old A"), changeFor(t, "old B")
 	mustApply(t, s, a, b)
 	newB := replacement(b, "new B")
-	if err := s.With(func(tx *Session) error {
+	if err := s.withSession(func(tx *session) error {
 		sqlTx, err := tx.db.Begin()
 		if err != nil {
 			return err
@@ -239,7 +239,7 @@ func TestStorageFullAndRetry(t *testing.T) {
 	if err := update.Entry.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.With(func(tx *Session) error {
+	if err := s.withSession(func(tx *session) error {
 		if _, err := tx.db.Exec("PRAGMA max_page_count = 1"); err != nil {
 			return err
 		}
@@ -255,7 +255,7 @@ func TestStorageFullAndRetry(t *testing.T) {
 	// 重新打开连接，确认恢复可重复，再重试原操作。
 	check := func(want Change) {
 		t.Helper()
-		if err := s.With(func(tx *Session) error {
+		if err := s.withSession(func(tx *session) error {
 			assertSession(t, tx, want)
 			assertMissing(t, tx.transactionPath())
 			return nil
@@ -273,7 +273,7 @@ func TestStorageCommitFailureRollsBack(t *testing.T) {
 	s := storeFor(t, filepath.Join(t.TempDir(), "library"))
 	a := changeFor(t, "old bytes")
 	mustApply(t, s, a)
-	if err := s.With(func(tx *Session) error {
+	if err := s.withSession(func(tx *session) error {
 		// 另一连接中的 SQLite 读事务允许写事务暂存元数据，但会阻止它提交。
 		u := url.URL{Scheme: "file", Path: filepath.Join(s.Root, dbName), RawQuery: "mode=ro"}
 		other, err := sql.Open("sqlite", u.String())
@@ -321,7 +321,7 @@ func TestStorageCrashRecovery(t *testing.T) {
 			}
 			if phase == "external-edit" || phase == "unknown-token" {
 				called := false
-				err := s.With(func(*Session) error { called = true; return nil })
+				err := s.withSession(func(*session) error { called = true; return nil })
 				if err == nil || called {
 					t.Fatal("exposed a library with an unrecognized recovery state")
 				}
@@ -343,7 +343,7 @@ func TestStorageCrashRecovery(t *testing.T) {
 			if phase == "committed" {
 				a, b = replacement(a, "new A"), replacement(b, "new B")
 			}
-			if err := s.With(func(tx *Session) error {
+			if err := s.withSession(func(tx *session) error {
 				assertSession(t, tx, a, b)
 				assertMissing(t, tx.transactionPath())
 				assertMissing(t, filepath.Join(s.Root, retiredDir))
@@ -364,7 +364,7 @@ func TestStorageCrashWorker(t *testing.T) {
 	s := storeFor(t, root)
 	a := fixedChange("1", "old A")
 	b := fixedChange("2", "old B")
-	err := s.With(func(tx *Session) error {
+	err := s.withSession(func(tx *session) error {
 		sqlTx, err := tx.db.Begin()
 		if err != nil {
 			return err
@@ -459,12 +459,12 @@ func replacement(c Change, contents string) Change {
 
 func mustApply(t testing.TB, s Store, changes ...Change) {
 	t.Helper()
-	if err := s.With(func(tx *Session) error { return tx.Apply(changes) }); err != nil {
+	if err := s.withSession(func(tx *session) error { return tx.Apply(changes) }); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func assertSession(t *testing.T, tx *Session, changes ...Change) {
+func assertSession(t *testing.T, tx *session, changes ...Change) {
 	t.Helper()
 	entries, err := tx.List()
 	if err != nil || len(entries) != len(changes) {

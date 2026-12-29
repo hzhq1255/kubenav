@@ -93,8 +93,8 @@ func TestMigrateLegacyProbeHistory(t *testing.T) {
 			updated := replacement(c, "external edit")
 			path := s.Path(c.Entry.ID)
 			requireOK(t, os.WriteFile(path, updated.Data, 0600))
-			blocked := func(*Session) error { t.Fatal("exposed incomplete migration"); return nil }
-			requireFailure(t, s.With(blocked), "verified migration backup")
+			blocked := func(*session) error { t.Fatal("exposed incomplete migration"); return nil }
+			requireFailure(t, s.withSession(blocked), "verified migration backup")
 			requireFailure(t, s.CheckRestoreTarget(), "not empty")
 			assertMissing(t, filepath.Join(s.Root, "backups"))
 			calls := 0
@@ -113,16 +113,16 @@ func TestMigrateLegacyProbeHistory(t *testing.T) {
 				}
 				return nil
 			}
-			if !errors.Is(s.With(blocked), failure) {
+			if !errors.Is(s.withSession(blocked), failure) {
 				t.Fatal("ignored migration backup failure")
 			}
 			assertActiveVersion(t, s, version)
 			assertRepairState(t, s, c.Entry, string(updated.Data))
-			requireFailure(t, s.With(blocked), "digest mismatch")
+			requireFailure(t, s.withSession(blocked), "digest mismatch")
 			assertActiveVersion(t, s, version)
 			assertRepairState(t, s, c.Entry, "changed again")
 			requireOK(t, os.WriteFile(path, updated.Data, 0600))
-			requireOK(t, s.With(func(tx *Session) error {
+			requireOK(t, s.withSession(func(tx *session) error {
 				assertSession(t, tx, updated)
 				var outcome any
 				requireOK(t, tx.db.QueryRow("SELECT probe_success FROM entries").Scan(&outcome))
@@ -160,7 +160,7 @@ func TestMigrationRechecksInventoryAfterBackup(t *testing.T) {
 				}
 				return nil
 			}
-			err := s.With(func(*Session) error { t.Fatal("upgraded with an untracked config"); return nil })
+			err := s.withSession(func(*session) error { t.Fatal("upgraded with an untracked config"); return nil })
 			requireFailure(t, err, "directory entries and credential files do not match")
 			assertActiveVersion(t, s, version)
 			assertRepairState(t, s, c.Entry, string(updated.Data))
@@ -168,7 +168,7 @@ func TestMigrationRechecksInventoryAfterBackup(t *testing.T) {
 
 			moved := filepath.Join(t.TempDir(), "untracked.yaml")
 			requireOK(t, os.Rename(path, moved))
-			requireOK(t, s.With(func(tx *Session) error {
+			requireOK(t, s.withSession(func(tx *session) error {
 				assertSession(t, tx, updated)
 				return checkSchema(tx.db)
 			}))
@@ -194,7 +194,7 @@ func TestMigrationCommitFailurePreservesV2Digest(t *testing.T) {
 		checkLegacySnapshot(t, src, stage, changed)
 		return nil
 	}
-	requireOK(t, s.With(func(tx *Session) error {
+	requireOK(t, s.withSession(func(tx *session) error {
 		assertSession(t, tx, changed)
 		return checkSchema(tx.db)
 	}))
@@ -204,7 +204,7 @@ func TestMigrationWaitsForLiveCopies(t *testing.T) {
 	s, c := legacyProbeStore(t, 2)
 	var lease Lease
 	// 模拟旧程序持有的真实副本及其登记；先让 owner 退出，waiter 仍然存活。
-	requireOK(t, s.withRepair(func(tx *Session) error {
+	requireOK(t, s.withRepair(func(tx *session) error {
 		var err error
 		lease, err = tx.CreateCopy("run", c.Entry.ID, c.Data)
 		requireOK(t, err)
@@ -216,21 +216,21 @@ func TestMigrationWaitsForLiveCopies(t *testing.T) {
 		checkLegacySnapshot(t, src, stage, c)
 		return nil
 	}
-	requireFailure(t, s.With(func(*Session) error { t.Fatal("migrated live session"); return nil }), "active sessions")
+	requireFailure(t, s.withSession(func(*session) error { t.Fatal("migrated live session"); return nil }), "active sessions")
 	if called {
 		t.Fatal("started backup with a live session")
 	}
 	assertMissing(t, filepath.Join(s.Root, "backups"))
 	assertActiveVersion(t, s, 2)
 	assertRepairBytes(t, lease.Path, string(c.Data))
-	requireOK(t, s.withRepair(func(tx *Session) error {
+	requireOK(t, s.withRepair(func(tx *session) error {
 		if n, err := tx.CopyReferences(c.Entry.ID); err != nil || n != 1 {
 			t.Fatal("lost active lease")
 		}
 		_, err := tx.db.Exec("UPDATE sessions SET waiter=2147483647")
 		return err
 	}))
-	requireOK(t, s.With(func(tx *Session) error {
+	requireOK(t, s.withSession(func(tx *session) error {
 		assertSession(t, tx, c)
 		return tx.reapCopies()
 	}))
@@ -248,7 +248,7 @@ func TestMigrationRecoversBeforeBackup(t *testing.T) {
 				s, c := legacyProbeStore(t, version)
 				changed := replacement(c, "replacement")
 				path := s.Path(c.Entry.ID)
-				requireOK(t, s.withRepair(func(tx *Session) error {
+				requireOK(t, s.withRepair(func(tx *session) error {
 					sqlTx, err := tx.db.Begin()
 					requireOK(t, err)
 					defer sqlTx.Rollback()
@@ -275,7 +275,7 @@ func TestMigrationRecoversBeforeBackup(t *testing.T) {
 					checkLegacySnapshot(t, src, stage, want)
 					return nil
 				}
-				requireOK(t, s.With(func(tx *Session) error { assertSession(t, tx, want); return checkSchema(tx.db) }))
+				requireOK(t, s.withSession(func(tx *session) error { assertSession(t, tx, want); return checkSchema(tx.db) }))
 				if calls != 1 {
 					t.Fatal("expected one verified backup after recovery")
 				}
@@ -292,6 +292,6 @@ func TestRepairV2KeepsOriginalSchema(t *testing.T) {
 	want := target.Entry
 	want.Probe = model.Probe{}
 	assertRepairState(t, s, want, repairedConfig)
-	requireFailure(t, s.With(func(*Session) error { t.Fatal("skipped migration"); return nil }), "verified migration backup")
+	requireFailure(t, s.withSession(func(*session) error { t.Fatal("skipped migration"); return nil }), "verified migration backup")
 	assertActiveVersion(t, s, 2)
 }

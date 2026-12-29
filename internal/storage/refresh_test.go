@@ -32,7 +32,7 @@ func refreshStore(t *testing.T) (Store, Change, Change) {
 // 回滚必须保留目录与外部修改的不同版本，不能先接管磁盘摘要。
 func assertRefreshOriginal(t *testing.T, s Store, old Change) {
 	t.Helper()
-	if err := s.With(func(tx *Session) error {
+	if err := s.withSession(func(tx *session) error {
 		entries, err := tx.List()
 		if err != nil || len(entries) != 1 || !reflect.DeepEqual(entries[0], old.Entry) {
 			t.Fatalf("目录记录或历史改变: %v", err)
@@ -71,7 +71,7 @@ func TestManagedRefreshPreconditions(t *testing.T) {
 			case "retarget":
 				c.Entry.ID = missing.Entry.ID
 			}
-			if err := s.With(func(tx *Session) error { return tx.Apply([]Change{c}) }); err == nil {
+			if err := s.withSession(func(tx *session) error { return tx.Apply([]Change{c}) }); err == nil {
 				t.Fatal("未拒绝不满足前置条件的写入")
 			}
 			assertRefreshOriginal(t, s, old)
@@ -79,14 +79,14 @@ func TestManagedRefreshPreconditions(t *testing.T) {
 		})
 	}
 	mustApply(t, s, refresh)
-	if err := s.With(func(tx *Session) error { assertSession(t, tx, refresh); return nil }); err != nil {
+	if err := s.withSession(func(tx *session) error { assertSession(t, tx, refresh); return nil }); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestManagedRefreshCommitFailure(t *testing.T) {
 	s, old, refresh := refreshStore(t)
-	if err := s.With(func(tx *Session) error {
+	if err := s.withSession(func(tx *session) error {
 		// 保持第二个连接的读事务，迫使文件安装后的 SQLite COMMIT 失败。
 		other, err := openDB(filepath.Join(s.Root, dbName), "rw")
 		if err != nil {
@@ -121,7 +121,7 @@ func TestManagedRefreshCrashRollback(t *testing.T) {
 	if root := os.Getenv(key); root != "" {
 		s := storeFor(t, root)
 		_, refresh := refreshChanges()
-		err := s.With(func(tx *Session) error {
+		err := s.withSession(func(tx *session) error {
 			sqlTx, err := tx.db.Begin()
 			if err != nil {
 				return err

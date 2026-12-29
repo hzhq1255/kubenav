@@ -657,7 +657,7 @@ func namespaceFixture(t *testing.T) (string, storage.Store) {
 
 func applyManaged(t *testing.T, store storage.Store, entry model.Entry, data []byte) {
 	t.Helper()
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: data}})
 	}); err != nil {
 		t.Fatal(err)
@@ -668,7 +668,7 @@ func readManaged(t *testing.T, store storage.Store, id string) (model.Entry, []b
 	t.Helper()
 	var entry model.Entry
 	var data []byte
-	err := store.With(func(tx *storage.Session) error {
+	err := store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
@@ -753,7 +753,7 @@ func TestRemoveAdoptsExternalEdit(t *testing.T) {
 	if _, err := os.Stat(store.Path(alpha.ID)); !os.IsNotExist(err) {
 		t.Fatalf("alpha file still exists: %v", err)
 	}
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
@@ -786,7 +786,7 @@ func TestPrepareSwitchAdoptsExternalEdit(t *testing.T) {
 	if err != nil || adopted {
 		t.Fatalf("second prepare = %v, %v; want no adoption", adopted, err)
 	}
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err

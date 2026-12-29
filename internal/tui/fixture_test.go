@@ -67,7 +67,7 @@ contexts:
 func entries(t *testing.T, store storage.Store) []model.Entry {
 	t.Helper()
 	var result []model.Entry
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		var err error
 		result, err = tx.List()
 		return err

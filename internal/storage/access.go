@@ -38,9 +38,9 @@ type RestoreStage interface {
 }
 
 func (s Store) InTransaction(run func(Transaction) error) error {
-	return s.With(func(tx *Session) error { return run(tx) })
+	return s.withSession(func(tx *session) error { return run(tx) })
 }
 
 func (s Store) WithSnapshot(run func(SnapshotReader) error) error {
-	return s.With(func(tx *Session) error { return run(tx) })
+	return s.withSession(func(tx *session) error { return run(tx) })
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
-func (tx *Session) List() ([]model.Entry, error) {
+func (tx *session) List() ([]model.Entry, error) {
 	if tx.err != nil {
 		return nil, tx.err
 	}

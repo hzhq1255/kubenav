@@ -32,11 +32,11 @@ type manifest struct {
 	Files         []fileChange
 }
 
-func (tx *Session) Apply(changes []Change) error {
+func (tx *session) Apply(changes []Change) error {
 	return tx.apply(changes, nil)
 }
 
-func (tx *Session) apply(changes []Change, repair *RepairTarget) error {
+func (tx *session) apply(changes []Change, repair *RepairTarget) error {
 	if tx.err != nil {
 		return tx.err
 	}
@@ -80,7 +80,7 @@ func (tx *Session) apply(changes []Change, repair *RepairTarget) error {
 			return err
 		}
 	}
-	// 通常 With 已完成恢复。这里也处理同一会话中清理被中断后再次提交的情况。
+	// 通常 withSession 已完成恢复。这里也处理同一会话中清理被中断后再次提交的情况。
 	if _, err := tx.recover(""); err != nil {
 		tx.err = err
 		return err
@@ -101,7 +101,7 @@ func (tx *Session) apply(changes []Change, repair *RepairTarget) error {
 	return tx.commit(sqlTx, m)
 }
 
-func (tx *Session) stage(sqlTx *sql.Tx, changes []Change, repair *RepairTarget) (manifest, error) {
+func (tx *session) stage(sqlTx *sql.Tx, changes []Change, repair *RepairTarget) (manifest, error) {
 	var m manifest
 	previous, err := databaseToken(sqlTx)
 	if err != nil {
@@ -184,7 +184,7 @@ func (tx *Session) stage(sqlTx *sql.Tx, changes []Change, repair *RepairTarget) 
 	return m, nil
 }
 
-func (tx *Session) stageFile(m *manifest, change Change, previousDigest string) error {
+func (tx *session) stageFile(m *manifest, change Change, previousDigest string) error {
 	dir := tx.transactionPath()
 	if m.Token == "" {
 		token, err := NewID()
@@ -229,7 +229,7 @@ func (tx *Session) stageFile(m *manifest, change Change, previousDigest string) 
 	return nil
 }
 
-func (tx *Session) commit(sqlTx *sql.Tx, m manifest) error {
+func (tx *session) commit(sqlTx *sql.Tx, m manifest) error {
 	if _, err := sqlTx.Exec("UPDATE storage_state SET token = ? WHERE singleton = 1", m.Token); err != nil {
 		return tx.abort(sqlTx, err)
 	}
@@ -256,7 +256,7 @@ func (tx *Session) commit(sqlTx *sql.Tx, m manifest) error {
 	return nil
 }
 
-func (tx *Session) reopenAfterCommit() error {
+func (tx *session) reopenAfterCommit() error {
 	closeErr := tx.db.Close()
 	db, err := openDB(filepath.Join(tx.store.Root, dbName), "rw")
 	tx.db = db
@@ -266,7 +266,7 @@ func (tx *Session) reopenAfterCommit() error {
 	return errors.Join(closeErr, validateSchema(db, tx.version))
 }
 
-func (tx *Session) abort(sqlTx *sql.Tx, cause error) error {
+func (tx *session) abort(sqlTx *sql.Tx, cause error) error {
 	if err := sqlTx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
 		tx.err = errors.Join(cause, err)
 		return tx.err
@@ -296,11 +296,11 @@ func databaseToken(db rowQueryer) (string, error) {
 	return token, rows.Err()
 }
 
-func (tx *Session) transactionPath() string {
+func (tx *session) transactionPath() string {
 	return filepath.Join(tx.store.Root, transactionDir)
 }
 
-func (tx *Session) recover(commitToken string) (bool, error) {
+func (tx *session) recover(commitToken string) (bool, error) {
 	token, err := databaseToken(tx.db)
 	if err != nil {
 		return false, err
@@ -369,7 +369,7 @@ func readManifest(path string) (manifest, error) {
 	return m, nil
 }
 
-func (tx *Session) install(m manifest, forward bool) error {
+func (tx *session) install(m manifest, forward bool) error {
 	dir := tx.transactionPath()
 	temp := filepath.Join(dir, "install")
 	for _, file := range m.Files {
@@ -417,7 +417,7 @@ func (tx *Session) install(m manifest, forward bool) error {
 	return syncDir(dir)
 }
 
-func (tx *Session) retire() error {
+func (tx *session) retire() error {
 	retired := filepath.Join(tx.store.Root, retiredDir)
 	if err := os.Rename(tx.transactionPath(), retired); err != nil {
 		return err
@@ -425,7 +425,7 @@ func (tx *Session) retire() error {
 	return tx.clearRetired()
 }
 
-func (tx *Session) clearRetired() error {
+func (tx *session) clearRetired() error {
 	retired := filepath.Join(tx.store.Root, retiredDir)
 	if err := privateDir(retired); errors.Is(err, os.ErrNotExist) {
 		return nil

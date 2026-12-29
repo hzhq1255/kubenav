@@ -15,7 +15,7 @@ func TestCopyCleanupOwnershipAndRetry(t *testing.T) {
 	s := storeFor(t, filepath.Join(dir, "library"))
 	a := fixedChange("1", "one")
 	mustApply(t, s, a)
-	if err := s.With(func(tx *Session) error {
+	if err := s.withSession(func(tx *session) error {
 		create := func() Lease {
 			l, err := tx.CreateCopy("run", a.Entry.ID, a.Data)
 			if err != nil {
@@ -83,7 +83,7 @@ func TestCopyRecoveryAndSnapshotBoundary(t *testing.T) {
 	a, b := fixedChange("1", "one"), fixedChange("2", "two")
 	mustApply(t, store, a, b)
 	var l Lease
-	if err := store.With(func(tx *Session) error {
+	if err := store.withSession(func(tx *session) error {
 		var err error
 		l, err = tx.CreateCopy("run", a.Entry.ID, a.Data)
 		if err != nil {
@@ -113,7 +113,7 @@ func TestCopyRecoveryAndSnapshotBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	snapshot := filepath.Join(dir, "snapshot")
-	if err := store.With(func(tx *Session) error {
+	if err := store.withSession(func(tx *session) error {
 		fresh, data, err := tx.ReadCopy(l.ID, l.Path)
 		if err != nil || fresh.EntryID != b.Entry.ID || string(data) != "two" {
 			t.Fatalf("after rename: %v", err)
@@ -156,7 +156,7 @@ func TestFailedMigrationLeavesV1Readable(t *testing.T) {
 		}
 		return failed
 	}
-	if err := store.With(func(*Session) error { t.Fatal("opened before migration"); return nil }); !errors.Is(err, failed) {
+	if err := store.withSession(func(*session) error { t.Fatal("opened before migration"); return nil }); !errors.Is(err, failed) {
 		t.Fatal(err)
 	}
 	if _, err := ReadSnapshot(path, SnapshotLegacy); err != nil {

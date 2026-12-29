@@ -86,7 +86,7 @@ func TestRepairPreservesOriginal(t *testing.T) {
 	link := filepath.Join(t.TempDir(), "config")
 	requireOK(t, os.Symlink(path, link))
 	// 普通更新仍按目录摘要拒绝，修复允许候选恢复到原目录摘要。
-	requireFailure(t, s.With(func(tx *Session) error {
+	requireFailure(t, s.withSession(func(tx *session) error {
 		return tx.Apply([]Change{{Entry: target.Entry, Data: []byte(repairedConfig)}})
 	}), "digest mismatch")
 	assertRepairState(t, s, target.Entry, brokenConfig)
@@ -120,7 +120,7 @@ func TestRepairRejectsStaleOrUnsafeTarget(t *testing.T) {
 			case "catalog":
 				// 只改变目录摘要，磁盘字节仍和预览完全一致。
 				want.Digest = Digest([]byte("another catalog"))
-				requireOK(t, s.With(func(tx *Session) error { _, err := tx.db.Exec("UPDATE entries SET digest=?", want.Digest); return err }))
+				requireOK(t, s.withSession(func(tx *session) error { _, err := tx.db.Exec("UPDATE entries SET digest=?", want.Digest); return err }))
 			case "context", "source", "metadata":
 				switch kind {
 				case "context":
@@ -272,8 +272,8 @@ func TestRepairV1RequiresMigrationAfterRepair(t *testing.T) {
 			t.Fatal("unexpected v1 catalog")
 		}
 	}
-	blocked := func(*Session) error { t.Fatal("bypassed migration"); return nil }
-	requireFailure(t, s.With(blocked), "verified migration backup")
+	blocked := func(*session) error { t.Fatal("bypassed migration"); return nil }
+	requireFailure(t, s.withSession(blocked), "verified migration backup")
 	dir := filepath.Dir(target.BackupPath)
 	requireOK(t, createPrivateFile(dir, nil))
 	requireFailure(t, s.Repair(target, []byte(repairedConfig)), "preserve")
@@ -284,7 +284,7 @@ func TestRepairV1RequiresMigrationAfterRepair(t *testing.T) {
 	want := target.Entry
 	want.Probe = model.Probe{}
 	checkV1(want)
-	requireFailure(t, s.With(blocked), "verified migration backup")
+	requireFailure(t, s.withSession(blocked), "verified migration backup")
 	backupErr := errors.New("injected migration backup failure")
 	calls := 0
 	s.MigrationBackup = func(src SnapshotReader, stage RestoreStage, _ string) error {
@@ -305,11 +305,11 @@ func TestRepairV1RequiresMigrationAfterRepair(t *testing.T) {
 		}
 		return nil
 	}
-	if !errors.Is(s.With(blocked), backupErr) {
+	if !errors.Is(s.withSession(blocked), backupErr) {
 		t.Fatal("missing migration failure")
 	}
 	checkV1(want)
-	requireOK(t, s.With(func(tx *Session) error { return checkSchema(tx.db) }))
+	requireOK(t, s.withSession(func(tx *session) error { return checkSchema(tx.db) }))
 	if calls != 2 {
 		t.Fatal("migration backup not retried")
 	}
@@ -328,7 +328,7 @@ func TestRepairInterruptedTransaction(t *testing.T) {
 				updated.Probe = model.Probe{}
 				updated.Digest = Digest([]byte(candidate))
 				requireOK(t, s.withLock(func(s Store) error {
-					return s.lockedSession(openRepair, func(tx *Session) error {
+					return s.lockedSession(openRepair, func(tx *session) error {
 						// 模拟提交结果不明后的重新连接，须按当前版本校验。
 						requireOK(t, tx.reopenAfterCommit())
 						sqlTx, err := tx.db.Begin()

@@ -22,9 +22,9 @@ func (s Store) rescuePath(id, nonce string) string {
 	return filepath.Join(s.Root, "backups", "repair-"+id+"-"+nonce+configSuffix)
 }
 
-func (s Store) withRepair(fn func(*Session) error) error {
+func (s Store) withRepair(fn func(*session) error) error {
 	return s.withLock(func(s Store) error {
-		return s.lockedSession(openRepair, func(tx *Session) error {
+		return s.lockedSession(openRepair, func(tx *session) error {
 			if tx.db == nil {
 				return errors.New("library does not exist")
 			}
@@ -40,7 +40,7 @@ func (s Store) PrepareRepair(id string) (RepairTarget, []byte, error) {
 	if !model.ValidID(id) {
 		return target, nil, errors.New("invalid entry ID")
 	}
-	err := s.withRepair(func(tx *Session) error {
+	err := s.withRepair(func(tx *session) error {
 		e, err := scanEntry(tx.db.QueryRow("SELECT "+activeLayout(tx.version).columns()+" FROM entries WHERE id = ?", id))
 		if err != nil {
 			return err
@@ -71,7 +71,7 @@ func (s Store) Repair(target RepairTarget, candidate []byte) error {
 	if digest == target.DiskDigest {
 		return errors.New("repair candidate matches original config")
 	}
-	return s.withRepair(func(tx *Session) error {
+	return s.withRepair(func(tx *session) error {
 		e := target.Entry
 		if !model.ValidID(target.nonce) || !model.ValidID(e.ID) || target.BackupPath != tx.store.rescuePath(e.ID, target.nonce) {
 			return errors.New("invalid repair target")
@@ -81,7 +81,7 @@ func (s Store) Repair(target RepairTarget, candidate []byte) error {
 	})
 }
 
-func (tx *Session) stageRepair(sqlTx *sql.Tx, m *manifest, target RepairTarget, change Change) error {
+func (tx *session) stageRepair(sqlTx *sql.Tx, m *manifest, target RepairTarget, change Change) error {
 	want := target.Entry
 	e, err := scanEntry(sqlTx.QueryRow("SELECT "+activeLayout(tx.version).columns()+" FROM entries WHERE id = ?", want.ID))
 	if err != nil {

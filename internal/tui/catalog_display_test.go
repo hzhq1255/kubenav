@@ -29,7 +29,7 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 			Name: name, Group: "platform", Tags: []string{"core", "prod"},
 		}, Data: data})
 	}
-	if err := env.store.With(func(tx *storage.Session) error { return tx.Apply(changes) }); err != nil {
+	if err := env.store.InTransaction(func(tx storage.Transaction) error { return tx.Apply(changes) }); err != nil {
 		t.Fatal(err)
 	}
 	d, quit := startTestUI(t, testApp(env, locale.SimplifiedChinese))

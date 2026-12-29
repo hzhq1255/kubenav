@@ -8,7 +8,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
-func (tx *Session) Snapshot(path string, format SnapshotFormat) error {
+func (tx *session) Snapshot(path string, format SnapshotFormat) error {
 	entries, err := tx.List()
 	if err != nil {
 		return err

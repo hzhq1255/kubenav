@@ -50,7 +50,7 @@ func batchEditFixture(t *testing.T) (sandbox, model.Entry, model.Entry, map[stri
 		}
 	}
 	front.Probe = model.Probe{Time: time.Unix(20, 0).UTC(), Status: "available", Version: "v1.36.0", Outcome: model.ProbePassed}
-	if err := env.store.With(func(tx *storage.Session) error {
+	if err := env.store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: front}})
 	}); err != nil {
 		t.Fatal(err)
@@ -232,7 +232,7 @@ func TestTUIBatchEditFocusAtMinimumSize(t *testing.T) {
 		}
 		changes = append(changes, storage.Change{Entry: entry, Data: data})
 	}
-	if err := env.store.With(func(tx *storage.Session) error { return tx.Apply(changes) }); err != nil {
+	if err := env.store.InTransaction(func(tx storage.Transaction) error { return tx.Apply(changes) }); err != nil {
 		t.Fatal(err)
 	}
 	invoke(t, "", "use", changes[0].Entry.ID)

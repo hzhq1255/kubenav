@@ -79,7 +79,7 @@ func probeFixtureWithConfig(t *testing.T, data string) (storage.Store, model.Ent
 		ID: strings.Repeat("b", 32), Name: "alpha", Context: "ctx-a",
 		Digest: storage.Digest([]byte(data)),
 	}
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: []byte(data)}})
 	}); err != nil {
 		t.Fatal(err)

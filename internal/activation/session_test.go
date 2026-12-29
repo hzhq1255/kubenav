@@ -119,7 +119,7 @@ func TestSwitchViewedRechecksTargetInBothScopes(t *testing.T) {
 	applyManaged(t, store, other, data)
 	reject(viewed, "target changed")
 	viewed = activation.ViewedTarget(other.ID, other.Name, other.Digest)
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: other, Delete: true}})
 	}); err != nil {
 		t.Fatal(err)

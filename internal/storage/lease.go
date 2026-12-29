@@ -30,10 +30,10 @@ type Copies interface {
 }
 
 func (s Store) WithCopies(fn func(Copies) error) error {
-	return s.With(func(tx *Session) error { return fn(tx) })
+	return s.withSession(func(tx *session) error { return fn(tx) })
 }
 
-func (tx *Session) SetCopyOwner(l Lease, pid int) error {
+func (tx *session) SetCopyOwner(l Lease, pid int) error {
 	result, err := tx.db.Exec("UPDATE sessions SET owner=?,owner_start=? WHERE id=? AND path=? AND owner=?", pid, processStart(pid), l.ID, l.Path, l.Owner)
 	if err != nil {
 		return err
@@ -46,7 +46,7 @@ func (tx *Session) SetCopyOwner(l Lease, pid int) error {
 
 // 反查只用于阻止误写，不授予会话权限。硬链接也属于同一文件，
 // 因而不能使用要求单链接的 copyKey 校验。
-func (tx *Session) ReferencesCopy(paths []string) (bool, error) {
+func (tx *session) ReferencesCopy(paths []string) (bool, error) {
 	if tx.db == nil {
 		return false, nil
 	}
@@ -100,7 +100,7 @@ func processGone(pid int, start string) bool {
 	return start != "" && now != "" && start != now
 }
 
-func (tx *Session) CopyReferences(id string) (int, error) {
+func (tx *session) CopyReferences(id string) (int, error) {
 	if tx.db == nil {
 		return 0, nil
 	}
@@ -154,7 +154,7 @@ func pathKey(path string, mode os.FileMode) (string, error) {
 	return copyKey(info, mode)
 }
 
-func (tx *Session) CreateCopy(scope, entry string, data []byte) (Lease, error) {
+func (tx *session) CreateCopy(scope, entry string, data []byte) (Lease, error) {
 	if tx.db == nil || !model.ValidID(entry) || len(data) > maxConfigBytes {
 		return Lease{}, errors.New("invalid session source")
 	}
@@ -223,7 +223,7 @@ type copyRecord struct {
 	dirKey, fileKey, nextKey, digest, nextEntry, nextDigest, ownerStart string
 }
 
-func (tx *Session) copyRecord(id, path string) (copyRecord, error) {
+func (tx *session) copyRecord(id, path string) (copyRecord, error) {
 	var r copyRecord
 	if tx.db == nil || !model.ValidID(id) || !filepath.IsAbs(path) || filepath.Clean(path) != path || filepath.Base(filepath.Dir(path)) != "kubenav-"+id || filepath.Base(path) != "config" {
 		return r, errCopyIdentity
@@ -239,7 +239,7 @@ func (tx *Session) copyRecord(id, path string) (copyRecord, error) {
 	return r, nil
 }
 
-func (tx *Session) ReadCopy(id, path string) (Lease, []byte, error) {
+func (tx *session) ReadCopy(id, path string) (Lease, []byte, error) {
 	r, err := tx.copyRecord(id, path)
 	if err != nil {
 		return Lease{}, nil, err
@@ -291,7 +291,7 @@ func (r copyRecord) removePending() error {
 	return removeFile(tmp)
 }
 
-func (tx *Session) ReplaceCopy(l Lease, data []byte) error {
+func (tx *session) ReplaceCopy(l Lease, data []byte) error {
 	if _, _, err := tx.ReadCopy(l.ID, l.Path); err != nil {
 		return err
 	}
@@ -311,7 +311,7 @@ func (tx *Session) ReplaceCopy(l Lease, data []byte) error {
 	return syncDir(filepath.Dir(l.Path))
 }
 
-func (tx *Session) CloseCopy(l Lease) error {
+func (tx *session) CloseCopy(l Lease) error {
 	current, err := tx.copyRecord(l.ID, l.Path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -350,7 +350,7 @@ func (tx *Session) CloseCopy(l Lease) error {
 	return err
 }
 
-func (tx *Session) reapCopies() error {
+func (tx *session) reapCopies() error {
 	rows, err := tx.db.Query("SELECT id,path,owner,waiter,owner_start,waiter_start FROM sessions")
 	if err != nil {
 		return err

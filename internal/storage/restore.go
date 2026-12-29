@@ -16,7 +16,7 @@ type SnapshotEntry struct {
 }
 
 // SnapshotInventory 核对活动库的目录记录和受管文件，并返回归档需要的文件大小。
-func (tx *Session) SnapshotInventory() ([]SnapshotEntry, error) {
+func (tx *session) SnapshotInventory() ([]SnapshotEntry, error) {
 	entries, err := tx.List()
 	if err != nil {
 		return nil, err
@@ -152,7 +152,7 @@ func (s Store) CheckRestoreTarget() error {
 }
 
 func (s Store) checkRestoreLocked() error {
-	return s.lockedSession(openPreview, func(tx *Session) error {
+	return s.lockedSession(openPreview, func(tx *session) error {
 		_, err := tx.restoreTargetInPlace()
 		return err
 	})
@@ -171,7 +171,7 @@ func (stage *restoreStage) Install() error {
 	})
 }
 
-func (stage *restoreStage) installLocked(tx *Session) error {
+func (stage *restoreStage) installLocked(tx *session) error {
 	inPlace, err := tx.restoreTargetInPlace()
 	if err != nil {
 		return err
@@ -195,7 +195,7 @@ func (stage *restoreStage) installLocked(tx *Session) error {
 	return syncDir(filepath.Dir(target))
 }
 
-func (tx *Session) restoreTargetInPlace() (bool, error) {
+func (tx *session) restoreTargetInPlace() (bool, error) {
 	entries, err := tx.List()
 	if err != nil {
 		return false, err

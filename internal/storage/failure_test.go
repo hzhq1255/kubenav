@@ -35,8 +35,8 @@ func TestMigrationRechecksFilesAndRetries(t *testing.T) {
 	requireOK(t, makePrivateDir(filepath.Dir(path)))
 	requireOK(t, createPrivateFile(db, nil))
 	requireOK(t, writeV1Snapshot(db, []model.Entry{a.Entry}))
-	blocked := func(*Session) error { t.Fatal("opened incomplete migration"); return nil }
-	requireFailure(t, s.With(blocked), "verified migration backup")
+	blocked := func(*session) error { t.Fatal("opened incomplete migration"); return nil }
+	requireFailure(t, s.withSession(blocked), "verified migration backup")
 	// 模拟备份完成后、提交前，另一程序又改写了源文件。
 	changeAgain := true
 	s.MigrationBackup = func(src SnapshotReader, stage RestoreStage, _ string) error {
@@ -63,13 +63,13 @@ func TestMigrationRechecksFilesAndRetries(t *testing.T) {
 	}
 	backups := filepath.Join(s.Root, "backups")
 	requireOK(t, createPrivateFile(backups, nil))
-	requireFailure(t, s.With(blocked), "")
+	requireFailure(t, s.withSession(blocked), "")
 	requireOK(t, os.Remove(backups))
-	if err := s.With(blocked); !errors.Is(err, os.ErrNotExist) {
+	if err := s.withSession(blocked); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
 	}
 	requireOK(t, createPrivateFile(path, b.Data))
-	requireFailure(t, s.With(blocked), "digest mismatch")
+	requireFailure(t, s.withSession(blocked), "digest mismatch")
 	old, err := ReadSnapshot(db, SnapshotLegacy)
 	requireOK(t, err)
 	if len(old) != 1 || old[0].Digest != a.Entry.Digest {
@@ -77,7 +77,7 @@ func TestMigrationRechecksFilesAndRetries(t *testing.T) {
 	}
 	changeAgain = false
 	requireOK(t, os.WriteFile(path, b.Data, 0600))
-	requireOK(t, s.With(func(tx *Session) error { assertSession(t, tx, b); return checkSchema(tx.db) }))
+	requireOK(t, s.withSession(func(tx *session) error { assertSession(t, tx, b); return checkSchema(tx.db) }))
 }
 
 func TestStorageRejectsAliasedRootsAndLocks(t *testing.T) {
@@ -116,9 +116,9 @@ func TestSnapshotAndSessionBoundaries(t *testing.T) {
 	root := t.TempDir()
 	s := storeFor(t, filepath.Join(root, "library"))
 	a := fixedChange("1", "one")
-	var closed *Session
+	var closed *session
 	path := filepath.Join(root, "snapshot")
-	requireOK(t, s.With(func(tx *Session) error {
+	requireOK(t, s.withSession(func(tx *session) error {
 		closed = tx
 		for _, read := range []func(model.Entry) ([]byte, error){tx.Read, tx.ReadCurrent} {
 			_, err := read(model.Entry{})
@@ -156,8 +156,8 @@ func TestSnapshotAndSessionBoundaries(t *testing.T) {
 		t.Run(stmt, func(t *testing.T) {
 			broken := storeFor(t, filepath.Join(t.TempDir(), "broken"))
 			mustApply(t, broken, a)
-			requireOK(t, broken.With(func(tx *Session) error { _, err := tx.db.Exec(stmt); return err }))
-			requireFailure(t, broken.With(func(tx *Session) error { _, err := tx.List(); return err }), "")
+			requireOK(t, broken.withSession(func(tx *session) error { _, err := tx.db.Exec(stmt); return err }))
+			requireFailure(t, broken.withSession(func(tx *session) error { _, err := tx.List(); return err }), "")
 			assertMode(t, broken.Path(a.Entry.ID), 0600)
 		})
 	}
@@ -168,7 +168,7 @@ func TestRecoveryBlocksFurtherWritesOnConflict(t *testing.T) {
 	a := fixedChange("1", "before")
 	b := replacement(a, "after")
 	mustApply(t, s, a)
-	requireOK(t, s.With(func(tx *Session) error {
+	requireOK(t, s.withSession(func(tx *session) error {
 		// 未发布清单的准备阶段可丢弃，已发布但损坏的清单必须保留。
 		dir := tx.transactionPath()
 		requireOK(t, makePrivateDir(dir))
@@ -184,7 +184,7 @@ func TestRecoveryBlocksFurtherWritesOnConflict(t *testing.T) {
 		requireOK(t, os.Remove(log))
 		return nil
 	}))
-	requireOK(t, s.With(func(tx *Session) error { assertSession(t, tx, b); return nil }))
+	requireOK(t, s.withSession(func(tx *session) error { assertSession(t, tx, b); return nil }))
 }
 
 func TestCredentialCorruptionBlocksWrites(t *testing.T) {
@@ -193,7 +193,7 @@ func TestCredentialCorruptionBlocksWrites(t *testing.T) {
 	b := replacement(a, "after")
 	mustApply(t, s, a)
 	path := s.Path(a.Entry.ID)
-	requireOK(t, s.With(func(tx *Session) error {
+	requireOK(t, s.withSession(func(tx *session) error {
 		requireOK(t, os.Truncate(path, maxConfigBytes+1))
 		requireFailure(t, tx.Apply([]Change{b}), "exceeds")
 		requireOK(t, os.Remove(path))
@@ -220,7 +220,7 @@ func TestInterruptedCopyDoesNotDeleteForeignPendingFile(t *testing.T) {
 	s := storeFor(t, filepath.Join(root, "library"))
 	a := fixedChange("1", "one")
 	mustApply(t, s, a)
-	requireOK(t, s.With(func(tx *Session) error {
+	requireOK(t, s.withSession(func(tx *session) error {
 		l, err := tx.CreateCopy("run", a.Entry.ID, a.Data)
 		requireOK(t, err)
 		tmp := l.Path + ".next"
@@ -253,7 +253,7 @@ func TestInterruptedInstallPreservesEvidence(t *testing.T) {
 	b := replacement(a, "after")
 	mustApply(t, s, a)
 	var token string
-	requireOK(t, s.With(func(tx *Session) error {
+	requireOK(t, s.withSession(func(tx *session) error {
 		var err error
 		token, err = databaseToken(tx.db)
 		return err
@@ -271,7 +271,7 @@ func TestInterruptedInstallPreservesEvidence(t *testing.T) {
 	}
 	reject := func(reason, contents string) {
 		t.Helper()
-		requireFailure(t, s.With(func(*Session) error { t.Fatal("opened unresolved transaction"); return nil }), reason)
+		requireFailure(t, s.withSession(func(*session) error { t.Fatal("opened unresolved transaction"); return nil }), reason)
 		assertMode(t, log, 0600)
 		data, err := os.ReadFile(path)
 		requireOK(t, err)
@@ -296,7 +296,7 @@ func TestInterruptedInstallPreservesEvidence(t *testing.T) {
 	requireOK(t, createPrivateFile(old, b.Data))
 	reject("cannot install staged", "after")
 	requireOK(t, os.WriteFile(old, a.Data, 0600))
-	requireOK(t, s.With(func(tx *Session) error { assertSession(t, tx, a); return nil }))
+	requireOK(t, s.withSession(func(tx *session) error { assertSession(t, tx, a); return nil }))
 	assertMissing(t, dir)
 }
 
@@ -306,7 +306,7 @@ func TestRejectedBatchLeavesNoPartialWrite(t *testing.T) {
 	changed := replacement(a, "edited")
 	invalid := a
 	invalid.Entry.Name = ""
-	requireOK(t, s.With(func(tx *Session) error {
+	requireOK(t, s.withSession(func(tx *session) error {
 		requireOK(t, tx.Apply(nil))
 		for _, batch := range [][]Change{{a, a}, {{Entry: a.Entry, Delete: true, Data: a.Data}}, {invalid}, {{Entry: a.Entry, Data: b.Data}}, {{Entry: a.Entry, Delete: true}}} {
 			requireFailure(t, tx.Apply(batch), "")
@@ -315,7 +315,7 @@ func TestRejectedBatchLeavesNoPartialWrite(t *testing.T) {
 		return tx.Apply([]Change{a})
 	}))
 	requireOK(t, createPrivateFile(s.Path(b.Entry.ID), []byte("untracked")))
-	requireOK(t, s.With(func(tx *Session) error {
+	requireOK(t, s.withSession(func(tx *session) error {
 		requireFailure(t, tx.Apply([]Change{{Entry: changed.Entry}}), "metadata-only")
 		requireFailure(t, tx.Apply([]Change{changed, {Entry: b.Entry, Delete: true}}), "does not exist")
 		requireFailure(t, tx.Apply([]Change{changed, b}), "untracked")
@@ -336,7 +336,7 @@ func TestCopyOwnerAndPendingIdentity(t *testing.T) {
 	s := storeFor(t, filepath.Join(root, "library"))
 	a, b := fixedChange("1", "one"), fixedChange("2", "two")
 	mustApply(t, s, a, b)
-	requireOK(t, s.With(func(tx *Session) error {
+	requireOK(t, s.withSession(func(tx *session) error {
 		l, err := tx.CreateCopy("run", a.Entry.ID, a.Data)
 		requireOK(t, err)
 		stale := l
@@ -409,7 +409,7 @@ func TestRestoreAndLookupRejectUnsafeLayout(t *testing.T) {
 			case "untracked config":
 				requireOK(t, createPrivateFile(s.Path(a.Entry.ID), a.Data))
 			case "foreign schema":
-				requireOK(t, s.With(func(tx *Session) error { _, err := tx.db.Exec("PRAGMA user_version = 99"); return err }))
+				requireOK(t, s.withSession(func(tx *session) error { _, err := tx.db.Exec("PRAGMA user_version = 99"); return err }))
 			case "corrupt database":
 				requireOK(t, os.WriteFile(db, []byte("not SQLite"), 0600))
 			}
@@ -456,7 +456,7 @@ func TestRestoreRejectsUnsealedAndInconsistentStage(t *testing.T) {
 	requireOK(t, os.Chmod(path, 0600))
 	requireOK(t, stage.Seal(entries))
 	requireOK(t, stage.Install())
-	requireOK(t, s.With(func(tx *Session) error { assertSession(t, tx, a); return nil }))
+	requireOK(t, s.withSession(func(tx *session) error { assertSession(t, tx, a); return nil }))
 }
 
 func TestCopyRegistrationAndAbandonedOwner(t *testing.T) {
@@ -464,7 +464,7 @@ func TestCopyRegistrationAndAbandonedOwner(t *testing.T) {
 	s := storeFor(t, filepath.Join(root, "library"))
 	a := fixedChange("1", "one")
 	mustApply(t, s, a)
-	requireOK(t, s.With(func(tx *Session) error {
+	requireOK(t, s.withSession(func(tx *session) error {
 		for _, dir := range []string{root + ":other", filepath.Join(root, "missing")} {
 			t.Setenv("TMPDIR", dir)
 			_, err := tx.CreateCopy("session", a.Entry.ID, a.Data)

@@ -21,7 +21,7 @@ func TestProbeOutcomeStorage(t *testing.T) {
 	}{{model.ProbeUnknown, nil}, {model.ProbeFailed, int64(0)}, {model.ProbePassed, int64(1)}, {model.ProbeUnknown, nil}} {
 		c.Entry.Probe.Outcome = test.outcome
 		mustApply(t, s, Change{Entry: c.Entry})
-		requireOK(t, s.With(func(tx *Session) error {
+		requireOK(t, s.withSession(func(tx *session) error {
 			assertSession(t, tx, c)
 			var stored any
 			requireOK(t, tx.db.QueryRow("SELECT probe_success FROM entries").Scan(&stored))
@@ -31,7 +31,7 @@ func TestProbeOutcomeStorage(t *testing.T) {
 			return checkSchema(tx.db)
 		}))
 	}
-	requireOK(t, s.With(func(tx *Session) error {
+	requireOK(t, s.withSession(func(tx *session) error {
 		for _, invalid := range []int{-1, 2} {
 			_, err := tx.db.Exec("UPDATE entries SET probe_success=?", invalid)
 			requireFailure(t, err, "")
@@ -96,7 +96,7 @@ func TestSnapshotFormatsAndRestore(t *testing.T) {
 				}
 				requireOK(t, stage.Seal(entries))
 				requireOK(t, stage.Install())
-				requireOK(t, dest.With(func(tx *Session) error {
+				requireOK(t, dest.withSession(func(tx *session) error {
 					assertSession(t, tx, items...)
 					return checkSchema(tx.db)
 				}))
@@ -116,7 +116,7 @@ func TestSnapshotProbeIsNotActiveV2(t *testing.T) {
 		t.Fatal("migrated snapshot as active database")
 		return nil
 	}
-	requireFailure(t, s.With(func(*Session) error { t.Fatal("opened snapshot as active database"); return nil }), "schema")
+	requireFailure(t, s.withSession(func(*session) error { t.Fatal("opened snapshot as active database"); return nil }), "schema")
 	requireFailure(t, s.CheckRestoreTarget(), "schema")
 	_, err := s.LookupEntries()
 	requireFailure(t, err, "schema")

@@ -36,7 +36,7 @@ func catalogFixture(t *testing.T, probe model.Probe) (storage.Store, model.Entry
 		ID: strings.Repeat("d", 32), Name: "alpha", Context: "ctx-a",
 		Digest: storage.Digest([]byte(catalogConfig)), Probe: probe,
 	}
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		return tx.Apply([]storage.Change{{Entry: entry, Data: []byte(catalogConfig)}})
 	}); err != nil {
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestCatalogShowsCurrentConfigWithoutAdopting(t *testing.T) {
 	if len(items) != 1 || items[0].ConfigProblem != nil || items[0].Namespace != "team-a" {
 		t.Fatalf("catalog = %+v; want current namespace without problem", items)
 	}
-	if err := store.With(func(tx *storage.Session) error {
+	if err := store.InTransaction(func(tx storage.Transaction) error {
 		entries, err := tx.List()
 		if err != nil {
 			return err
