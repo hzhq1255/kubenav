@@ -722,3 +722,11 @@ P2 为缺少 SSH 交接资格动态变化的回归。`TestTUIRechecksSSHForegrou
 命令根包 12 个生产文件、621 行。`catalog.go` 绑定延迟查询，`process.go` 绑定菜单输入和启动器，`console.go` 持有入口依赖和退出码调用。保留分文件组织，未迁入业务判断。修复方案和任务清单中的旧入口链接。`scope.py --worktree` 退出 2，仍为翻译表、存储和全屏；全屏增加 29 行，重读状态与焦点仅由事件循环维护。
 
 `results/quality-7djazqyh` 为 `eee493e` 加工作区改动，`COVERAGE_BASE=eee493e make verify` 通过，13/13 验收、15/15 E2E、定向 Race 两轮。`results/batch-20261229T022343Z-8n40cpgf/coverage/` 保留首次失败和复测日志，`changes.diff` 与暂存 Go 差异一致。综合 93.39%、Go 91.83%、存储 87.14%、变更块 100%。E2E 74.60%，比前候选低 0.07 个百分点，低于 75% 目标；新增故障路径由 Go 模拟屏幕验证，自动基线未匹配。36/60/80/120 列中文禁色、同名勾选、失败重试、焦点及结果保留、非 TTY 拒绝、帮助和元数据检查通过。安全扫描未执行。
+
+### 重读失败时保留成功结果
+
+独立评审 `eee493e..fb69aa2` 发现 P1：`task.go` 添加重读错误弹窗后遮住页脚中的成功提示，短屏无法核对恢复路径。P2：原焦点测试没有构造成功结果。P3：原定向测试日志缺少轮次。`fb69aa2` 首次干净检查因日志写入未忽略路径被拒绝，移出后 `quality-59segfig` 通过。
+
+60×12 模拟屏幕实际恢复两条记录到长路径，先复现只显示重读错误。修复后将操作提示及其角色移入同一可滚动弹窗，避免重复。80×20 验证完整路径，宽屏验证焦点和提示；补测取消、侧栏重读不透传。首次侧栏测试缩窄后焦点已按设计返回表格，改在保持宽屏的恢复安装失败场景验证侧栏。
+
+`results/batch-20261229T023706Z-f3l7m2xg/coverage/` 保存复现与复测日志。`race.log` 对应 `go test -race -v ./internal/tui -run 'TestRestoreSuccessVisible|TestReloadRetainsFocus|TestRestoreInstallFailure|TestBatchWriteAndReload|TestProbeReloadDiagnostic' -count=2`，五项各通过两轮。`quality-dwqcr0yf` 首次全量测试中 `TestSSHSelectionAndOpenFailureReleaseControl` 在 3.01 秒返回 nil，未得到预期取消；原因未确定。单项三轮及与菜单交接一起 Race 三轮通过，未修改 SSH 逻辑或时限。`GOFLAGS=-p=4 COVERAGE_BASE=fb69aa2 make verify` 新批 `quality-sxnrinjc` 通过，13/13 验收、15/15 E2E，综合 93.39%、变更块 100%、E2E 74.56% 仍低于目标，自动基线未匹配。归档差异与暂存 Go 改动一致。

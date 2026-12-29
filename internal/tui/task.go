@@ -138,7 +138,13 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 					u.renderRows(nil)
 				}
 				// 目录刷新是独立的读取步骤，失败不能误报为操作失败或暴露下游路径。
-				result.doc = append(tuiDocument{u.reloadFailure()}, result.doc...)
+				failure := u.reloadFailure()
+				if result.notice.Text != "" {
+					// 短屏弹窗会遮住页脚，操作结果也要能在弹窗里滚动查看。
+					failure.notes = append(failure.notes, result.notice)
+					result.notice = presentation.Note{}
+				}
+				result.doc = append(tuiDocument{failure}, result.doc...)
 			}
 			u.notice = result.notice
 			u.renderKeys()
