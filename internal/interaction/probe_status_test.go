@@ -1,6 +1,7 @@
 package interaction_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/common/locale"
@@ -29,7 +30,18 @@ func TestProbeStatusDisplayAndFilterNames(t *testing.T) {
 		interaction.CanonicalProbeStatus(zh, "意外 HTTP 状态") != "意外 HTTP 状态" {
 		t.Fatal("表格短标签与筛选名称必须分别处理")
 	}
-	for _, status := range interaction.ProbeStatuses() {
+	// 固定 v0.6.0 菜单的值和顺序，避免候选与状态常量一起变化时漏报。
+	want := []string{
+		"not probed", "available", "authentication failed", "permission denied", "TLS error",
+		"network unavailable", "timeout", "invalid config", "external authentication required",
+		"invalid service response", "unexpected service HTTP status", "identity unverified",
+		"identity review API unavailable", "invalid identity review response",
+		"identity review server error", "unexpected identity review HTTP status",
+	}
+	if got := interaction.ProbeStatuses(); !slices.Equal(got, want) {
+		t.Fatalf("筛选候选或顺序变化：got %q, want %q", got, want)
+	}
+	for _, status := range want {
 		if interaction.CanonicalProbeStatus(zh, zh.Text(status)) != status || interaction.ProbeStatusText(locale.English, status) != status {
 			t.Errorf("筛选名称或英文状态发生变化：%q", status)
 		}
