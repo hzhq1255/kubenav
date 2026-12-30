@@ -37,6 +37,33 @@ Oracle 另发现两个 P1，均在 `1d3f682` 修复并复核关闭：
 
 ## 开发验证
 
+### I 批候选验收
+
+[草稿 PR #47](https://github.com/hzhq1255/kubenav/pull/47) 的候选 `08e7ab4`，基线 `v0.6.1`（`a275770`）。[Actions 52719206987](https://github.com/hzhq1255/kubenav/actions/runs/52719206987) 检出合并提交 `b3a9b56`，已核对双亲及 Git 树 `e0837be` 与候选一致。质量报告 `quality-ci-52719206987-1`：历史需求 10/10、验收 13/13、E2E 15/15。四平台归档构建、Linux amd64 冒烟、离线测试、Race、安全扫描和 benchmark 通过。未在其他三个平台运行全部归档，未做发布放行。
+
+综合覆盖率 93.48%，比工作流基线 93.42% 高 0.06 个百分点，比冻结记录 93.44% 高 0.04 个百分点。Go 91.98%，存储 87.03%。E2E 语句覆盖率 74.63%，与冻结记录持平，低于目标 75%；变更块 92.80% 通过 CI 的 90% 目标，低于本版 95% 目标。保留这两项差距，场景通过率与语句覆盖率分开计算。
+
+以下按候选测试断言记录，未涉及输入或写入的纯函数和静态检查不适用输入余量和持久化断言。
+
+| 编号 | 证据与实测结果 |
+| --- | --- |
+| K01 | `TestOutputInterrupted`、`TestHelpFailureIsLocalToDispatch` 及上述两项提交后短写回归：首错停止写入，帮助退出 0，提交后显示失败退出 1，保留已写状态。 |
+| K02 | 下述 442 组对照和四命令 Printer 测试：双流、格式矩阵、机器字节、输入余量与子进程状态符合基线及已登记例外，未重复查询。 |
+| K03 | `TestIncompleteMenuDoesNotReadAnswer`、`TestImportShortWriteStages`、`TestNamespaceMenuAndResultShortWrite`、`TestConfirmRejectsIncompletePromptOrAnswer`：提示失败后不再取依赖答案或提交；保留预读、此前摘要接管。 |
+| K04 | `TestMachineBatchSeparatesResultsAndDiagnostics`、`TestProbeDiagnosticLines`、`TestDiagnosticWriteFailurePreservesStatus`：结果与有序诊断分流，stderr 失败保留主状态。 |
+| K05 | `TestCLISafeDiagnostics`、`TestTaskSafeDiagnostics`、`TestOpenCancellationKeepsCleanupCause`、`TestExitCodePreservesErrorIdentity`、`TestShellReturnBeforeCleanupFailure`：保留主状态、清理身份及安全回退。 |
+| K06 | `TestNamespaceValidationError`、`TestNamespaceInvalidNameLocalized`：动态名称及长度错误按原因翻译，原始名称作为参数。 |
+| K07 | 78 处调用迁移，`TestHeadingTranslations`、`TestProbeStatusTranslationsCanFilterHistory` 及 `check-io` 覆盖语境、别名和旧调用禁用。 |
+| K08 | `TestPickerLayoutsAndStyles`、`TestSchemaHelpWidths`、`TestCLIEmptyListAndFlowRouting`、`TestShellFeedback` 及协议对照覆盖不同列宽、中文、空值、颜色和终端条件，译文集中在 `zh.go`。 |
+| K09 | `TestChineseDomainFailures`、CLI/TUI 安全诊断及异常配置、控制字符对照：私有标记不外泄，保留原机器字段。 |
+| K10 | 45 包依赖检查、`tests/test_quality.py`、`tests/_checkio` 正反例通过。 |
+| K11 | `TestChineseTUILocalizesWorkflowAndPreservesData`、`TestTUIEmptyLibraryAndUndersizedConfirm`、`TestTUICancelFooterRespectsFocusAndWidth`、`TestTaskSafeDiagnostics` 与 `tui-shared` 覆盖全屏操作、空库、缩放、取消和失败提示。 |
+| K12 | `TestSSHContextMenuInputHandoff`、`TestTUISSHScreenHandoff`、`TestTUISSHRestoreFailureStopsAfterCleanup`、`TestMetadataFormEOFWhileSearchingEmptySuggestions` 及控制台路径补全测试、`native-picker`、`fake-ssh` 通过。SSH 使用模拟依赖。 |
+| K13 | `TestLanguagePreservesSelectionAndChildStreams`、`TestChineseCLIWorkflowLeavesScriptDataUntranslated` 及跨版本对照：选择、余量、提交、机器数据和子进程双流一致。 |
+| K14 | `TestLanguageSelection`、`TestStartupLanguageFallback`、`TestSessionTranslations`、Race 与译表门禁覆盖语言优先级、无效设置、第三语言样例、并发和回退。 |
+
+另用 `compare_cli.py` 的 `Comparison` 临时夹具在 darwin/arm64 对 `v0.6.1` 和 `08e7ab4` 双向实测。分别由一版 `backup`、另一版在空 HOME 中 `restore`，两次均保留 ID 和配置文件字节，未设全局默认。再由一版 `run demo`，在子进程用另一版执行 `ns isolated` 和 `current --get-namespace`，两次均读取 `isolated`、退出 0，退出后副本已删除，原库 `ls -o json` 与配置文件字节未变。这四次独立验证未计入 442 组。
+
 `v0.6.1` 与 `1d3f682` 相同源码树的二进制对照：`compare_cli.py` 共 442 组通过，含准备与切换 14、协议 112、格式 208、异常配置 64、断管 26、子进程 4、控制字符 14。环境为 darwin/arm64、Go 1.26.12。短写用独立的进程内注入验证，真实断管另行比较信号。
 
 错误身份和命名空间校验见 `5a20111`，输出与交互集成见 `a52e0f8`，语言包迁移见 `c6ec6ef`，检查器与跨版本脚本见 `2ced970`。共 45 个包通过依赖检查；`make check-io`、定向诊断与交互测试、61 页文档校验、Skill L1/L2 校验通过。Skill 同步菜单、提交后提示和截断输出处理；没有执行模型行为评测或分发。开发评审 P0/P1 已清零，工作流和发布结论分别记录。
