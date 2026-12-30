@@ -21,7 +21,7 @@
 | `show` | `commands/show`、`environment` | ✅ [show](cli/show.md) |
 | `tui` | `commands/tui`、`commands`、`tui` | ✅ [全屏管理、批量编辑与目录重读](cli/tui.md) |
 | `use`、裸 `kubenav`、zsh `kn` | `commands/use`、`activation` | ✅ [切换作用域、过期选择与终端覆盖提示](cli/use.md) |
-| `shell` | `commands/shell`、`activation` | ✅ [独立会话提示、编号选择与输入继承](cli/shell.md) |
+| `shell` | `commands/shell`、`activation` | ✅ [独立会话提示、原地切换、编号选择与输入继承](cli/shell.md) |
 | `run` | `commands/run`、`activation` | ✅ [run：目标与命令分隔](cli/run.md) |
 | `path` | `commands/path`、`environment`、`storage` | ✅ [path](cli/path.md) |
 | `--help`、`--schema`、`__complete`、`__command_metadata` | `internal/commands`、`internal/commands/zsh` | ✅ [帮助、离线 Schema 和补全](cli/help.md) |

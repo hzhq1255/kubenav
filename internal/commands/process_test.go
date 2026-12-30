@@ -225,6 +225,27 @@ func TestShellSwitchInPlace(t *testing.T) {
 	if err := a.launcher().Launch("session", activation.SwitchTarget{ID: id}, "local", nil); err != nil || out.String() != "Switched session: "+id+"\n" || diag.Len() != 0 {
 		t.Fatalf("原地切换：%v %q %q", err, out.String(), diag.String())
 	}
+	for _, lang := range []string{"en", "zh-CN"} {
+		clitest.Put(t, env.SettingsPath, `{"language":"`+lang+`"}`)
+		for i, failure := range []error{nil, io.ErrShortWrite, errors.New("private detail")} {
+			ns := fmt.Sprintf("team-%d", i)
+			w := &firstWriteFault{failure: failure}
+			diag.Reset()
+			code := Execute([]string{"shell", "Alpha", "-n", ns}, strings.NewReader(""), w, &diag)
+			wantCode, want := 0, ""
+			if failure != nil {
+				wantCode, want = 1, "kubenav: session switched, but could not display the result\n"
+				if lang == "zh-CN" {
+					want = "kubenav: 会话已切换，但结果显示失败。\n"
+				}
+			}
+			out.Reset()
+			read := Execute([]string{"current", "--get-namespace"}, strings.NewReader(""), &out, io.Discard)
+			if code != wantCode || diag.String() != want || w.calls != 1 || read != 0 || out.String() != ns+"\n" {
+				t.Errorf("%s #%d: code=%d diag=%q writes=%d read=%d namespace=%q", lang, i, code, diag.String(), w.calls, read, out.String())
+			}
+		}
+	}
 }
 
 func TestChildLaunchFailuresAndCleanup(t *testing.T) {

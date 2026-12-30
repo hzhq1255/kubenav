@@ -37,6 +37,16 @@ func (o Output) operation(out io.Writer) Operation {
 func (o Output) Result() Operation  { return o.operation(o.stdout) }
 func (o Output) Message() Operation { return o.operation(o.stderr) }
 func (op Operation) Err() error     { return op.target.err }
+
+// ExplicitError 供只按底层写错决定退出码的旧通知使用。底层主动返回的
+// io.ErrShortWrite 仍算写错；检查输出完整性应使用 Err。
+func (op Operation) ExplicitError() error {
+	if op.target.implicitShort {
+		return nil
+	}
+	return op.Err()
+}
+
 func (op Operation) CheckPreview() error {
 	return errs.Wrap(op.Err(), "cannot display complete preview")
 }

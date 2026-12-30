@@ -8,8 +8,9 @@ import (
 
 // 一次输出只保留首错。后续诊断、提示和结果各自使用新的 writer。
 type writer struct {
-	out io.Writer
-	err error
+	out           io.Writer
+	err           error
+	implicitShort bool
 }
 
 func (w *writer) Write(p []byte) (int, error) {
@@ -18,6 +19,7 @@ func (w *writer) Write(p []byte) (int, error) {
 	}
 	n, err := w.out.Write(p)
 	if n < len(p) && err == nil {
+		w.implicitShort = true
 		err = io.ErrShortWrite
 	}
 	w.err = err

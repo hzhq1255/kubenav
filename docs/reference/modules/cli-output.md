@@ -10,6 +10,8 @@
 
 ## 格式和退出状态
 
+`Operation.ExplicitError()` 仅用于兼容 [shell 原地切换](../cli/shell.md) 的通知，区分底层主动返回的错误与内部检测到的无错误短写。两者都会停止后续写入。检查完整性使用 `Err()`。
+
 `Formats.Parse` 区分省略选项和显式空值，忽略首尾空白与大小写。省略时使用人读格式。`WithTable` 供 [ls](../cli/ls.md) 使用，允许空值、`table`、`json` 和 `yaml`；`Structured` 供 [show](../cli/show.md)、[current](../cli/current.md) 和 [probe](../cli/probe.md) 使用，显式值只允许 `json` 和 `yaml`。
 
 - `Human` 将展示数据交给排版函数。人读查询结果写入失败时停止本次输出，保留原业务退出状态。

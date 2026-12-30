@@ -27,6 +27,8 @@ var chinese = catalog{
 
 // 键使用英文原文。先翻译模板再填入参数，名称、路径、API 地址等目录数据保留原样。
 var zhCN = map[string]string{
+	"session switched, but could not display the result": "会话已切换，但结果显示失败。",
+
 	"namespace updated, but could not display the result":           "命名空间已更新，但结果显示失败。",
 	"entry repaired, but could not display the result":              "条目已修复，但结果显示失败。",
 	"cannot start child process":                                    "无法启动子进程。",

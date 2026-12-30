@@ -50,6 +50,8 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 ## 边界与不变量
 
+专用协议沿用 `v0.6.1` 的写入约定。`__command_metadata` 和 `__complete` 在写入失败时仍继续枚举，单独的输出故障不改变退出码。`__kn_env select` 写出路径和 `--schema` 写出 JSON 时，底层显式写错返回 `1`，无错误短写仍返回 `0`。调用方需校验数据完整性。回归见 `TestDedicatedProtocolWriteFailures`。
+
 - `cli.go` 在读取设置和创建库之前调用 `offlineSchema`。已处理的请求直接返回；字面参数继续走正常命令路径。
 
 ### 共享用例

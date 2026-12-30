@@ -87,7 +87,10 @@ func (a Launcher) Launch(scope string, target activation.SwitchTarget, ns string
 		return err
 	}
 	if scope == "session" && a.Local {
-		return output.New(a.Out, a.ErrOut, a.Lang).Success("Switched session", target.ID)
+		// Open 已切换当前副本。沿用原地切换通知的退出约定，不重试切换。
+		u := output.New(a.Out, a.ErrOut, a.Lang).Result()
+		u.Result("Switched session", target.ID, presentation.Success)
+		return errs.Wrap(u.ExplicitError(), "session switched, but could not display the result")
 	}
 	interactive := a.interactiveShell(scope)
 	defer func() {
