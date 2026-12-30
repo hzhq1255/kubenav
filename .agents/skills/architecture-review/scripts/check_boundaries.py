@@ -53,9 +53,9 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     if local != "internal/storage":
         bad += [imp for imp in imports if imp in {"database/sql", "modernc.org/sqlite", "github.com/mattn/go-sqlite3"}]
     model = INTERNAL + "environment/model"
-    if local == "internal/environment/model":
+    if local in {"internal/environment/model", "internal/common/errs", "internal/common/locale"}:
         bad += [imp for imp in imports if "." in imp.split("/")[0]]
-    if local in {"internal/common/localfs", "internal/common/render", "internal/common/locale", "internal/kube"}:
+    if local in {"internal/common/localfs", "internal/common/render", "internal/kube"}:
         bad += [imp for imp in imports if imp.startswith(INTERNAL)]
     if local == "internal/settings":
         allowed = ("common/locale", "common/localfs", "storage")
@@ -96,11 +96,16 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     if local == "internal/ui/completion":
         allowed = ("presentation", "common/locale", "common/render", "common/localfs")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
+    elif local == "internal/cli/output":
+        allowed = ("cli/view", "protocol", "presentation", "common/locale", "common/errs")
+        bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
     elif local == "internal/cli/process":
-        allowed = ("activation", "cli/view", "common/locale", "interaction", "presentation")
+        allowed = ("activation", "cli/view", "cli/output", "common/locale", "interaction", "presentation")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
     elif local in ("internal/cli/view", "internal/cli/selector", "internal/cli/console"):
         allowed = ("interaction", "presentation", "common/locale", "common/render")
+        if local != "internal/cli/view":
+            allowed += ("cli/output",)
         if local == "internal/cli/selector":
             allowed += ("environment", "activation", "kube", "cli/view", "cli/console")
         if local == "internal/cli/console":

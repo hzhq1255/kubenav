@@ -1,0 +1,196 @@
+// 仅复制到 v0.6.1 临时导出树 tests/integration/ 下。断言记录旧行为，不是候选验收标准。
+package integration_test
+
+import (
+	"bytes"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/hzhq1255/kubenav/internal/commands"
+	"github.com/hzhq1255/kubenav/internal/storage"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
+)
+
+type baselineWriter struct {
+	match, mode string
+	hit         bool
+	after       bytes.Buffer
+}
+
+func (w *baselineWriter) Write(p []byte) (int, error) {
+	if !w.hit && len(p) > 0 && bytes.Contains(p, []byte(w.match)) {
+		w.hit = true
+		switch w.mode {
+		case "error":
+			return 0, io.ErrClosedPipe
+		case "short":
+			return len(p) - 1, nil
+		}
+	}
+	if w.hit {
+		return w.after.Write(p)
+	}
+	return len(p), nil
+}
+
+func TestBaselineSelection(t *testing.T) {
+	for _, mode := range []string{"error", "short"} {
+		t.Run(mode, func(t *testing.T) {
+			env, entry, _ := switchFixture(t, "a")
+			w := &baselineWriter{match: "Choose a context", mode: mode}
+			input := strings.NewReader("1\n")
+			code := commands.Execute([]string{"use"}, input, io.Discard, w)
+			link, err := os.Readlink(filepath.Join(env.Home, ".kube", "config"))
+			if !w.hit || !strings.Contains(w.after.String(), "Number or full ID") ||
+				code != 0 || input.Len() != 0 || err != nil || link != env.Store.Path(entry.ID) {
+				t.Fatalf("hit=%t code=%d unread=%d switched=%t", w.hit, code, input.Len(), err == nil)
+			}
+		})
+	}
+}
+
+func TestBaselineAdoption(t *testing.T) {
+	for _, op := range []string{"rm-preview", "rm-cancel", "use-blocked", "use-warning", "use-result"} {
+		t.Run(op, func(t *testing.T) {
+			env, entry, original := switchFixture(t, "b")
+			path := env.Store.Path(entry.ID)
+			edited := bytes.Replace(original, []byte("namespace: default"), []byte("namespace: changed"), 1)
+			if err := os.WriteFile(path, edited, 0600); err != nil {
+				t.Fatal(err)
+			}
+			global := filepath.Join(env.Home, ".kube", "config")
+			var diag bytes.Buffer
+			var out, stderr io.Writer = io.Discard, &diag
+			w := &baselineWriter{mode: "error"}
+			command, answer, want, unread := "use", "", 0, 0
+			switch op {
+			case "rm-preview":
+				command, answer, want, unread = "rm", "y\n", 1, 2
+				w.match, stderr = "API Server", w
+			case "rm-cancel":
+				command, answer, want = "rm", "n\n", 2
+			case "use-blocked":
+				clitest.Put(t, global, "preserve")
+				want = 1
+			case "use-warning":
+				w.match, stderr = "Config changed", w
+			case "use-result":
+				out = w
+			}
+			r := strings.NewReader(answer)
+			code := commands.Execute([]string{command, entry.ID}, r, out, stderr)
+			rows := commandtest.Entries(t, env.Store)
+			data, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(data, edited) || len(rows) != 1 || rows[0].ID != entry.ID ||
+				rows[0].Digest != storage.Digest(edited) || rows[0].Digest == entry.Digest {
+				t.Fatal("外改文件或摘要不符")
+			}
+			if code != want || r.Len() != unread || (out == w || stderr == w) != w.hit {
+				t.Fatalf("exit=%d unread=%d hit=%t", code, r.Len(), w.hit)
+			}
+			if op == "use-blocked" {
+				data, err := os.ReadFile(global)
+				if err != nil || string(data) != "preserve" || !strings.Contains(diag.String(), "Config changed") ||
+					!strings.Contains(diag.String(), "not a symlink") {
+					t.Fatal("未复现接管后切换失败")
+				}
+			} else if command == "use" {
+				if dest, err := os.Readlink(global); err != nil || dest != path {
+					t.Fatal("切换未生效")
+				}
+			}
+		})
+	}
+}
+
+func TestBaselineFormats(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/version") {
+			io.WriteString(w, `{"gitVersion":"v1.35.0"}`)
+		} else if strings.HasPrefix(r.URL.Path, "/denied/") {
+			http.Error(w, "private-test-marker", http.StatusUnauthorized)
+		} else {
+			w.WriteHeader(http.StatusCreated)
+			io.WriteString(w, `{"kind":"SelfSubjectReview","status":{"userInfo":{"username":"tester"}}}`)
+		}
+	}))
+	defer server.Close()
+	for _, name := range []string{"ls", "show", "current", "probe", "denied", "mixed"} {
+		for _, format := range []string{"json", "yaml", "human"} {
+			if format == "human" && name != "probe" && name != "denied" && name != "mixed" {
+				continue
+			}
+			for _, mode := range []string{"ok", "error", "short"} {
+				t.Run(name+"/"+format+"/"+mode, func(t *testing.T) {
+					env := commandtest.Isolate(t)
+					src := filepath.Join(env.Home, "demo")
+					endpoint := name
+					if name == "mixed" {
+						endpoint = "denied"
+					}
+					clitest.Put(t, src, commandtest.Config(server.URL+"/"+endpoint, "synthetic"))
+					invoke(t, "y\n", "import", "--no-edit", src)
+					id := commandtest.Entries(t, env.Store)[0].ID
+					if name == "mixed" {
+						clitest.Put(t, src+"2", commandtest.Config(server.URL+"/ok", "synthetic"))
+						invoke(t, "y\n", "import", "--no-edit", "--name", "other", src+"2")
+						if len(commandtest.Entries(t, env.Store)) != 2 {
+							t.Fatal("缺少第二个目标")
+						}
+					}
+					invoke(t, "", "use", id)
+					args := []string{name}
+					switch name {
+					case "show":
+						args = append(args, id)
+					case "probe", "denied", "mixed":
+						args = []string{"probe", "--all"}
+					}
+					if format != "human" {
+						args = append(args, "-o", format)
+					}
+					var diag bytes.Buffer
+					w := &baselineWriter{mode: mode}
+					code := commands.Execute(args, strings.NewReader(""), w, &diag)
+					text := strings.ReplaceAll(strings.TrimSpace(diag.String()), id, "<ID>")
+					if !w.hit || strings.Contains(text, "private-test-marker") {
+						t.Fatal("未进入结果输出或泄露来源正文")
+					}
+					if args[0] == "probe" {
+						for _, row := range commandtest.Entries(t, env.Store) {
+							if row.Probe.Status == "" {
+								t.Fatal("探测历史为空")
+							}
+						}
+					}
+					t.Logf("exit=%d diagnostic=%q", code, text)
+					switch {
+					case format != "human" && mode == "error":
+						if code != 1 || text != "kubenav: "+io.ErrClosedPipe.Error() {
+							t.Fail()
+						}
+					case name == "denied" || name == "mixed":
+						want := "kubenav: <ID>: probe failed: authentication failed"
+						if format == "human" {
+							want = "kubenav: probe failed: authentication failed"
+							if name == "mixed" {
+								want = "kubenav: one or more checks did not succeed"
+							}
+						}
+						if code != 1 || text != want {
+							t.Fail()
+						}
+					case code != 0 || text != "":
+						t.Fail()
+					}
+				})
+			}
+		}
+	}
+}

@@ -38,6 +38,8 @@
 
 ## 验证与交付
 
+- 版本规格冻结后，经授权创建或复用一张 GitHub 跟踪 Issue，按规格验收编号列清单，在规格中回链。分批验证后同步进度、提交和 PR；验收标准及详细证据保存在 `.agents/specs/`。只有具备对应验证证据的项目才能勾选。
+
 - 按 [quality-engineering](.agents/skills/quality-engineering/SKILL.md) 选择检查。需[架构评审](.agents/skills/architecture-review/SKILL.md)时在提交前完成，P0/P1 必须清零。
 - 开发、修复和评审按[测试规范](docs/testing.md)选择验证层级，缺陷修复补回归证据，核对覆盖率回退并报告实际结果。用临时 HOME、测试库和模拟依赖，避免接入真实配置、已安装插件或内部环境。
 - 按[变更完整性](docs/coding-rules.md#变更完整性)核对受影响的入口、共享逻辑、旧数据和失败路径。格式与协议改动按[兼容契约](docs/architecture.md#兼容契约)验证，不能用同版本自测代替。
