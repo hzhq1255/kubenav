@@ -68,7 +68,7 @@ func TestSelectedNamespaceUsesOriginalEnvironmentAndReportsOutputFailure(t *test
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs([]string{})
-	if err := cmd.Execute(); err != failure || f.env != "original" || f.name != "team" {
+	if err := cmd.Execute(); !errors.Is(err, failure) || err.Error() != "namespace updated, but could not display the result" || f.env != "original" || f.name != "team" {
 		t.Fatalf("err=%v env=%q name=%q", err, f.env, f.name)
 	}
 	if got := out.text.String(); got != "Updated namespace: team (actual)\n" {

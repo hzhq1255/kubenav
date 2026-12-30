@@ -106,7 +106,7 @@ func TestRepairWriteFailures(t *testing.T) {
 				if err == nil || err.Error() != "cannot display repair preview" || confirms != 0 || plan.commits != 0 || result.Len() != 0 {
 					t.Fatalf("err=%v confirms=%d commits=%d result=%q", err, confirms, plan.commits, result.String())
 				}
-			} else if err != failure || confirms != 1 || plan.commits != 1 {
+			} else if !errors.Is(err, failure) || err.Error() != "entry repaired, but could not display the result" || confirms != 1 || plan.commits != 1 {
 				t.Fatalf("err=%v confirms=%d commits=%d", err, confirms, plan.commits)
 			}
 		})

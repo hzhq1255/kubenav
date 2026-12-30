@@ -7,6 +7,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
@@ -48,12 +49,12 @@ func New(o Options) *cobra.Command {
 			return err
 		}
 		u := o.Result()
-		if err := u.Result("Updated namespace", fmt.Sprintf(o.Lang.Text("%s (%s)"), change.Namespace, change.Name), presentation.Success); err != nil {
-			return err
-		}
+		u.Result("Updated namespace", fmt.Sprintf(o.Lang.Text("%s (%s)"), change.Namespace, change.Name), presentation.Success)
 		if o.Local {
-			return u.Note(o.Lang.Text("Only this session was updated."), presentation.Plain)
+			u.Note(o.Lang.Text("Only this session was updated."), presentation.Plain)
+		} else {
+			u.Note(o.Lang.Text("This updates the shared managed entry for all terminals that use it."), presentation.Plain)
 		}
-		return u.Note(o.Lang.Text("This updates the shared managed entry for all terminals that use it."), presentation.Plain)
+		return errs.Wrap(u.Err(), "namespace updated, but could not display the result")
 	})
 }

@@ -34,8 +34,8 @@ func CollectImport(ctx context.Context, importer importSourceLister, input impor
 		}
 		opened, err := source.Open(ctx)
 		if err != nil {
-			if ctx.Err() != nil {
-				return draft, nil, ctx.Err()
+			if cancelled := ctx.Err(); cancelled != nil {
+				return draft, nil, errors.Join(cancelled, err)
 			}
 			if Cancelled(err) {
 				return draft, nil, err

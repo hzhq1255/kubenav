@@ -134,7 +134,16 @@ func TestNamespaceMenuAndResultShortWrite(t *testing.T) {
 	for _, at := range []int{1, 2} {
 		name := []string{"team-a", "team-b"}[at-1]
 		w := &interruptedStream{at: at}
-		code := commands.Execute([]string{"ns", name}, strings.NewReader(""), w, io.Discard)
+		want := "namespace updated, but could not display the result"
+		if at == 2 {
+			clitest.Put(t, env.SettingsPath, `{"language":"zh-CN"}`)
+			want = "命名空间已更新，但结果显示失败。"
+		}
+		var diag bytes.Buffer
+		code := commands.Execute([]string{"ns", name}, strings.NewReader(""), w, &diag)
+		if !strings.Contains(diag.String(), want) {
+			t.Errorf("未说明更新已生效：%q", diag.String())
+		}
 		data, err := os.ReadFile(env.Store.Path(before.ID))
 		if code != 1 || w.calls != at || err != nil || !bytes.Contains(data, []byte(name)) || commandtest.Entries(t, env.Store)[0].Digest != storage.Digest(data) {
 			t.Fatalf("code=%d calls=%d err=%v", code, w.calls, err)
@@ -177,10 +186,26 @@ func TestImportShortWriteStages(t *testing.T) {
 }
 
 func TestRepairShortResultPreservesCommit(t *testing.T) {
+	for _, lang := range []string{"en", "zh-CN"} {
+		t.Run(lang, func(t *testing.T) {
+			testRepairResult(t, lang)
+		})
+	}
+}
+
+func testRepairResult(t *testing.T, lang string) {
 	env, entry, candidate := repairCLIFixture(t)
+	clitest.Put(t, env.SettingsPath, `{"language":"`+lang+`"}`)
 	out := &interruptedStream{at: 1}
 	var diag bytes.Buffer
 	code := commands.Execute([]string{"repair", entry.ID, "--from", candidate}, strings.NewReader("y\n"), out, &diag)
+	want := "entry repaired, but could not display the result"
+	if lang == "zh-CN" {
+		want = "条目已修复，但结果显示失败。"
+	}
+	if !strings.Contains(diag.String(), want) {
+		t.Errorf("未说明修复已生效：%q", diag.String())
+	}
 	after := commandtest.Entries(t, env.Store)[0]
 	data, err := os.ReadFile(env.Store.Path(entry.ID))
 	if code != 1 || out.calls != 1 || err != nil || after.Digest == entry.Digest || after.Digest != storage.Digest(data) {

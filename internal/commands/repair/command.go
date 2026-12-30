@@ -58,5 +58,5 @@ func (o Options) repair(id, from string) error {
 	if err := plan.Commit(); err != nil {
 		return interaction.RepairCommitError(err)
 	}
-	return o.Success("Repaired entry", preview.Name)
+	return errs.Wrap(o.Success("Repaired entry", preview.Name), "entry repaired, but could not display the result")
 }
