@@ -1,6 +1,6 @@
 # `kubenav current`
 
-> 核对基准：2026-12-29 / 0.6.0 I4 输出归属
+> 核对基准：2026-12-30 / 0.6.2 输出与诊断
 
 `internal/commands/current/command.go` 解析选项，同包 `output.go` 通过 `Effective` 读取提示符和单字段，通过 `Current` 读取人读详情和 JSON/YAML 所需的完整结果。命令使用 [CLI 共用排版](../modules/cli-view.md) 展示详情。测得宽度小于 72 列时，先按加载顺序列出来源路径，匹配到路径的引用改用对应的来源标签。
 
@@ -43,7 +43,7 @@ kubenav current --get-namespace
 | `effective` | 实际配置的 `context`、`cluster`、`user`、`namespace`、`namespaceImplicit`、`server` |
 | `configPaths` | 按加载优先级排列的路径数组 |
 
-删除来源后，副本仍可读取，`entry` 为 `null`。手动指定受管路径仍属于 `environment`。失败时 stdout 为空。
+删除来源后，副本仍可读取，`entry` 为 `null`。手动指定受管路径仍属于 `environment`。读取失败时 stdout 为空。
 
 ## 行为
 
@@ -94,7 +94,7 @@ kubenav current --get-namespace
 - `current --prompt`：三行，依次为显示名称、context、命名空间，每行以换行结束，没有额外空行。显示名称在受管条目时取条目名称，否则取 context。命名空间未设置时由当前读取层归一化为 `default` 输出；人读详情才标记「隐式」。
 - `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace`：各输出一行加换行。`--get-user` 没有用户引用时是空行；`--get-namespace` 未设置时输出 `default`。
 - 输出值经过终端安全净化：控制字符和格式字符替换为 `�`，字段顺序、换行和空值语义不变。
-- 机器模式失败时 stdout 为空，错误写入 stderr，退出码 `1`；不会输出部分字段。
+- 读取失败时 stdout 为空，错误写入 stderr，退出码 `1`。`--get-*` 和 JSON/YAML 写入失败或短写时也退出 `1`，stdout 可能已写出片段，不能使用。`--prompt` 和人读详情写入失败时停止输出，保留原查询状态。
 - 补全与帮助协议见[帮助](help.md)。
 
 ## 相关文档

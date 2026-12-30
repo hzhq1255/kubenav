@@ -5,11 +5,12 @@
 ## 修改代码
 
 - `cmd/kubenav` 只保留 `main.go`，调用 `commands.Execute`。`internal/commands` 根包通过 `settings` 解析路径和加载语言，通过 `wiring` 取得用例，绑定命令和全屏依赖。`internal/tui` 管理全屏事件、交互状态和绘制，不依赖命令、机器协议或存储。业务用例按职责组织，不要求对应子命令。
-- `internal/commands` 注册全部公开命令，子命令在 `commands/<命令名>` 处理参数、用例调用与输出。命令不直接依赖存储，子命令不依赖根包、其他命令、`settings` 或 `wiring`。仅 `commands/tui` 可直接依赖全屏包。`internal/cli` 提供共用声明、语法错误和格式解析；`internal/cli/view` 提供 CLI 人读排版和预览写入检查。
+- `internal/commands` 注册全部公开命令，子命令在 `commands/<命令名>` 处理参数、用例调用与输出。命令不直接依赖存储，子命令不依赖根包、其他命令、`settings` 或 `wiring`。仅 `commands/tui` 可直接依赖全屏包。`internal/cli` 提供共用声明和语法错误；`cli/output` 解析输出格式、分流并检查写入，`cli/view` 负责人读排版。菜单、预览和提示完整写出后才能读取依赖它的答案。按命令契约处理结果写错和短写，不能因通知失败重试提交。
 - CLI 和 TUI 复用同一用例；新交互用结构化数据，别借用 CLI 参数或输出。需要用户确认的操作先预览，确认后在锁内复核写入条件。
 - `interaction` 负责两端共用的交互步骤与业务数据展示，不依赖命令、屏幕、机器协议或存储。具体输入和绘制留在各自入口。
 - `protocol` 负责机器字段投影、JSON/YAML 编码与离线 Schema。参数识别、帮助和诊断由 CLI 处理；业务包不依赖机器输出类型。
-- `presentation` 保存 CLI 和全屏共用的呈现规则。`ui/completion` 负责本地路径补全，只有 `cli/console` 和 `tui` 直接使用。`common/locale` 和 `common/render` 供界面翻译和排版，领域包不得依赖这些界面能力。`common/localfs` 只处理路径与目录同步。
+- `presentation` 保存 CLI 和全屏共用的呈现规则。`ui/completion` 负责本地路径补全，只有 `cli/console` 和 `tui` 直接使用。`common/i18n` 和 `common/render` 供界面翻译和排版，领域包不得依赖这些界面能力。中文译文集中在 `zh.go`，固定模板先翻译再填值。`common/localfs` 只处理路径与目录同步。
+- `common/errs` 分开保存公开诊断和底层原因。按主错误身份判定状态，`interaction` 选择安全说明，界面按语言呈现。禁止把未审核的错误、凭据或配置内容作为公开参数。
 - `environment/model` 只依赖标准库，定义唯一的条目模型。`environment` 负责查询、编辑和外改接管；`storage` 不得反向依赖环境用例。只读检查不得接管摘要。
 - `importing` 负责来源、去重、导入、刷新、修复与 SSH。事务成功后按预览顺序返回实际写入的 ID，界面不能靠名称或脱敏字段推断。
 - 跨模块的业务调用走 Go 接口，调用方只依赖所需能力；具体实现不作为用例接口返回，预览和结果用值类型。

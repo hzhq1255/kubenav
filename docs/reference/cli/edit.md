@@ -1,10 +1,10 @@
 # `kubenav edit`
 
-> 核对基准：2026-12-28 / 0.6.0 E1m 管理信息表单
+> 核对基准：2026-12-30 / 0.6.2 输出与诊断
 
 选择一个受管条目，编辑名称、分组、标签和描述；确认后只更新目录中的管理信息，不修改 kubeconfig 内容或探测历史。
 
-`internal/commands/edit/command.go` 保留选中条目的原始快照，收集候选并通过[管理信息表单](../modules/cli-console.md#管理信息表单)编辑草稿。命令用 [view.NewPreview](../modules/cli-view.md) 将差异写到 stderr，检查写入完整后才请求确认。确认后将原始条目和新元数据交给 [environment](../modules/environment.md) 复核，成功后在 stdout 报告保存结果或无变化。
+`internal/commands/edit/command.go` 保留选中条目的原始快照，收集候选并通过[管理信息表单](../modules/cli-console.md#管理信息表单)编辑草稿。命令用 [cli/output](../modules/cli-output.md) 将差异写到 stderr，检查写入完整后才请求确认。确认后将原始条目和新元数据交给 [environment](../modules/environment.md) 复核，成功后在 stdout 报告保存结果或无变化。
 
 ## 语法
 
@@ -34,7 +34,7 @@ kubenav edit ID
 
 ## 输出（人读）
 
-表单、预览和确认都走 stderr；结果走 stdout。预览输出失败时退出 `1`，不读取确认，不保存表单修改。
+编号菜单、表单、预览和确认都走 stderr；结果走 stdout。交互输出失败或短写时退出 `1`，不读取依赖该输出的答案，不保存表单修改。
 
 ```text
 管理信息

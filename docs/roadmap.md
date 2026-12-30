@@ -4,7 +4,7 @@
 
 ## 当前位置
 
-- `0.6.2` 已冻结 I/O、错误处理与国际化的[实施范围](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#patch-范围)和[验收清单](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#验收清单)。A 批已完成，下一批为 B 批架构依赖门禁。
+- `0.6.2` 已冻结 I/O、错误处理与国际化的[实施范围](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#patch-范围)和[验收清单](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#验收清单)。开发和候选验证进度见 [#46](https://github.com/hzhq1255/kubenav/issues/46)。
 - [v0.6.1](https://github.com/hzhq1255/kubenav/releases/tag/v0.6.1) 已发布，完成[领域边界复核](../.agents/specs/2026-12-29-domain-boundaries/plan.md)，验收范围见[架构评审](../.agents/specs/2026-12-29-domain-boundaries/review.md)。
 - [v0.6.0](https://github.com/hzhq1255/kubenav/releases/tag/v0.6.0) 已发布。V01–V09 的[本地验收证据](../.agents/specs/2026-12-25-terminal-boundaries/task.md#版本交接与需求追踪)与历史回归分开记录。
 
@@ -163,9 +163,9 @@ CI 统一使用 Ubuntu amd64。继续交叉编译四个平台的归档并检查�
 
 ### 0.6.2 — I/O、错误处理与国际化规范（PATCH 规格已冻结）
 
-Printer 仅格式化已准备好的 CLI 数据，不参与选择、确认、业务执行、退出判断或全屏绘制。保留专用协议已有的字段净化及 SSH 认证交接与读取隔离。[冻结记录](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#冻结记录)列出专项复核与 A 批证据。K01–K14 是候选验收编号，尚待实施验证。
+Printer 仅格式化已准备好的 CLI 数据，不参与选择、确认、业务执行、退出判断或全屏绘制。保留专用协议已有的字段净化及 SSH 认证交接与读取隔离。[冻结记录](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#冻结记录)列出专项复核与 A 批证据。K01–K14 是候选验收编号。
 
-以 `v0.6.1` 为兼容基线。计划新增 `cli/output` 统一消息输出和[多格式数据输出](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#多格式数据输出)，新增 `common/errs` 保存安全诊断和原始错误链。将 `common/locale` 迁至 `common/i18n`，移除 `presentation.Bilingual`。CLI 与 TUI 共用安全诊断呈现规则，仅在有重复逻辑时提取共享函数。详见[全局预览图](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#全局预览图)、[分批改造计划](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#分批改造计划)与[验收清单](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#验收清单)。
+以 `v0.6.1` 为兼容基线。`cli/output` 统一消息输出和[多格式数据输出](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#多格式数据输出)，`common/errs` 保存安全诊断和原始错误链。`common/i18n` 负责语言选择与译表查找，CLI 与 TUI 通过 `interaction` 共用安全诊断呈现规则。详见[全局预览图](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#全局预览图)、[分批改造计划](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#分批改造计划)与[验收清单](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#验收清单)。
 
 | 顺序 | 拟交付内容 | 关键约束 |
 | --- | --- | --- |

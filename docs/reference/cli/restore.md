@@ -1,10 +1,10 @@
 # `kubenav restore`
 
-> 核对基准：2026-12-28 / 0.6.0 E1d 备份结果与恢复预览
+> 核对基准：2026-12-30 / 0.6.2 输出与诊断
 
 校验一个 KubeNav 备份，预览目标和条目数量，确认后恢复到一个空配置库。恢复不切换全局默认，也不修改 `KUBECONFIG`。
 
-`internal/commands/restore/command.go` 将归档和 `--to` 交给 [backup.Restore](../modules/backup.md)。命令用 [view.NewPreview](../modules/cli-view.md) 将目标、条目数、按名称排序的依赖计数及历史探测提示写到 stderr。预览写入失败或短写时不读取确认输入。只有用例成功返回后才将恢复目标写到 stdout。
+`internal/commands/restore/command.go` 将归档和 `--to` 交给 [backup.Restore](../modules/backup.md)。命令用 [cli/output](../modules/cli-output.md) 将目标、条目数、按名称排序的依赖计数及历史探测提示写到 stderr。预览或确认提示写入失败或短写时不读取确认输入。只有用例成功返回后才将恢复目标写到 stdout。
 
 ## 语法
 

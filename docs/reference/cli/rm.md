@@ -1,12 +1,12 @@
 # `kubenav rm`
 
-> 核对基准：2026-12-28 / 0.6.0 E1e 编辑与删除预览
+> 核对基准：2026-12-30 / 0.6.2 输出与诊断
 
 预览提示已登记的会话副本。确认后可删除来源；存活副本仍能使用，`current -o json` 的 `entry` 为 `null`。确认期间引用数增加时需重新预览。全局默认删除保护仍优先。
 
 选择一个受管条目，先检查全局默认和当前会话引用，再确认删除条目及其凭据文件。默认取消；全局默认和检查失败会阻断删除。
 
-`internal/commands/rm/command.go` 将选中 ID 和当前 `KUBECONFIG` 交给 [activation](../modules/activation.md) 生成计划，用 [view.NewPreview](../modules/cli-view.md) 将预览写到 stderr。若同时返回计划和阻断错误，只显示条目信息，省略可删除时的引用说明，不进入确认。预览写入完整且没有阻断错误才请求确认。确认后提交同一份计划，成功后在 stdout 报告删除结果。
+`internal/commands/rm/command.go` 将选中 ID 和当前 `KUBECONFIG` 交给 [activation](../modules/activation.md) 生成计划，用 [cli/output](../modules/cli-output.md) 将预览写到 stderr。若同时返回计划和阻断错误，只显示条目信息，省略可删除时的引用说明，不进入确认。预览写入完整且没有阻断错误才请求确认。确认后提交同一份计划，成功后在 stdout 报告删除结果。
 
 ## 语法
 
@@ -35,7 +35,7 @@ kubenav rm ID
 
 ## 输出（人读）
 
-预览和确认走 stderr；删除成功结果走 stdout。预览输出失败时退出 `1`，不读取确认，不删除条目或凭据文件。
+编号菜单、预览和确认走 stderr；删除成功结果走 stdout。交互输出失败或短写时退出 `1`，不读取依赖该输出的答案，不删除条目或凭据文件。
 
 预览结构：
 

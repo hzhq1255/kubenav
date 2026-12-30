@@ -4,6 +4,8 @@
 
 先检查退出码。脚本使用 `ls`、`show`、`current` 和 0.5 起的 `probe` 的 `-o json` 或 `-o yaml`，不要解析默认人读表格或 `probe` 的文本。
 
+写入失败时丢弃截断的 JSON/YAML、`path` 路径或 `current --get-*` 单值。`probe` 可能已经写入历史；只有确认输出完整且能解析时，才按目标读取非零退出时的结果。
+
 - `kubenav probe [NAME|ID] -o json` 或 `kubenav probe --all -o yaml`：指定目标只用完整 ID 或唯一精确名称。按 ID 读取结果数组；库外和独立副本的 `id` 为 `null`。非零退出仍可能有已完成行，先检查 stdout 是否为空，另查 stderr。`success` 不是授权证明；分开核对 `service`、`authentication`。
 - `kubenav __complete`：交替输出 `ID` 和名称，每个条目一对，按 ID 升序排列。与 `ls` 的名称排序不同。
 - `kubenav current --prompt`：显示名称、context、namespace 各一行。
