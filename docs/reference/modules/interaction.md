@@ -1,6 +1,6 @@
 # `internal/interaction`
 
-> 核对基准：2026-12-29 / 0.6.0 F2 只读接口与配置读取
+> 核对基准：2026-12-29 / 0.6.1 J08 探测状态筛选与展示
 
 ## 职责
 
@@ -12,14 +12,16 @@ CLI 和全屏界面通过同一组函数把业务数据转成详情、预览和�
 | --- | --- |
 | 导入 | `ReadImportSource` 询问来源，`CollectImport` 依次打开来源并收集上下文，关闭已打开的来源。`EditImport` 把用户编辑交回计划。匹配、去重、复核和提交归 [importing](importing.md)。 |
 | 编辑与修复 | `Suggestions`、`MetadataChanges` 提供候选和差异；`RefreshPreview`、`RepairFields` 组织预览。修复诊断保留可识别的错误或固定安全文案。 |
+| 删除 | `RemovalReferences` 仅在 [activation](activation.md) 允许删除时生成默认状态、副本提示、引用路径和其他终端警告。引用检查错误只决定标签，不显示原始错误。CLI 逐条排版路径，全屏按字段和提示分组。 |
 | 目录与当前环境 | `EntryDetails`、`CurrentDetailFields` 返回按组排列的 `DetailField`，由两端分别排版。`SwitchNotice` 只用 `Entries`、`ConfigPath` 查询目录，通过激活接口判断环境变量是否仍覆盖默认配置。 |
-| 探测 | `CollectProbes` 调用 [probe.Batch](probe.md)，保留完成顺序和取消错误。`NewProbeRow` 按错误身份选择固定诊断，保留已收到的响应。 |
+| 探测 | `probe_batch.go` 中的 `CollectProbes` 调用 [probe.Batch](probe.md)，保留完成顺序和取消错误。`probe_display.go` 中的 `NewProbeRow` 按错误身份选择固定诊断，保留已收到的响应；`ProbeReviewText` 按终端能力显示尝试顺序和缺失的 HTTP 状态。 |
 | 取消 | `ErrCancelled` 标记交互取消。`SSHContext` 监听终止信号，终端交接与恢复由各界面执行。 |
+| 探测状态 | `ProbeStatuses` 按菜单顺序返回独立的筛选候选。`CanonicalProbeStatus` 用完整译文解析中文输入，兼容旧称「服务可用」，未知值原样保留。`ProbeStatusText` 在探测表中显示短标签「意外 HTTP 状态」，筛选器仍使用「服务返回意外 HTTP 状态」。 |
 
 ## 常见改动
 
-共用字段保留原始值和角色，使用方在输出时处理控制字符、标签转义和折行。只涉及字格、提示或路径输入的通用能力见 [presentation](presentation.md)。命令专属格式留在对应入口。
+共用字段保留原始值和角色，使用方在输出时处理控制字符、标签转义和折行。通用呈现见 [presentation](presentation.md)，本地路径补全见 [ui/completion](completion.md)。命令专属格式留在对应入口。
 
 ## 验证
 
-`go test -race ./internal/commands ./internal/tui -run 'Import|Refresh|Repair|Probe|Switch|Current|TUI' -count=1`。同时核对两端的预览内容、取消后没有写入、错误不泄露路径和凭据。
+`go test -race ./internal/interaction ./internal/commands/... ./internal/tui -run 'Import|Refresh|Repair|Removal|Probe|Switch|Current|TUI' -count=1`。同时核对两端的预览内容、取消后没有写入、错误不泄露路径和凭据。

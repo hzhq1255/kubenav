@@ -1,6 +1,6 @@
 # `internal/tui`
 
-> 核对基准：2026-12-29 / 0.6.0 H3 全屏任务与交互测试
+> 核对基准：2026-12-29 / 0.6.1 J04 本地路径补全
 
 ## 职责
 
@@ -12,7 +12,7 @@
 | --- | --- |
 | `app.go`、`backend.go` | 进入全屏前保存控制终端状态。每次读取 SSH 来源时重新检查前台资格，操作结束释放信号监听。认证时在事件循环内暂停屏幕，连接前后恢复终端；恢复失败时停止全屏，退出前重试恢复。 |
 | `catalog.go`、`navigation.go` | 按稳定 ID 维护焦点、分组、筛选与勾选。重读失败时保留待定位 ID，目录只允许重读或退出。成功后恢复普通按键，不转发重读按键。重绘和调整尺寸不触发业务写入。 |
-| `style.go`、`dialog.go`、`input.go`、`menu.go`、`metadata.go` | 绘制文档、表单和菜单，管理弹窗焦点与键盘输入。路径输入使用 [presentation](presentation.md) 的共享扫描名额。 |
+| `style.go`、`dialog.go`、`input.go`、`menu.go`、`metadata.go` | 绘制文档、表单和菜单，管理弹窗焦点与键盘输入。路径输入使用 [ui/completion](completion.md) 的共享扫描名额。 |
 | `preview.go`、`actions.go`、`batch_edit.go` | 使用结构化预览和 [interaction](interaction.md) 共用字段；保留默认取消、确认后复核、目标失效时重载。 |
 | `task.go` | 协调后台任务、对话框与事件循环。区分可取消的读取和不可取消的写入。 |
 

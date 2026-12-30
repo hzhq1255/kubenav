@@ -6,8 +6,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-
-	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
 type Language uint8
@@ -121,34 +119,3 @@ func (l Language) Dependencies(values []string) string {
 	}
 	return strings.Join(labels, "、")
 }
-
-var probeStatusNames = []string{"not probed", kube.Available, kube.Authentication, kube.Forbidden, kube.TLSError,
-	kube.Network, kube.Timeout, kube.Invalid, kube.ExternalAuth, kube.InvalidServiceResponse, kube.UnexpectedServiceStatus,
-	kube.Unverified, kube.UnsupportedReview, kube.InvalidReviewResponse, kube.ReviewServerError, kube.UnexpectedReviewStatus}
-
-func (l Language) CanonicalProbeStatus(value string) string {
-	if l == SimplifiedChinese {
-		// 继续接受改名前的旧中文状态值，避免旧脚本失效。
-		if value == "服务可用" {
-			return kube.Available
-		}
-		for _, status := range probeStatusNames {
-			if value == l.Text(status) {
-				return status
-			}
-		}
-	}
-	return value
-}
-
-func (l Language) ProbeStatusText(status string) string {
-	if l == SimplifiedChinese {
-		if text, ok := zhCNProbeStatus[status]; ok {
-			return text
-		}
-	}
-	return l.Text(status)
-}
-
-// ProbeStatuses 返回筛选器使用的规范状态名。
-func ProbeStatuses() []string { return append([]string(nil), probeStatusNames...) }

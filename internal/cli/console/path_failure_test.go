@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/common/locale"
-	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/internal/ui/completion"
 )
 
 func TestBufferedPathLeavesConfirmationIntact(t *testing.T) {
@@ -81,10 +81,10 @@ func TestPathPollFailureCancelsPendingScan(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	scanned := make(chan context.Context, 1)
-	worker := presentation.NewPathCompleter(func(scan context.Context, value string) presentation.PathCompletion {
+	worker := completion.NewPathCompleter(func(scan context.Context, value string) completion.PathCompletion {
 		scanned <- scan
 		<-scan.Done()
-		return presentation.PathCompletion{Value: value}
+		return completion.PathCompletion{Value: value}
 	})
 	input := strings.NewReader("x\t")
 	ready := func(int) (bool, error) {
@@ -106,8 +106,8 @@ func TestPathPollFailureCancelsPendingScan(t *testing.T) {
 
 func TestPathCandidateWriteFailure(t *testing.T) {
 	failure := errors.New("candidate output failed")
-	worker := presentation.NewPathCompleter(func(_ context.Context, value string) presentation.PathCompletion {
-		return presentation.PathCompletion{Value: value, Candidates: []string{"alpha", "another"}}
+	worker := completion.NewPathCompleter(func(_ context.Context, value string) completion.PathCompletion {
+		return completion.PathCompletion{Value: value, Candidates: []string{"alpha", "another"}}
 	})
 	var out bytes.Buffer
 	c := Console{Out: pathTestWriter(func(p []byte) (int, error) {

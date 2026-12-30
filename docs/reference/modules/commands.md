@@ -1,6 +1,6 @@
 # `internal/commands`
 
-> 核对基准：2026-12-29 / 0.6.0 I7 命令目录与测试归属
+> 核对基准：2026-12-29 / 0.6.1 J09 集成测试归属
 
 ## 职责
 
@@ -38,7 +38,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 
 SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入、输出和前台进程组，仅在满足交互条件时交出控制终端。命令根包为[全屏界面](tui.md)组装前台检查回调，`commands/tui` 传入终端属性恢复回调，`tui` 在事件循环中暂停和恢复屏幕。连接生命周期由 [importing](importing.md) 管理。
 
-[CLI 控制台](cli-console.md)和 TUI 的本地导入路径输入共用 [presentation.LocalPathCompleter()](presentation.md)。控制台只在前台交互终端临时切换输入模式，退出字段时恢复；TUI 使用现有输入弹窗。两者仍通过导入用例读取已提交的路径。
+[CLI 控制台](cli-console.md)和 TUI 的本地导入路径输入共用 [completion.LocalPathCompleter()](completion.md)。控制台只在前台交互终端临时切换输入模式，退出字段时恢复；TUI 使用现有输入弹窗。两者仍通过导入用例读取已提交的路径。
 
 | 负责 | 不负责 |
 | --- | --- |
@@ -137,12 +137,12 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 ## 验证
 
-`go test ./internal/commands/... ./internal/integration -count=1`。注册变更还需对照旧版帮助、标志元数据、补全、诊断与退出码。
+`go test ./internal/commands/... ./tests/integration -count=1`。注册变更还需对照旧版帮助、标志元数据、补全、诊断与退出码。
 
 - `root_test.go`、`startup_test.go`、`dispatch_test.go` 和 `schema_test.go` 验证命令树、启动、分派及离线请求。需要注入私有回调、检查原始错误或验证终端绑定的用例留在根包。
 - `cancellation_test.go` 直接核对取消错误身份；`bindings_test.go`、`picker_test.go`、`namespace_menu_test.go` 和 `process_test.go` 验证切换提示、选择器与进程绑定。`ui_test.go` 对照根帮助和多条命令的终端排版。
-- 单命令参数及输出在对应子包验证。跨命令工作流见 `internal/integration`，临时库和终端夹具分别见 `testdata/commandtest` 和 `testdata/clitest`。
-- 涉及并发、取消或 TUI 后台任务时补 `go test -race ./internal/commands/... ./internal/integration ./internal/tui`。
+- 单命令参数及输出在对应子包验证。跨命令工作流见 `tests/integration`，临时库和终端夹具分别见 `testdata/commandtest` 和 `testdata/clitest`。
+- 涉及并发、取消或 TUI 后台任务时补 `go test -race ./internal/commands/... ./tests/integration ./internal/tui`。
 - 人工或 PTY 检查 60/80/120 列、CJK/组合字符、彩色与 `NO_COLOR`（含空值）、`TERM=dumb`、管道/文件、仅一条流为 TTY；确认机器输出无 ANSI
 - 真实 zsh 的快捷命令、补全和隔离作用域用 `zsh -f tests/shell.zsh <二进制>`；跨版本输出对照使用已发布二进制。
 

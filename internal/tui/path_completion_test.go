@@ -12,19 +12,20 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/internal/ui/completion"
 )
 
 func TestTUIUsesSharedLocalImportPathSlot(t *testing.T) {
 	env := isolate(t)
 	// 串行替换扫描器，保留两个生产入口各自获取补全器的路径。
-	shared := presentation.LocalPathCompleter()
+	shared := completion.LocalPathCompleter()
 	original := *shared
 	defer func() { *shared = original }()
 	started, release, finished := make(chan string, 1), make(chan struct{}), make(chan struct{})
-	*shared = *presentation.NewPathCompleter(func(_ context.Context, value string) presentation.PathCompletion {
+	*shared = *completion.NewPathCompleter(func(_ context.Context, value string) completion.PathCompletion {
 		started <- value
 		<-release
-		return presentation.PathCompletion{Value: value}
+		return completion.PathCompletion{Value: value}
 	})
 	request := shared.Start(t.Context(), "slow", func() { close(finished) })
 	defer request.Discard()
@@ -56,10 +57,10 @@ func TestTUILocalImportPathCancelDuringLookup(t *testing.T) {
 	started, release := make(chan string, 1), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	defer unblock()
-	worker := presentation.NewPathCompleter(func(_ context.Context, value string) presentation.PathCompletion {
+	worker := completion.NewPathCompleter(func(_ context.Context, value string) completion.PathCompletion {
 		started <- value
 		<-release
-		return presentation.PathCompletion{Value: value + "-wrong"}
+		return completion.PathCompletion{Value: value + "-wrong"}
 	})
 	result := make(chan error, 1)
 	d.ui.screen.QueueUpdateDraw(func() {

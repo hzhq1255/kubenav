@@ -3,13 +3,34 @@ package rm
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
+
+func TestRemovalReferenceOrder(t *testing.T) {
+	preview := activation.RemovalPreview{Copies: 1, References: []activation.Reference{
+		{Path: "/known"}, {Path: "/unknown", Err: errors.New("private-detail")},
+	}}
+	var out bytes.Buffer
+	writePreview(view.UI{Out: &out, Lang: locale.English, Width: 120}, preview, true)
+	if strings.Contains(out.String(), "private-detail") {
+		t.Fatal("引用检查错误泄露")
+	}
+	rest := out.String()
+	for _, text := range []string{"Global default: not referenced", "Active sessions", "Referenced by this session's KUBECONFIG", "/known", "Could not check KUBECONFIG path", "/unknown", "Other shells"} {
+		_, after, ok := strings.Cut(rest, text)
+		if !ok {
+			t.Fatalf("预览顺序错误，缺少 %q：%s", text, out.String())
+		}
+		rest = after
+	}
+}
 
 type blockedPlanner struct {
 	id, env string

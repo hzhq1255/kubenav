@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -231,7 +230,7 @@ func (u *terminalUI) setFilter(label string, value *string) {
 }
 
 func (u *terminalUI) selectProbeStatus() {
-	statuses := append([]string{""}, locale.ProbeStatuses()...)
+	statuses := append([]string{""}, interaction.ProbeStatuses()...)
 	labels := []string{u.backend.Lang.Text("All probe statuses")}
 	for _, status := range statuses[1:] {
 		labels = append(labels, u.backend.Lang.Text(status))

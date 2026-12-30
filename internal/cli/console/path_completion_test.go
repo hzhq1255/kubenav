@@ -18,6 +18,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/internal/ui/completion"
 	"golang.org/x/sys/unix"
 )
 
@@ -47,10 +48,10 @@ func TestCLIImportPathCancelDuringLookup(t *testing.T) {
 			started, release := make(chan string, 1), make(chan struct{})
 			unblock := sync.OnceFunc(func() { close(release) })
 			defer unblock()
-			worker := presentation.NewPathCompleter(func(_ context.Context, value string) presentation.PathCompletion {
+			worker := completion.NewPathCompleter(func(_ context.Context, value string) completion.PathCompletion {
 				started <- value
 				<-release
-				return presentation.PathCompletion{Value: value + "-wrong"}
+				return completion.PathCompletion{Value: value + "-wrong"}
 			})
 			var transcript bytes.Buffer
 			in := pathKeyReader{ctx, bufio.NewReader(input), input, int(input.Fd())}
@@ -144,7 +145,7 @@ func TestCLIImportPathRechecksCancellationOnEnter(t *testing.T) {
 		return out.Write(p)
 	})}
 	in := bufio.NewReader(strings.NewReader("local\r"))
-	got, err := c.readLocalImportPath(ctx, in, func(int) (bool, error) { return true, nil }, "Path:", presentation.LocalPathCompleter())
+	got, err := c.readLocalImportPath(ctx, in, func(int) (bool, error) { return true, nil }, "Path:", completion.LocalPathCompleter())
 	if got != "" || !errors.Is(err, interaction.ErrCancelled) {
 		t.Fatalf("path crossed the cancellation boundary: %q %v", got, err)
 	}
@@ -206,7 +207,7 @@ func TestCLIImportPathBracketedPaste(t *testing.T) {
 			var out bytes.Buffer
 			c := Console{Out: &out}
 			in := bufio.NewReader(strings.NewReader("./\x1b[200~" + tt.payload + "\x1b[201~\rnext\n"))
-			got, err := c.readLocalImportPath(t.Context(), in, func(int) (bool, error) { return true, nil }, "Path:", presentation.LocalPathCompleter())
+			got, err := c.readLocalImportPath(t.Context(), in, func(int) (bool, error) { return true, nil }, "Path:", completion.LocalPathCompleter())
 			next, _ := in.ReadString('\n')
 			if got != tt.want || err != nil || next != "next\n" || strings.Contains(out.String(), "\x1b") {
 				t.Fatalf("value starts %.60q (%d bytes) err=%v next=%q transcript bytes=%d", got, len(got), err, next, out.Len())
@@ -215,7 +216,7 @@ func TestCLIImportPathBracketedPaste(t *testing.T) {
 	}
 	c := Console{Out: io.Discard}
 	in := bufio.NewReader(strings.NewReader("local\x1b[200~partial\nyes\n"))
-	if got, err := c.readLocalImportPath(t.Context(), in, func(int) (bool, error) { return true, nil }, "Path:", presentation.LocalPathCompleter()); got != "" || !errors.Is(err, interaction.ErrCancelled) {
+	if got, err := c.readLocalImportPath(t.Context(), in, func(int) (bool, error) { return true, nil }, "Path:", completion.LocalPathCompleter()); got != "" || !errors.Is(err, interaction.ErrCancelled) {
 		t.Fatalf("unterminated paste must cancel: %q %v", got, err)
 	}
 }
@@ -249,7 +250,7 @@ func TestCLIImportPathEditing(t *testing.T) {
 					{"> ./入口 A/二层/配置 文件.yaml", "\rnext\n"},
 				}}
 				in := bufio.NewReader(&script)
-				value, err := c.readLocalImportPath(t.Context(), in, script.ready, lang.Text("Local kubeconfig path (empty to cancel): "), presentation.LocalPathCompleter())
+				value, err := c.readLocalImportPath(t.Context(), in, script.ready, lang.Text("Local kubeconfig path (empty to cancel): "), completion.LocalPathCompleter())
 				if value != "./入口 A/二层/配置 文件.yaml" || err != nil {
 					t.Fatalf("path=%q err=%v\n%s", value, err, &out)
 				}
@@ -276,7 +277,7 @@ func TestCLIImportPathEditing(t *testing.T) {
 	for _, input := range []string{"", "\x03", "\x04", "\x1b", "入口\t\x03"} {
 		c := Console{Out: io.Discard}
 		// 取消后扫描可能仍在收尾，避免与共享扫描器替换测试并发访问。
-		worker := presentation.NewPathCompleter(presentation.ScanLocalPath)
+		worker := completion.NewPathCompleter(completion.ScanLocalPath)
 		_, err := c.readLocalImportPath(t.Context(), bufio.NewReader(strings.NewReader(input)), ready, "Path:", worker)
 		if !errors.Is(err, interaction.ErrCancelled) {
 			t.Errorf("input %q: %v", input, err)
@@ -285,7 +286,7 @@ func TestCLIImportPathEditing(t *testing.T) {
 	var out bytes.Buffer
 	c := Console{Out: &out}
 	in := bufio.NewReader(strings.NewReader("./a\u0301\b\x1b[D入口\u202e \r"))
-	got, err := c.readLocalImportPath(t.Context(), in, ready, "Path:", presentation.LocalPathCompleter())
+	got, err := c.readLocalImportPath(t.Context(), in, ready, "Path:", completion.LocalPathCompleter())
 	if got != "./入口 " || err != nil || strings.ContainsAny(out.String(), "\x1b\u202e") {
 		t.Fatalf("terminal chars leaked or editing failed: %q %v\n%s", got, err, &out)
 	}
@@ -325,14 +326,14 @@ func TestCLIUsesSharedLocalImportPathSlot(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	// 串行替换扫描器，保留两个生产入口各自获取补全器的路径。
-	shared := presentation.LocalPathCompleter()
+	shared := completion.LocalPathCompleter()
 	original := *shared
 	defer func() { *shared = original }()
 	started, release, finished := make(chan string, 1), make(chan struct{}), make(chan struct{})
-	*shared = *presentation.NewPathCompleter(func(_ context.Context, value string) presentation.PathCompletion {
+	*shared = *completion.NewPathCompleter(func(_ context.Context, value string) completion.PathCompletion {
 		started <- value
 		<-release
-		return presentation.PathCompletion{Value: value}
+		return completion.PathCompletion{Value: value}
 	})
 	request := shared.Start(t.Context(), "slow", func() { close(finished) })
 	defer request.Discard()

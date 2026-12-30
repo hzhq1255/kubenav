@@ -38,7 +38,7 @@ func New(o Options) *cobra.Command {
 			return o.list(environment.Filter{
 				Query:     strings.Join(args, " "),
 				Group:     *group,
-				Status:    o.Lang.CanonicalProbeStatus(*probeStatus),
+				Status:    interaction.CanonicalProbeStatus(o.Lang, *probeStatus),
 				Namespace: *namespace,
 				Context:   *context,
 				Tags:      tags,

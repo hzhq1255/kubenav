@@ -1,11 +1,12 @@
 # KubeNav 路线图
 
-> 核对基准：2026-12-29 / 0.6.0 范围冻结。本文是版本计划，已发布行为以[规格契约](reference/README.md)为准。
+> 核对基准：2026-12-30 / 0.6.1 范围冻结。本文是版本计划，已发布行为以[规格契约](reference/README.md)为准。
 
 ## 当前位置
 
 - [v0.5.2](https://github.com/hzhq1255/kubenav/releases/tag/v0.5.2) 已修复删除预览脱敏、确认前输出失败和命名空间候选一致性问题。
-- `0.6.0` 已冻结[架构治理范围](../.agents/specs/2026-12-25-terminal-boundaries/plan.md)，以 `v0.5.2` 为基线。V01–V09 的[本地验收证据](../.agents/specs/2026-12-25-terminal-boundaries/task.md#版本交接与需求追踪)与历史回归分开记录，发布仍须通过 PR 和主线门禁。
+- `0.6.1` 的[领域边界复核](../.agents/specs/2026-12-29-domain-boundaries/plan.md)以 `v0.6.0` 为基线，验收范围见[架构评审](../.agents/specs/2026-12-29-domain-boundaries/review.md)。
+- [v0.6.0](https://github.com/hzhq1255/kubenav/releases/tag/v0.6.0) 已发布。V01–V09 的[本地验收证据](../.agents/specs/2026-12-25-terminal-boundaries/task.md#版本交接与需求追踪)与历史回归分开记录。
 
 - `0.4.1` 已交付 Skill 使用文档和终端集成说明。
 - [v0.5.1](https://github.com/hzhq1255/kubenav/releases/tag/v0.5.1) 已于 2026-12-25 发布，修复升级后的状态辨识和列表布局。
@@ -151,11 +152,11 @@ CI 统一使用 Ubuntu amd64。继续交叉编译四个平台的归档并检查�
 
 ## 0.6.x — 后续架构复核
 
-以下事项留到 `0.6.0` 发布后逐项评估：
+`0.6.1` 的本地开发范围：
 
-- 核对 CLI 和 TUI 的删除预览、导入动作判断，明确共享交互、业务展示、路径补全和探测状态翻译的归属。
-- 复核导入域内 SSH 连接的生命周期，以及全屏与集成测试共用的 SSH 夹具。
-- 按验证对象检查集成测试归属。调整目录前，先验证测试发现、验收定位和覆盖率统计。
+- CLI 和 TUI 共用删除引用提示、导入预计写入判断和探测状态展示。本地路径补全由 `ui/completion` 管理。
+- SSH 连接和清理留在导入域，移除闲置测试夹具。
+- 跨模块集成测试迁至 `tests/integration`，保留原验收标识。全仓测试使用 `./...`。
 
 按独立变化原因决定是否拆包，保留活动库的事务和恢复边界。
 

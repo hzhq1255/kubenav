@@ -15,6 +15,16 @@ import (
 	"github.com/hzhq1255/kubenav/internal/probe"
 )
 
+func TestProbeReviewTextTerminalModes(t *testing.T) {
+	attempts := []kube.ReviewAttempt{{Version: "v1", HTTPStatus: 404}, {Version: "v1beta1"}}
+	if got := interaction.ProbeReviewText(attempts, false); got != "v1:404 → v1beta1:—" {
+		t.Errorf("普通终端：%q", got)
+	}
+	if got := interaction.ProbeReviewText(attempts, true); got != "v1:404 -> v1beta1:-" {
+		t.Errorf("简化终端：%q", got)
+	}
+}
+
 func TestProbeDiagnosticUsesErrorIdentity(t *testing.T) {
 	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
 		for _, reason := range []error{activation.ErrSourceChanged, probe.ErrConfigChanged} {

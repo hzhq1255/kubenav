@@ -13,7 +13,7 @@ import report
 GO = os.getenv("GO", "go")
 SKILLS = ".agents/skills/"
 CHECKS = {
-    "format": ["gofmt", "-l", "cmd", "internal"],
+    "format": ["gofmt", "-l", "cmd", "internal", "tests/integration"],
     "vet": [GO, "vet", "-mod=readonly", "./..."],
     "zsh": ["zsh", "-n", "kubenav.plugin.zsh"],
     "architecture": [sys.executable, "-B", SKILLS + "architecture-review/scripts/check_boundaries.py"],
@@ -53,7 +53,9 @@ def record_go(states, event):
     action, test = event['Action'], event.get('Test')
     if not test or action not in ('pass', 'skip', 'fail'):
         return
-    pkg = event['Package'].partition('/internal/')[2]
+    # 跨命令测试迁出 internal 后，沿用冻结清单中的 go:integration 标识。
+    package = event['Package']
+    pkg = 'integration' if package.endswith('/tests/integration') else package.partition('/internal/')[2]
     parent, child, _ = test.partition('/')
     key = f'go:{pkg}.{parent}'
     if action == 'fail':

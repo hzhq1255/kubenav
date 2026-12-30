@@ -63,7 +63,7 @@ func (a Options) writeProbeResults(rows []interaction.ProbeRow) {
 		if names[name] > 1 && row.ID != "" {
 			name += " (" + presentation.Display(row.ID) + ")"
 		}
-		status := a.Lang.ProbeStatusText(row.Result.Status)
+		status := interaction.ProbeStatusText(a.Lang, row.Result.Status)
 		if status == "" {
 			status = a.Lang.Text("not checked")
 		}

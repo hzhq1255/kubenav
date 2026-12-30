@@ -18,6 +18,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/internal/ui/completion"
 	"github.com/rivo/uniseg"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
@@ -84,7 +85,7 @@ func (c Console) readLocalImportTerminal(ctx context.Context, in *os.File, outFD
 	r := pathKeyReader{ctx, c.In, in, int(in.Fd())}
 	// 写出和收尾只看取消状态，不能从下一条提示中预读输入。
 	c.Out = pathTerminalOutput{outFD, ctx.Err}
-	value, err := c.readLocalImportPath(ctx, bufio.NewReader(r), r.ready, prompt, presentation.LocalPathCompleter())
+	value, err := c.readLocalImportPath(ctx, bufio.NewReader(r), r.ready, prompt, completion.LocalPathCompleter())
 	if ctx.Err() != nil {
 		return "", interaction.ErrCancelled
 	}
@@ -197,7 +198,7 @@ func readPathPaste(in *bufio.Reader, budget int) (string, bool, error) {
 			matched++
 			if matched == len(pathPasteEnd) {
 				text := value.String()
-				return text, valid && presentation.SafePathText(text), nil
+				return text, valid && completion.SafePathText(text), nil
 			}
 			continue
 		}
@@ -280,7 +281,7 @@ func (w pathRawOutput) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (c Console) readLocalImportPath(ctx context.Context, in *bufio.Reader, ready func(int) (bool, error), prompt string, completer *presentation.PathCompleter) (string, error) {
+func (c Console) readLocalImportPath(ctx context.Context, in *bufio.Reader, ready func(int) (bool, error), prompt string, completer *completion.PathCompleter) (string, error) {
 	out := pathRawOutput{c.Out}
 	ui := func() view.UI {
 		u := view.New(c.Out, c.Lang)
@@ -321,7 +322,7 @@ func (c Console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 			}
 		}
 		for _, name := range candidates {
-			for _, line := range presentation.PathCandidateLines(name, u.Width) {
+			for _, line := range completion.PathCandidateLines(name, u.Width) {
 				if ctx.Err() != nil {
 					return interaction.ErrCancelled
 				}
@@ -339,7 +340,7 @@ func (c Console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 		}
 		return finish("", errors.New(presentation.Bilingual(c.Lang, "Cannot read the local path.", "无法读取本地路径。")))
 	}
-	var request presentation.PathRequest
+	var request completion.PathRequest
 	defer request.Discard()
 	for {
 		if ctx.Err() != nil {
@@ -410,7 +411,7 @@ func (c Console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 			if !request.Active() {
 				request = completer.Start(ctx, value, nil)
 				if !request.Active() {
-					err = reprint(presentation.PathLookupBusy(c.Lang), nil)
+					err = reprint(completion.PathLookupBusy(c.Lang), nil)
 				}
 			}
 		case 8, 127, 21: // Backspace、Delete（常见退格编码）、Ctrl+U
@@ -431,8 +432,8 @@ func (c Console) readLocalImportPath(ctx context.Context, in *bufio.Reader, read
 			if key < ' ' {
 				continue
 			}
-			if (key == utf8.RuneError && size == 1) || !presentation.SafePathText(string(key)) {
-				err = reprint(presentation.UnsafePathNote(c.Lang), nil)
+			if (key == utf8.RuneError && size == 1) || !completion.SafePathText(string(key)) {
+				err = reprint(completion.UnsafePathNote(c.Lang), nil)
 			} else if len(value)+size > maxPathBytes {
 				err = reprint(presentation.Note{Text: presentation.Bilingual(c.Lang, "Path is too long (up to 4096 bytes).", "路径过长（最多 4096 字节）。"), Role: presentation.Warning}, nil)
 			} else {

@@ -9,6 +9,13 @@ import (
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
+func CurrentMark(id, defaultID string) string {
+	if id != "" && id == defaultID {
+		return "*"
+	}
+	return ""
+}
+
 func SelectorNamespace(item environment.Item, lang locale.Language) string {
 	return NamespaceLabel(lang, item.Namespace, item.NamespaceImplicit)
 }

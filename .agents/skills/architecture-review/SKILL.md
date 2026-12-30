@@ -47,13 +47,13 @@ git diff --name-only <base>...HEAD
 python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 ```
 
-脚本用 `go list` 检查依赖方向：`environment/model` 只依赖标准库，`storage` 的内部依赖仅限该模型，`common/localfs` 与 `common/render` 不依赖项目内其他包，`common/locale` 只引用 `kube` 的状态常量，领域包不得依赖呈现能力，仅 `storage` 可直接导入 SQL 和 SQLite 驱动。`activation`、`importing`、`probe`、`backup` 可调用 `environment`，不得反向依赖或互相导入。导入与探测分别通过接口使用默认锁和生效配置。领域包和 `kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
+脚本用 `go list` 检查依赖方向：`environment/model` 只依赖标准库，`storage` 的内部依赖仅限该模型，`common/localfs`、`common/render` 和 `common/locale` 不依赖项目内其他包，领域包不得依赖呈现能力，仅 `storage` 可直接导入 SQL 和 SQLite 驱动。`activation`、`importing`、`probe`、`backup` 可调用 `environment`，不得反向依赖或互相导入。导入与探测分别通过接口使用默认锁和生效配置。领域包和 `kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
 
 ### 4. 按视角逐项检查
 
 | 视角 | 要回答的问题 | 典型违规 |
 | --- | --- | --- |
-| 依赖方向 | 终端是否通过业务用例操作环境；共享呈现是否只使用自身和 `common` 下的翻译、排版、路径能力 | 业务包 import `terminal`、`tui`、`presentation` 或其子包；`presentation` 依赖业务包；全屏或子命令引用 `commands` 根包；`importing/decision.go` 引入文件/网络依赖 |
+| 依赖方向 | 终端是否通过业务用例操作环境；共享呈现是否只使用自身和翻译、排版能力；本地路径补全是否仅供 `cli/console` 与 `tui` 直接使用 | 业务包 import `terminal`、`tui`、`presentation` 或 `ui/completion`；`presentation` 依赖业务包或扫描路径；全屏或子命令引用 `commands` 根包；`importing/decision.go` 引入文件/网络依赖 |
 | 共用交互 | `interaction` 是否只通过结构化数据和回调支持两端 | 反向依赖命令、屏幕、存储或协议；领域包引用 `interaction`；重复实现业务判定 |
 | 机器投影 | `protocol` 是否显式选择业务字段、保留历史 Schema 定义名 | 依赖命令、界面或存储；直接序列化业务结构；从本地化状态推算机器枚举 |
 | 职责归属 | 代码是否放在架构表指定的包；有没有为单个命令造新包 | 把目录规则塞进 `terminal`；把库写入放进命令包 |

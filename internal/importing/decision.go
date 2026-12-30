@@ -44,6 +44,11 @@ const (
 	ImportUnchanged
 )
 
+// PlansWrite 只表示计划写入，实际写入的条目以 Commit 成功返回的 ID 为准。
+func (a ImportAction) PlansWrite() bool {
+	return a == ImportAdd || a == ImportRefresh
+}
+
 type ImportReason uint8
 
 const (
@@ -86,7 +91,7 @@ func planImport(items []importCandidate, entries []model.Entry, refresh bool) ([
 			continue
 		}
 		for j, previous := range items[:i] {
-			if previous.Digest == item.Digest && (result[j].Action == ImportAdd || result[j].Action == ImportRefresh) {
+			if previous.Digest == item.Digest && result[j].Action.PlansWrite() {
 				result[i] = importDecision{Action: ImportSkip, Reason: ImportSameBatch}
 				break
 			}

@@ -16,6 +16,23 @@ import (
 	"github.com/rivo/tview"
 )
 
+func TestRemovalReferenceSection(t *testing.T) {
+	preview := activation.RemovalPreview{References: []activation.Reference{
+		{Path: "/未知", Err: errors.New("private-detail")},
+	}}
+	if blocked := removalDocument(locale.SimplifiedChinese, preview, false); len(blocked) != 1 || len(blocked[0].notes) != 0 {
+		t.Fatal("禁止删除时不应显示引用提示")
+	}
+	doc := removalDocument(locale.SimplifiedChinese, preview, true)
+	if len(doc) != 2 || doc[1].title != "引用" || len(doc[1].fields) != 1 || len(doc[1].notes) != 2 {
+		t.Fatal("无副本时应单独显示引用分组、默认状态和其他终端提示")
+	}
+	if doc[1].fields[0].Value != "/未知" || doc[1].fields[0].Label != "Could not check KUBECONFIG path" ||
+		doc[1].notes[0].Text != "全局默认未引用此配置。" || !strings.HasPrefix(doc[1].notes[1].Text, "其他终端") {
+		t.Fatal("引用检查失败应使用固定标签并保留提示顺序")
+	}
+}
+
 func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 	a := &terminalUI{backend: Backend{Lang: locale.English}, theme: tuiTheme{plain: true}}
 	// 以不可分割的字素开头，确保换行后仍包含整个值和末尾。

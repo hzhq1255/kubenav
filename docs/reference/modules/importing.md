@@ -1,6 +1,6 @@
 # `internal/importing`
 
-> 核对基准：2026-12-29 / 0.6.0 I7 导入工作流测试
+> 核对基准：2026-12-29 / 0.6.1 J09 集成测试归属
 
 导入来源读取、单 context 转换、预览规划、按稳定 ID 刷新和提交。`import` 与 TUI 来源刷新共用这一套流程；SSH 读取也在这里实现。
 
@@ -47,6 +47,7 @@
 | `ImportDraft`、`NewImportDraft`、`Add` | 收集选中 context 并生成候选 |
 | `PlanImport(draft, refresh)` | 返回 `ImportPlan` 和现有管理信息（供表单建议） |
 | `PlanRefresh(ctx, id)` | 按稳定 ID 重新读取来源并生成刷新计划 |
+| `ImportAction.PlansWrite` | 新增和刷新计划写入，跳过和不变不写入。同批去重、`HasChanges`、CLI 预览强调和全屏预计写入数共用此判断。实际写入以 `Commit` 成功返回的 ID 为准。 |
 | `ImportPlan` | `Items`、`HasChanges`、`EditNew`、`Commit` |
 | `ImportResult` | CLI 据 ID 数量报告保存数，TUI 据 ID 定位 |
 | `ImportAdd`、`ImportSkip`、`ImportRefresh`、`ImportUnchanged` | 动作取值 |
@@ -72,7 +73,7 @@
 - `go test ./internal/importing -count=1`
 - 覆盖：本地/旧文件/SSH 来源、重复摘要、同批重复、来源变化未刷新、刷新保留 ID 和管理信息并清空探测、预览后目录变化、无效 context、相对引用、SSH 超时与取消
 - SSH 测试使用假客户端或本机脚本，不连接真实远端
-- 跨入口一致性见 `internal/integration/import_source_test.go`、`internal/integration/ssh_read_test.go` 和 TUI 预览测试。
+- 跨入口一致性见 `tests/integration/import_source_test.go`、`tests/integration/ssh_read_test.go` 和 TUI 预览测试。
 
 ## 相关文档
 

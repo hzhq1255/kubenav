@@ -21,6 +21,15 @@ import check_boundaries as boundaries
 
 
 class QualityTests(unittest.TestCase):
+    def test_integration_layout(self):
+        # 保证 go:integration 只对应一个纯测试包。
+        self.assertFalse(Path('internal/integration').exists())
+        files = list(Path('tests/integration').rglob('*.go'))
+        self.assertTrue(files)
+        for path in files:
+            self.assertEqual(path.parent, Path('tests/integration'))
+            self.assertTrue(path.name.endswith('_test.go'), path)
+
     def test_command_layout(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -97,6 +106,12 @@ class QualityTests(unittest.TestCase):
     def test_dependency_gate(self):
         prefix = boundaries.INTERNAL
         for pkg, dep, status in [
+            ("importing", boundaries.MODULE + "/tests/integration", 1),
+            ("tui", boundaries.MODULE + "/testdata/sshfixture", 1),
+            ("importing", boundaries.MODULE + "/tests", 1),
+            ("importing", boundaries.MODULE + "/testdata", 1),
+            ("importing", prefix + "importing/testdata/fixture", 1),
+            ("importing", boundaries.MODULE + "/testdatax", 0),
             ("environment", prefix + "storage", 0),
             ("common/localfs", prefix + "storage", 1),
             ("settings", prefix + "storage", 0),
@@ -118,7 +133,9 @@ class QualityTests(unittest.TestCase):
             ("activation", prefix + "wiring", 1),
             ("commands/use", prefix + "settings", 1),
             ("common/render", prefix + "kube", 1),
-            ("common/locale", prefix + "kube", 0),
+            ("common/locale", prefix + "kube", 1),
+            ("common/locale", prefix + "interaction", 1),
+            ("interaction", prefix + "kube", 0),
             ("common/locale", prefix + "probe", 1),
             ("common/locale", prefix + "terminal", 1),
             ("activation", prefix + "common/localfs", 0),
@@ -129,6 +146,21 @@ class QualityTests(unittest.TestCase):
             ("tui", prefix + "presentation", 0),
             ("presentation", prefix + "common/render", 0),
             ("presentation", prefix + "common/locale", 0),
+            ("presentation", prefix + "common/localfs", 1),
+            ("presentation", prefix + "ui/completion", 1),
+            ("cli/console", prefix + "ui/completion", 0),
+            ("tui", prefix + "ui/completion", 0),
+            ("commands/import", prefix + "ui/completion", 1),
+            ("importing", prefix + "ui/completion", 1),
+            ("interaction", prefix + "ui/completion", 1),
+            ("ui/completion", prefix + "presentation", 0),
+            ("ui/completion", prefix + "common/localfs", 0),
+            ("ui/completion", prefix + "common/locale", 0),
+            ("ui/completion", prefix + "common/render", 0),
+            ("ui/completion", prefix + "storage", 1),
+            ("ui/completion", prefix + "importing", 1),
+            ("ui/completion", prefix + "cli/console", 1),
+            ("ui/completion", prefix + "tui", 1),
             ("presentation", prefix + "tui", 1),
             ("presentation", prefix + "commands/import", 1),
             ("presentation", prefix + "storage", 1),
@@ -235,7 +267,6 @@ class QualityTests(unittest.TestCase):
             ("presentation", prefix + "commands", 1),
             ("presentation", prefix + "importing", 1),
             ("presentation/input", prefix + "importing/ssh", 1),
-            ("presentation", prefix + "common/localfs", 0),
             ("importing", prefix + "presentation/sub", 1),
             ("importing/ssh", prefix + "tui/dialog", 1),
             ("activation", prefix + "commands", 1),

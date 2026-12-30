@@ -9,7 +9,7 @@
 - CLI 和 TUI 复用同一用例；新交互用结构化数据，别借用 CLI 参数或输出。需要用户确认的操作先预览，确认后在锁内复核写入条件。
 - `interaction` 负责两端共用的交互步骤与业务数据展示，不依赖命令、屏幕、机器协议或存储。具体输入和绘制留在各自入口。
 - `protocol` 负责机器字段投影、JSON/YAML 编码与离线 Schema。参数识别、帮助和诊断由 CLI 处理；业务包不依赖机器输出类型。
-- `presentation` 保存 CLI 和全屏共用的呈现规则与路径补全，`common/locale` 和 `common/render` 供界面翻译和排版，领域包不得依赖这些界面能力。`common/localfs` 只处理路径与目录同步。
+- `presentation` 保存 CLI 和全屏共用的呈现规则。`ui/completion` 负责本地路径补全，只有 `cli/console` 和 `tui` 直接使用。`common/locale` 和 `common/render` 供界面翻译和排版，领域包不得依赖这些界面能力。`common/localfs` 只处理路径与目录同步。
 - `environment/model` 只依赖标准库，定义唯一的条目模型。`environment` 负责查询、编辑和外改接管；`storage` 不得反向依赖环境用例。只读检查不得接管摘要。
 - `importing` 负责来源、去重、导入、刷新、修复与 SSH。事务成功后按预览顺序返回实际写入的 ID，界面不能靠名称或脱敏字段推断。
 - 跨模块的业务调用走 Go 接口，调用方只依赖所需能力；具体实现不作为用例接口返回，预览和结果用值类型。

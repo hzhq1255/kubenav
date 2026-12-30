@@ -33,7 +33,7 @@ func writePreview(u view.UI, source importing.ImportSource, items []importing.Im
 	}
 	writeItem := func(item importing.ImportItem) {
 		role := presentation.Plain
-		if item.Action == importing.ImportAdd || item.Action == importing.ImportRefresh {
+		if item.Action.PlansWrite() {
 			role = presentation.Focus
 		}
 		u.Result(interaction.ImportActionLabel(item.Action), item.Metadata.Name, role)

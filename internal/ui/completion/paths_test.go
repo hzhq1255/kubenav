@@ -1,4 +1,4 @@
-package presentation_test
+package completion_test
 
 import (
 	"fmt"
@@ -11,6 +11,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/internal/ui/completion"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 )
 
@@ -51,14 +52,14 @@ func TestCompleteLocalImportPath(t *testing.T) {
 		{"项目 A/二层/配置 文件.yaml/", "项目 A/二层/配置 文件.yaml/", nil, true},
 		{"\x1b", "\x1b", nil, true},
 	} {
-		got := presentation.ScanLocalPath(t.Context(), tt.input)
+		got := completion.ScanLocalPath(t.Context(), tt.input)
 		if got.Value != tt.value || !slices.Equal(got.Candidates, tt.candidates) || got.Unavailable != tt.unavailable {
 			t.Errorf("complete %q = %#v, want %q, %q, unavailable=%t", tt.input, got, tt.value, tt.candidates, tt.unavailable)
 		}
 	}
 	// 两个长文件名末段不同，窄屏折行不截断或合并任何字素。
 	name := strings.Repeat("宽 e\u0301 ", 20) + "区分.yaml "
-	lines := presentation.PathCandidateLines(name, 60)
+	lines := completion.PathCandidateLines(name, 60)
 	var got strings.Builder
 	for _, line := range lines {
 		if render.Width(line) > 60 {
@@ -81,7 +82,7 @@ func TestCompleteLocalImportPathTilde(t *testing.T) {
 
 	check := func(input, value string, candidates ...string) {
 		t.Helper()
-		got := presentation.ScanLocalPath(t.Context(), input)
+		got := completion.ScanLocalPath(t.Context(), input)
 		if got.Value != value || !slices.Equal(got.Candidates, candidates) || got.Unavailable {
 			t.Errorf("complete %q = %#v, want %q and %q", input, got, value, candidates)
 		}
@@ -108,7 +109,7 @@ func TestLocalImportPathCandidateLimit(t *testing.T) {
 		clitest.Put(t, fmt.Sprintf("配置 alpha %02d.yaml", i), "")
 	}
 	clitest.Put(t, "配置 beta.yaml", "")
-	got := presentation.ScanLocalPath(t.Context(), "配")
+	got := completion.ScanLocalPath(t.Context(), "配")
 	if len(got.Candidates) < 2 || len(got.Candidates) >= 50 || got.Value != "配置 " ||
 		!strings.Contains(got.Feedback(locale.English, "配").Text, "Some matches are not shown") {
 		t.Fatalf("want bounded matches, truncation notice and a prefix considering the omitted match; got %#v", got)
