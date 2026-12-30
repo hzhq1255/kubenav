@@ -37,6 +37,12 @@ Oracle 另发现两个 P1，均在 `1d3f682` 修复并复核关闭：
 
 ## 开发验证
 
+### 整版治理结论
+
+`v0.6.1`（`a275770`）至合并提交 `c10f82e`：38 个生产包、119 个生产文件、增删 4144 行。`zh.go` 769 行，`interaction` 和 `storage` 各 16 个生产文件，`storage` 2526 行、`tui` 2766 行。沿用上述职责复核结论，最后的会话通知修复仅区分底层写错和无错误短写，未改变会话写入所有权。治理完成。
+
+[独立代理审阅](https://github.com/hzhq1255/kubenav/pull/47#issuecomment-8228881022) 对应 `f21176e`，与合并提交的 Git 树均为 `92e8e58`。P0/P1 为零，未解决讨论为零。原审阅代理确认将 [SSH 次要原因链](https://github.com/hzhq1255/kubenav/pull/47#discussion_r5100980570) 和[认证子进程双流测试](https://github.com/hzhq1255/kubenav/pull/47#discussion_r5100980605) 延期至 [#46](https://github.com/hzhq1255/kubenav/issues/46#issuecomment-8228886712)。[主线 CI](https://github.com/hzhq1255/kubenav/actions/runs/52801990505) 五项通过。
+
 ### PR 复查与子项证据
 
 [PR #47 跟踪评论](https://github.com/hzhq1255/kubenav/pull/47#issuecomment-8216734642)。复查 `d7f0da0` 时发现会话内再次调用 `shell` 的通知短写从退出 0 变成 1，且诊断误报操作失败。`bf8acd4` 修正此 P1，独立复核通过。以下证据补充原验收，完整工作流结果见跟踪评论。
