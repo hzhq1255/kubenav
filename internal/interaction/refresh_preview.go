@@ -3,7 +3,7 @@ package interaction
 import (
 	"slices"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/importing"
 )
 
@@ -14,7 +14,7 @@ func OnlyRefreshItems(items []importing.ImportItem) bool {
 }
 
 // 刷新展示受管条目及其保存的来源，而不是本次命令输入的别名或预填的管理信息。
-func RefreshPreview(l locale.Language, item importing.ImportItem) ([]DetailField, []string) {
+func RefreshPreview(l i18n.Language, item importing.ImportItem) ([]DetailField, []string) {
 	diff := item.Refresh
 	fields := []DetailField{Field("Context", item.Context), Field("ID", item.ExistingID)}
 	if diff.Source.Kind == string(importing.SSHHost) {

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
@@ -23,7 +23,7 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 			Server: "https://" + strings.Repeat("a", 80) + ".invalid:6443", User: "ref\nadmin", Namespace: "开发区"},
 		{Entry: model.Entry{ID: "east", Name: "east[red]", Context: "东环境"}},
 	}
-	for locale, lang := range map[string]locale.Language{"en": locale.English, "zh-CN": locale.SimplifiedChinese} {
+	for locale, lang := range map[string]i18n.Language{"en": i18n.English, "zh-CN": i18n.SimplifiedChinese} {
 		for _, width := range []int{60, 71, 72, 80, 111, 112, 120} {
 			t.Run(fmt.Sprintf("%s/%d", locale, width), func(t *testing.T) {
 				screen := tcell.NewSimulationScreen("UTF-8")
@@ -98,7 +98,7 @@ func TestPickerFitsShortColumnsAndLongTags(t *testing.T) {
 			}
 			defer screen.Fini()
 			screen.SetSize(width, 20)
-			v := selectorView{Box: tview.NewBox(), lang: locale.SimplifiedChinese, rows: rows, defaultID: "1"}
+			v := selectorView{Box: tview.NewBox(), lang: i18n.SimplifiedChinese, rows: rows, defaultID: "1"}
 			v.SetRect(0, 0, width, 20)
 			v.filter("")
 			v.Draw(screen)
@@ -140,7 +140,7 @@ func TestPickerDistinguishesClippedRowsAndKeepsInvalidStatus(t *testing.T) {
 			}
 			defer screen.Fini()
 			screen.SetSize(width, 18)
-			v := selectorView{Box: tview.NewBox(), lang: locale.SimplifiedChinese, rows: rows, defaultID: "c"}
+			v := selectorView{Box: tview.NewBox(), lang: i18n.SimplifiedChinese, rows: rows, defaultID: "c"}
 			v.SetRect(0, 0, width, 18)
 			v.filter("")
 			v.Draw(screen)

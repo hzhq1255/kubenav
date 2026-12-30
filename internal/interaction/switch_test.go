@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
@@ -24,7 +24,7 @@ func (alwaysOverridden) OverridesDefault(string, string, kube.RelativeReferences
 func TestSwitchNoticeReadOnlyDirectory(t *testing.T) {
 	t.Setenv("KUBECONFIG", "/library/previous")
 	for _, err := range []error{nil, errors.New("unavailable")} {
-		text := SwitchNotice(locale.English, false, noticeDirectory{err}, alwaysOverridden{}, "next", kube.NoRelativeReferences)
+		text := SwitchNotice(i18n.English, false, noticeDirectory{err}, alwaysOverridden{}, "next", kube.NoRelativeReferences)
 		if !strings.Contains(text, "KUBECONFIG") || strings.Contains(text, "--unset") != (err == nil) {
 			t.Fatalf("读取错误 %v 时的覆盖提示：%q", err, text)
 		}

@@ -8,7 +8,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/cli/selector"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 )
 
@@ -72,7 +72,7 @@ func TestProbePickerOriginOnScreen(t *testing.T) {
 	for _, width := range []int{60, 80, 120} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			screen := &originScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: width}
-			_, err := selector.ChooseForTest(screen, locale.SimplifiedChinese, func() string { return "" }, rows, "Choose a context")
+			_, err := selector.ChooseForTest(screen, i18n.SimplifiedChinese, func() string { return "" }, rows, "Choose a context")
 			if !errors.Is(err, interaction.ErrCancelled) || len(screen.frames) != 5 {
 				t.Fatalf("取消选择：%v，画面数：%d", err, len(screen.frames))
 			}

@@ -9,7 +9,7 @@ import (
 	"unicode"
 
 	"github.com/hzhq1255/kubenav/internal/cli/output"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -35,7 +35,7 @@ func withoutWhitespace(value string) string {
 
 func TestProbeEmptyAndLongName(t *testing.T) {
 	out := &layoutTTY{width: 60}
-	o := Options{Output: output.New(out, nil, locale.English)}
+	o := Options{Output: output.New(out, nil, i18n.English)}
 	o.writeProbeResults(nil)
 	if out.Len() != 0 {
 		t.Fatalf("空结果不应输出标题：%q", out.String())
@@ -61,7 +61,7 @@ func TestProbeResultsAtTerminalWidths(t *testing.T) {
 	if err := os.Unsetenv("NO_COLOR"); err != nil {
 		t.Fatal(err)
 	}
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				out := &layoutTTY{width: width}

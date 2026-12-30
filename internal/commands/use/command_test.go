@@ -8,7 +8,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/cli/output"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
@@ -51,7 +51,7 @@ func TestUseReportsCommittedTargetBeforeNotice(t *testing.T) {
 			f := &switchFixture{scope: scope, relative: refs}
 			want := label + ": actual (id)\n"
 			cmd := New(Options{
-				Runtime: f, Switcher: f, Local: scope != "global", Output: output.New(&out, &f.warnings, locale.English),
+				Runtime: f, Switcher: f, Local: scope != "global", Output: output.New(&out, &f.warnings, i18n.English),
 				Choose: func(string, string) (activation.SwitchTarget, error) {
 					return activation.ViewedTarget("id", "selected", "digest"), nil
 				},
@@ -88,7 +88,7 @@ func TestUsePreservesViewedTargetOnSwitchFailure(t *testing.T) {
 					}
 					return target, nil
 				},
-				Output: output.New(&out, &f.warnings, locale.English), Local: scope != "global",
+				Output: output.New(&out, &f.warnings, i18n.English), Local: scope != "global",
 			})
 			cmd.SilenceErrors, cmd.SilenceUsage = true, true
 			cmd.SetArgs([]string{})

@@ -6,7 +6,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/cli/output"
 	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -24,7 +24,7 @@ func (failedProbeCatalog) Catalog() ([]environment.Item, error) {
 
 func TestCLIProbeTargetReadDiagnostics(t *testing.T) {
 	for _, args := range [][]string{{"Alpha"}, {"--all"}, {"--all", "-o", "json"}} {
-		cmd := probecmd.New(probecmd.Options{Directory: failedProbeCatalog{}, Output: output.New(nil, nil, locale.English)})
+		cmd := probecmd.New(probecmd.Options{Directory: failedProbeCatalog{}, Output: output.New(nil, nil, i18n.English)})
 		cmd.SilenceErrors, cmd.SilenceUsage = true, true
 		cmd.SetArgs(args)
 		if err := cmd.Execute(); !errors.Is(err, interaction.ErrProbeTargets) || err.Error() != "cannot read probe targets" {

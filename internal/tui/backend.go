@@ -7,7 +7,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -84,7 +84,7 @@ type Backend struct {
 	Observation        probe.EntryProber
 	Transfer           backup.Transfer
 	Runtime            interface{ Scope() (string, error) }
-	Lang               locale.Language
+	Lang               i18n.Language
 	Local              bool
 	CanAuthenticateSSH func() bool
 }

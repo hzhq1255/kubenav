@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/ui/completion"
@@ -236,11 +236,11 @@ func TestCLIImportPathEditing(t *testing.T) {
 	}
 	ready := func(int) (bool, error) { return true, nil }
 	for _, want := range []struct {
-		lang        locale.Language
+		lang        i18n.Language
 		failed, tab string
 	}{
-		{locale.English, "Cannot list this local directory.", "Tab complete path"},
-		{locale.SimplifiedChinese, "无法列出此本地目录。", "Tab 补全路径"},
+		{i18n.English, "Cannot list this local directory.", "Tab complete path"},
+		{i18n.SimplifiedChinese, "无法列出此本地目录。", "Tab 补全路径"},
 	} {
 		lang := want.lang
 		for _, width := range []int{60, 80, 120} {
@@ -366,7 +366,7 @@ func TestCLIUsesSharedLocalImportPathSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer output.Close()
-	c := Console{In: bufio.NewReader(input), Lang: locale.English}
+	c := Console{In: bufio.NewReader(input), Lang: i18n.English}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	if got, err := c.readLocalImportTerminal(ctx, input, int(output.Fd()), "Path:"); err != nil || got != "local" {

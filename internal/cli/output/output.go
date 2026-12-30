@@ -7,17 +7,17 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 type Output struct {
 	stdout, stderr io.Writer
-	Lang           locale.Language
+	Lang           i18n.Language
 	machine        machinePrinter
 }
 
-func New(stdout, stderr io.Writer, lang locale.Language) Output {
+func New(stdout, stderr io.Writer, lang i18n.Language) Output {
 	return Output{stdout: stdout, stderr: stderr, Lang: lang}
 }
 

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
@@ -23,13 +23,13 @@ func TestDomainDiagnostics(t *testing.T) {
 		{kube.ErrKeyConflict, "客户端私钥同时设置了路径和内联数据"},
 	} {
 		err := fmt.Errorf("private-marker: %w", test.cause)
-		if got := ErrorText(locale.SimplifiedChinese, err, "operation failed"); !strings.Contains(got, test.zh) || strings.Contains(got, "private-marker") {
+		if got := ErrorText(i18n.SimplifiedChinese, err, "operation failed"); !strings.Contains(got, test.zh) || strings.Contains(got, "private-marker") {
 			t.Errorf("%v: %q", test.cause, got)
 		}
-		if got := ErrorText(locale.English, err, "operation failed"); got != test.cause.Error() {
+		if got := ErrorText(i18n.English, err, "operation failed"); got != test.cause.Error() {
 			t.Errorf("English: %q", got)
 		}
-		if got := ErrorText(locale.English, errors.New(test.cause.Error()), "operation failed"); got != "operation failed" {
+		if got := ErrorText(i18n.English, errors.New(test.cause.Error()), "operation failed"); got != "operation failed" {
 			t.Errorf("同文伪造错误被公开：%q", got)
 		}
 	}
@@ -38,7 +38,7 @@ func TestDomainDiagnostics(t *testing.T) {
 func TestTranslationPreservesCause(t *testing.T) {
 	cause := errors.New("private detail")
 	err := PublicError(cause, "cannot probe this target")
-	lang := locale.SimplifiedChinese
+	lang := i18n.SimplifiedChinese
 	if !errors.Is(err, cause) || ErrorText(lang, err, "operation failed") != lang.Text("cannot probe this target") {
 		t.Fatal("翻译必须保留错误身份并隐藏底层详情")
 	}
@@ -57,7 +57,7 @@ func TestTransactionFailureKeepsPrimaryOperation(t *testing.T) {
 		err := errors.Join(fmt.Errorf("%w: %w", tc.op, private), ErrCancelled)
 		got := PublicError(err, "operation failed")
 		if Cancelled(got) || !errors.Is(got, private) || !errors.Is(got, ErrCancelled) ||
-			ErrorText(locale.SimplifiedChinese, got, "operation failed") != tc.want {
+			ErrorText(i18n.SimplifiedChinese, got, "operation failed") != tc.want {
 			t.Fatalf("组合错误未保留主操作和原因链：%v", got)
 		}
 	}

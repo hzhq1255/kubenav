@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli/output"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -52,7 +52,7 @@ func TestNoEditStillRequiresCompletePreviewAndConfirmation(t *testing.T) {
 					strings.Count(text, "/broken") == 1 && strings.Contains(text, "cannot read this source") && !strings.Contains(text, "private")
 			}
 			cmd := New(Options{
-				Planner: p, Output: output.New(nil, out, locale.English),
+				Planner: p, Output: output.New(nil, out, i18n.English),
 				Collect: func(s importing.ImportSource, _ model.Metadata, names []string, all bool) (importing.ImportDraft, []importing.ImportProblem, error) {
 					if s.Kind != importing.SSHHost || s.Locator != "demo" || s.Path != "remote file" || all || !slices.Equal(names, []string{"b", "a"}) {
 						t.Fatal("来源或上下文顺序错误")

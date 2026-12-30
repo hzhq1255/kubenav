@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/localfs"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -90,7 +90,7 @@ func (c *PathCompleter) Start(parent context.Context, value string, wake func())
 	return PathRequest{result, cancel}
 }
 
-func PathLookupBusy(lang locale.Language) presentation.Note {
+func PathLookupBusy(lang i18n.Language) presentation.Note {
 	return presentation.Note{Text: lang.Text("A directory lookup is still running. Try Tab again."), Role: presentation.Plain}
 }
 
@@ -191,7 +191,7 @@ func ScanLocalPath(ctx context.Context, value string) PathCompletion {
 	return result
 }
 
-func (c PathCompletion) Feedback(lang locale.Language, previous string) presentation.Note {
+func (c PathCompletion) Feedback(lang i18n.Language, previous string) presentation.Note {
 	switch {
 	case c.Unavailable:
 		return presentation.Note{Text: lang.Text("Cannot list this local directory. Check the path and try Tab again."), Role: presentation.Warning}
@@ -206,7 +206,7 @@ func (c PathCompletion) Feedback(lang locale.Language, previous string) presenta
 	}
 }
 
-func UnsafePathNote(lang locale.Language) presentation.Note {
+func UnsafePathNote(lang i18n.Language) presentation.Note {
 	return presentation.Note{Text: lang.Text("That input contains characters this path field cannot accept."), Role: presentation.Warning}
 }
 

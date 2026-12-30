@@ -6,7 +6,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/cli/output"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 )
 
 type restoreFunc func(string, string, func(backup.RestorePreview) error) (string, error)
@@ -28,7 +28,7 @@ func TestRestoreReportsPublishedTargetOnce(t *testing.T) {
 			}
 			return target, nil
 		}),
-		Output: output.New(&reported, &preview, locale.English),
+		Output: output.New(&reported, &preview, i18n.English),
 		Confirm: func(prompt string) error {
 			want := "Restore preview\n  Target library: " + target + "\n  Entries: 3\n  a: 1\n  z: 2\nProbe results are historical. Global default and KUBECONFIG will not change.\n"
 			if prompt != "Restore to this empty library?" || preview.String() != want || reported.Len() != 0 {

@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/ui/completion"
@@ -38,7 +38,7 @@ func TestTUIUsesSharedLocalImportPathSlot(t *testing.T) {
 	}
 
 	const busy = "A directory lookup is still running."
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.typeText("a")
 	d.expect("Import source")
 	d.press(tcell.KeyEnter)
@@ -53,7 +53,7 @@ func TestTUIUsesSharedLocalImportPathSlot(t *testing.T) {
 
 func TestTUILocalImportPathCancelDuringLookup(t *testing.T) {
 	env := isolate(t)
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	started, release := make(chan string, 1), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	defer unblock()
@@ -87,7 +87,7 @@ func TestTUILocalImportPathCancelDuringLookup(t *testing.T) {
 func TestTUILocalImportPathPlainSelection(t *testing.T) {
 	env := isolate(t)
 	t.Setenv("NO_COLOR", "")
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.typeText("a")
 	d.expect("Import source")
 	d.press(tcell.KeyEnter)
@@ -127,11 +127,11 @@ func TestTUILocalImportPathPlainSelection(t *testing.T) {
 
 func TestTUILocalImportPathCompletion(t *testing.T) {
 	for _, want := range []struct {
-		lang                                 locale.Language
+		lang                                 i18n.Language
 		code, tab, failed, scroll, cancelled string
 	}{
-		{locale.English, "English", "Tab Complete path", "Cannot list this local directory.", "Scroll matches", "Cancelled."},
-		{locale.SimplifiedChinese, "中文", "Tab 补全路径", "无法列出此本地目录。", "翻看匹配项", "已取消。"},
+		{i18n.English, "English", "Tab Complete path", "Cannot list this local directory.", "Scroll matches", "Cancelled."},
+		{i18n.SimplifiedChinese, "中文", "Tab 补全路径", "无法列出此本地目录。", "翻看匹配项", "已取消。"},
 	} {
 		lang := want.lang
 		t.Run(want.code, func(t *testing.T) {

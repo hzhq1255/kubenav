@@ -9,7 +9,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli/selector"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 )
 
 type snapshotSource struct {
@@ -68,7 +68,7 @@ func TestNamespacePickerKeepsLocalTargetAcrossRefresh(t *testing.T) {
 	}
 	done := make(chan selection, 1)
 	go func() {
-		name, target, err := selector.ChooseNamespaceForTest(screen, locale.English, source, "")
+		name, target, err := selector.ChooseNamespaceForTest(screen, i18n.English, source, "")
 		done <- selection{name, target, err}
 	}()
 	select {

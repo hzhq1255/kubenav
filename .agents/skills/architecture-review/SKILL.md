@@ -47,7 +47,9 @@ git diff --name-only <base>...HEAD
 python3 .agents/skills/architecture-review/scripts/check_boundaries.py
 ```
 
-脚本用 `go list` 检查依赖方向：`environment/model` 只依赖标准库，`storage` 的内部依赖仅限该模型，`common/localfs`、`common/render` 和 `common/locale` 不依赖项目内其他包，领域包不得依赖呈现能力，仅 `storage` 可直接导入 SQL 和 SQLite 驱动。`activation`、`importing`、`probe`、`backup` 可调用 `environment`，不得反向依赖或互相导入。导入与探测分别通过接口使用默认锁和生效配置。领域包和 `kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
+脚本用 `go list` 检查依赖方向：`environment/model`、`common/i18n` 和 `common/errs` 各自只依赖标准库。`cli/output` 使用 `cli/view` 和 `protocol`，不得反向依赖命令、控制台、选择器或业务包。检查 Printer 是否只接收已准备的数据，诊断是否先选择安全模板再翻译。
+
+`storage` 的内部依赖仅限条目模型，`common/localfs` 和 `common/render` 不依赖项目内其他包，领域包不得依赖呈现能力，仅 `storage` 可直接导入 SQL 和 SQLite 驱动。`activation`、`importing`、`probe`、`backup` 可调用 `environment`，不得反向依赖或互相导入。导入与探测分别通过接口使用默认锁和生效配置。领域包和 `kube` 不感知命令层。还需人工排查直接写受管文件等绕过事务的路径。
 
 ### 4. 按视角逐项检查
 

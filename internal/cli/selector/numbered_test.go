@@ -9,7 +9,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli/console"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -23,7 +23,7 @@ func TestNumberedEntryRetriesOnlyOnTerminal(t *testing.T) {
 	for _, terminal := range []bool{true, false} {
 		var out bytes.Buffer
 		in := bufio.NewReader(strings.NewReader("/WEST\n1\n2\nnext\n"))
-		c := console.Console{In: in, Out: &out, Lang: locale.English}
+		c := console.Console{In: in, Out: &out, Lang: i18n.English}
 		got, err := chooseNumbered(c, terminal, func() string { return "beta-id" }, rows, "same", "Choose a context")
 		if strings.Contains(out.String(), "/private") || !strings.Contains(out.String(), "2. * same") {
 			t.Fatalf("菜单标记或脱敏异常：%q", out.String())
@@ -45,7 +45,7 @@ func TestNumberedEntryHidesConfigErrorAndCancelsOnEOF(t *testing.T) {
 		ConfigProblem: errors.New("private detail"),
 	}}
 	var out bytes.Buffer
-	c := console.Console{In: bufio.NewReader(strings.NewReader("")), Out: &out, Lang: locale.English}
+	c := console.Console{In: bufio.NewReader(strings.NewReader("")), Out: &out, Lang: i18n.English}
 	got, err := chooseNumbered(c, false, func() string { return "" }, rows, "", "Choose a context")
 	if !errors.Is(err, interaction.ErrCancelled) || got.ID != "" {
 		t.Fatalf("EOF 时不应选中条目：%q %v", got.ID, err)
@@ -59,7 +59,7 @@ func TestNumberedNamespaceReturnsOriginalName(t *testing.T) {
 	candidates := activation.NamespaceCandidates{Names: []string{"team", "default"}, Online: true}
 	for _, input := range []string{"1\n", "q\n", "", "0\n"} {
 		var out bytes.Buffer
-		c := console.Console{In: bufio.NewReader(strings.NewReader(input)), Out: &out, Lang: locale.English}
+		c := console.Console{In: bufio.NewReader(strings.NewReader(input)), Out: &out, Lang: i18n.English}
 		got, err := chooseNumberedNamespace(c, candidates)
 		if !strings.Contains(out.String(), "2. * default") || !strings.Contains(out.String(), "Candidates from the API Server.") {
 			t.Fatalf("缺少默认标记或来源：%q", out.String())

@@ -53,12 +53,12 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     if local != "internal/storage":
         bad += [imp for imp in imports if imp in {"database/sql", "modernc.org/sqlite", "github.com/mattn/go-sqlite3"}]
     model = INTERNAL + "environment/model"
-    if local in {"internal/environment/model", "internal/common/errs", "internal/common/locale"}:
+    if local in {"internal/environment/model", "internal/common/errs", "internal/common/i18n"}:
         bad += [imp for imp in imports if "." in imp.split("/")[0]]
     if local in {"internal/common/localfs", "internal/common/render", "internal/kube"}:
         bad += [imp for imp in imports if imp.startswith(INTERNAL)]
     if local == "internal/settings":
-        allowed = ("common/locale", "common/localfs", "common/errs", "storage")
+        allowed = ("common/i18n", "common/localfs", "common/errs", "storage")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
     if local != "internal/commands" and hit(INTERNAL + "settings"):
         bad.append(INTERNAL + "settings")
@@ -94,16 +94,16 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     if local not in ("internal/cli/console", "internal/tui") and hit(INTERNAL + "ui/completion"):
         bad.append(INTERNAL + "ui/completion")
     if local == "internal/ui/completion":
-        allowed = ("presentation", "common/locale", "common/render", "common/localfs")
+        allowed = ("presentation", "common/i18n", "common/render", "common/localfs")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
     elif local == "internal/cli/output":
-        allowed = ("cli/view", "protocol", "presentation", "common/locale", "common/errs")
+        allowed = ("cli/view", "protocol", "presentation", "common/i18n", "common/errs")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
     elif local == "internal/cli/process":
-        allowed = ("activation", "cli/view", "cli/output", "common/errs", "common/locale", "interaction", "presentation")
+        allowed = ("activation", "cli/view", "cli/output", "common/errs", "common/i18n", "interaction", "presentation")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
     elif local in ("internal/cli/view", "internal/cli/selector", "internal/cli/console"):
-        allowed = ("interaction", "presentation", "common/locale", "common/render")
+        allowed = ("interaction", "presentation", "common/i18n", "common/render")
         if local != "internal/cli/view":
             allowed += ("cli/output", "common/errs")
         if local == "internal/cli/selector":
@@ -114,7 +114,7 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     elif name in ("presentation", "protocol", "cli"):
         allowed = {
             "cli": ("cli", "protocol", "common/errs"),
-            "presentation": ("presentation", "common/locale", "common/render"),
+            "presentation": ("presentation", "common/i18n", "common/render"),
             "protocol": ("protocol", "activation", "environment", "probe", "kube"),
         }[name]
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and not any(
@@ -131,7 +131,7 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     if name in (*domains, "environment"):
         bad += [INTERNAL + other for other in domains if other != name and hit(INTERNAL + other)]
     if name in (*domains, "environment", "storage", "kube"):
-        ui = ("presentation", "interaction", "protocol", "tui", "cli", "commands", "common/locale", "common/render")
+        ui = ("presentation", "interaction", "protocol", "tui", "cli", "commands", "common/i18n", "common/render")
         bad += [INTERNAL + target for target in ui if hit(INTERNAL + target)]
 
     # 禁止重新引入旧终端入口。

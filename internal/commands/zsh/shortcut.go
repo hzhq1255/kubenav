@@ -9,7 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
@@ -19,7 +19,7 @@ type Options struct {
 	ConfigPath    func(string) string
 	PrepareSwitch func(activation.SwitchTarget) (bool, error)
 	Out           io.Writer
-	Lang          locale.Language
+	Lang          i18n.Language
 }
 
 // Shortcut 只为 zsh 快捷入口解析环境操作。选择结果走 stdout，菜单和诊断走 stderr。

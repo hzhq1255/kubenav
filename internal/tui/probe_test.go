@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -21,7 +21,7 @@ import (
 
 func TestProbeTargetReadDiagnostics(t *testing.T) {
 	env, _, _ := importListFixtures(t)
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	a.directory = failedProbeDirectory{Directory: a.directory}
 	d, quit := startTestUI(t, a)
 	for _, key := range []string{"p", "P"} {
@@ -44,7 +44,7 @@ func (failedProbeReload) Catalog() ([]environment.Item, error) {
 
 func TestProbeReloadDiagnosticKeepsResult(t *testing.T) {
 	env, _, _ := importListFixtures(t)
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	a.observation = lateCancelProbe{cancel: func() {}}
 	d, quit := startTestUI(t, a)
 	d.expect("not probed")
@@ -61,7 +61,7 @@ func TestProbeReloadDiagnosticKeepsResult(t *testing.T) {
 
 func TestProbeHumanDiagnosticsOmitPrivateErrors(t *testing.T) {
 	for _, result := range []kube.Result{{}, {Status: kube.Available}} {
-		a := app{lang: locale.English}
+		a := app{lang: i18n.English}
 		rows := []interaction.ProbeRow{interaction.NewProbeRow("first", "", result, errors.New("private-detail\nsecond"))}
 
 		doc := (&terminalUI{backend: a.tuiBackend()}).probeDocument(rows, 1)
@@ -84,7 +84,7 @@ func (cancelBeforeSaveProbe) ProbeEntry(ctx context.Context, _ string, _ time.Du
 
 func TestTUIProbeCancellationBeforeSave(t *testing.T) {
 	env, _, _ := importListFixtures(t)
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	a.observation = cancelBeforeSaveProbe{}
 	d, quit := startTestUI(t, a)
 	d.expect("not probed")
@@ -117,7 +117,7 @@ func TestTUIProbeCancellationReachesRequest(t *testing.T) {
 	put(t, source, config(server.URL, "test-cancelled-probe"))
 	invoke(t, "y\n", "import", "--no-edit", source)
 
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.expect("not probed")
 	d.typeText("P")
 	d.expect("Esc Cancel operation")

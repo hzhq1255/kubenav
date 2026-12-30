@@ -1,4 +1,4 @@
-package locale
+package i18n
 
 // 旧本地化条目仍引用这两个键。
 const tuiKeys = " Tab Focus  ↑↓ Move  Enter Details  / Search  a Import  e Edit  u Switch  p Probe  d Delete  ? Help"
@@ -469,16 +469,16 @@ var zhCN = map[string]string{
 	"current kubeconfig is not a managed entry; switch to a managed entry first":           "当前 kubeconfig 不属于受管条目；请先切换到受管条目。",
 	"cannot serialize managed kubeconfig":                                                  "无法生成受管 kubeconfig。",
 
-	"terminal selection failed":                         "终端选择失败",
-	"terminal selection is unavailable":                 "无法使用终端选择器",
-	"Choose a context":                                  "选择环境",
-	"Choose a context to edit":                          "选择要编辑的环境",
-	"Global default · Choose a context":                 "全局默认 · 选择环境",
-	"Current session · Choose a context":                "当前会话 · 选择环境",
-	"Search":                                            "搜索",
-	"Search: ":                                          "搜索：",
-	"No matching contexts":                              "没有匹配的环境",
-	"↑↓ Move  Type to filter  Enter Select  Esc Cancel": "↑↓ 移动  输入即筛选  Enter 确认  Esc 取消",
+	"terminal selection failed":          "终端选择失败",
+	"terminal selection is unavailable":  "无法使用终端选择器",
+	"Choose a context":                   "选择环境",
+	"Choose a context to edit":           "选择要编辑的环境",
+	"Global default · Choose a context":  "全局默认 · 选择环境",
+	"Current session · Choose a context": "当前会话 · 选择环境",
+	"Search":                             "搜索",
+	"Search: ":                           "搜索：",
+	"No matching contexts":               "没有匹配的环境",
+	"↑↓ Move  Type to filter  Enter Select  Esc Cancel":            "↑↓ 移动  输入即筛选  Enter 确认  Esc 取消",
 	"↑↓ Move  Type to filter  Enter Select  Esc Cancel  ? Help":    "↑↓ 移动  输入即筛选  Enter 确认  Esc 取消  ? 帮助",
 	"/ Search  PgUp/PgDn Page  Home/End First/Last  Ctrl-C Cancel": "/ 搜索  PgUp/PgDn 翻页  Home/End 首尾  Ctrl-C 取消",
 	"↑↓  Type to filter  Enter Select  Esc Cancel":                 "↑↓  输入即筛选  Enter 确认  Esc 取消",

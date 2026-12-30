@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestLanguageRejectsInvalidRoot(t *testing.T) {
 	for _, root := range []string{"", "/"} {
 		lang, err := LoadLanguage(root)
-		if err == nil || lang != locale.English {
+		if err == nil || lang != i18n.English {
 			t.Fatalf("root=%q lang=%v err=%v", root, lang, err)
 		}
 	}
@@ -89,7 +89,7 @@ func TestLanguageSizeBoundary(t *testing.T) {
 		}
 		lang, err := LoadLanguage(root)
 		if size == 65536 {
-			if err != nil || lang != locale.English {
+			if err != nil || lang != i18n.English {
 				t.Fatalf("64 KiB: %v %v", lang, err)
 			}
 		} else if err == nil || !strings.Contains(err.Error(), "配置超过 64 KiB / settings exceed 64 KiB") {

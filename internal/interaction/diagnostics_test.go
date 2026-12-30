@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -26,7 +26,7 @@ func TestProbeReviewTextTerminalModes(t *testing.T) {
 }
 
 func TestProbeDiagnosticUsesErrorIdentity(t *testing.T) {
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
 		for _, reason := range []error{activation.ErrSourceChanged, probe.ErrConfigChanged} {
 			row := interaction.NewProbeRow("", "", kube.Result{}, fmt.Errorf("private-detail: %w", reason))
 			if !errors.Is(row.Err, reason) || interaction.ErrorText(lang, row.Err, "fallback") != lang.Text(reason.Error()) {
@@ -50,7 +50,7 @@ func TestRepairErrorsKeepCauseWithoutExposingDetails(t *testing.T) {
 	cause := errors.New("synthetic-private-path")
 	for _, err := range []error{interaction.RepairPreviewError(cause), interaction.RepairCommitError(cause)} {
 		if !errors.Is(err, cause) || strings.Contains(err.Error(), cause.Error()) ||
-			strings.Contains(interaction.ErrorText(locale.SimplifiedChinese, err, "operation failed"), cause.Error()) {
+			strings.Contains(interaction.ErrorText(i18n.SimplifiedChinese, err, "operation failed"), cause.Error()) {
 			t.Fatal("修复错误应保留原始原因，且两种语言均不得展示私有内容")
 		}
 	}

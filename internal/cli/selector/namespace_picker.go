@@ -11,7 +11,7 @@ import (
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -24,7 +24,7 @@ type NamespaceSource interface {
 }
 
 // chooseNamespace 始终返回本地候选的目标快照，在线刷新只更新可选名称。
-func chooseNamespace(screen tcell.Screen, lang locale.Language, source NamespaceSource, env string) (string, activation.NamespaceTarget, error) {
+func chooseNamespace(screen tcell.Screen, lang i18n.Language, source NamespaceSource, env string) (string, activation.NamespaceTarget, error) {
 	local, err := source.LocalCandidates(env)
 	if err != nil {
 		return "", activation.NamespaceTarget{}, err
@@ -39,7 +39,7 @@ func chooseNamespace(screen tcell.Screen, lang locale.Language, source Namespace
 	return name, local.Target, err
 }
 
-func namespaceHint(lang locale.Language, candidates activation.NamespaceCandidates) string {
+func namespaceHint(lang i18n.Language, candidates activation.NamespaceCandidates) string {
 	if !candidates.Online && candidates.Reason != "" {
 		return fmt.Sprintf(lang.Text("Server namespaces unavailable (%s); showing local candidates."), lang.Text(candidates.Reason))
 	}
@@ -50,7 +50,7 @@ func namespaceHint(lang locale.Language, candidates activation.NamespaceCandidat
 }
 
 // screen 为 nil 时，和环境选择器一样使用控制终端，不在 stdout 写交互内容。
-func chooseNamespaceOnScreen(screen tcell.Screen, lang locale.Language, names []string, active string, refresh func(context.Context) (activation.NamespaceCandidates, error)) (string, error) {
+func chooseNamespaceOnScreen(screen tcell.Screen, lang i18n.Language, names []string, active string, refresh func(context.Context) (activation.NamespaceCandidates, error)) (string, error) {
 	picker := tview.NewApplication().EnablePaste(true)
 	if screen != nil {
 		picker.SetScreen(screen)
@@ -159,7 +159,7 @@ func chooseNamespaceOnScreen(screen tcell.Screen, lang locale.Language, names []
 type namespacePicker struct {
 	*tview.Box
 	search                   *tview.InputField
-	lang                     locale.Language
+	lang                     i18n.Language
 	names, visible           []string
 	active, hint             string
 	warning                  bool

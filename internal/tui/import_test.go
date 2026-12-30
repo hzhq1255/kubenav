@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 )
 
 func TestTUIImportAndSourceRefreshWaitForConfirmation(t *testing.T) {
@@ -20,7 +20,7 @@ func TestTUIImportAndSourceRefreshWaitForConfirmation(t *testing.T) {
 	candidate := filepath.Join(env.home, "candidate.yaml")
 	put(t, candidate, config("https://other.example.invalid", "test-other"))
 
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.expect("Existing entry")
 	d.typeText("a")
 	d.expect("Import source")
@@ -79,7 +79,7 @@ func TestTUILegacyPartialImport(t *testing.T) {
 	legacy := filepath.Join(env.home, ".kube", "config-")
 	put(t, legacy+"valid", config("https://legacy.invalid", "synthetic"))
 	put(t, legacy+"invalid", "bad: [")
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.expect("KubeNav")
 	d.typeText("a")
 	d.expect("Import source")

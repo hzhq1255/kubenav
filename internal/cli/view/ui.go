@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -19,13 +19,13 @@ var cliStyles = [...]string{
 
 type UI struct {
 	Out         io.Writer
-	Lang        locale.Language
+	Lang        i18n.Language
 	Width       int
 	Sized, ANSI bool
 	Dumb        bool
 }
 
-func New(out io.Writer, lang locale.Language) UI {
+func New(out io.Writer, lang i18n.Language) UI {
 	width := tableOutputWidth(out)
 	return UI{out, lang, widthOrDefault(width), width > 0, colorEnabled(out), os.Getenv("TERM") == "dumb"}
 }
@@ -97,7 +97,7 @@ func (u UI) Result(label, object string, role presentation.Role) error {
 func (u UI) Label(label string) string { return u.Lang.Text(label) + u.Lang.Text(":") }
 
 func (u UI) LabelGap() string {
-	if u.Lang == locale.SimplifiedChinese {
+	if u.Lang == i18n.SimplifiedChinese {
 		return ""
 	}
 	return " "

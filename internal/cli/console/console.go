@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli/output"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 )
 
@@ -20,7 +20,7 @@ func (m MenuInput) Read(p []byte) (int, error) {
 type Console struct {
 	In   *bufio.Reader
 	Out  io.Writer
-	Lang locale.Language
+	Lang i18n.Language
 }
 
 func (c Console) Message() output.Operation {
@@ -46,7 +46,7 @@ func (c Console) Confirm(prompt string) error {
 	if err != nil {
 		return err
 	}
-	if !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") && !(c.Lang == locale.SimplifiedChinese && answer == "是") {
+	if !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") && !(c.Lang == i18n.SimplifiedChinese && answer == "是") {
 		return interaction.ErrCancelled
 	}
 	return nil

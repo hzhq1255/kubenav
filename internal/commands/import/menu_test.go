@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli/console"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -27,7 +27,7 @@ func TestSourceMenuRoutesOnlyLocalPathToEditor(t *testing.T) {
 		var out bytes.Buffer
 		in := bufio.NewReader(strings.NewReader(tc.input + "ny\n"))
 		edited := false
-		m := Menu{Console: console.Console{In: in, Out: &out, Lang: locale.English}, AskLocalPath: func(string) (string, error) {
+		m := Menu{Console: console.Console{In: in, Out: &out, Lang: i18n.English}, AskLocalPath: func(string) (string, error) {
 			edited = true
 			return "团队 A", nil
 		}}
@@ -43,7 +43,7 @@ func TestSourceMenuRoutesOnlyLocalPathToEditor(t *testing.T) {
 
 func TestSourceMenuStopsBeforePathInput(t *testing.T) {
 	for _, input := range []string{"", "q\n", "\n", "unknown\n"} {
-		m := Menu{Console: console.Console{In: bufio.NewReader(strings.NewReader(input)), Out: &bytes.Buffer{}, Lang: locale.English}}
+		m := Menu{Console: console.Console{In: bufio.NewReader(strings.NewReader(input)), Out: &bytes.Buffer{}, Lang: i18n.English}}
 		_, err := m.Source()
 		if input == "unknown\n" {
 			if err == nil || err.Error() != "unknown source" {
@@ -67,7 +67,7 @@ func TestContextMenuPreservesOrderAndCurrent(t *testing.T) {
 		{"all", []string{"西区", "east", "invalid"}},
 	} {
 		var out bytes.Buffer
-		m := Menu{Console: console.Console{In: bufio.NewReader(strings.NewReader(tc.input + "\n")), Out: &out, Lang: locale.English}}
+		m := Menu{Console: console.Console{In: bufio.NewReader(strings.NewReader(tc.input + "\n")), Out: &out, Lang: i18n.English}}
 		got, err := m.ChooseContexts("source", rows)
 		if err != nil || !slices.Equal(got, tc.want) {
 			t.Fatalf("input=%q got=%q err=%v", tc.input, got, err)
@@ -82,7 +82,7 @@ func TestContextMenuPreservesOrderAndCurrent(t *testing.T) {
 
 func TestContextMenuRejectsIncompleteSelection(t *testing.T) {
 	for _, input := range []string{"", "\n", "q\n", "1,4\n"} {
-		m := Menu{Console: console.Console{In: bufio.NewReader(strings.NewReader(input)), Out: &bytes.Buffer{}, Lang: locale.English}}
+		m := Menu{Console: console.Console{In: bufio.NewReader(strings.NewReader(input)), Out: &bytes.Buffer{}, Lang: i18n.English}}
 		got, err := m.ChooseContexts("source", []importing.SourceContext{{Name: "west"}})
 		if got != nil || err == nil {
 			t.Fatalf("input=%q got=%q err=%v", input, got, err)

@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
@@ -28,7 +28,7 @@ func TestRoleStyleBytes(t *testing.T) {
 
 func TestEmptyFieldsAndGroupsDoNotAddLines(t *testing.T) {
 	var out bytes.Buffer
-	u := New(&out, locale.English)
+	u := New(&out, i18n.English)
 	u.Fields("  ")
 	u.Detail("Entry", []interaction.DetailField{interaction.Field("Name", "demo")}, nil, nil)
 	if got := out.String(); got != "Entry\n  Name: demo\n" {

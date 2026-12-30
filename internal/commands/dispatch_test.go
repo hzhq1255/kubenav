@@ -11,14 +11,14 @@ import (
 	"github.com/hzhq1255/kubenav/internal/cli/process"
 	"github.com/hzhq1255/kubenav/internal/commands/use"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 	"github.com/spf13/cobra"
 )
 
 func TestCLISafeDiagnostics(t *testing.T) {
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
 		for _, tc := range commandtest.DiagnosticCases(t.Context()) {
 			var diag bytes.Buffer
 			if code := exitCode(&diag, lang, tc.Err); code != 1 || diag.String() != "kubenav: "+lang.Text(tc.Want)+"\n" {
@@ -36,7 +36,7 @@ func TestProbeDiagnosticLines(t *testing.T) {
 	)
 	var out bytes.Buffer
 	want := "kubenav: one��[31m: 无法探测该目标。\nkubenav: two: 探测失败：超时\nkubenav: three: 无法保存探测历史。\n"
-	if code := exitCode(&out, locale.SimplifiedChinese, err); code != 1 || out.String() != want {
+	if code := exitCode(&out, i18n.SimplifiedChinese, err); code != 1 || out.String() != want {
 		t.Fatalf("逐项诊断未保留顺序或安全转义：%d %q", code, out.String())
 	}
 }
@@ -57,7 +57,7 @@ func TestDiagnosticWriteFailurePreservesStatus(t *testing.T) {
 		{interaction.ErrCancelled, 2},
 	} {
 		var w failedDiagnostics
-		if code := exitCode(&w, locale.English, tc.err); code != tc.code || w.calls != 1 {
+		if code := exitCode(&w, i18n.English, tc.err); code != tc.code || w.calls != 1 {
 			t.Fatalf("退出码 %d，写入次数 %d", code, w.calls)
 		}
 	}
@@ -96,7 +96,7 @@ func (s dispatchScope) Scope() (string, error) { return "", s.err }
 func TestDispatchPublicCommands(t *testing.T) {
 	var out bytes.Buffer
 	failure := errors.New("use scope")
-	d := dispatcher{Out: &out, Lang: locale.English, Root: func() *cobra.Command {
+	d := dispatcher{Out: &out, Lang: i18n.English, Root: func() *cobra.Command {
 		return newRoot(rootOptions{Use: use.Options{Runtime: dispatchScope{failure}}})
 	}}
 	if err := d.execute(nil); err != failure {
@@ -148,7 +148,7 @@ func TestExitCodePreservesErrorIdentity(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var diag bytes.Buffer
-			if code := exitCode(&diag, locale.English, tc.err); code != tc.code || diag.String() != tc.diag {
+			if code := exitCode(&diag, i18n.English, tc.err); code != tc.code || diag.String() != tc.diag {
 				t.Fatalf("退出码 %d，诊断 %q；预期 %d，%q", code, diag.String(), tc.code, tc.diag)
 			}
 		})

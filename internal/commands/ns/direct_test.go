@@ -8,7 +8,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli/output"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 )
 
 type directSwitcher struct {
@@ -33,7 +33,7 @@ func TestNamespaceDirectSwitch(t *testing.T) {
 			return activation.NamespaceChange{Name: "production\nentry", ID: "test-id", Namespace: "team-a"}, nil
 		},
 	}
-	cmd := New(Options{Runtime: switcher, Switcher: switcher, Output: output.New(&out, nil, locale.English)})
+	cmd := New(Options{Runtime: switcher, Switcher: switcher, Output: output.New(&out, nil, i18n.English)})
 	cmd.SetErr(&stderr)
 	cmd.SetArgs([]string{"team-a"})
 	if err := cmd.Execute(); err != nil ||

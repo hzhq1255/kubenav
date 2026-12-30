@@ -10,7 +10,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/cli/output"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/protocol"
 )
@@ -36,7 +36,7 @@ func (r *detailReader) Current(string) (activation.Current, error) {
 func TestCurrentPrinterFailureDoesNotRepeatRead(t *testing.T) {
 	r := &detailReader{}
 	calls := 0
-	o := output.New(io.Discard, nil, locale.English).WithMachinePrinter(func(_ io.Writer, value any, format protocol.Format) error {
+	o := output.New(io.Discard, nil, i18n.English).WithMachinePrinter(func(_ io.Writer, value any, format protocol.Format) error {
 		calls++
 		if _, ok := value.(protocol.Current); !ok || format != protocol.JSON {
 			t.Fatal("当前配置未按公开投影输出")
@@ -55,7 +55,7 @@ func TestCurrentPrinterFailureDoesNotRepeatRead(t *testing.T) {
 func TestNarrowDetailsPreserveSourceOrderAndReferences(t *testing.T) {
 	t.Setenv("KUBECONFIG", "/first  file:/second")
 	var out narrowOutput
-	cmd := New(Options{Reader: &detailReader{}, Output: output.New(&out, nil, locale.English)})
+	cmd := New(Options{Reader: &detailReader{}, Output: output.New(&out, nil, i18n.English)})
 	cmd.SetArgs([]string{})
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestShellFieldsUseEffectiveOnly(t *testing.T) {
 	} {
 		var out bytes.Buffer
 		reader := &effectiveOnly{}
-		cmd := New(Options{Reader: reader, Output: output.New(&out, nil, locale.English)})
+		cmd := New(Options{Reader: reader, Output: output.New(&out, nil, i18n.English)})
 		cmd.SetArgs([]string{tc.flag})
 		if err := cmd.Execute(); err != nil || reader.env != "first:second" || out.String() != tc.want {
 			t.Fatalf("%s: env=%q output=%q err=%v", tc.flag, reader.env, out.String(), err)

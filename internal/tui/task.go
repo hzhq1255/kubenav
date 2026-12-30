@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -128,7 +128,7 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 			if err != nil {
 				msg := interaction.ErrorText(lang, err, "operation failed")
 				action := lang.Text(title)
-				if lang == locale.English {
+				if lang == i18n.English {
 					action = strings.ToLower(action)
 				}
 				result.doc = append(tuiDocument{{title: lang.Format("Could not complete %s", action),

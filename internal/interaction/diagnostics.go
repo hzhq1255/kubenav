@@ -7,7 +7,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
@@ -57,7 +57,7 @@ func PublicError(err error, fallback string) error {
 // MessageKey 用于模板中由用例选择的固定原因，普通参数（如名称）不翻译。
 type MessageKey = errs.MessageKey
 
-func DiagnosticText(lang locale.Language, d errs.Diagnostic) string {
+func DiagnosticText(lang i18n.Language, d errs.Diagnostic) string {
 	args := d.Args()
 	for i, arg := range args {
 		if key, ok := arg.(MessageKey); ok {
@@ -76,7 +76,7 @@ func DiagnosticText(lang locale.Language, d errs.Diagnostic) string {
 	return text
 }
 
-func ErrorText(lang locale.Language, err error, fallback string) string {
+func ErrorText(lang i18n.Language, err error, fallback string) string {
 	var lines []string
 	for _, d := range errs.Diagnostics(PublicError(err, fallback)) {
 		lines = append(lines, DiagnosticText(lang, d))

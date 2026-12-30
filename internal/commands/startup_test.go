@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli/console"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/settings"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
@@ -128,15 +128,15 @@ func TestTUIBackendUsesTerminalSettingsAndStreams(t *testing.T) {
 	a := testApp(env, lang)
 	a.stdin, a.out = os.Stdin, os.Stdout
 	b := a.tuiOptions().Backend
-	if b.Lang != locale.SimplifiedChinese || b.CanAuthenticateSSH == nil {
+	if b.Lang != i18n.SimplifiedChinese || b.CanAuthenticateSSH == nil {
 		t.Fatal("全屏入口未传递默认中文设置或 SSH 前台检查")
 	}
 	if b.CanAuthenticateSSH() != console.CanAuthenticateSSH(os.Stdin, os.Stdout) {
 		t.Fatal("全屏 SSH 资格与进程终端不一致")
 	}
-	a.lang = locale.English
+	a.lang = i18n.English
 	a.stdin = strings.NewReader("")
-	if redirected := a.tuiOptions().Backend; redirected.Lang != locale.English || redirected.CanAuthenticateSSH() {
+	if redirected := a.tuiOptions().Backend; redirected.Lang != i18n.English || redirected.CanAuthenticateSSH() {
 		t.Fatal("全屏入口未传递英文设置或允许重定向输入认证")
 	}
 	a.stdin, a.out = os.Stdin, &bytes.Buffer{}

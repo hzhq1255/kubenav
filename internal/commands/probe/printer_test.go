@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/cli/output"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/protocol"
@@ -44,7 +44,7 @@ func TestMachinePrinterDoesNotRepeatObservation(t *testing.T) {
 			targets := &countedTargets{}
 			failure := errors.New("private printer failure")
 			prints := 0
-			o := output.New(io.Discard, nil, locale.English).WithMachinePrinter(func(_ io.Writer, value any, _ protocol.Format) error {
+			o := output.New(io.Discard, nil, i18n.English).WithMachinePrinter(func(_ io.Writer, value any, _ protocol.Format) error {
 				prints++
 				rows, ok := value.([]protocol.Probe)
 				if !ok || len(rows) != 1 || rows[0].ID == nil || *rows[0].ID != "live" {

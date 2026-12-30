@@ -9,7 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/commands/current"
 	"github.com/hzhq1255/kubenav/internal/commands/use"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
@@ -28,7 +28,7 @@ type dispatcher struct {
 	Shortcut func([]string) error
 	Complete func() error
 	Out      io.Writer
-	Lang     locale.Language
+	Lang     i18n.Language
 }
 
 func (d dispatcher) execute(args []string) error {
@@ -60,7 +60,7 @@ func (d dispatcher) execute(args []string) error {
 }
 
 // exitCode 先判定主状态，再逐条翻译。诊断流故障不覆盖主状态。
-func exitCode(stderr io.Writer, lang locale.Language, err error) int {
+func exitCode(stderr io.Writer, lang i18n.Language, err error) int {
 	if _, help := err.(helpWriteError); err == nil || help {
 		return 0
 	}

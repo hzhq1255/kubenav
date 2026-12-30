@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
@@ -29,7 +29,7 @@ func TestNamespaceError(t *testing.T) {
 			t.Fatalf("unexpected diagnostics: %v", ds)
 		}
 		args := ds[0].Args()
-		if got := locale.SimplifiedChinese.Format(ds[0].Template(), args...); got != tc.zh {
+		if got := i18n.SimplifiedChinese.Format(ds[0].Template(), args...); got != tc.zh {
 			t.Errorf("中文诊断 = %q; want %q", got, tc.zh)
 		}
 		if tc.name == "" && len(args) != 0 || tc.name != "" && (len(args) != 1 || args[0] != tc.name) {

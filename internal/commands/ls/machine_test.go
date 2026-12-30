@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli/output"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/protocol"
 )
@@ -45,7 +45,7 @@ func TestListPrinterReceivesOnlySelectedModel(t *testing.T) {
 				out = io.Discard
 			}
 			calls := 0
-			o := output.New(out, nil, locale.English).WithMachinePrinter(func(_ io.Writer, value any, _ protocol.Format) error {
+			o := output.New(out, nil, i18n.English).WithMachinePrinter(func(_ io.Writer, value any, _ protocol.Format) error {
 				calls++
 				rows, ok := value.([]protocol.Entry)
 				if !ok || len(rows) != 1 || rows[0].Name != "demo" || rows[0].ConfigPath != "/managed/demo" || d.paths != 1 {
@@ -74,7 +74,7 @@ func TestListPrinterReceivesOnlySelectedModel(t *testing.T) {
 func TestListMachineOutputEmptyAndInvalid(t *testing.T) {
 	list := func(args ...string) (string, error) {
 		var out bytes.Buffer
-		cmd := New(Options{Directory: emptyLibrary{}, Defaults: emptyLibrary{}, Output: output.New(&out, nil, locale.English)})
+		cmd := New(Options{Directory: emptyLibrary{}, Defaults: emptyLibrary{}, Output: output.New(&out, nil, i18n.English)})
 		cmd.SilenceErrors, cmd.SilenceUsage = true, true
 		cmd.SetArgs(append([]string{}, args...))
 		err := cmd.Execute()

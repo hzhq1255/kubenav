@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 )
 
 type sessionRecorder struct {
@@ -43,7 +43,7 @@ func TestLaunchCleanupPreservesChildFailure(t *testing.T) {
 	for _, exit := range []string{"0", "23"} {
 		r := &sessionRecorder{target: activation.ViewedTarget("id", "dev", "digest"), failure: errors.New("cleanup")}
 		var out, diag bytes.Buffer
-		l := Launcher{Runtime: r, In: strings.NewReader("data\n"), Out: &out, ErrOut: &diag, Lang: locale.English}
+		l := Launcher{Runtime: r, In: strings.NewReader("data\n"), Out: &out, ErrOut: &diag, Lang: i18n.English}
 		err := l.Launch("run", r.target, "team", []string{"/bin/sh", "-c", `read line; printf '%s:%s:%s' "$line" "$KUBENAV_SESSION" "$KUBECONFIG"; exit ` + exit})
 		if len(r.closed) != 1 || r.pid <= 0 || r.closed[0].Owner != r.pid || r.closed[0].ID != "session-id" {
 			t.Fatalf("回收副本与子进程不符：%+v", r)

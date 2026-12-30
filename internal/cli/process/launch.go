@@ -16,7 +16,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
@@ -29,7 +29,7 @@ type Launcher struct {
 	}
 	In              io.Reader
 	Out, ErrOut     io.Writer
-	Lang            locale.Language
+	Lang            i18n.Language
 	Terminal, Local bool
 }
 

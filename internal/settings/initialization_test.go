@@ -8,7 +8,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/settings"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -22,7 +22,7 @@ func TestConcurrentSettingsInitialization(t *testing.T) {
 	for range workers {
 		wg.Go(func() {
 			lang, err := settings.LoadLanguage(root)
-			if err != nil || lang != locale.SimplifiedChinese {
+			if err != nil || lang != i18n.SimplifiedChinese {
 				t.Errorf("loadLanguage = %v, %v", lang, err)
 			}
 		})

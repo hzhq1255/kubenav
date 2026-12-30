@@ -12,7 +12,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/cli/output"
 	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -60,7 +60,7 @@ func TestProbeMachineKeepsResultOnSaveFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	var out bytes.Buffer
-	a := probecmd.Options{Observation: lateCancelProbe{cancel: cancel, err: errors.New("private-db-detail")}, Output: output.New(&out, nil, locale.English)}
+	a := probecmd.Options{Observation: lateCancelProbe{cancel: cancel, err: errors.New("private-db-detail")}, Output: output.New(&out, nil, i18n.English)}
 	id := strings.Repeat("c", 32)
 	err := runProbeBatch(ctx, a, []model.Entry{{ID: id, Name: "first"}}, output.JSON)
 	if err == nil || !strings.Contains(err.Error(), id) || !strings.Contains(err.Error(), "save probe history") ||
@@ -89,7 +89,7 @@ func TestProbeCancellationBeforeSaveKeepsResponse(t *testing.T) {
 			calls++
 			cancel()
 		}
-		a := probecmd.Options{Observation: lateCancelProbe{cancel: stop, err: context.Canceled}, Output: output.New(&out, nil, locale.English)}
+		a := probecmd.Options{Observation: lateCancelProbe{cancel: stop, err: context.Canceled}, Output: output.New(&out, nil, i18n.English)}
 		err := runProbeBatch(ctx, a, []model.Entry{{Name: "first"}, {Name: "second"}}, format)
 		cancel()
 		if calls != 1 {
@@ -121,7 +121,7 @@ func TestProbeResultExitDecision(t *testing.T) {
 		{"需要外部认证", kube.ExternalAuth, "", "探测失败：需要外部认证"},
 	} {
 		t.Run(test.label, func(t *testing.T) {
-			a := probecmd.Options{Output: output.New(&bytes.Buffer{}, nil, locale.SimplifiedChinese), Observation: fixedProbe{
+			a := probecmd.Options{Output: output.New(&bytes.Buffer{}, nil, i18n.SimplifiedChinese), Observation: fixedProbe{
 				result: kube.Result{Status: test.service, Identity: test.identity},
 			}}
 			err := runProbeBatch(t.Context(), a, []model.Entry{{Name: "first"}}, output.Table)
@@ -151,7 +151,7 @@ func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 				calls++
 				cancel()
 			}
-			a := probecmd.Options{Observation: lateCancelProbe{cancel: stop, err: test.writeErr}, Output: output.New(&out, nil, locale.English)}
+			a := probecmd.Options{Observation: lateCancelProbe{cancel: stop, err: test.writeErr}, Output: output.New(&out, nil, i18n.English)}
 			err := runProbeBatch(ctx, a, test.targets, output.Table)
 			if calls != 1 {
 				t.Fatalf("迟到取消后应停止探测，实际调用 %d 次", calls)
@@ -171,7 +171,7 @@ func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 func TestCLIProbeHumanDiagnosticsOmitPrivateErrors(t *testing.T) {
 	for _, result := range []kube.Result{{}, {Status: kube.Available}} {
 		var out bytes.Buffer
-		a := probecmd.Options{Output: output.New(&out, nil, locale.English), Observation: fixedProbe{
+		a := probecmd.Options{Output: output.New(&out, nil, i18n.English), Observation: fixedProbe{
 			result: result, err: errors.New("private-detail\nsecond"),
 		}}
 		err := runProbeBatch(t.Context(), a, []model.Entry{{Name: "first"}}, output.Table)

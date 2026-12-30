@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 )
@@ -127,7 +127,7 @@ func ImportActionLabel(action importing.ImportAction) string { return importActi
 
 func ImportReasonLabel(reason importing.ImportReason) string { return importReasons[reason] }
 
-func ReadImportSource(kind importing.SourceKind, lang locale.Language, ask func(string) (string, error)) (importing.ImportSource, error) {
+func ReadImportSource(kind importing.SourceKind, lang i18n.Language, ask func(string) (string, error)) (importing.ImportSource, error) {
 	tr := lang.Text
 	source := importing.ImportSource{Kind: kind}
 	var err error

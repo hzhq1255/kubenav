@@ -6,13 +6,13 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/commands/use"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
 
-func commandDescription(lang locale.Language, cmd *cobra.Command) string {
+func commandDescription(lang i18n.Language, cmd *cobra.Command) string {
 	description := lang.Text(cmd.Short)
 	switch cmd.Name() {
 	case use.Name:
@@ -37,7 +37,7 @@ func helpResult(op output.Operation) error {
 	return nil
 }
 
-func writeCommandHelp(out io.Writer, lang locale.Language, cmd *cobra.Command) error {
+func writeCommandHelp(out io.Writer, lang i18n.Language, cmd *cobra.Command) error {
 	u := output.New(out, nil, lang).Result()
 	u.Heading("kubenav " + cmd.Use)
 	if cmd.Short != "" {
@@ -56,7 +56,7 @@ func writeCommandHelp(out io.Writer, lang locale.Language, cmd *cobra.Command) e
 	return helpResult(u)
 }
 
-func writeRootHelp(out io.Writer, lang locale.Language, root *cobra.Command) error {
+func writeRootHelp(out io.Writer, lang i18n.Language, root *cobra.Command) error {
 	t := lang.Text
 	u := output.New(out, nil, lang).Result()
 	u.Heading(t("KubeNav manages standalone Kubernetes contexts."))

@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -279,7 +279,7 @@ func (u *terminalUI) inspect() {
 func (u *terminalUI) help() {
 	l := u.backend.Lang
 	u.message("Keyboard shortcuts", tuiDocument{
-		{title: l.TextContext(locale.Heading, "Navigation"), fields: []interaction.DetailField{
+		{title: l.TextContext(i18n.Heading, "Navigation"), fields: []interaction.DetailField{
 			interaction.Field("Tab / ← →", l.Text("Move between actions and catalog (wide screens)")),
 			interaction.Field("↑ ↓ / PgUp PgDn", l.Text("Move or scroll")),
 			interaction.Field("Enter", l.Text("Open details or activate the selected action")),
@@ -288,7 +288,7 @@ func (u *terminalUI) help() {
 			interaction.Field("/", l.Text("Search names, groups and tags")),
 			interaction.Field("g / s / x", l.Text("Filter group / filter probe status / clear filters")),
 		}},
-		{title: l.TextContext(locale.Heading, "Entries"), fields: []interaction.DetailField{
+		{title: l.TextContext(i18n.Heading, "Entries"), fields: []interaction.DetailField{
 			interaction.Field("c", l.Text("Current context")),
 			interaction.Field("e / u / d", l.Text("Edit / switch session or default / delete")),
 			interaction.Field("p / P", l.Text("Probe selected / probe all")),
@@ -303,7 +303,7 @@ func (u *terminalUI) help() {
 		{title: l.Text("Library"), fields: []interaction.DetailField{
 			interaction.Field("a / b / r", l.Text("Import / backup / restore")),
 		}},
-		{title: l.TextContext(locale.Heading, "Close and quit"), fields: []interaction.DetailField{
+		{title: l.TextContext(i18n.Heading, "Close and quit"), fields: []interaction.DetailField{
 			interaction.Field("?", l.Text("Help")),
 			interaction.Field("Esc / Ctrl-C", l.Text("Close, cancel or quit")),
 			interaction.Field("q", l.Text("Quit")),

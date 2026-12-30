@@ -2,7 +2,7 @@ package interaction
 
 import (
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
@@ -12,7 +12,7 @@ const (
 	RepairRescueWarning = "The rescue copy contains unencrypted credentials and is not a library backup."
 )
 
-func RepairFields(lang locale.Language, preview importing.RepairPreview) []DetailField {
+func RepairFields(lang i18n.Language, preview importing.RepairPreview) []DetailField {
 	fault := ""
 	switch preview.Fault {
 	case importing.RepairInvalidConfig:

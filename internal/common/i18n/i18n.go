@@ -1,4 +1,4 @@
-package locale
+package i18n
 
 import "fmt"
 

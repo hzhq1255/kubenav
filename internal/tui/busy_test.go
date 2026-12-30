@@ -8,7 +8,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
@@ -34,11 +34,11 @@ func (d tuiGatedEditDirectory) Edit(original model.Entry, updated model.Metadata
 
 func TestEditFooter(t *testing.T) {
 	for _, want := range []struct {
-		lang                                              locale.Language
+		lang                                              i18n.Language
 		keys, management, next, preview, saved, cancelled string
 	}{
-		{locale.English, "Enter Details  / Search  ? Help", "Management info", "Tab Next", "Edit preview", "Management info saved", "Cancelled."},
-		{locale.SimplifiedChinese, "Enter 详情  / 搜索  ? 帮助", "管理信息", "Tab 下项", "编辑预览", "已保存管理信息", "已取消。"},
+		{i18n.English, "Enter Details  / Search  ? Help", "Management info", "Tab Next", "Edit preview", "Management info saved", "Cancelled."},
+		{i18n.SimplifiedChinese, "Enter 详情  / 搜索  ? 帮助", "管理信息", "Tab 下项", "编辑预览", "已保存管理信息", "已取消。"},
 	} {
 		lang := want.lang
 		env, _, _ := importListFixtures(t)
@@ -75,15 +75,15 @@ func TestEditFooter(t *testing.T) {
 
 func TestTUIEditBusyNotice(t *testing.T) {
 	for _, tc := range []struct {
-		lang                               locale.Language
+		lang                               i18n.Language
 		code, reading, writing, cancelOp   string
 		form, name, group, preview, cancel string
 		cancelled, saved, failure, missing string
 	}{
-		{locale.SimplifiedChinese, "zh-CN", "正在读取…", "正在写入变更…", "Esc 取消操作",
+		{i18n.SimplifiedChinese, "zh-CN", "正在读取…", "正在写入变更…", "Esc 取消操作",
 			"管理信息", "> 名称：", "> 分组：", "编辑预览", "> 取消",
 			"已取消。", "已保存管理信息", "操作未完成：编辑", "所选条目已不存在。"},
-		{locale.English, "en", "Reading…", "Writing changes…", "Esc Cancel operation",
+		{i18n.English, "en", "Reading…", "Writing changes…", "Esc Cancel operation",
 			"Management info", "> Name: ", "> Group: ", "Edit preview", "> Cancel",
 			"Cancelled.", "Management info saved", "Could not complete edit", "selected entry no longer exists"},
 	} {
@@ -197,7 +197,7 @@ func TestTUIWritingDoesNotAdvertiseCancellation(t *testing.T) {
 	path := filepath.Join(env.home, "fixture.yaml")
 	put(t, path, config("https://fixture.example.invalid", "test-switch-failure"))
 	invoke(t, "y\n", "import", "--no-edit", path)
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	started, release := make(chan struct{}), make(chan struct{})
 	unblock := func() {
 		select {

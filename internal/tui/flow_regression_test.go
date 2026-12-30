@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 )
 
 // 用完成重绘的信号等待可见状态，不靠延时给后台任务让出执行机会。
@@ -69,7 +69,7 @@ func TestTUIBatchEditQueuedInputs(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "--name", name, "--tags", "keep,old", source)
 	before := entries(t, env.store)
 
-	d, quit := startTestUI(t, testApp(env, locale.SimplifiedChinese))
+	d, quit := startTestUI(t, testApp(env, i18n.SimplifiedChinese))
 	next := watchTUIFrames(d)
 	d.resize(60, 28)
 	requireTUIFrame(t, next, ">   "+name)
@@ -103,11 +103,11 @@ func TestTUIBatchEditQueuedInputs(t *testing.T) {
 
 func TestTUILocalImportWaitsWithoutReadingNotice(t *testing.T) {
 	for _, want := range []struct {
-		lang                                               locale.Language
+		lang                                               i18n.Language
 		code, empty, source, path, reading, cancelled, add string
 	}{
-		{locale.English, "en", "The library is empty", "Import source", "Local kubeconfig path", "Reading…", "Cancelled.", "a Import"},
-		{locale.SimplifiedChinese, "zh-CN", "配置库为空", "导入来源", "本地 kubeconfig 路径", "正在读取…", "已取消。", "a 导入"},
+		{i18n.English, "en", "The library is empty", "Import source", "Local kubeconfig path", "Reading…", "Cancelled.", "a Import"},
+		{i18n.SimplifiedChinese, "zh-CN", "配置库为空", "导入来源", "本地 kubeconfig 路径", "正在读取…", "已取消。", "a 导入"},
 	} {
 		lang := want.lang
 		for _, width := range []int{60, 80, 120} {
@@ -150,7 +150,7 @@ func TestTUICancelFooterRespectsFocusAndWidth(t *testing.T) {
 	source := filepath.Join(env.home, "original.yaml")
 	put(t, source, config("https://footer.example.invalid", "synthetic"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "Alpha", source)
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	next := watchTUIFrames(d)
 	d.resize(120, 24)
 	requireTUIFrame(t, next, ">   Alpha", "Actions")

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
@@ -49,15 +49,15 @@ type catalogListLayout struct {
 	details bool
 }
 
-func catalogListHeadingText(lang locale.Language, col int) string {
+func catalogListHeadingText(lang i18n.Language, col int) string {
 	label := lang.Text(catalogListCLISpec(col).Label)
-	if lang == locale.English {
+	if lang == i18n.English {
 		label = strings.ToUpper(label)
 	}
 	return label
 }
 
-func catalogListColumnsFit(lang locale.Language, columns []int, rows []catalogListRow, width int) bool {
+func catalogListColumnsFit(lang i18n.Language, columns []int, rows []catalogListRow, width int) bool {
 	budget := width - len(catalogListIndent) - len(catalogListGap)*(len(columns)-1)
 	total := 0
 	for _, col := range columns {
@@ -80,7 +80,7 @@ func catalogListColumnsFit(lang locale.Language, columns []int, rows []catalogLi
 	return total <= budget
 }
 
-func catalogRows(defaultID string, items []environment.Item, now time.Time, lang locale.Language) []catalogListRow {
+func catalogRows(defaultID string, items []environment.Item, now time.Time, lang i18n.Language) []catalogListRow {
 	rows := make([]catalogListRow, 0, len(items))
 	for _, item := range items {
 		label, role := catalogListStatus(item, now, lang)
@@ -173,7 +173,7 @@ func printCatalog(u view.UI, rows []catalogListRow) {
 
 // catalogListStatus 以当前可用性为主，同时保留可核对的具体原因。
 // 探测历史存在但当前不可判定时，明确标为「上次」，不把历史当作当前健康。
-func catalogListStatus(item environment.Item, now time.Time, lang locale.Language) (string, presentation.Role) {
+func catalogListStatus(item environment.Item, now time.Time, lang i18n.Language) (string, presentation.Role) {
 	if item.ConfigProblem != nil {
 		return lang.Text(kube.Invalid), interaction.CatalogListStatusRole(kube.Invalid)
 	}

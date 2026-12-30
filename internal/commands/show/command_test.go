@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli/output"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -19,7 +19,7 @@ type detailDirectory struct{ unreadableDirectory }
 
 func TestShowCancellationSkipsPrinter(t *testing.T) {
 	var out bytes.Buffer
-	o := output.New(&out, nil, locale.English).WithMachinePrinter(func(io.Writer, any, protocol.Format) error {
+	o := output.New(&out, nil, i18n.English).WithMachinePrinter(func(io.Writer, any, protocol.Format) error {
 		t.Fatal("取消选择不应调用机器 Printer")
 		return nil
 	})
@@ -38,7 +38,7 @@ func TestShowRendersChosenEntry(t *testing.T) {
 	var out bytes.Buffer
 	dir := &detailDirectory{}
 	cmd := New(Options{
-		Directory: dir, Defaults: dir, Output: output.New(&out, nil, locale.English),
+		Directory: dir, Defaults: dir, Output: output.New(&out, nil, i18n.English),
 		Choose: func(query string) (environment.Item, error) {
 			if query != "dev" {
 				t.Fatalf("query=%q", query)
@@ -71,7 +71,7 @@ func TestMachineShowStopsAtItemReadFailure(t *testing.T) {
 			var out bytes.Buffer
 			dir := &unreadableDirectory{err: errors.New("read failed")}
 			cmd := New(Options{
-				Directory: dir, Output: output.New(&out, nil, locale.English),
+				Directory: dir, Output: output.New(&out, nil, i18n.English),
 				Exact: func(string) (string, error) { return "resolved-id", nil },
 				Choose: func(string) (environment.Item, error) {
 					t.Fatal("机器输出不能回退到交互选择")

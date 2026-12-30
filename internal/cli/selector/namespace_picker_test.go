@@ -9,7 +9,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/rivo/tview"
@@ -36,14 +36,14 @@ func TestNamespaceLocalFailurePrecedesScreenAndRefresh(t *testing.T) {
 	source := fakeNamespaces{localCandidates: func(string) (activation.NamespaceCandidates, error) {
 		return activation.NamespaceCandidates{}, failure
 	}}
-	name, target, err := chooseNamespace(failedPickerInitScreen{}, locale.English, source, "")
+	name, target, err := chooseNamespace(failedPickerInitScreen{}, i18n.English, source, "")
 	if err != failure || name != "" || target != (activation.NamespaceTarget{}) {
 		t.Fatalf("name=%q target=%v err=%v", name, target, err)
 	}
 }
 
 type namespaceFixture struct {
-	lang       locale.Language
+	lang       i18n.Language
 	namespaces fakeNamespaces
 }
 
@@ -69,7 +69,7 @@ func TestNamespacePickerSearchAndCancel(t *testing.T) {
 			}
 			done := make(chan result, 1)
 			go func() {
-				got, err := chooseNamespaceOnScreen(screen, locale.English, []string{"devops", "team"}, "team", nil)
+				got, err := chooseNamespaceOnScreen(screen, i18n.English, []string{"devops", "team"}, "team", nil)
 				done <- result{got, err}
 			}()
 			select {
@@ -98,7 +98,7 @@ func TestNamespacePickerStylesAndAlignment(t *testing.T) {
 	defer screen.Fini()
 	screen.SetSize(100, 12)
 
-	view := namespacePicker{Box: tview.NewBox(), search: tview.NewInputField(), lang: locale.SimplifiedChinese,
+	view := namespacePicker{Box: tview.NewBox(), search: tview.NewInputField(), lang: i18n.SimplifiedChinese,
 		names: []string{"apps", "team"}, active: "team", hint: "在线命名空间不可用（权限不足），仅显示本地候选。", warning: true,
 	}
 	view.SetRect(0, 0, 100, 12)
@@ -123,7 +123,7 @@ func TestNamespacePickerStylesAndAlignment(t *testing.T) {
 	assertStyle(7, 3, tcell.ColorAqua, tcell.AttrBold)
 	assertStyle(7, 4, tcell.ColorDefault, tcell.AttrNone)
 
-	view.lang, view.hint = locale.English, ""
+	view.lang, view.hint = i18n.English, ""
 	view.names = []string{"apps"}
 	view.filter("")
 	screen.Clear()
@@ -179,7 +179,7 @@ func (p namespaceSimulation) press(t *testing.T, key tcell.Key) {
 func TestNamespacePickerRefreshDoesNotBlockOrResetSelection(t *testing.T) {
 	const env = "/local/config"
 	const loading = "Loading namespaces from the server…"
-	a := namespaceFixture{lang: locale.English, namespaces: fakeNamespaces{
+	a := namespaceFixture{lang: i18n.English, namespaces: fakeNamespaces{
 		localCandidates: func(got string) (activation.NamespaceCandidates, error) {
 			if got != env {
 				t.Errorf("LocalCandidates(%q), want %q", got, env)
@@ -256,7 +256,7 @@ func TestNamespacePickerCancelDuringRefresh(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			started := make(chan struct{})
 			cancelled := make(chan struct{})
-			a := namespaceFixture{lang: locale.English, namespaces: fakeNamespaces{
+			a := namespaceFixture{lang: i18n.English, namespaces: fakeNamespaces{
 				localCandidates: func(string) (activation.NamespaceCandidates, error) {
 					return activation.NamespaceCandidates{Names: []string{"local"}}, nil
 				},
@@ -299,7 +299,7 @@ func TestNamespacePickerCancelDuringRefresh(t *testing.T) {
 }
 
 func TestNamespacePickerRefreshErrorKeepsLocalResults(t *testing.T) {
-	a := namespaceFixture{lang: locale.English, namespaces: fakeNamespaces{
+	a := namespaceFixture{lang: i18n.English, namespaces: fakeNamespaces{
 		localCandidates: func(string) (activation.NamespaceCandidates, error) {
 			return activation.NamespaceCandidates{Names: []string{"local-only"}}, nil
 		},
@@ -330,7 +330,7 @@ func TestNamespacePickerRefreshErrorKeepsLocalResults(t *testing.T) {
 }
 
 func TestNamespacePickerOfflineRefreshKeepsLocalResults(t *testing.T) {
-	a := namespaceFixture{lang: locale.SimplifiedChinese, namespaces: fakeNamespaces{
+	a := namespaceFixture{lang: i18n.SimplifiedChinese, namespaces: fakeNamespaces{
 		localCandidates: func(string) (activation.NamespaceCandidates, error) {
 			return activation.NamespaceCandidates{Names: []string{"local-only"}}, nil
 		},

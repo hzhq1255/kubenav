@@ -9,14 +9,14 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/backup"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
 func TestBatchWriteAndReloadFailureRequiresFreshCatalog(t *testing.T) {
 	env, front, _, _ := batchEditFixture(t)
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	d, quit := startTestUI(t, a)
 	batchCheckSameName(d)
 	d.expect("2 checked")
@@ -69,7 +69,7 @@ func TestBatchWriteAndReloadFailureRequiresFreshCatalog(t *testing.T) {
 func TestReloadRetainsFocusAndResult(t *testing.T) {
 	env, _, _ := importListFixtures(t)
 	t.Setenv("NO_COLOR", "")
-	a := testApp(env, locale.SimplifiedChinese)
+	a := testApp(env, i18n.SimplifiedChinese)
 	d, quit := startTestUI(t, a)
 	d.expect("Alpha", "Beta")
 	d.ui.screen.QueueUpdate(func() {
@@ -123,7 +123,7 @@ func openRestorePreview(d uiDriver, path, target string) {
 
 func TestRestoreInstallFailureReloadsCatalog(t *testing.T) {
 	env, _, _ := importListFixtures(t)
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	a.transfer = failedRestoreInstall{a.transfer}
 	d, quit := startTestUI(t, a)
 	d.expect("not probed")
@@ -150,7 +150,7 @@ func TestRestoreInstallFailureReloadsCatalog(t *testing.T) {
 
 func TestRestoreSuccessVisibleAfterReloadFailure(t *testing.T) {
 	env, _, _ := importListFixtures(t)
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	bundle, err := a.transfer.Backup(filepath.Join(env.home, "backup.tar.gz"))
 	if err != nil {
 		t.Fatal(err)

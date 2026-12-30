@@ -7,7 +7,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"slices"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -166,7 +166,7 @@ func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environm
 	})
 }
 
-func batchEditDocument(lang locale.Language, changes []environment.MetadataChange, hidden int) (tuiDocument, int) {
+func batchEditDocument(lang i18n.Language, changes []environment.MetadataChange, hidden int) (tuiDocument, int) {
 	var doc tuiDocument
 	if hidden > 0 {
 		note := fmt.Sprintf(lang.Text("Includes %d checked entries hidden by filters."), hidden)

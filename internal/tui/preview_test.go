@@ -9,7 +9,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/storage"
@@ -20,10 +20,10 @@ func TestRemovalReferenceSection(t *testing.T) {
 	preview := activation.RemovalPreview{References: []activation.Reference{
 		{Path: "/未知", Err: errors.New("private-detail")},
 	}}
-	if blocked := removalDocument(locale.SimplifiedChinese, preview, false); len(blocked) != 1 || len(blocked[0].notes) != 0 {
+	if blocked := removalDocument(i18n.SimplifiedChinese, preview, false); len(blocked) != 1 || len(blocked[0].notes) != 0 {
 		t.Fatal("禁止删除时不应显示引用提示")
 	}
-	doc := removalDocument(locale.SimplifiedChinese, preview, true)
+	doc := removalDocument(i18n.SimplifiedChinese, preview, true)
 	if len(doc) != 2 || doc[1].title != "引用" || len(doc[1].fields) != 1 || len(doc[1].notes) != 2 {
 		t.Fatal("无副本时应单独显示引用分组、默认状态和其他终端提示")
 	}
@@ -34,12 +34,12 @@ func TestRemovalReferenceSection(t *testing.T) {
 }
 
 func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
-	a := &terminalUI{backend: Backend{Lang: locale.English}, theme: tuiTheme{plain: true}}
+	a := &terminalUI{backend: Backend{Lang: i18n.English}, theme: tuiTheme{plain: true}}
 	// 以不可分割的字素开头，确保换行后仍包含整个值和末尾。
 	path := "/" + strings.Repeat("研发e\u0301", 20) + "/config.yaml"
 	id := strings.Repeat("abc012", 15)
 	source := importing.ImportSource{Kind: importing.SSHHost, Locator: "fixture.example"}
-	importDoc := importDocument(locale.English, source, []importing.ImportItem{
+	importDoc := importDocument(i18n.English, source, []importing.ImportItem{
 		{Action: importing.ImportRefresh, Reason: importing.ImportKeepMetadata, ExistingID: id, Context: "testing",
 			Metadata: model.Metadata{Name: "Mixed [red] name"}, Dependencies: []string{"external token file"},
 			Refresh: importing.RefreshDiff{
@@ -49,9 +49,9 @@ func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 			}},
 		{Action: importing.ImportSkip, Reason: importing.ImportSameBatch, Metadata: model.Metadata{Name: "Duplicate"}},
 	}, []importing.ImportProblem{{Source: path, Context: "broken", Err: errors.New("invalid fixture")}})
-	deleteDoc := removalDocument(locale.English, activation.RemovalPreview{Entry: model.Entry{ID: id, Name: "Target"}, Path: path, Copies: 1,
+	deleteDoc := removalDocument(i18n.English, activation.RemovalPreview{Entry: model.Entry{ID: id, Name: "Target"}, Path: path, Copies: 1,
 		References: []activation.Reference{{Path: "/known-reference"}, {Path: "/unknown-reference", Err: errors.New("check failed")}}}, true)
-	restoreDoc := restoreDocument(locale.English, backup.RestorePreview{Target: path, Count: 7, Dependencies: map[string]int{"configured proxy": 2}})
+	restoreDoc := restoreDocument(i18n.English, backup.RestorePreview{Target: path, Count: 7, Dependencies: map[string]int{"configured proxy": 2}})
 
 	for _, tc := range []struct {
 		doc  tuiDocument
@@ -90,7 +90,7 @@ func TestRemovalPreviewOmitsServerPath(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", path)
 	entry := entries(t, env.store)[0]
 	a := newApp(env.home, env.store)
-	a.lang = locale.English
+	a.lang = i18n.English
 	ui := &terminalUI{backend: a.tuiBackend(), theme: tuiTheme{plain: true}}
 	for _, blocked := range []bool{false, true} {
 		if blocked {
@@ -100,7 +100,7 @@ func TestRemovalPreviewOmitsServerPath(t *testing.T) {
 		if plan == nil || (err != nil) != blocked {
 			t.Fatalf("blocked=%v: %v", blocked, err)
 		}
-		tui := ui.documentText(removalDocument(locale.English, plan.Preview(), !blocked), 120)
+		tui := ui.documentText(removalDocument(i18n.English, plan.Preview(), !blocked), 120)
 		for mode, text := range map[string]string{"TUI": tui} {
 			if !strings.Contains(text, origin) || strings.Contains(text, "sensitive-marker") {
 				t.Errorf("%s blocked=%v: 删除预览应仅显示 API 来源", mode, blocked)

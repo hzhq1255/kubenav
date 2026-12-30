@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 )
@@ -89,7 +89,7 @@ func runPicker(t *testing.T, rows []environment.Item, screen *pickerScreen) (env
 	}
 	done := make(chan result, 1)
 	go func() {
-		item, err := choose(screen, locale.English, func() string { return "" }, rows, "Choose a context")
+		item, err := choose(screen, i18n.English, func() string { return "" }, rows, "Choose a context")
 		done <- result{item, err}
 	}()
 	select {

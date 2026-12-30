@@ -11,7 +11,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -41,7 +41,7 @@ func (mixedTargets) ProbeEntry(_ context.Context, id string, timeout time.Durati
 func TestHumanBatchRendersAllRowsBeforeReturningFailure(t *testing.T) {
 	var out bytes.Buffer
 	targets := mixedTargets{}
-	cmd := New(Options{Directory: targets, Observation: targets, Output: output.New(&out, nil, locale.English)})
+	cmd := New(Options{Directory: targets, Observation: targets, Output: output.New(&out, nil, i18n.English)})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs([]string{"--all", "--timeout", "1m"})
 	err := cmd.Execute()
@@ -62,7 +62,7 @@ func TestHumanBatchRendersAllRowsBeforeReturningFailure(t *testing.T) {
 func TestMachineBatchSeparatesResultsAndDiagnostics(t *testing.T) {
 	var out bytes.Buffer
 	targets := mixedTargets{}
-	cmd := New(Options{Directory: targets, Observation: targets, Output: output.New(&out, nil, locale.English)})
+	cmd := New(Options{Directory: targets, Observation: targets, Output: output.New(&out, nil, i18n.English)})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs([]string{"--all", "--timeout", "1m", "-o", "json"})
 	err := cmd.Execute()

@@ -9,7 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/commands/path"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/probe"
@@ -28,7 +28,7 @@ type app struct {
 	observation probe.Observation
 	transfer    backup.Transfer
 	terminal    bool
-	lang        locale.Language
+	lang        i18n.Language
 	runtime     activation.Runtime
 	lookup      path.Lookup
 	local       bool
@@ -41,8 +41,8 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 	return exitCode(stderr, lang, err)
 }
 
-func run(args []string, in io.Reader, out, stderr io.Writer) (locale.Language, error) {
-	lang := locale.English
+func run(args []string, in io.Reader, out, stderr io.Writer) (i18n.Language, error) {
+	lang := i18n.English
 	if handled, err := offlineSchema(out, args); handled {
 		return lang, err
 	}

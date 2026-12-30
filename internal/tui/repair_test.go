@@ -9,14 +9,14 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
 func TestTUIRepairSelectedDamagedEntry(t *testing.T) {
 	env, entry, candidate := repairCLIFixture(t)
 	t.Setenv("NO_COLOR", "")
-	d, quit := startTestUI(t, testApp(env, locale.SimplifiedChinese))
+	d, quit := startTestUI(t, testApp(env, i18n.SimplifiedChinese))
 	d.expect("配置无效", "F 修复")
 	d.typeText("F")
 	d.expect("修复 · 本地 kubeconfig")
@@ -78,7 +78,7 @@ func TestTUIRepairPreservesTrailingSpaceInCandidatePath(t *testing.T) {
 	chosen := candidate + " "
 	put(t, chosen, config("https://replacement.example.invalid:6443", chosenToken))
 	managed := env.store.Path(entry.ID)
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.expect("F Repair")
 	submitPath := func(path string) {
 		d.typeText("F")
@@ -120,7 +120,7 @@ func TestTUIRepairRedactsAPIPathAfterConfirmation(t *testing.T) {
 			env, entry, candidate := repairCLIFixture(t)
 			source := config(server, repairTestToken)
 			put(t, candidate, source)
-			d, quit := startTestUI(t, testApp(env, locale.English))
+			d, quit := startTestUI(t, testApp(env, i18n.English))
 			d.resize(width, 32)
 			d.expect("F Repair")
 			d.typeText("F")

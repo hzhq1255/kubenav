@@ -11,7 +11,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -110,7 +110,7 @@ func (u *terminalUI) refreshSource() {
 	})
 }
 
-func importDocument(l locale.Language, source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) tuiDocument {
+func importDocument(l i18n.Language, source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) tuiDocument {
 	scope := tuiSection{fields: []interaction.DetailField{interaction.Field("Target", l.Text("Active library"))}}
 	if interaction.OnlyRefreshItems(items) {
 		source = importing.ImportSource{}
@@ -218,7 +218,7 @@ func (u *terminalUI) confirmImport(title string, source importing.ImportSource, 
 	return result, nil
 }
 
-func removalDocument(l locale.Language, preview activation.RemovalPreview, allowed bool) tuiDocument {
+func removalDocument(l i18n.Language, preview activation.RemovalPreview, allowed bool) tuiDocument {
 	doc := tuiDocument{{title: preview.Entry.Name, fields: []interaction.DetailField{
 		interaction.Field("ID", preview.Entry.ID), interaction.Field("Config file", preview.Path), interaction.Field("API Server", preview.Server),
 	}}}
@@ -263,7 +263,7 @@ func (u *terminalUI) removeSelected() {
 	})
 }
 
-func restoreDocument(l locale.Language, preview backup.RestorePreview) tuiDocument {
+func restoreDocument(l i18n.Language, preview backup.RestorePreview) tuiDocument {
 	fields := []interaction.DetailField{interaction.Field("Target library", preview.Target), interaction.Field("Entries", fmt.Sprint(preview.Count))}
 	for _, dependency := range slices.Sorted(maps.Keys(preview.Dependencies)) {
 		fields = append(fields, interaction.Field(dependency, fmt.Sprint(preview.Dependencies[dependency])))

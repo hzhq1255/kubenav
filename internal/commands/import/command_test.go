@@ -9,7 +9,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -51,7 +51,7 @@ func TestImportCountsCommittedIDsInsteadOfPreviewActions(t *testing.T) {
 	plan := &refreshPlan{addBoth: true}
 	var out bytes.Buffer
 	cmd := New(Options{
-		Planner: plan, Output: output.New(nil, &out, locale.English),
+		Planner: plan, Output: output.New(nil, &out, i18n.English),
 		Collect: func(importing.ImportSource, model.Metadata, []string, bool) (importing.ImportDraft, []importing.ImportProblem, error) {
 			return nil, nil, nil
 		},
@@ -86,7 +86,7 @@ func TestImportStopsBeforePreview(t *testing.T) {
 			var out bytes.Buffer
 			plan := &refreshPlan{planErr: tc.planErr}
 			cmd := New(Options{
-				Planner: plan, Output: output.New(nil, &out, locale.English),
+				Planner: plan, Output: output.New(nil, &out, i18n.English),
 				Collect: func(importing.ImportSource, model.Metadata, []string, bool) (importing.ImportDraft, []importing.ImportProblem, error) {
 					return nil, nil, tc.collectErr
 				},
