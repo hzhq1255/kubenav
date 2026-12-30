@@ -1,10 +1,10 @@
 # `kubenav ls`
 
-> 核对基准：2026-12-28 / 0.6.0 E1b 列表排版
+> 核对基准：2026-12-30 / 0.6.2 输出与诊断
 
 读取受管目录并输出名称优先的列表，支持模糊搜索、按元数据或 kubeconfig 引用筛选，以及 JSON/YAML 机器输出。命令不访问集群，也不在列表中显示完整 ID、context 或用户引用。
 
-`internal/commands/ls/command.go` 声明筛选选项，解析重复标签并调用目录查询。空库提示与人读列表使用 [CLI 共用排版](../modules/cli-view.md)。同包 `layout.go` 负责列宽、状态词、全局默认标记和续行，布局测试见 `layout_test.go`。机器分支直接调用 [protocol.WriteEntries](../modules/protocol.md)。
+`internal/commands/ls/command.go` 声明筛选选项，解析重复标签并调用目录查询。空库提示与人读列表使用 [CLI 共用排版](../modules/cli-view.md)。同包 `layout.go` 负责列宽、状态词、全局默认标记和续行，布局测试见 `layout_test.go`。机器分支由 [protocol.Entries](../modules/protocol.md) 投影，交给 [output.Machine](../modules/cli-output.md) 写出。
 
 ## 语法
 
@@ -143,6 +143,8 @@ Kubernetes 版本来自上次探测，不着色，也不表示当前可用。仅
 - 机器输出包含 `configPath`、完整 ID、context 和用户引用；不要把输出直接暴露到不受信任的日志或外部服务。
 
 ## 退出码
+
+JSON/YAML 写入失败或短写时退出 `1`，丢弃不完整结果。人读列表写入失败时停止输出，保留查询状态。
 
 | 情况 | 退出码 |
 | --- | --- |

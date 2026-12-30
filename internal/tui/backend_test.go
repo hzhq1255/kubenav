@@ -5,7 +5,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/probe"
@@ -21,7 +21,7 @@ type app struct {
 	transfer    backup.Transfer
 	runtime     activation.Runtime
 	local       bool
-	lang        locale.Language
+	lang        i18n.Language
 }
 
 func newApp(home string, store storage.Store) app {
@@ -38,7 +38,7 @@ func newApp(home string, store storage.Store) app {
 	}
 }
 
-func testApp(env sandbox, lang locale.Language) app {
+func testApp(env sandbox, lang i18n.Language) app {
 	a := newApp(env.home, env.store)
 	a.lang = lang
 	return a

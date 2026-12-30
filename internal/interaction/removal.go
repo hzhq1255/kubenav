@@ -2,7 +2,7 @@ package interaction
 
 import (
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
@@ -14,7 +14,7 @@ type RemovalDetails struct {
 }
 
 // RemovalReferences 仅用于允许删除的预览，阻断时不能声称全局默认未引用。
-func RemovalReferences(l locale.Language, preview activation.RemovalPreview) RemovalDetails {
+func RemovalReferences(l i18n.Language, preview activation.RemovalPreview) RemovalDetails {
 	details := RemovalDetails{
 		Summary:     []presentation.Note{{Text: l.Text("Global default: not referenced"), Role: presentation.Plain}},
 		OtherShells: presentation.Note{Text: l.Text("Other shells may still reference this config; they cannot be checked here."), Role: presentation.Warning},

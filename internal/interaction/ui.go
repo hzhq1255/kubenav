@@ -1,7 +1,7 @@
 package interaction
 
 import (
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
@@ -38,7 +38,7 @@ type DetailField struct {
 
 func Field(label, value string) DetailField { return DetailField{Label: label, Value: value} }
 
-func NamespaceLabel(lang locale.Language, namespace string, implicit bool) string {
+func NamespaceLabel(lang i18n.Language, namespace string, implicit bool) string {
 	if implicit {
 		return lang.Text("default (implicit)")
 	}

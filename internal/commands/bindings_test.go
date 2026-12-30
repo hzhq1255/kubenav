@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
@@ -17,7 +17,7 @@ import (
 
 func TestSwitchNoticeDoesNotAdoptOverride(t *testing.T) {
 	env, _, _ := commandtest.ImportListFixtures(t, invoke)
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	before := commandtest.Entries(t, env.Store)
 	path := env.Store.Path(before[0].ID)
 	data, err := os.ReadFile(path)
@@ -39,7 +39,7 @@ func TestShortcutNotice(t *testing.T) {
 	t.Setenv("KUBECONFIG", strings.TrimSpace(invoke(t, "", "path", "Alpha")))
 	for _, alias := range []string{"", "knav"} {
 		t.Setenv("KUBENAV_ALIAS", alias)
-		for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+		for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
 			a := testApp(env, lang)
 			id, err := a.exact("Beta")
 			if err != nil {
@@ -57,7 +57,7 @@ func TestSwitchNoticeLayout(t *testing.T) {
 	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	clitest.AllowColor(t)
 	t.Setenv("KUBECONFIG", strings.TrimSuffix(invoke(t, "", "path", "Alpha"), "\n"))
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
 		a := testApp(env, lang)
 		id, err := a.exact("Beta")
 		if err != nil {
@@ -76,7 +76,7 @@ func TestSwitchNoticeLayout(t *testing.T) {
 				}
 				styled := draw()
 				plain := clitest.Plain(styled)
-				if !strings.Contains(styled, "\x1b[33m") || !strings.Contains(plain, "--unset") || strings.Contains(plain, "当前终端") != (lang == locale.SimplifiedChinese) {
+				if !strings.Contains(styled, "\x1b[33m") || !strings.Contains(plain, "--unset") || strings.Contains(plain, "当前终端") != (lang == i18n.SimplifiedChinese) {
 					t.Fatalf("提示：%q", styled)
 				}
 				for _, line := range strings.Split(plain, "\n") {
@@ -102,7 +102,7 @@ func TestSwitchNoticeSession(t *testing.T) {
 	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	t.Setenv("TMPDIR", env.Home)
 	invoke(t, "", "use", "Alpha")
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	id := a.environment.DefaultID()
 	lease, err := a.runtime.Open("session", activation.SwitchTarget{ID: id}, "local")
 	if err != nil {

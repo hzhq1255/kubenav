@@ -2,7 +2,6 @@ package activation
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 
 	"github.com/hzhq1255/kubenav/internal/environment"
@@ -93,7 +92,7 @@ func ViewedTarget(id, name, digest string) SwitchTarget {
 func (t SwitchTarget) validate(tx storage.Transaction) (SwitchResult, bool, error) {
 	entry, details, adopted, err := validatedEntry(context.Background(), tx, t.ID)
 	if err == nil && t.viewed && (entry.Name != t.name || entry.Digest != t.digest) {
-		return SwitchResult{}, adopted, errors.New("switch target changed; select it again")
+		return SwitchResult{}, adopted, errSwitchChanged
 	}
 	return SwitchResult{Entry: entry, RelativeReferences: details.RelativeReferences}, adopted, err
 }

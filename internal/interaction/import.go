@@ -5,7 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 )
@@ -33,10 +34,10 @@ func CollectImport(ctx context.Context, importer importSourceLister, input impor
 		}
 		opened, err := source.Open(ctx)
 		if err != nil {
-			if ctx.Err() != nil {
-				return draft, nil, ctx.Err()
+			if cancelled := ctx.Err(); cancelled != nil {
+				return draft, nil, errors.Join(cancelled, err)
 			}
-			if errors.Is(err, context.Canceled) {
+			if Cancelled(err) {
 				return draft, nil, err
 			}
 			problems = append(problems, importing.ImportProblem{Source: source.Label(), Err: err})
@@ -52,9 +53,16 @@ func CollectImport(ctx context.Context, importer importSourceLister, input impor
 }
 
 func (selection ImportSelection) add(ctx context.Context, draft importing.ImportDraft, opened importing.OpenSource, label string, metadata model.Metadata) (problems []importing.ImportProblem, err error) {
+	var selectionCancelled bool
 	defer func() {
 		if closeErr := opened.Close(); closeErr != nil {
-			err = closeErr
+			if selectionCancelled {
+				err = errs.Wrap(errors.Join(closeErr, err), "operation cancelled; could not close the source")
+			} else if err != nil {
+				err = errors.Join(closeErr, err)
+			} else {
+				err = closeErr
+			}
 		}
 	}()
 	if err := ctx.Err(); err != nil {
@@ -66,6 +74,7 @@ func (selection ImportSelection) add(ctx context.Context, draft importing.Import
 		if !selection.All && len(options) > 1 {
 			contexts, err = selection.Choose(label, options)
 			if err != nil {
+				selectionCancelled = Cancelled(err)
 				return nil, err
 			}
 		} else {
@@ -118,7 +127,7 @@ func ImportActionLabel(action importing.ImportAction) string { return importActi
 
 func ImportReasonLabel(reason importing.ImportReason) string { return importReasons[reason] }
 
-func ReadImportSource(kind importing.SourceKind, lang locale.Language, ask func(string) (string, error)) (importing.ImportSource, error) {
+func ReadImportSource(kind importing.SourceKind, lang i18n.Language, ask func(string) (string, error)) (importing.ImportSource, error) {
 	tr := lang.Text
 	source := importing.ImportSource{Kind: kind}
 	var err error

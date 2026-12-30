@@ -1,12 +1,12 @@
 package selector
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -14,7 +14,7 @@ import (
 	"github.com/rivo/tview"
 )
 
-var ErrUnavailable = errors.New("terminal selection is unavailable")
+var ErrUnavailable = errs.New("terminal selection is unavailable")
 
 const (
 	selectorBottomPadding = 1 // 命名空间选择器仍使用原有布局。
@@ -57,7 +57,7 @@ func (s *selectorPasteScreen) PollEvent() tcell.Event {
 
 // screen 为 nil 时，tcell 在 macOS 和 Linux 上使用控制终端 /dev/tty，
 // 不接触用于返回会话路径的 stdout；测试可以传入模拟屏幕。
-func choose(screen tcell.Screen, lang locale.Language, defaultID func() string, rows []environment.Item, title string) (environment.Item, error) {
+func choose(screen tcell.Screen, lang i18n.Language, defaultID func() string, rows []environment.Item, title string) (environment.Item, error) {
 	useDefaultScreen := screen == nil
 	if useDefaultScreen {
 		var err error
@@ -155,7 +155,7 @@ func choose(screen tcell.Screen, lang locale.Language, defaultID func() string, 
 			// 例如 stdin 是 PTY 但进程没有控制终端；尚未开始接收按键，可以用编号菜单。
 			return environment.Item{}, ErrUnavailable
 		}
-		return environment.Item{}, fmt.Errorf("terminal selection failed: %w", err)
+		return environment.Item{}, errs.Wrap(err, "terminal selection failed")
 	}
 	if !confirmed {
 		return environment.Item{}, interaction.ErrCancelled
@@ -168,7 +168,7 @@ type selectorView struct {
 	*tview.Box
 	search                        *tview.InputField
 	screen                        tcell.Screen
-	lang                          locale.Language
+	lang                          i18n.Language
 	title                         string
 	rows                          []environment.Item
 	defaultID                     string

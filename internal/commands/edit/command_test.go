@@ -6,7 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -56,7 +57,7 @@ func TestEditFailuresDoNotReportSuccess(t *testing.T) {
 					m.Name = "new"
 					return tc.form
 				},
-				Out: &result, ErrOut: &preview, Lang: locale.English,
+				Output:  output.New(&result, &preview, i18n.English),
 				Confirm: func(string) error { confirms++; return tc.confirm },
 			})
 			cmd.SilenceErrors, cmd.SilenceUsage = true, true
@@ -91,7 +92,7 @@ func TestEditStopsAtPreviewFailure(t *testing.T) {
 			metadata.Name = "new"
 			return nil
 		},
-		ErrOut: &preview, Lang: locale.English,
+		Output:  output.New(nil, &preview, i18n.English),
 		Confirm: func(string) error { t.Fatal("预览失败后不应确认"); return nil },
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true

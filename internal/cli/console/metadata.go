@@ -4,18 +4,20 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 func (c Console) MetadataForm(context string, metadata *model.Metadata, values interaction.Suggestions) error {
-	u := view.New(c.Out, c.Lang)
+	u := c.Message()
 	u.Heading(c.Lang.Text("Management info"))
 	u.Fields(presentation.Indent, interaction.Field("Context", context))
 	u.Note(c.Lang.Text("A name is required."), presentation.Plain)
 	u.Note(c.Lang.Text("Enter keeps the value, - clears optional fields, /cancel cancels. Use ?text to find groups or tags."), presentation.Plain)
+	if err := u.Err(); err != nil {
+		return err
+	}
 	var err error
 	if metadata.Name, err = c.field("Name", metadata.Name, nil); err != nil {
 		return err
@@ -36,7 +38,7 @@ func (c Console) MetadataForm(context string, metadata *model.Metadata, values i
 }
 
 func (c Console) field(label, old string, choices []string) (string, error) {
-	u := view.New(c.Out, c.Lang)
+	u := c.Message()
 	for {
 		value, err := c.Ask(fmt.Sprintf(c.Lang.Text("%s [%s]: "), c.Lang.Text(label), u.Value(old)))
 		if err != nil {
@@ -53,8 +55,11 @@ func (c Console) field(label, old string, choices []string) (string, error) {
 		if choices != nil && strings.HasPrefix(value, "?") {
 			for _, option := range choices {
 				if strings.Contains(strings.ToLower(option), strings.ToLower(value[1:])) {
-					fmt.Fprintln(c.Out, presentation.Display(option))
+					u.Line(presentation.Display(option))
 				}
+			}
+			if err := u.Err(); err != nil {
+				return "", err
 			}
 			continue
 		}

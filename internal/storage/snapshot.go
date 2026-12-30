@@ -76,7 +76,7 @@ func ReadSnapshot(path string, format SnapshotFormat) ([]model.Entry, error) {
 	}
 	var integrity string
 	if err := db.QueryRow("PRAGMA integrity_check(1)").Scan(&integrity); err != nil || integrity != "ok" {
-		return nil, errors.New("invalid library snapshot integrity")
+		return nil, errSnapshotIntegrity
 	}
 	if _, err := databaseToken(db); err != nil {
 		return nil, err

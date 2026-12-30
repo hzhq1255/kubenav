@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
 )
@@ -140,7 +140,7 @@ func TestOfflineMetadata(t *testing.T) {
 }
 
 func TestRootHelpIncludesEveryCommandOnce(t *testing.T) {
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
 		root := newRoot(rootOptions{})
 		var out bytes.Buffer
 		writeRootHelp(&out, lang, root)

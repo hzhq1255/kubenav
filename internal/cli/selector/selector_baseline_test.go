@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/rivo/tview"
@@ -38,8 +38,8 @@ func TestSelectorVisualBaseline(t *testing.T) {
 			}
 			defer screen.Fini()
 			screen.SetSize(width, height)
-			v := selectorView{Box: tview.NewBox(), lang: locale.SimplifiedChinese, rows: rows, defaultID: "b",
-				title: locale.SimplifiedChinese.Text("Global default · Choose a context")}
+			v := selectorView{Box: tview.NewBox(), lang: i18n.SimplifiedChinese, rows: rows, defaultID: "b",
+				title: i18n.SimplifiedChinese.Text("Global default · Choose a context")}
 			v.SetRect(0, 0, width, height)
 			v.filter("")
 			v.Draw(screen)

@@ -9,7 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 
 	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 )
 
 func TestColorEnabled(t *testing.T) {
@@ -40,7 +40,7 @@ func TestColorEnabled(t *testing.T) {
 			if tt.key != "" {
 				t.Setenv(tt.key, tt.value)
 			}
-			if got := view.New(tt.out, locale.English).ANSI; got != tt.enable {
+			if got := view.New(tt.out, i18n.English).ANSI; got != tt.enable {
 				t.Errorf("colorEnabled = %t, want %t", got, tt.enable)
 			}
 		})

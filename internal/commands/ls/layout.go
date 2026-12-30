@@ -2,12 +2,11 @@ package ls
 
 import (
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
 	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
@@ -50,15 +49,15 @@ type catalogListLayout struct {
 	details bool
 }
 
-func catalogListHeadingText(lang locale.Language, col int) string {
+func catalogListHeadingText(lang i18n.Language, col int) string {
 	label := lang.Text(catalogListCLISpec(col).Label)
-	if lang == locale.English {
+	if lang == i18n.English {
 		label = strings.ToUpper(label)
 	}
 	return label
 }
 
-func catalogListColumnsFit(lang locale.Language, columns []int, rows []catalogListRow, width int) bool {
+func catalogListColumnsFit(lang i18n.Language, columns []int, rows []catalogListRow, width int) bool {
 	budget := width - len(catalogListIndent) - len(catalogListGap)*(len(columns)-1)
 	total := 0
 	for _, col := range columns {
@@ -81,22 +80,8 @@ func catalogListColumnsFit(lang locale.Language, columns []int, rows []catalogLi
 	return total <= budget
 }
 
-func writeCatalogList(out io.Writer, lang locale.Language, defaultID string, items []environment.Item) {
-	writeCatalogListAt(out, lang, defaultID, items, time.Now())
-}
-
-func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, items []environment.Item, now time.Time) {
-	u := view.New(out, lang)
-	if len(items) == 0 {
-		u.Note(lang.Text("No matching contexts. Change the query or filters."), presentation.Plain)
-		return
-	}
-	layout := catalogListLayout{UI: u, columns: []int{interaction.CatalogListName, interaction.CatalogListNamespace, interaction.CatalogListProbe}}
-	if u.Width < presentation.Narrow {
-		layout.columns = []int{interaction.CatalogListName, interaction.CatalogListProbe}
-	}
+func catalogRows(defaultID string, items []environment.Item, now time.Time, lang i18n.Language) []catalogListRow {
 	rows := make([]catalogListRow, 0, len(items))
-	var marked, hasGroup, hasTags, hasVersion bool
 	for _, item := range items {
 		label, role := catalogListStatus(item, now, lang)
 		row := catalogListRow{
@@ -114,11 +99,27 @@ func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, i
 		for i, value := range row.values {
 			row.values[i] = presentation.Display(strings.TrimSpace(value))
 		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func printCatalog(u view.UI, rows []catalogListRow) {
+	lang := u.Lang
+	if len(rows) == 0 {
+		u.Note(lang.Text("No matching contexts. Change the query or filters."), presentation.Plain)
+		return
+	}
+	layout := catalogListLayout{UI: u, columns: []int{interaction.CatalogListName, interaction.CatalogListNamespace, interaction.CatalogListProbe}}
+	if u.Width < presentation.Narrow {
+		layout.columns = []int{interaction.CatalogListName, interaction.CatalogListProbe}
+	}
+	var marked, hasGroup, hasTags, hasVersion bool
+	for _, row := range rows {
 		marked = marked || row.mark != ""
 		hasGroup = hasGroup || row.values[interaction.CatalogListGroup] != ""
 		hasTags = hasTags || row.values[interaction.CatalogListTags] != ""
 		hasVersion = hasVersion || row.values[catalogListVersion] != ""
-		rows = append(rows, row)
 	}
 	wide := u.Width >= presentation.Wide
 	layout.details = !wide
@@ -155,14 +156,14 @@ func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, i
 	if u.Dumb {
 		rule = "-"
 	}
-	fmt.Fprintln(out, catalogListIndent+u.Paint(strings.Repeat(rule, ruleWidth), presentation.Decoration))
+	u.Line(catalogListIndent + u.Paint(strings.Repeat(rule, ruleWidth), presentation.Decoration))
 	for _, row := range rows {
 		layout.writeRow(row, false)
 		if layout.details {
 			layout.writeDetails(row)
 		}
 	}
-	fmt.Fprintln(out)
+	u.Line("")
 	if marked {
 		u.Note(lang.Text("* = global default"), presentation.Plain)
 	}
@@ -172,7 +173,7 @@ func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, i
 
 // catalogListStatus 以当前可用性为主，同时保留可核对的具体原因。
 // 探测历史存在但当前不可判定时，明确标为「上次」，不把历史当作当前健康。
-func catalogListStatus(item environment.Item, now time.Time, lang locale.Language) (string, presentation.Role) {
+func catalogListStatus(item environment.Item, now time.Time, lang i18n.Language) (string, presentation.Role) {
 	if item.ConfigProblem != nil {
 		return lang.Text(kube.Invalid), interaction.CatalogListStatusRole(kube.Invalid)
 	}
@@ -272,7 +273,7 @@ func (l catalogListLayout) writeRow(row catalogListRow, header bool) {
 			line.WriteString(catalogListGap)
 		}
 	}
-	fmt.Fprintln(l.Out, strings.TrimRight(line.String(), " "))
+	l.Line(strings.TrimRight(line.String(), " "))
 }
 
 func (l catalogListLayout) writeDetails(row catalogListRow) {
@@ -330,7 +331,7 @@ func (l catalogListLayout) writeCompactDetailLine(row catalogListRow, cols []int
 		}
 		parts = append(parts, part)
 	}
-	fmt.Fprintln(l.Out, indent+strings.Join(parts, catalogListGap))
+	l.Line(indent + strings.Join(parts, catalogListGap))
 	return true
 }
 
@@ -349,15 +350,15 @@ func (l catalogListLayout) writeDetailLine(row catalogListRow, cols ...int) {
 	}
 	left := cols[0]
 	if len(cols) == 1 {
-		fmt.Fprintln(l.Out, indent+format(left, budget))
+		l.Line(indent + format(left, budget))
 		return
 	}
 	right := cols[1]
 	leftWidth, rightWidth := width(left), width(right)
 	if right == interaction.CatalogListAPI && l.Width < presentation.Narrow && leftWidth+len(catalogListGap)+rightWidth > budget {
 		// 窄屏上地址放不下时单独一行，避免挤掉地址的识别部分。
-		fmt.Fprintln(l.Out, indent+format(left, budget))
-		fmt.Fprintln(l.Out, indent+format(right, budget))
+		l.Line(indent + format(left, budget))
+		l.Line(indent + format(right, budget))
 		return
 	}
 	budget -= len(catalogListGap)
@@ -366,7 +367,7 @@ func (l catalogListLayout) writeDetailLine(row catalogListRow, cols ...int) {
 		leftWidth = min(leftWidth, max(budget/2, budget-rightWidth))
 		rightWidth = budget - leftWidth
 	}
-	fmt.Fprintln(l.Out, indent+format(left, leftWidth)+catalogListGap+format(right, rightWidth))
+	l.Line(indent + format(left, leftWidth) + catalogListGap + format(right, rightWidth))
 }
 
 // 按完整字素裁剪；地址的省略号放在中间，以保留端口。

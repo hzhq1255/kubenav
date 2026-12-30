@@ -1,13 +1,14 @@
 # KubeNav 路线图
 
-> 核对基准：2026-12-30 / 0.6.1 范围冻结。本文是版本计划，已发布行为以[规格契约](reference/README.md)为准。
+> 核对基准：2026-12-30 / 0.6.2 规格冻结。本文是版本计划，已发布行为以[规格契约](reference/README.md)为准。
 
 ## 当前位置
 
-- [v0.5.2](https://github.com/hzhq1255/kubenav/releases/tag/v0.5.2) 已修复删除预览脱敏、确认前输出失败和命名空间候选一致性问题。
-- `0.6.1` 的[领域边界复核](../.agents/specs/2026-12-29-domain-boundaries/plan.md)以 `v0.6.0` 为基线，验收范围见[架构评审](../.agents/specs/2026-12-29-domain-boundaries/review.md)。
+- `0.6.2` 已冻结 I/O、错误处理与国际化的[实施范围](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#patch-范围)和[验收清单](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#验收清单)。开发和候选验证进度见 [#46](https://github.com/hzhq1255/kubenav/issues/46)。
+- [v0.6.1](https://github.com/hzhq1255/kubenav/releases/tag/v0.6.1) 已发布，完成[领域边界复核](../.agents/specs/2026-12-29-domain-boundaries/plan.md)，验收范围见[架构评审](../.agents/specs/2026-12-29-domain-boundaries/review.md)。
 - [v0.6.0](https://github.com/hzhq1255/kubenav/releases/tag/v0.6.0) 已发布。V01–V09 的[本地验收证据](../.agents/specs/2026-12-25-terminal-boundaries/task.md#版本交接与需求追踪)与历史回归分开记录。
 
+- [v0.5.2](https://github.com/hzhq1255/kubenav/releases/tag/v0.5.2) 已修复删除预览脱敏、确认前输出失败和命名空间候选一致性问题。
 - `0.4.1` 已交付 Skill 使用文档和终端集成说明。
 - [v0.5.1](https://github.com/hzhq1255/kubenav/releases/tag/v0.5.1) 已于 2026-12-25 发布，修复升级后的状态辨识和列表布局。
 - 质量基线：Go 普通/竞态测试、zsh、tmux E2E、文档索引和依赖方向检查均可作为发布门禁。
@@ -152,13 +153,28 @@ CI 统一使用 Ubuntu amd64。继续交叉编译四个平台的归档并检查�
 
 ## 0.6.x — 后续架构复核
 
-`0.6.1` 的本地开发范围：
+`0.6.1` 已交付：
 
 - CLI 和 TUI 共用删除引用提示、导入预计写入判断和探测状态展示。本地路径补全由 `ui/completion` 管理。
 - SSH 连接和清理留在导入域，移除闲置测试夹具。
 - 跨模块集成测试迁至 `tests/integration`，保留原验收标识。全仓测试使用 `./...`。
 
 按独立变化原因决定是否拆包，保留活动库的事务和恢复边界。
+
+### 0.6.2 — I/O、错误处理与国际化规范（PATCH 规格已冻结）
+
+Printer 仅格式化已准备好的 CLI 数据，不参与选择、确认、业务执行、退出判断或全屏绘制。保留专用协议已有的字段净化及 SSH 认证交接与读取隔离。[冻结记录](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#冻结记录)列出专项复核与 A 批证据。K01–K14 是候选验收编号。
+
+以 `v0.6.1` 为兼容基线。`cli/output` 统一消息输出和[多格式数据输出](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#多格式数据输出)，`common/errs` 保存安全诊断和原始错误链。`common/i18n` 负责语言选择与译表查找，CLI 与 TUI 通过 `interaction` 共用安全诊断呈现规则。详见[全局预览图](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#全局预览图)、[分批改造计划](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#分批改造计划)与[验收清单](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#验收清单)。
+
+| 顺序 | 拟交付内容 | 关键约束 |
+| --- | --- | --- |
+| 1 | [K01–K03 标准流与写入失败](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#标准流与写入失败) | 统一分派现有人读、JSON、YAML 输出，保留 Printer 扩展点及各命令格式限制；确认前和提交后分别处理 |
+| 2 | [K04–K06 错误与诊断](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#错误与诊断) | 选择安全模板与参数，展示时统一翻译；保留错误身份、诊断顺序和退出语义 |
+| 3 | [K07–K08 国际化](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#国际化) | `i18n.Language` 按键、模板和语境查找译文，中文集中在 `common/i18n/zh.go` |
+| 4 | [K11–K14 界面与语言兼容](../.agents/specs/2026-12-30-0.6.2-io-diagnostics/plan.md#tui-与交互式界面) | 覆盖 TUI、向导、选择器和路径补全；验证双语操作一致性、译表完整性和语言扩展能力 |
+
+K09 安全诊断与 K10 自动检查随各项交付。新增命令、语言、机器字段、探测展示增强及选择器改版另行评估。涉及公开契约变化时，先按[版本判定](release.md#版本判定)重新定范围。
 
 ## 0.6+ 候选，不排期
 
@@ -167,6 +183,7 @@ CI 统一使用 Ubuntu amd64。继续交叉编译四个平台的归档并检查�
 - 多 Context 扩展（初步想法）：评估从合并后的 `KUBECONFIG` 导入、将多个受管条目聚合导出。尚未确定命令、冲突处理或发布版本。保留现有[多 Context 拆分导入](reference/cli/import.md)和[多路径读取](reference/cli/current.md)，受管条目与会话副本继续采用单 Context。
 - Backup v2：评估用 `entries.json` 替换归档内 SQLite 快照，单独验证迁移、回退和旧样例。备份加密另议。
 - `ls` 排序或额外机器视图，保持已有字段和人读默认兼容。
+- `go-template`、`custom-columns`、`jsonpath` 等新格式列为 `0.7.0` 候选，按 MINOR 单独评估。复用现有公开字段，先确定模板输入、安全限制和失败语义。`0.6.2` 不开放新参数。
 - TUI 框架评估：仅当 TUI 功能继续扩张、异步/表单复杂度明显上升时做限时 spike；不以“更成熟”为唯一理由重写。
 - 批量操作的范围预览和引用阻断提示优化；更多批量操作、主题定制和跨平台终端能力。
 

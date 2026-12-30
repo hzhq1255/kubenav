@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -19,7 +19,7 @@ func TestRefreshPreviewUsesStoredSSHSource(t *testing.T) {
 			PathChanged: true, ClearsHistory: true,
 		},
 	}
-	fields, notes := interaction.RefreshPreview(locale.English, item)
+	fields, notes := interaction.RefreshPreview(i18n.English, item)
 	for _, want := range []interaction.DetailField{
 		{Label: "ID", Value: "selected"},
 		{Label: "SSH host", Value: "stored"},

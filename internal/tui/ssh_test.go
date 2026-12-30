@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -20,7 +20,7 @@ import (
 
 func TestTUISSHCancelDuringContextSelection(t *testing.T) {
 	env, importer, _ := sshSourceFixture(t)
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	a.importer = importer
 	d, quit := startTestUI(t, a)
 	d.expect("The library is empty")
@@ -34,6 +34,7 @@ func TestTUISSHCancelDuringContextSelection(t *testing.T) {
 	d.typeText("link/../config")
 	d.press(tcell.KeyEnter)
 	d.expect("Select contexts", "shared", "second")
+	d.forbid("fixture-auth-private", "fixture-read-private", "client-key: client.key")
 	// 模拟读取上下文从外部取消，不给弹窗发送 Esc 或 Enter。
 	d.ui.screen.QueueUpdate(func() { d.ui.cancelBusy() })
 	for deadline := time.Now().Add(2 * time.Second); ; {
@@ -49,7 +50,7 @@ func TestTUISSHCancelDuringContextSelection(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	d.expect("Cancelled.", "The library is empty")
-	d.forbid("Select contexts", "Write the previewed changes?")
+	d.forbid("Select contexts", "Write the previewed changes?", "fixture-auth-private", "fixture-read-private", "client-key: client.key")
 	checkSSHReads(t, "master bind config")
 	data, err := os.ReadFile("master.pid")
 	if err != nil {
@@ -107,7 +108,7 @@ func TestTUISSHScreenHandoff(t *testing.T) {
 	} {
 		mode := tc.mode
 		t.Run(mode, func(t *testing.T) {
-			u, err := newTerminalUI(testApp(isolate(t), locale.English).tuiBackend())
+			u, err := newTerminalUI(testApp(isolate(t), i18n.English).tuiBackend())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -148,7 +149,7 @@ func TestTUISSHScreenHandoff(t *testing.T) {
 
 func TestTUISSHRestoreFailureStopsAfterCleanup(t *testing.T) {
 	env, _, source := sshSourceFixture(t)
-	u, err := newTerminalUI(testApp(env, locale.English).tuiBackend())
+	u, err := newTerminalUI(testApp(env, i18n.English).tuiBackend())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +200,7 @@ func TestTUISSHImportCancellationStopsRead(t *testing.T) {
 	t.Setenv("KN_TEST_SSH_SOURCE", source)
 	t.Setenv("KN_TEST_SSH_STARTED", started)
 
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.expect("The library is empty")
 	d.typeText("a")
 	d.expect("Import source", "SSH host")

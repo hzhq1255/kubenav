@@ -1,15 +1,15 @@
 package cli
 
 import (
-	"errors"
 	"flag"
 	"io"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/spf13/cobra"
 )
 
-var ErrSyntax = errors.New("invalid arguments; see 'kubenav --help'")
+var ErrSyntax = errs.New("invalid arguments; see 'kubenav --help'")
 
 func ExactCommand(use, short string, run func([]string) error) *cobra.Command {
 	return &cobra.Command{

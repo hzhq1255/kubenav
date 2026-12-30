@@ -9,8 +9,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
-	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 )
 
 // 用完成重绘的信号等待可见状态，不靠延时给后台任务让出执行机会。
@@ -70,7 +69,7 @@ func TestTUIBatchEditQueuedInputs(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "--name", name, "--tags", "keep,old", source)
 	before := entries(t, env.store)
 
-	d, quit := startTestUI(t, testApp(env, locale.SimplifiedChinese))
+	d, quit := startTestUI(t, testApp(env, i18n.SimplifiedChinese))
 	next := watchTUIFrames(d)
 	d.resize(60, 28)
 	requireTUIFrame(t, next, ">   "+name)
@@ -103,32 +102,39 @@ func TestTUIBatchEditQueuedInputs(t *testing.T) {
 }
 
 func TestTUILocalImportWaitsWithoutReadingNotice(t *testing.T) {
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, want := range []struct {
+		lang                                               i18n.Language
+		code, empty, source, path, reading, cancelled, add string
+	}{
+		{i18n.English, "en", "The library is empty", "Import source", "Local kubeconfig path", "Reading…", "Cancelled.", "a Import"},
+		{i18n.SimplifiedChinese, "zh-CN", "配置库为空", "导入来源", "本地 kubeconfig 路径", "正在读取…", "已取消。", "a 导入"},
+	} {
+		lang := want.lang
 		for _, width := range []int{60, 80, 120} {
-			t.Run(fmt.Sprintf("%s/%d", presentation.Bilingual(lang, "en", "zh-CN"), width), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/%d", want.code, width), func(t *testing.T) {
 				env := isolate(t)
 				t.Setenv("NO_COLOR", "")
 				d, quit := startTestUI(t, testApp(env, lang))
 				next := watchTUIFrames(d)
 				d.resize(width, 16)
-				requireTUIFrame(t, next, presentation.Bilingual(lang, "The library is empty", "配置库为空"))
+				requireTUIFrame(t, next, want.empty)
 				d.typeText("a")
-				requireTUIFrame(t, next, presentation.Bilingual(lang, "Import source", "导入来源"))
+				requireTUIFrame(t, next, want.source)
 				d.press(tcell.KeyEnter)
-				prompt := presentation.Bilingual(lang, "Local kubeconfig path", "本地 kubeconfig 路径")
+				prompt := want.path
 				requireTUIFrame(t, next, prompt)
 				const path = "研发e\u0301.yaml"
 				d.typeText(path)
 				requireTUIFrame(t, next, "> "+path)
 				frame, colored := d.snapshot()
-				if strings.Contains(frame, presentation.Bilingual(lang, "Reading…", "正在读取…")) {
+				if strings.Contains(frame, want.reading) {
 					t.Errorf("等待本地路径输入时仍显示读取中：\n%s", frame)
 				}
 				if colored {
 					t.Errorf("NO_COLOR 下的本地路径弹窗仍使用自定义颜色：\n%s", frame)
 				}
 				d.press(tcell.KeyEscape)
-				requireTUIFrame(t, next, presentation.Bilingual(lang, "Cancelled.", "已取消。"), presentation.Bilingual(lang, "a Import", "a 导入"))
+				requireTUIFrame(t, next, want.cancelled, want.add)
 				quit()
 				if len(entries(t, env.store)) != 0 {
 					t.Error("输入路径前取消仍写入了配置库")
@@ -144,7 +150,7 @@ func TestTUICancelFooterRespectsFocusAndWidth(t *testing.T) {
 	source := filepath.Join(env.home, "original.yaml")
 	put(t, source, config("https://footer.example.invalid", "synthetic"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "Alpha", source)
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	next := watchTUIFrames(d)
 	d.resize(120, 24)
 	requireTUIFrame(t, next, ">   Alpha", "Actions")

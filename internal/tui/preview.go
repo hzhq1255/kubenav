@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -11,7 +10,8 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -30,7 +30,7 @@ func (u *terminalUI) importSources() {
 			return tuiOutcome{}, err
 		}
 		kind := [...]importing.SourceKind{importing.LocalFile, importing.LegacyFiles, importing.SSHHost}[index]
-		remoteTitle := presentation.Bilingual(lang, "SSH · Kubeconfig path", "SSH · kubeconfig 路径")
+		remoteTitle := "SSH · Kubeconfig path"
 		title := "Local kubeconfig file"
 		if kind == importing.SSHHost {
 			title = "SSH host"
@@ -42,7 +42,7 @@ func (u *terminalUI) importSources() {
 				})
 			}
 			if title == remoteTitle {
-				prompt = fmt.Sprintf(presentation.Bilingual(lang, "Remote kubeconfig path (empty uses %s).", "远端 kubeconfig 路径（留空使用 %s）。"), importing.DefaultRemotePath)
+				prompt = lang.Format("Remote kubeconfig path (empty uses %s).", importing.DefaultRemotePath)
 			}
 			text, err := u.ask(title, strings.TrimSpace(prompt))
 			title = remoteTitle
@@ -66,7 +66,7 @@ func (u *terminalUI) importSources() {
 			return err
 		}
 		if source.Kind == importing.SSHHost {
-			err = u.cancellable(presentation.Bilingual(lang, "Reading SSH source…", "正在读取 SSH 来源…"), func(ctx context.Context) error {
+			err = u.cancellable(lang.Text("Reading SSH source…"), func(ctx context.Context) error {
 				return u.readSource(ctx, source.Kind, read)
 			})
 		} else {
@@ -95,7 +95,7 @@ func (u *terminalUI) refreshSource() {
 	u.runTask(title, func() (tuiOutcome, error) {
 		var plan importing.ImportPlan
 		var problems []importing.ImportProblem
-		err := u.cancellable(presentation.Bilingual(u.backend.Lang, "Reading source…", "正在读取来源…"), func(ctx context.Context) error {
+		err := u.cancellable(u.backend.Lang.Text("Reading source…"), func(ctx context.Context) error {
 			return u.readSource(ctx, importing.SourceKind(item.Source.Kind), func(ctx context.Context, reader importing.Importer) error {
 				var err error
 				plan, problems, err = reader.PlanRefresh(ctx, item.ID)
@@ -110,7 +110,7 @@ func (u *terminalUI) refreshSource() {
 	})
 }
 
-func importDocument(l locale.Language, source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) tuiDocument {
+func importDocument(l i18n.Language, source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) tuiDocument {
 	scope := tuiSection{fields: []interaction.DetailField{interaction.Field("Target", l.Text("Active library"))}}
 	if interaction.OnlyRefreshItems(items) {
 		source = importing.ImportSource{}
@@ -129,7 +129,7 @@ func importDocument(l locale.Language, source importing.ImportSource, items []im
 	}
 	doc := tuiDocument{scope}
 	for _, item := range items {
-		section := tuiSection{title: l.Text(interaction.ImportActionLabel(item.Action)) + presentation.Bilingual(l, ": ", "：") + item.Metadata.Name}
+		section := tuiSection{title: l.Text(interaction.ImportActionLabel(item.Action)) + l.Text(": ") + item.Metadata.Name}
 		if item.Action == importing.ImportRefresh {
 			fields, notes := interaction.RefreshPreview(l, item)
 			section.fields = fields
@@ -165,7 +165,7 @@ func importDocument(l locale.Language, source importing.ImportSource, items []im
 		if problem.Context != "" {
 			section.fields = append(section.fields, interaction.Field("Context", problem.Context))
 		}
-		section.fields = append(section.fields, interaction.Field("Reason", l.Localize(problem.Err).Error()))
+		section.fields = append(section.fields, interaction.Field("Reason", interaction.ErrorText(l, problem.Err, "cannot read this source")))
 		doc = append(doc, section)
 	}
 	return doc
@@ -179,7 +179,7 @@ func (u *terminalUI) confirmImport(title string, source importing.ImportSource, 
 		noChange := presentation.Note{Text: l.Text("No changes to write."), Role: presentation.Plain}
 		result := tuiOutcome{doc: append(tuiDocument{{notes: []presentation.Note{noChange}}}, doc...)}
 		if len(problems) > 0 {
-			return result, errors.New("no valid changes to import")
+			return result, errs.New("no valid changes to import")
 		}
 		return result, nil
 	}
@@ -191,9 +191,9 @@ func (u *terminalUI) confirmImport(title string, source importing.ImportSource, 
 	}
 	risk := ""
 	if skipped := len(items) + len(problems) - writeCount; skipped > 0 {
-		risk = fmt.Sprintf(presentation.Bilingual(l, "%d to write; %d will not be written.", "将写入 %d 项；%d 项不写入。"), writeCount, skipped)
+		risk = l.Format("%d to write; %d will not be written.", writeCount, skipped)
 	}
-	action := presentation.Bilingual(l, "Write changes", "写入变更")
+	action := "Write changes"
 	if interaction.OnlyRefreshItems(items) {
 		action = "Refresh from source"
 		if risk == "" && slices.ContainsFunc(items, func(item importing.ImportItem) bool { return item.Refresh.AffectsShared }) {
@@ -210,7 +210,7 @@ func (u *terminalUI) confirmImport(title string, source importing.ImportSource, 
 	result := tuiOutcome{reload: true, focus: committed.IDs}
 	count := len(committed.IDs)
 	if skipped := len(items) + len(problems) - count; skipped > 0 {
-		note := fmt.Sprintf(presentation.Bilingual(l, "Saved %d entries; %d not written.", "已保存 %d 个条目；%d 项未写入。"), count, skipped)
+		note := l.Format("Saved %d entries; %d not written.", count, skipped)
 		result.doc = append(tuiDocument{{notes: []presentation.Note{{Text: note, Role: presentation.Warning}}}}, doc...)
 	} else {
 		result.notice = presentation.Note{Text: strings.TrimSpace(fmt.Sprintf(l.Text("Saved %d entries.\n"), count)), Role: presentation.Success}
@@ -218,14 +218,14 @@ func (u *terminalUI) confirmImport(title string, source importing.ImportSource, 
 	return result, nil
 }
 
-func removalDocument(l locale.Language, preview activation.RemovalPreview, allowed bool) tuiDocument {
+func removalDocument(l i18n.Language, preview activation.RemovalPreview, allowed bool) tuiDocument {
 	doc := tuiDocument{{title: preview.Entry.Name, fields: []interaction.DetailField{
 		interaction.Field("ID", preview.Entry.ID), interaction.Field("Config file", preview.Path), interaction.Field("API Server", preview.Server),
 	}}}
 	if allowed {
 		refs := interaction.RemovalReferences(l, preview)
 		doc = append(doc, tuiSection{
-			title:  presentation.Bilingual(l, "References", "引用"),
+			title:  l.Text("References"),
 			fields: refs.Paths,
 			notes:  append(refs.Summary, refs.OtherShells),
 		})
@@ -249,9 +249,9 @@ func (u *terminalUI) removeSelected() {
 		if err != nil {
 			return tuiOutcome{doc: doc}, err
 		}
-		risk := presentation.Bilingual(l, "Other shells cannot be checked.", "无法检查其他终端的引用。")
+		risk := l.Text("Other shells cannot be checked.")
 		if len(preview.References) > 0 {
-			risk = presentation.Bilingual(l, "This session has references or unchecked paths. Review before deleting.", "当前会话有引用或未检查的路径，请先核对。")
+			risk = l.Text("This session has references or unchecked paths. Review before deleting.")
 		}
 		if err := u.confirm("Delete entry", doc, "Delete this entry and its credential file?", "Delete", risk); err != nil {
 			return tuiOutcome{}, err
@@ -263,7 +263,7 @@ func (u *terminalUI) removeSelected() {
 	})
 }
 
-func restoreDocument(l locale.Language, preview backup.RestorePreview) tuiDocument {
+func restoreDocument(l i18n.Language, preview backup.RestorePreview) tuiDocument {
 	fields := []interaction.DetailField{interaction.Field("Target library", preview.Target), interaction.Field("Entries", fmt.Sprint(preview.Count))}
 	for _, dependency := range slices.Sorted(maps.Keys(preview.Dependencies)) {
 		fields = append(fields, interaction.Field(dependency, fmt.Sprint(preview.Dependencies[dependency])))
@@ -274,11 +274,11 @@ func restoreDocument(l locale.Language, preview backup.RestorePreview) tuiDocume
 func (u *terminalUI) restore() {
 	u.runTask("Restore", func() (tuiOutcome, error) {
 		l := u.backend.Lang
-		path, err := u.ask("Backup input path", presentation.Bilingual(l, "Required. Leave blank to cancel.", "必填，留空取消。"))
+		path, err := u.ask("Backup input path", l.Text("Required. Leave blank to cancel."))
 		if err != nil || path == "" {
 			return tuiOutcome{}, cancelledIfEmpty(err)
 		}
-		root, err := u.ask("Destination library (empty uses this library)", presentation.Bilingual(l, "The target must be empty. Leave blank to use the active library.", "目标必须为空库。留空使用当前库。"))
+		root, err := u.ask("Destination library (empty uses this library)", l.Text("The target must be empty. Leave blank to use the active library."))
 		if err != nil {
 			return tuiOutcome{}, err
 		}

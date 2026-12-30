@@ -3,7 +3,7 @@ package interaction
 import (
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -16,11 +16,11 @@ func CurrentMark(id, defaultID string) string {
 	return ""
 }
 
-func SelectorNamespace(item environment.Item, lang locale.Language) string {
+func SelectorNamespace(item environment.Item, lang i18n.Language) string {
 	return NamespaceLabel(lang, item.Namespace, item.NamespaceImplicit)
 }
 
-func EntryDetails(lang locale.Language, item environment.Item, defaultID, path string) [][]DetailField {
+func EntryDetails(lang i18n.Language, item environment.Item, defaultID, path string) [][]DetailField {
 	defaultState := "no"
 	if CurrentMark(item.ID, defaultID) != "" {
 		defaultState = "yes"
@@ -31,7 +31,7 @@ func EntryDetails(lang locale.Language, item environment.Item, defaultID, path s
 	}
 	config := []DetailField{Field("Source type", lang.Text(item.Source.Kind)), Field("Source", source), Field("Config file", path)}
 	if item.ConfigProblem != nil {
-		config = append(config, DetailField{"Config problem", lang.Localize(item.ConfigProblem).Error(), presentation.Failure})
+		config = append(config, DetailField{"Config problem", ErrorText(lang, item.ConfigProblem, "invalid managed kubeconfig"), presentation.Failure})
 	}
 	if len(item.Dependencies) > 0 {
 		config = append(config, Field("Dependencies", lang.Dependencies(item.Dependencies)))
@@ -45,7 +45,7 @@ func EntryDetails(lang locale.Language, item environment.Item, defaultID, path s
 	}
 }
 
-func probeHistoryFields(lang locale.Language, probe model.Probe) []DetailField {
+func probeHistoryFields(lang i18n.Language, probe model.Probe) []DetailField {
 	status := probe.Status
 	if status == "" {
 		status = "not probed"

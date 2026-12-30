@@ -38,15 +38,41 @@ func (e ListError) Error() string { return "cannot list namespaces: " + e.Status
 
 var dns1123Label = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 
+type NamespaceReason uint8
+
+const (
+	NamespaceEmpty NamespaceReason = iota + 1
+	NamespaceTooLong
+	NamespaceInvalidLabel
+)
+
+// NamespaceError 保留用户输入和校验原因，供界面选择诊断模板。
+type NamespaceError struct {
+	Name   string
+	Reason NamespaceReason
+}
+
+func (e NamespaceError) Error() string {
+	switch e.Reason {
+	case NamespaceEmpty:
+		return "namespace must not be empty"
+	case NamespaceTooLong:
+		return fmt.Sprintf("namespace %q must be at most 63 characters", e.Name)
+	case NamespaceInvalidLabel:
+		return fmt.Sprintf("namespace %q must be lowercase alphanumeric or '-', starting and ending alphanumeric", e.Name)
+	}
+	return "invalid namespace"
+}
+
 // ValidateNamespace 按 Kubernetes 的 DNS-1123 label 规则校验命名空间名称。
 func ValidateNamespace(name string) error {
 	switch {
 	case name == "":
-		return errors.New("namespace must not be empty")
+		return NamespaceError{Name: name, Reason: NamespaceEmpty}
 	case len(name) > 63:
-		return fmt.Errorf("namespace %q must be at most 63 characters", name)
+		return NamespaceError{Name: name, Reason: NamespaceTooLong}
 	case !dns1123Label.MatchString(name):
-		return fmt.Errorf("namespace %q must be lowercase alphanumeric or '-', starting and ending alphanumeric", name)
+		return NamespaceError{Name: name, Reason: NamespaceInvalidLabel}
 	}
 	return nil
 }

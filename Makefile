@@ -14,6 +14,11 @@ tools tools-check:
 
 security: export PATH := $(CURDIR)/.tools/bin:$(PATH)
 
+.PHONY: check-io
+check verify: check-io
+check-io:
+	@$(GO) test -mod=readonly -count=1 ./tests/_checkio
+
 .PHONY: check test race e2e coverage benchmark security verify report
 check test race e2e coverage benchmark security verify report:
 	@GO="$(GO)" python3 -B tests/quality.py $@

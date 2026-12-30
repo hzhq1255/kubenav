@@ -10,12 +10,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
+
+func writeCatalogList(out io.Writer, lang i18n.Language, defaultID string, items []environment.Item) {
+	writeCatalogListAt(out, lang, defaultID, items, time.Now())
+}
+
+func writeCatalogListAt(out io.Writer, lang i18n.Language, defaultID string, items []environment.Item, now time.Time) {
+	_ = output.Human(output.New(out, nil, lang).Result(), catalogRows(defaultID, items, now, lang), printCatalog)
+}
 
 type tableOutput struct {
 	io.Writer
@@ -74,18 +83,18 @@ func TestCatalogListAtTerminalWidths(t *testing.T) {
 	}
 	for _, tt := range []struct {
 		name                     string
-		lang                     locale.Language
+		lang                     i18n.Language
 		header, detailLabels     []string
 		implicit                 string
 		available, last, invalid string
 		legend, window, hint     string
 	}{
-		{"zh-CN", locale.SimplifiedChinese,
+		{"zh-CN", i18n.SimplifiedChinese,
 			[]string{"名称", "命名空间", "可用性", "分组", "标签", "Kubernetes 版本", "API 地址"},
 			[]string{"命名空间：", "分组：", "标签：", "Kubernetes 版本：", "API 地址："},
 			"default（隐式）", "可用", "上次：可用", "配置无效",
 			"* 表示全局默认", "过去 24 小时内的探测结果", "运行 kubenav probe 名称或ID 查看详情。"},
-		{"en", locale.English,
+		{"en", i18n.English,
 			[]string{"NAME", "NAMESPACE", "AVAILABILITY", "GROUP", "TAGS", "KUBERNETES VERSION", "API SERVER"},
 			[]string{"Namespace: ", "Group: ", "Tags: ", "Kubernetes version: ", "API Server: "},
 			"default (implicit)", "available", "last: available", "invalid config",
@@ -232,7 +241,7 @@ func TestCatalogListPrioritizesAvailabilityAt25Columns(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	const width = 25
 	var out bytes.Buffer
-	writeCatalogList(tableOutput{Writer: &out, width: width}, locale.English, "", []environment.Item{
+	writeCatalogList(tableOutput{Writer: &out, width: width}, i18n.English, "", []environment.Item{
 		{
 			Entry:         model.Entry{Name: "production-with-a-long-name"},
 			ConfigProblem: errors.New("invalid test configuration"),
@@ -257,7 +266,7 @@ func TestCatalogListWideGroupLimit(t *testing.T) {
 		Entry:     model.Entry{Name: "prod", Group: "abcdefghijklmnopqrstuvwxy"},
 		Namespace: "ns", Server: "https://api.invalid:6443",
 	}
-	writeCatalogList(tableOutput{Writer: &out, width: 120}, locale.English, "", []environment.Item{row})
+	writeCatalogList(tableOutput{Writer: &out, width: 120}, i18n.English, "", []environment.Item{row})
 	for _, line := range strings.Split(out.String(), "\n") {
 		if strings.Contains(line, "prod") && strings.Contains(line, "abcdefghijklmnopq…") && strings.Contains(line, row.Server) {
 			return
@@ -279,8 +288,8 @@ func TestCatalogListClipsLongValues(t *testing.T) {
 	}
 	for _, tt := range []struct {
 		name string
-		lang locale.Language
-	}{{"zh-CN", locale.SimplifiedChinese}, {"en", locale.English}} {
+		lang i18n.Language
+	}{{"zh-CN", i18n.SimplifiedChinese}, {"en", i18n.English}} {
 		for _, width := range []int{60, 80, 112, 120} {
 			t.Run(fmt.Sprintf("%s/%d", tt.name, width), func(t *testing.T) {
 				var out bytes.Buffer
@@ -324,7 +333,7 @@ func TestCatalogListHidesUnusedMetadataColumns(t *testing.T) {
 				t.Run(tt.name, func(t *testing.T) {
 					row := environment.Item{Entry: model.Entry{Name: "prod", Group: tt.group, Tags: tt.tags}}
 					var out bytes.Buffer
-					writeCatalogList(tableOutput{Writer: &out, width: 120}, locale.English, "", []environment.Item{row})
+					writeCatalogList(tableOutput{Writer: &out, width: 120}, i18n.English, "", []environment.Item{row})
 					lines := strings.Split(out.String(), "\n")
 					wantHeader, wantRow := "NAME NAMESPACE AVAILABILITY", "prod "+terminal.blank+" unknown"
 					if tt.group != "" {

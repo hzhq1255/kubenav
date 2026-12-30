@@ -1,16 +1,12 @@
 package importcmd
 
 import (
-	"context"
-	"errors"
 	"flag"
-	"fmt"
-	"io"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -39,11 +35,10 @@ type Options struct {
 	Planner interface {
 		PlanImport(importing.ImportDraft, bool) (importing.ImportPlan, []model.Metadata, error)
 	}
-	Lang    locale.Language
+	output.Output
 	Source  func() (importing.ImportSource, error)
 	Collect func(importing.ImportSource, model.Metadata, []string, bool) (importing.ImportDraft, []importing.ImportProblem, error)
 	Form    func(string, *model.Metadata, interaction.Suggestions) error
-	ErrOut  io.Writer
 	Confirm func(string) error
 }
 
@@ -90,11 +85,8 @@ func (o Options) runImport(request importRequest) error {
 		request.source = source
 	}
 	draft, problems, err := o.Collect(request.source, request.metadata, request.contexts, request.all)
-	if errors.Is(err, context.Canceled) {
-		return interaction.ErrCancelled
-	}
 	if err != nil {
-		return err
+		return interaction.CancellationError(err)
 	}
 	plan, existing, err := o.Planner.PlanImport(draft, request.refresh)
 	if err != nil {
@@ -107,16 +99,16 @@ func (o Options) runImport(request importRequest) error {
 		}
 	}
 	items := plan.Items()
-	u, output := view.NewPreview(o.ErrOut, o.Lang)
-	writePreview(u, request.source, items, problems)
-	if err := output.Check(); err != nil {
-		return errors.New("cannot display import preview")
+	u := o.Message()
+	writePreview(u.UI, request.source, items, problems)
+	if err := u.Err(); err != nil {
+		return errs.Wrap(err, "cannot display import preview")
 	}
 	if !plan.HasChanges() {
 		if len(problems) > 0 {
-			return errors.New("no valid changes to import")
+			return errs.New("no valid changes to import")
 		}
-		u.Note(tr("No changes to write."), presentation.Plain)
+		_ = o.Noticef(presentation.Plain, "No changes to write.")
 		return nil
 	}
 	if err := o.Confirm(tr("Write the previewed changes?")); err != nil {
@@ -126,9 +118,9 @@ func (o Options) runImport(request importRequest) error {
 	if err == nil {
 		count := len(committed.IDs)
 		if skipped := len(items) + len(problems) - count; skipped > 0 {
-			u.Note(fmt.Sprintf(tr("Saved %d entries; %d not written (see preview)."), count, skipped), presentation.Warning)
+			_ = o.Noticef(presentation.Warning, "Saved %d entries; %d not written (see preview).", count, skipped)
 		} else {
-			u.Note(strings.TrimSuffix(fmt.Sprintf(tr("Saved %d entries.\n"), count), "\n"), presentation.Success)
+			_ = o.Noticef(presentation.Success, "Saved %d entries.\n", count)
 		}
 	}
 	return err

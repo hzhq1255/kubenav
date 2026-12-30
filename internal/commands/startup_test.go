@@ -10,8 +10,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli/console"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
-	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/settings"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
@@ -86,12 +85,12 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 	clitest.Put(t, source, commandtest.Config("https://cli.example.invalid", "test-cli")+`- name: secondary
   context: {cluster: cluster, user: operator, namespace: other}
 `)
-	output, err := attempt("1\n"+source+"\nq\n", "import")
-	if !errors.Is(err, interaction.ErrCancelled) || err.Error() != "已取消" {
-		t.Fatalf("unexpected cancellation: %v", err)
+	var diag bytes.Buffer
+	if code := Execute([]string{"import"}, strings.NewReader("1\n"+source+"\nq\n"), &bytes.Buffer{}, &diag); code != 2 {
+		t.Fatalf("unexpected cancellation: %d", code)
 	}
-	assertOutput(output, "导入来源", "本地 kubeconfig 路径", "选择上下文")
-	output = invoke(t, "\n生产环境\n研发\n标签\n说明\n是\n", "import", source)
+	assertOutput(diag.String(), "导入来源", "本地 kubeconfig 路径", "选择上下文", "kubenav: 已取消")
+	output := invoke(t, "\n生产环境\n研发\n标签\n说明\n是\n", "import", source)
 	assertOutput(output, "名称", "分组", "导入预览", "直接回车取消", "已保存 1 个条目")
 	assertOutput(invoke(t, "", "ls", "--status", "未探测"), "名称", "可用性", "生产环境", "研发", "未知", "24", "probe")
 	assertOutput(invoke(t, "", "ls", "--status", "not probed"), "可用性", "生产环境")
@@ -111,8 +110,9 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 	bundle := filepath.Join(env.Home, "bundle.tar.gz")
 	assertOutput(invoke(t, "", "backup", bundle), "私有备份已保存", "未加密")
 	assertOutput(invoke(t, "是\n", "restore", "--to", filepath.Join(env.Home, "restored"), bundle), "恢复预览", "条目数：1", "已恢复配置库：")
-	if _, err := attempt("是\n", "rm", item.ID); err == nil || !strings.Contains(err.Error(), "请先切换再删除") {
-		t.Fatalf("expected localized default guard, got %v", err)
+	diag.Reset()
+	if code := Execute([]string{"rm", item.ID}, strings.NewReader("是\n"), &bytes.Buffer{}, &diag); code != 1 || !strings.Contains(diag.String(), "请先切换再删除") {
+		t.Fatalf("expected localized default guard, got %d: %s", code, diag.String())
 	}
 	clitest.Put(t, env.SettingsPath, `{"language":"en","futureSetting":true}`)
 	assertOutput(invoke(t, "", "ls"), "AVAILABILITY", "unknown", "生产环境")
@@ -128,15 +128,15 @@ func TestTUIBackendUsesTerminalSettingsAndStreams(t *testing.T) {
 	a := testApp(env, lang)
 	a.stdin, a.out = os.Stdin, os.Stdout
 	b := a.tuiOptions().Backend
-	if b.Lang != locale.SimplifiedChinese || b.CanAuthenticateSSH == nil {
+	if b.Lang != i18n.SimplifiedChinese || b.CanAuthenticateSSH == nil {
 		t.Fatal("全屏入口未传递默认中文设置或 SSH 前台检查")
 	}
 	if b.CanAuthenticateSSH() != console.CanAuthenticateSSH(os.Stdin, os.Stdout) {
 		t.Fatal("全屏 SSH 资格与进程终端不一致")
 	}
-	a.lang = locale.English
+	a.lang = i18n.English
 	a.stdin = strings.NewReader("")
-	if redirected := a.tuiOptions().Backend; redirected.Lang != locale.English || redirected.CanAuthenticateSSH() {
+	if redirected := a.tuiOptions().Backend; redirected.Lang != i18n.English || redirected.CanAuthenticateSSH() {
 		t.Fatal("全屏入口未传递英文设置或允许重定向输入认证")
 	}
 	a.stdin, a.out = os.Stdin, &bytes.Buffer{}

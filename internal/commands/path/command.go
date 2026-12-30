@@ -1,12 +1,12 @@
 package path
 
 import (
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/spf13/cobra"
@@ -35,8 +35,7 @@ func WriteEffective(out io.Writer) error {
 			return err
 		}
 	}
-	_, err := io.WriteString(out, value+"\n")
-	return err
+	return output.Raw(out, value+"\n")
 }
 
 func New(o Options) *cobra.Command {
@@ -52,7 +51,6 @@ func New(o Options) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintln(o.Out, o.Directory.ConfigPath(id))
-		return err
+		return output.Raw(o.Out, o.Directory.ConfigPath(id)+"\n")
 	})
 }

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 )
 
@@ -28,12 +28,12 @@ func TestConfirmRejectsIncompletePromptOrAnswer(t *testing.T) {
 			return len(p), nil
 		})
 		in := strings.NewReader("yes\n")
-		c := Console{In: bufio.NewReader(in), Out: tableOutput{writer, 60}, Lang: locale.English}
+		c := Console{In: bufio.NewReader(in), Out: tableOutput{writer, 60}, Lang: i18n.English}
 		if err := c.Confirm(strings.Repeat("配", 32)); err != failure || writes != failAt || in.Len() != 4 {
 			t.Fatalf("failAt=%d err=%v writes=%d unread=%d", failAt, err, writes, in.Len())
 		}
 	}
-	c := Console{In: bufio.NewReader(partialAnswer{failure}), Out: io.Discard, Lang: locale.English}
+	c := Console{In: bufio.NewReader(partialAnswer{failure}), Out: io.Discard, Lang: i18n.English}
 	if err := c.Confirm("Save?"); err != failure {
 		t.Fatalf("读取失败时不得接受部分答案：%v", err)
 	}
@@ -41,14 +41,14 @@ func TestConfirmRejectsIncompletePromptOrAnswer(t *testing.T) {
 
 func TestPathFallbackSharesConfirmationReader(t *testing.T) {
 	for _, tc := range []struct {
-		lang   locale.Language
+		lang   i18n.Language
 		answer string
 		want   error
 	}{
-		{locale.English, " YeS ", nil},
-		{locale.English, "是", interaction.ErrCancelled},
-		{locale.SimplifiedChinese, "是", nil},
-		{locale.SimplifiedChinese, "", interaction.ErrCancelled},
+		{i18n.English, " YeS ", nil},
+		{i18n.English, "是", interaction.ErrCancelled},
+		{i18n.SimplifiedChinese, "是", nil},
+		{i18n.SimplifiedChinese, "", interaction.ErrCancelled},
 	} {
 		var out bytes.Buffer
 		in := strings.NewReader("  目录 A/config  \n" + tc.answer + "\nnext")

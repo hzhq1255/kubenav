@@ -5,7 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 )
 
 type exportFunc func(string) (string, error)
@@ -22,7 +23,7 @@ func TestBackupReportsOnlySavedPath(t *testing.T) {
 				}
 				return "/saved/file", failure
 			}),
-			Out: &result, Lang: locale.English,
+			Output: output.New(&result, nil, i18n.English),
 		})
 		cmd.SilenceErrors, cmd.SilenceUsage = true, true
 		cmd.SetArgs([]string{"relative file"})

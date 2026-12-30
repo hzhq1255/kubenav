@@ -71,7 +71,7 @@ func New(root string) (Store, error) {
 	}
 	parent := filepath.Dir(abs)
 	if abs == parent {
-		return Store{}, errors.New("filesystem root cannot be the library")
+		return Store{}, errRootDirectory
 	}
 	// 先解析已有父目录，再确定锁文件路径。配置库目录本身不能是软链接。
 	for candidate := parent; ; candidate = filepath.Dir(candidate) {
@@ -164,7 +164,7 @@ func Lock(path string, fn func() error) error {
 	}
 	defer file.Close()
 	if err := checkOpenPrivateFile(file); err != nil {
-		return fmt.Errorf("invalid lock file: %w", err)
+		return fmt.Errorf("%w: %w", ErrInvalidLock, err)
 	}
 	for {
 		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX)
@@ -192,7 +192,7 @@ func (tx *session) open(openAs openMode) error {
 				if err != nil {
 					return err
 				}
-				return errors.New("library database is missing with a pending transaction")
+				return errPendingDatabase
 			}
 		}
 		configs := filepath.Join(tx.store.Root, configDir)
@@ -206,7 +206,7 @@ func (tx *session) open(openAs openMode) error {
 			return err
 		}
 		if len(files) != 0 {
-			return errors.New("library database is missing with existing configs")
+			return errMissingDatabase
 		}
 		return nil
 	} else if err != nil {
@@ -218,7 +218,7 @@ func (tx *session) open(openAs openMode) error {
 	mode := "rw"
 	if openAs == openPreview {
 		if _, err := os.Lstat(path + "-journal"); !errors.Is(err, os.ErrNotExist) {
-			return errors.New("library needs recovery")
+			return errRecoveryRequired
 		}
 		mode = "ro"
 	}

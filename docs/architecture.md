@@ -1,6 +1,6 @@
 # KubeNav 架构设计
 
-> 核对基准：2026-12-29 / 0.6.1 J08 探测状态筛选与展示
+> 核对基准：2026-12-30 / 0.6.2 输出与诊断
 
 KubeNav 按 context 管理本地 kubeconfig。Go 二进制负责目标解析、配置校验、作用域切换和子进程管理，CLI 和 TUI 复用同一套用例。可选 zsh 插件提供补全和快捷入口。
 
@@ -22,7 +22,15 @@ KubeNav 的核心域是**受管 context 的生命周期**。条目用稳定 ID �
 flowchart TB
     user["用户 / 脚本"] --> main["cmd/kubenav/main.go"]
     main --> commands["commands：组装、注册和分派"]
-    cli["cli：命令声明与格式解析"]
+    cli["cli：命令声明与语法错误"]
+    commands --> output["cli/output：格式解析、分流与写入检查"]
+    output --> cliView
+    output --> i18n
+    output --> presentation
+    output --> protocol
+    output --> errs["common/errs：公开诊断与原因链"]
+    interaction --> errs
+    commands --> errs
     commands --> catalogCommands["commands/ls、commands/show"]
     commands --> currentCommand["commands/current"]
     commands --> pathCommand["commands/path"]
@@ -34,20 +42,18 @@ flowchart TB
     zshCommand --> activation
     zshCommand --> model
     zshCommand --> cli
-    zshCommand --> cliView
-    zshCommand --> locale
+    zshCommand --> output
+    zshCommand --> i18n
     zshCommand --> presentation
     useCommand --> activation
     useCommand --> cli
-    useCommand --> cliView
-    useCommand --> locale
+    useCommand --> output
     useCommand --> presentation
     useCommand --> kube
     commands --> nsCommand["commands/ns"]
     nsCommand --> activation
     nsCommand --> cli
-    nsCommand --> cliView
-    nsCommand --> locale
+    nsCommand --> output
     nsCommand --> presentation
     commands --> processCommands["commands/shell、commands/run"]
     commands --> launcher["cli/process：隔离进程适配"]
@@ -55,13 +61,15 @@ flowchart TB
     launcher --> cliView
     launcher --> interaction
     launcher --> presentation
-    launcher --> locale
+    launcher --> output
+    launcher --> i18n
     processCommands --> cli
     processCommands --> activation
     processCommands --> kube
     commands --> tuiCommand["commands/tui"]
     tuiCommand --> cli
     tuiCommand --> cliView
+    tuiCommand --> output
     tuiCommand --> console
     tuiCommand --> presentation
     tuiCommand --> tui
@@ -70,7 +78,7 @@ flowchart TB
     probeCommand --> cliView
     probeCommand --> render
     probeCommand --> presentation
-    probeCommand --> locale
+    probeCommand --> output
     probeCommand --> environment
     probeCommand --> model
     probeCommand --> interaction
@@ -84,43 +92,42 @@ flowchart TB
     importCommand --> cliView
     importCommand --> console
     importCommand --> interaction
-    importCommand --> locale
+    importCommand --> output
     importCommand --> presentation
     repairCommand --> importing
     repairCommand --> cli
-    repairCommand --> cliView
+    repairCommand --> output
     repairCommand --> presentation
     repairCommand --> interaction
-    repairCommand --> locale
+    repairCommand --> errs
     commands --> transferCommands["commands/backup、commands/restore"]
     transferCommands --> backup
     transferCommands --> cli
-    transferCommands --> cliView
+    transferCommands --> output
     transferCommands --> interaction
     transferCommands --> presentation
-    transferCommands --> locale
     editCommand --> cli
-    editCommand --> cliView
+    editCommand --> output
     editCommand --> presentation
     editCommand --> environment
     editCommand --> interaction
-    editCommand --> locale
     rmCommand --> cli
     rmCommand --> cliView
     rmCommand --> interaction
     rmCommand --> presentation
     rmCommand --> activation
     rmCommand --> environment
-    rmCommand --> locale
+    rmCommand --> output
     currentCommand --> activation
     currentCommand --> cliView
     currentCommand --> interaction
-    currentCommand --> locale
+    currentCommand --> output
     currentCommand --> presentation
     currentCommand --> protocol
     currentCommand --> cli
     pathCommand --> environment
     pathCommand --> cli
+    pathCommand --> output
     catalogCommands --> cli
     catalogCommands --> cliView
     catalogCommands --> model
@@ -129,16 +136,17 @@ flowchart TB
     catalogCommands --> kube
     catalogCommands --> environment
     catalogCommands --> interaction
-    catalogCommands --> locale
+    catalogCommands --> output
+    catalogCommands --> i18n
     catalogCommands --> protocol
-    cli --> protocol
-    commands --> cliView["cli/view：CLI 排版与预览写入检查"]
+    commands --> cliView["cli/view：CLI 人读排版"]
     commands --> console["cli/console：行式输入与本地路径编辑"]
     console --> cliView
     console --> model
     console --> interaction
     console --> presentation
-    console --> locale
+    console --> i18n
+    console --> output
     console --> render
     commands --> selector["cli/selector：环境与命名空间选择器"]
     selector --> console
@@ -148,11 +156,11 @@ flowchart TB
     selector --> interaction
     selector --> presentation
     selector --> kube
-    selector --> locale
+    selector --> i18n
     selector --> render
     cliView --> interaction
     cliView --> presentation
-    cliView --> locale
+    cliView --> i18n
     cliView --> render
     commands --> protocol["protocol：机器输出与 Schema"]
     commands --> cli
@@ -164,7 +172,7 @@ flowchart TB
     tui["tui：全屏管理"]
     tui --> interaction
     tui --> presentation
-    tui --> locale
+    tui --> i18n
     tui --> render
     tui --> importing
     tui --> environment
@@ -198,15 +206,15 @@ flowchart TB
     activation --> localfs
     commands --> preferences["settings：目录解析与语言偏好"]
     preferences --> storage
-    preferences --> locale
+    preferences --> i18n
     preferences --> localfs
-    commands --> locale["common/locale：语言与翻译"]
+    commands --> i18n["common/i18n：语言与翻译"]
     render["common/render：字格与折行"]
     presentation["presentation：共享呈现"]
     console --> completion["ui/completion：本地路径补全"]
     tui --> completion
     completion --> presentation
-    completion --> locale
+    completion --> i18n
     completion --> render
     completion --> localfs
     commands --> interaction["interaction：共用交互步骤和详情字段"]
@@ -216,8 +224,7 @@ flowchart TB
     interaction --> environment
     interaction --> probe
     interaction --> kube
-    interaction --> locale
-    presentation --> locale
+    interaction --> i18n
     presentation --> render
     environment --> kube
     environment --> storage
@@ -246,7 +253,7 @@ flowchart TB
 | --- | --- | --- |
 | `cmd/kubenav/main.go` | 传入参数和标准输入输出，交给 `commands.Execute`，返回退出码 | `cmd/kubenav` 只放 `main.go`；应用代码放在 `internal` |
 | `internal/wiring` | 构造活动库、设置迁移备份回调、按进程环境组装各用例 | 仅依赖存储、业务模块和实体；不注册命令、处理标准流或执行业务写入 |
-| `internal/settings` | 解析配置目录与活动库路径，读取和初始化语言偏好，调用 `locale` 选择语言 | 解析路径时不创建目录；初始化偏好时复用 `storage` 的目录锁与设置文件名，终端决定何时加载 |
+| `internal/settings` | 解析配置目录与活动库路径，读取和初始化语言偏好，调用 `i18n` 选择语言 | 解析路径时不创建目录；初始化偏好时复用 `storage` 的目录锁与设置文件名，终端决定何时加载 |
 | `internal/commands` | 组装命令和全屏依赖，注册和分派公开命令，识别隐藏入口及语言加载例外，生成帮助与补全元数据，输出诊断并映射退出码 | 复用各命令的选项集识别离线请求，交给 `protocol` 生成 Schema，通过 `wiring` 取得业务能力，不直接依赖存储 |
 | `internal/commands/shell`、`internal/commands/run` | 校验副本命名空间、解析目标和子进程参数，调用共用启动函数 | 会话生命周期由 `activation` 管理，进程适配由 `cli/process` 负责 |
 | `internal/cli/process` | 启动与等待子进程，转发信号、透传标准流，显示交互提示并返回退出状态 | 通过 `Open`、`Attach`、`Close` 管理副本，不访问存储或解析命令 |
@@ -261,13 +268,14 @@ flowchart TB
 | `internal/commands/edit`、`internal/commands/rm` | 调用选择器和表单，排版预览与结果，确认后调用编辑或删除用例 | 预览不完整或操作被阻断时不确认；锁内复核和写入由用例负责 |
 | `internal/commands/current`、`internal/commands/path` | 查询当前配置、提示符、单字段和路径；`current` 排版配置详情 | 裸 `path` 先于配置库初始化；提示符与单字段只读生效配置 |
 | `internal/commands/ls`、`internal/commands/show` | 声明选项、查询目录、排版列表和条目详情、分派机器输出 | 不依赖根包、兄弟命令、终端组装或存储 |
-| `internal/cli` | 复用命令声明、语法错误和输出格式解析 | 不引用具体命令和业务包 |
-| `internal/cli/view` | CLI 人读字段、颜色、宽度、帮助行排版、折行与完整预览写入检查 | 只消费展示字段和呈现规则，不做业务决策，不处理机器协议或全屏绘制 |
+| `internal/cli` | 复用命令声明和语法错误 | 不引用具体命令和业务包 |
+| `internal/cli/output` | 解析命令允许的格式，分开写入结果和提示，检查短写与预览完整性 | 人读排版复用 `view`，机器编码交给 `protocol`；不读取输入、不决定退出码 |
+| `internal/cli/view` | CLI 人读字段、颜色、宽度、帮助行排版与折行 | 只消费展示字段和呈现规则，不做业务决策，不处理机器协议或全屏绘制 |
 | `internal/cli/console` | 行式提问、确认、限制预读、管理信息表单、本地路径编辑、SSH 前台检查与终端恢复 | 表单使用 `environment/model` 校验名称，路径扫描交给 `ui/completion`，不提交业务写入 |
 | `internal/cli/selector` | 环境与命名空间选择、屏幕与编号菜单回退、候选刷新和目标快照传递 | 终端注入输入能力和候选来源；选择器不写入配置，不依赖命令、终端组装、存储或全屏管理应用 |
 | `internal/tui` | 全屏事件循环、目录与焦点、输入与确认、任务取消、SSH 屏幕交接 | 通过 `Backend` 接收业务能力；不解析 CLI 参数或机器输出，不依赖存储 |
 | `internal/protocol` | 将目录、当前配置和探测结果投影为机器字段，编码 JSON/YAML、生成 Schema | 不解析命令、不处理本地化与诊断、不访问存储；业务包不引用协议类型 |
-| `internal/presentation` | CLI 和全屏共用的提示、样式角色和显示文本处理 | 只依赖通用翻译和排版能力，不操作屏幕和标准流 |
+| `internal/presentation` | CLI 和全屏共用的提示、样式角色和显示文本处理 | 复用通用排版能力，不选择译文、不操作屏幕和标准流 |
 | `internal/ui/completion` | `cli/console` 和 `tui` 共用的本地路径扫描名额、请求取消、候选和反馈 | 依赖 `presentation` 及通用路径、翻译和排版能力。只枚举本地路径，不读取配置内容或调用业务用例 |
 | `internal/interaction` | 从业务数据生成两端共用的详情、预览与诊断；通过回调收集来源、上下文和元数据 | 不依赖具体命令、屏幕、存储或机器协议；导入决策、批次执行、事务和写入仍归业务用例 |
 | `internal/activation` | 默认入口、生效配置、切换、命名空间、隔离会话和删除复核 | 复用环境读取和存储事务，先默认锁再库锁；不依赖命令或终端层 |
@@ -278,7 +286,8 @@ flowchart TB
 | `internal/storage` | SQLite、私有 YAML、库锁、摘要校验、快照清单及事务恢复 | 活动库布局和发布由这里独占；恢复提交在锁内复核目标并保留共存的偏好文件 |
 | `internal/kube` | kubeconfig 解析、拆分、合并、引用校验和 Kubernetes API 探测 | 集中处理 Kubernetes 格式和探测协议；不感知配置库 |
 | `internal/backup` | 备份与恢复编排、版本化归档和成员校验 | 定义 v1、v2 归档成员名和限额，消费库快照、准备恢复内容；不决定活动库布局和安装方式 |
-| `internal/common/locale` | 语言选择、文案翻译和错误本地化 | 不依赖项目内其他包。探测筛选名、输入别名和表格短标签由 `interaction` 组织 |
+| `internal/common/errs` | 保存公开诊断、目标标识与原因链，按主原因区分状态 | 不依赖界面、领域包或翻译，不从底层错误文本推断可展示内容 |
+| `internal/common/i18n` | 语言选择、固定模板与语境翻译 | 不依赖项目内其他包。诊断选择、探测筛选名、输入别名和表格短标签由 `interaction` 组织 |
 | `internal/common/render` | 字格计量、折行与裁剪 | 只处理文本，不感知终端、业务或输出协议 |
 | `internal/common/localfs` | 文件系统基础操作，例如目录同步 | 不依赖任何业务包 |
 

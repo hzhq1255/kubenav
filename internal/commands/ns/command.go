@@ -2,13 +2,12 @@ package ns
 
 import (
 	"fmt"
-	"io"
 	"os"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
 )
@@ -22,9 +21,8 @@ type Options struct {
 		SwitchSelected(env, namespace string, target activation.NamespaceTarget) (activation.NamespaceChange, error)
 	}
 	Choose func(string) (string, activation.NamespaceTarget, error)
-	Lang   locale.Language
-	Local  bool
-	Out    io.Writer
+	output.Output
+	Local bool
 }
 
 func New(o Options) *cobra.Command {
@@ -50,13 +48,13 @@ func New(o Options) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		u := view.New(o.Out, o.Lang)
-		if err := u.Result("Updated namespace", fmt.Sprintf(o.Lang.Text("%s (%s)"), change.Namespace, change.Name), presentation.Success); err != nil {
-			return err
-		}
+		u := o.Result()
+		u.Result("Updated namespace", fmt.Sprintf(o.Lang.Text("%s (%s)"), change.Namespace, change.Name), presentation.Success)
 		if o.Local {
-			return u.Note(o.Lang.Text("Only this session was updated."), presentation.Plain)
+			u.Note(o.Lang.Text("Only this session was updated."), presentation.Plain)
+		} else {
+			u.Note(o.Lang.Text("This updates the shared managed entry for all terminals that use it."), presentation.Plain)
 		}
-		return u.Note(o.Lang.Text("This updates the shared managed entry for all terminals that use it."), presentation.Plain)
+		return errs.Wrap(u.Err(), "namespace updated, but could not display the result")
 	})
 }

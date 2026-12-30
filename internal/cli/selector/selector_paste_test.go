@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -111,7 +111,7 @@ type failedPickerInitScreen struct{ tcell.Screen }
 func (failedPickerInitScreen) Init() error { return errors.New("screen init failed") }
 
 func TestPickerFallsBackWhenScreenCannotInitialize(t *testing.T) {
-	if _, err := choose(failedPickerInitScreen{}, locale.English, nil, nil, "Choose a context"); !errors.Is(err, ErrUnavailable) {
+	if _, err := choose(failedPickerInitScreen{}, i18n.English, nil, nil, "Choose a context"); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("屏幕初始化失败应触发编号菜单回退：%v", err)
 	}
 }

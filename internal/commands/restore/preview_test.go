@@ -7,7 +7,8 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/backup"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 )
 
@@ -56,7 +57,7 @@ func TestRestoreStopsBeforeSuccess(t *testing.T) {
 					}
 					return root, tc.failure
 				}),
-				Out: &reported, ErrOut: &preview, Lang: locale.English,
+				Output: output.New(&reported, &preview, i18n.English),
 				Confirm: func(string) error {
 					confirmed = true
 					if tc.name == "cancel" {

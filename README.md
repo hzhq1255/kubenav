@@ -139,7 +139,7 @@ kubenav rm dev
 
 删除前请核对完整 ID 和引用。预览中的 API 地址省略路径。`rm`、`edit`、`restore` 如果无法完整输出预览，会在确认前停止。恢复终端输出后重新核对预览。
 
-自动化使用 [`probe -o json` 或 `-o yaml`](docs/reference/cli/probe.md#机器协议)。单目标也返回数组。退出 `1` 时先检查 stdout 是否为空：已完成的结果仍可读取，未能探测或保存历史的目标看 stderr。`success` 不代表拥有业务权限。
+自动化使用 [`probe -o json` 或 `-o yaml`](docs/reference/cli/probe.md#机器协议)。单目标也返回数组。退出 `1` 时查看 stderr：部分目标失败时仍可读取已完成的结果；输出写入失败时请丢弃可能截断的数据。`success` 不代表拥有业务权限。
 
 `ls`、`show`、`current`、`probe` 可单独使用 [`--schema`](docs/reference/cli/help.md#离线-schema) 导出 JSON Schema Draft 2020-12。例如 `kubenav probe --schema` 不访问集群。不要同时指定目标、筛选或 `-o`。
 

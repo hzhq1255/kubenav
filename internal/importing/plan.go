@@ -115,7 +115,7 @@ func (i importer) PlanRefresh(ctx context.Context, id string) (result ImportPlan
 		}
 		source.handoff = i.handoff
 	default:
-		return nil, nil, errors.New("This entry has no supported import source.")
+		return nil, nil, errUnsupportedSource
 	}
 	opened, err := source.Open(ctx)
 	if err != nil {

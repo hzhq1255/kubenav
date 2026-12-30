@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
@@ -51,7 +51,7 @@ func TestSchemaHelpWidths(t *testing.T) {
 	t.Setenv("NO_COLOR", "")
 	t.Setenv("TERM", "xterm-256color")
 	root := (app{}).cobraRoot()
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
 		for name, usage := range map[string]string{
 			"ls":      "Print the JSON Schema offline; use alone. Array of entries; status is not live.",
 			"show":    "Print the JSON Schema offline; use alone. One ls entry, no target needed.",
@@ -92,7 +92,7 @@ func TestSchemaArguments(t *testing.T) {
 	}
 	for _, args := range conflicts {
 		var out bytes.Buffer
-		if err := run(args, strings.NewReader(""), &out, io.Discard); !errors.Is(err, cli.ErrSyntax) || out.Len() != 0 {
+		if _, err := run(args, strings.NewReader(""), &out, io.Discard); !errors.Is(err, cli.ErrSyntax) || out.Len() != 0 {
 			t.Fatalf("%v: err=%v stdout=%q", args, err, out.String())
 		}
 	}

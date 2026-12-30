@@ -2,15 +2,16 @@ package probe
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"unicode"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
@@ -34,7 +35,7 @@ func withoutWhitespace(value string) string {
 
 func TestProbeEmptyAndLongName(t *testing.T) {
 	out := &layoutTTY{width: 60}
-	o := Options{Out: out, Lang: locale.English}
+	o := Options{Output: output.New(out, nil, i18n.English)}
 	o.writeProbeResults(nil)
 	if out.Len() != 0 {
 		t.Fatalf("空结果不应输出标题：%q", out.String())
@@ -60,17 +61,17 @@ func TestProbeResultsAtTerminalWidths(t *testing.T) {
 	if err := os.Unsetenv("NO_COLOR"); err != nil {
 		t.Fatal(err)
 	}
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				out := &layoutTTY{width: width}
 				draw := func() {
-					Options{Out: out, Lang: lang}.writeProbeResults([]interaction.ProbeRow{
+					Options{Output: output.New(out, nil, lang)}.writeProbeResults([]interaction.ProbeRow{
 						{Name: "测试e\u0301", ID: "id-01", Result: kube.Result{Status: kube.Available,
 							Identity: kube.Authentication, Version: "v1.35.0", ReviewAttempts: []kube.ReviewAttempt{
 								{Version: "v1", HTTPStatus: 404}, {Version: "v1beta1", HTTPStatus: 401},
 							}}},
-						{Name: "测试e\u0301", ID: "id-02", Err: errors.New("selected entry no longer exists")},
+						{Name: "测试e\u0301", ID: "id-02", Err: environment.ErrEntryMissing},
 					})
 				}
 				wants := []string{"id-01", "id-02", lang.Text("Service"), lang.Text("available"), "v1.35.0",

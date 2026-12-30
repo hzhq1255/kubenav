@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -49,7 +51,7 @@ func TestImportCountsCommittedIDsInsteadOfPreviewActions(t *testing.T) {
 	plan := &refreshPlan{addBoth: true}
 	var out bytes.Buffer
 	cmd := New(Options{
-		Planner: plan, ErrOut: &out, Lang: locale.English,
+		Planner: plan, Output: output.New(nil, &out, i18n.English),
 		Collect: func(importing.ImportSource, model.Metadata, []string, bool) (importing.ImportDraft, []importing.ImportProblem, error) {
 			return nil, nil, nil
 		},
@@ -69,18 +71,22 @@ func TestImportCountsCommittedIDsInsteadOfPreviewActions(t *testing.T) {
 
 func TestImportStopsBeforePreview(t *testing.T) {
 	failure := errors.New("planning failed")
+	closeErr := errors.New("private cleanup failure")
+	cancelAndClose := errs.Wrap(errors.Join(closeErr, context.Canceled), "operation cancelled; could not close the source")
 	for _, tc := range []struct {
 		name                      string
 		collectErr, planErr, want error
 	}{
 		{"cancel", context.Canceled, nil, interaction.ErrCancelled},
+		{"open cancelled", errors.Join(context.Canceled, closeErr), nil, interaction.ErrCancelled},
+		{"selection cancelled and close failed", cancelAndClose, nil, closeErr},
 		{"plan", nil, failure, failure},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
 			plan := &refreshPlan{planErr: tc.planErr}
 			cmd := New(Options{
-				Planner: plan, ErrOut: &out, Lang: locale.English,
+				Planner: plan, Output: output.New(nil, &out, i18n.English),
 				Collect: func(importing.ImportSource, model.Metadata, []string, bool) (importing.ImportDraft, []importing.ImportProblem, error) {
 					return nil, nil, tc.collectErr
 				},
@@ -88,7 +94,10 @@ func TestImportStopsBeforePreview(t *testing.T) {
 			})
 			cmd.SilenceErrors, cmd.SilenceUsage = true, true
 			cmd.SetArgs([]string{"--refresh", "--no-edit", "source"})
-			if err := cmd.Execute(); err != tc.want || plan.refresh != (tc.collectErr == nil) || out.Len() != 0 || plan.commits != 0 {
+			err := cmd.Execute()
+			if !errors.Is(err, tc.want) || (tc.collectErr != nil && !errors.Is(err, tc.collectErr)) ||
+				interaction.Cancelled(err) != (tc.want == interaction.ErrCancelled) ||
+				plan.refresh != (tc.collectErr == nil) || out.Len() != 0 || plan.commits != 0 {
 				t.Fatalf("err=%v plan=%+v output=%q", err, plan, out.String())
 			}
 		})

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -47,12 +47,12 @@ func TestRefreshPreviewIdentifiesManagedTarget(t *testing.T) {
 				}
 			}
 			if mode == "TUI" {
-				u := terminalUI{backend: testApp(env, locale.English).tuiBackend(), theme: tuiTheme{plain: true}}
+				u := terminalUI{backend: testApp(env, i18n.English).tuiBackend(), theme: tuiTheme{plain: true}}
 				plan, problems, err := u.backend.Importer.PlanRefresh(t.Context(), target.ID)
 				if err != nil || len(problems) != 0 {
 					t.Fatalf("刷新计划失败：%v，问题数 %d", err, len(problems))
 				}
-				doc := importDocument(locale.English, importing.ImportSource{Kind: importing.LocalFile, Locator: path}, plan.Items(), problems)
+				doc := importDocument(i18n.English, importing.ImportSource{Kind: importing.LocalFile, Locator: path}, plan.Items(), problems)
 				for _, width := range []int{56, 76, 82} {
 					check(u.documentText(doc, width))
 				}
@@ -100,13 +100,13 @@ func TestTUIRefreshPreviewResponsive(t *testing.T) {
 		},
 	}
 	for _, tc := range []struct {
-		lang locale.Language
+		lang i18n.Language
 		want []string
 	}{
-		{locale.English, []string{"refresh:", "API Server before: —", "Namespace before: —", "Namespace after: default (implicit)",
+		{i18n.English, []string{"refresh:", "API Server before: —", "Namespace before: —", "Namespace after: default (implicit)",
 			"Global default: Does not reference this file", "Terminals that directly reference this file", "Existing shell and run copies stay unchanged.",
 			"Refreshing clears the previous probe result.", "The API Server path will change."}},
-		{locale.SimplifiedChinese, []string{"刷新：", "原 API 地址：—", "原命名空间：—", "新命名空间：default（隐式）",
+		{i18n.SimplifiedChinese, []string{"刷新：", "原 API 地址：—", "原命名空间：—", "新命名空间：default（隐式）",
 			"全局默认：不引用此文件", "直接引用此文件的终端将使用更新后的配置。", "已有的 shell 和 run 配置副本不变。", "刷新会清除上次探测结果。", "API 地址的路径将改变。"}},
 	} {
 		for _, width := range []int{60, 80, 120} {

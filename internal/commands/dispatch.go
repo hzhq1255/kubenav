@@ -1,16 +1,15 @@
 package commands
 
 import (
-	"errors"
 	"io"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/cli/process"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/commands/current"
-	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/use"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
@@ -29,7 +28,7 @@ type dispatcher struct {
 	Shortcut func([]string) error
 	Complete func() error
 	Out      io.Writer
-	Lang     locale.Language
+	Lang     i18n.Language
 }
 
 func (d dispatcher) execute(args []string) error {
@@ -46,33 +45,40 @@ func (d dispatcher) execute(args []string) error {
 	if find(root, args[0]) == nil {
 		return cli.ErrSyntax
 	}
-	root.SetHelpFunc(func(cmd *cobra.Command, _ []string) { writeCommandHelp(d.Out, d.Lang, cmd) })
+	var helpErr error
+	root.SetHelpFunc(func(cmd *cobra.Command, _ []string) {
+		if helpErr == nil {
+			helpErr = writeCommandHelp(d.Out, d.Lang, cmd)
+		}
+	})
 	root.SetFlagErrorFunc(func(*cobra.Command, error) error { return cli.ErrSyntax })
 	root.SetArgs(args)
-	return root.Execute()
+	if err := root.Execute(); err != nil {
+		return err
+	}
+	return helpErr
 }
 
-// exitCode 将已本地化的错误写入诊断流，子进程状态直接返回。
-func exitCode(stderr io.Writer, err error) int {
-	if err == nil {
+// exitCode 先判定主状态，再逐条翻译。诊断流故障不覆盖主状态。
+func exitCode(stderr io.Writer, lang i18n.Language, err error) int {
+	if _, help := err.(helpWriteError); err == nil || help {
 		return 0
 	}
-	var status process.Status
-	if errors.As(err, &status) {
+	primary := errs.Primary(err)
+	if status, ok := primary.(process.Status); ok {
 		return int(status)
 	}
-	u := view.New(stderr, locale.English)
-	if errors.Is(err, interaction.ErrCancelled) {
-		u.Write("kubenav: ", presentation.Indent, presentation.Display(err.Error()), presentation.Plain, u.Sized)
+	u := output.New(nil, stderr, lang).Message()
+	if primary == interaction.ErrCancelled {
+		u.Write("kubenav: ", presentation.Indent, lang.Text("cancelled"), presentation.Plain, u.Sized)
 		return 2
 	}
-	lines := []string{err.Error()}
-	var diagnostics probecmd.Diagnostics
-	if errors.As(err, &diagnostics) {
-		lines = diagnostics
-	}
-	for _, line := range lines {
+	for _, d := range errs.Diagnostics(interaction.PublicError(err, "operation failed")) {
+		line := interaction.DiagnosticText(lang, d)
 		u.Write(u.Paint("kubenav:", presentation.Failure)+" ", presentation.Indent, presentation.Display(line), presentation.Plain, u.Sized)
+		if u.Err() != nil {
+			break
+		}
 	}
 	return 1
 }

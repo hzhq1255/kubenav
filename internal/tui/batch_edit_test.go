@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/storage"
@@ -78,11 +78,11 @@ func batchFilterGroup(d uiDriver, label string) {
 func TestTUIBatchEditSameNameHiddenAndResponsive(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		lang locale.Language
-	}{{"en", locale.English}, {"zh-CN", locale.SimplifiedChinese}} {
+		lang i18n.Language
+	}{{"en", i18n.English}, {"zh-CN", i18n.SimplifiedChinese}} {
 		t.Run(tc.name, func(t *testing.T) {
 			copyFor := func(en, zh string) string {
-				if tc.lang == locale.SimplifiedChinese {
+				if tc.lang == i18n.SimplifiedChinese {
 					return zh
 				}
 				return en
@@ -238,11 +238,11 @@ func TestTUIBatchEditFocusAtMinimumSize(t *testing.T) {
 	invoke(t, "", "use", changes[0].Entry.ID)
 	for _, tc := range []struct {
 		name string
-		lang locale.Language
-	}{{"en", locale.English}, {"zh-CN", locale.SimplifiedChinese}} {
+		lang i18n.Language
+	}{{"en", i18n.English}, {"zh-CN", i18n.SimplifiedChinese}} {
 		t.Run(tc.name, func(t *testing.T) {
 			text := func(en, zh string) string {
-				if tc.lang == locale.SimplifiedChinese {
+				if tc.lang == i18n.SimplifiedChinese {
 					return zh
 				}
 				return en
@@ -292,11 +292,11 @@ func TestTUIBatchEditFocusAtMinimumSize(t *testing.T) {
 func TestTUIBatchEditTagConflictKeepsDraft(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		lang locale.Language
-	}{{"en", locale.English}, {"zh-CN", locale.SimplifiedChinese}} {
+		lang i18n.Language
+	}{{"en", i18n.English}, {"zh-CN", i18n.SimplifiedChinese}} {
 		t.Run(tc.name, func(t *testing.T) {
 			text := func(en, zh string) string {
-				if tc.lang == locale.SimplifiedChinese {
+				if tc.lang == i18n.SimplifiedChinese {
 					return zh
 				}
 				return en
@@ -369,7 +369,7 @@ func TestTUIBatchEditConflictRetainsChecks(t *testing.T) {
 	for _, name := range []string{"changed-since-check", "deleted-after-preview", "store-failure"} {
 		t.Run(name, func(t *testing.T) {
 			env, front, back, files := batchEditFixture(t)
-			a := testApp(env, locale.English)
+			a := testApp(env, i18n.English)
 			if name == "store-failure" {
 				a.directory = tuiBatchSaveFailure{a.directory}
 			}

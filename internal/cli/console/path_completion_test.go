@@ -14,10 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
-	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/ui/completion"
 	"golang.org/x/sys/unix"
 )
@@ -236,14 +235,21 @@ func TestCLIImportPathEditing(t *testing.T) {
 		}
 	}
 	ready := func(int) (bool, error) { return true, nil }
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, want := range []struct {
+		lang        i18n.Language
+		failed, tab string
+	}{
+		{i18n.English, "Cannot list this local directory.", "Tab complete path"},
+		{i18n.SimplifiedChinese, "无法列出此本地目录。", "Tab 补全路径"},
+	} {
+		lang := want.lang
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				var out bytes.Buffer
 				c := Console{Out: tableOutput{&out, width}, Lang: lang}
 				script := pathInputScript{out: &out, deadline: time.Now().Add(3 * time.Second), steps: []pathInputStep{
 					{"", "不存在/\t"},
-					{presentation.Bilingual(lang, "Cannot list this local directory.", "无法列出此本地目录。"), "\x15./入\t"},
+					{want.failed, "\x15./入\t"},
 					{`"入口 B/"`, "A\t"},
 					{"> ./入口 A/", "二\t"},
 					{"> ./入口 A/二层/", "配\t"},
@@ -258,8 +264,8 @@ func TestCLIImportPathEditing(t *testing.T) {
 					t.Fatalf("read beyond Enter: %q", next)
 				}
 				for _, want := range []string{
-					presentation.Bilingual(lang, "Tab complete path", "Tab 补全路径"),
-					presentation.Bilingual(lang, "Cannot list this local directory.", "无法列出此本地目录。"),
+					want.tab,
+					want.failed,
 					`"入口 A/"`, `"入口 B/"`,
 				} {
 					if !strings.Contains(out.String(), want) {
@@ -360,7 +366,7 @@ func TestCLIUsesSharedLocalImportPathSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer output.Close()
-	c := Console{In: bufio.NewReader(input), Lang: locale.English}
+	c := Console{In: bufio.NewReader(input), Lang: i18n.English}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	if got, err := c.readLocalImportTerminal(ctx, input, int(output.Fd()), "Path:"); err != nil || got != "local" {

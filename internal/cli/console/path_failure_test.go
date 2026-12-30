@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/ui/completion"
 )
 
@@ -39,7 +39,7 @@ func TestBufferedPathLeavesConfirmationIntact(t *testing.T) {
 
 func TestPathReadFailureRejectsPartialInput(t *testing.T) {
 	var out bytes.Buffer
-	c := Console{Out: &out, Lang: locale.English}
+	c := Console{Out: &out, Lang: i18n.English}
 	in := bufio.NewReader(partialAnswer{errors.New("private read failure")})
 	got, err := c.readLocalImportPath(t.Context(), in, func(int) (bool, error) { return true, nil }, "Path:", nil)
 	if got != "" || err == nil || err.Error() != "Cannot read the local path." || strings.Contains(out.String(), "private") {
@@ -60,7 +60,7 @@ func TestPathWriteFailureReturnsNoPath(t *testing.T) {
 		{"a\r", "\r\n", failure},
 		{pathPasteStart + "pasted" + pathPasteEnd + "\r", "pasted", failure},
 	} {
-		c := Console{Lang: locale.English, Out: pathTestWriter(func(p []byte) (int, error) {
+		c := Console{Lang: i18n.English, Out: pathTestWriter(func(p []byte) (int, error) {
 			if tc.want == io.ErrShortWrite && strings.Contains(string(p), tc.failOn) {
 				return len(p) - 1, nil
 			}
@@ -94,7 +94,7 @@ func TestPathPollFailureCancelsPendingScan(t *testing.T) {
 		return false, errors.New("private poll failure")
 	}
 	var out bytes.Buffer
-	c := Console{Out: &out, Lang: locale.English}
+	c := Console{Out: &out, Lang: i18n.English}
 	got, err := c.readLocalImportPath(ctx, bufio.NewReader(input), ready, "Path:", worker)
 	if got != "" || err == nil || err.Error() != "Cannot read the local path." || strings.Contains(out.String(), "private") {
 		t.Fatalf("path=%q err=%v output=%q", got, err, out.String())

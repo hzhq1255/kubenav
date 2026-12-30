@@ -1,13 +1,12 @@
 package view
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -20,46 +19,13 @@ var cliStyles = [...]string{
 
 type UI struct {
 	Out         io.Writer
-	Lang        locale.Language
+	Lang        i18n.Language
 	Width       int
 	Sized, ANSI bool
 	Dumb        bool
 }
 
-// 预览由多个独立字段组成。保留首次输出错误，避免未显示完整预览仍进入确认。
-type PreviewWriter struct {
-	out io.Writer
-	err error
-}
-
-func NewPreview(out io.Writer, lang locale.Language) (UI, *PreviewWriter) {
-	// 包装前读取原终端的宽度和颜色能力。
-	u := New(out, lang)
-	output := &PreviewWriter{out: out}
-	u.Out = output
-	return u, output
-}
-
-func (w *PreviewWriter) Check() error {
-	if w.err != nil {
-		return errors.New("cannot display complete preview")
-	}
-	return nil
-}
-
-func (w *PreviewWriter) Write(p []byte) (int, error) {
-	if w.err != nil {
-		return 0, w.err
-	}
-	n, err := w.out.Write(p)
-	if n < len(p) && err == nil {
-		err = io.ErrShortWrite
-	}
-	w.err = err
-	return n, err
-}
-
-func New(out io.Writer, lang locale.Language) UI {
+func New(out io.Writer, lang i18n.Language) UI {
 	width := tableOutputWidth(out)
 	return UI{out, lang, widthOrDefault(width), width > 0, colorEnabled(out), os.Getenv("TERM") == "dumb"}
 }
@@ -104,6 +70,22 @@ func (u UI) Heading(title string) {
 	u.Write("", "", presentation.Display(title), presentation.Heading, u.Sized)
 }
 
+// Line 输出已完成布局的一行，保留空行和列间距。
+func (u UI) Line(text string) { fmt.Fprintln(u.Out, text) }
+
+func (u UI) Prompt(prompt string) error {
+	prefix := ""
+	for u.Sized && render.Width(prompt) >= u.Width {
+		head, tail := render.Split(prompt, max(2, u.Width-render.Width(prefix)-1))
+		if _, err := fmt.Fprintln(u.Out, prefix+head); err != nil {
+			return err
+		}
+		prefix, prompt = presentation.Indent, tail
+	}
+	_, err := fmt.Fprint(u.Out, prefix+prompt)
+	return err
+}
+
 func (u UI) Note(text string, role presentation.Role) error {
 	return u.Write("", presentation.Indent, presentation.Display(text), role, true)
 }
@@ -115,7 +97,7 @@ func (u UI) Result(label, object string, role presentation.Role) error {
 func (u UI) Label(label string) string { return u.Lang.Text(label) + u.Lang.Text(":") }
 
 func (u UI) LabelGap() string {
-	if u.Lang == locale.SimplifiedChinese {
+	if u.Lang == i18n.SimplifiedChinese {
 		return ""
 	}
 	return " "
@@ -154,6 +136,16 @@ func (u UI) fieldsWithVerbatimValues(indent string, verbatim int, fields ...inte
 			u.writeValue(prefix, strings.Repeat(" ", render.Width(prefix)), value, f.Role, u.Sized, keepSpaces)
 		}
 	}
+}
+
+type Details struct {
+	Title    string
+	Groups   [][]interaction.DetailField
+	Verbatim int
+}
+
+func PrintDetails(u UI, data Details) {
+	u.DetailWithLeadingVerbatimValues(data.Title, data.Verbatim, data.Groups...)
 }
 
 func (u UI) Detail(title string, groups ...[]interaction.DetailField) {

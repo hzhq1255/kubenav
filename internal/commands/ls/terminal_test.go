@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
@@ -35,16 +35,16 @@ func TestCatalogListTTYKeepsPlainLayout(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			allowTerminalColor(t)
 			var plain bytes.Buffer
-			writeCatalogListAt(tableOutput{Writer: &plain, width: width}, locale.English, "prod", rows, now)
+			writeCatalogListAt(tableOutput{Writer: &plain, width: width}, i18n.English, "prod", rows, now)
 			if width == 80 {
 				var pipe bytes.Buffer
-				writeCatalogListAt(&pipe, locale.English, "prod", rows, now)
+				writeCatalogListAt(&pipe, i18n.English, "prod", rows, now)
 				if pipe.String() != plain.String() {
 					t.Errorf("非 TTY 无尺寸时应默认使用 80 列：\n%q", pipe.String())
 				}
 			}
 			tty := &catalogListTestTTY{width: width}
-			writeCatalogListAt(tty, locale.English, "prod", rows, now)
+			writeCatalogListAt(tty, i18n.English, "prod", rows, now)
 			styled := tty.String()
 			for _, want := range []string{"\x1b[1m" + "NAME", "\x1b[1m" + "production", "\x1b[32m" + "available", "\x1b[31m" + "unavailable", "\x1b[2m" + "─"} {
 				if !strings.Contains(styled, want) {
@@ -59,7 +59,7 @@ func TestCatalogListTTYKeepsPlainLayout(t *testing.T) {
 			}
 			t.Setenv("NO_COLOR", "")
 			tty.Reset()
-			writeCatalogListAt(tty, locale.English, "prod", rows, now)
+			writeCatalogListAt(tty, i18n.English, "prod", rows, now)
 			if tty.String() != plain.String() || strings.Contains(plain.String(), "\x1b") {
 				t.Errorf("非 TTY 或 NO_COLOR 输出不应带 ANSI 转义：\n%q", tty.String())
 			}
@@ -71,7 +71,7 @@ func TestCatalogListDumbTerminalUsesASCIIDecoration(t *testing.T) {
 	allowTerminalColor(t)
 	t.Setenv("TERM", "dumb")
 	out := &fakeTTY{}
-	writeCatalogList(out, locale.SimplifiedChinese, "", []environment.Item{
+	writeCatalogList(out, i18n.SimplifiedChinese, "", []environment.Item{
 		{Entry: model.Entry{Name: "生产" + strings.Repeat("集群", 30)}},
 	})
 	got := out.String()

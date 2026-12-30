@@ -20,7 +20,7 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 	}
 	addSuggestions(fields[1], values.Groups, false)
 	addSuggestions(fields[2], values.Tags, true)
-	hint := presentation.Bilingual(l, "Tab Next · Enter Continue · Esc Cancel", "Tab 下项 · Enter 继续 · Esc 取消")
+	hint := l.Text("Tab Next · Enter Continue · Esc Cancel")
 	target, footer := tuiText(), u.footer(hint)
 	layout := tuiDialogLayout().AddItem(target, 1, 0, false)
 	for i, f := range fields {

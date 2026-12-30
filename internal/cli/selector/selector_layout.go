@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -22,7 +22,7 @@ func server(item environment.Item) string {
 	return kube.ServerOrigin(item.Server)
 }
 
-func status(item environment.Item, lang locale.Language) string {
+func status(item environment.Item, lang i18n.Language) string {
 	if item.ConfigProblem != nil {
 		return lang.Text(kube.Invalid)
 	}

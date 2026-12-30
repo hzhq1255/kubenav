@@ -80,14 +80,18 @@ func TestFailedMigrationLeavesV1Readable(t *testing.T) {
 		t.Fatal(err)
 	}
 	failed := errors.New("backup verification failed")
+	var target string
 	store.MigrationBackup = func(_ SnapshotReader, _ RestoreStage, path string) error {
+		target = path
 		if ok, _ := filepath.Match("pre-migration-v1-????????-??????.tgz", filepath.Base(path)); !ok {
 			t.Fatal(path)
 		}
 		return failed
 	}
-	if err := store.withSession(func(*session) error { t.Fatal("opened before migration"); return nil }); !errors.Is(err, failed) {
-		t.Fatal(err)
+	var failure *MigrationBackupError
+	if err := store.withSession(func(*session) error { t.Fatal("opened before migration"); return nil }); !errors.Is(err, failed) ||
+		!errors.As(err, &failure) || failure.Path() != target || target == "" {
+		t.Fatalf("迁移错误未保留备份路径或原始原因：%v", err)
 	}
 	if _, err := ReadSnapshot(path, SnapshotLegacy); err != nil {
 		t.Fatal(err)

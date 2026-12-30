@@ -157,7 +157,7 @@ func (w activation) activeEntry(ctx context.Context, tx storage.Transaction, act
 		return nil, err
 	}
 	if active.Details.Context != item.Context {
-		return nil, errors.New("managed entry context does not match the active config; re-import or switch to another entry")
+		return nil, ErrActiveContext
 	}
 	return &item, nil
 }

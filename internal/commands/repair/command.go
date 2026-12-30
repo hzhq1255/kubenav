@@ -2,14 +2,12 @@ package repair
 
 import (
 	"context"
-	"errors"
 	"flag"
-	"io"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -18,10 +16,8 @@ import (
 
 type Options struct {
 	Repairer importing.Repairer
-	Lang     locale.Language
-	Out      io.Writer
-	ErrOut   io.Writer
-	Confirm  func(string) error
+	output.Output
+	Confirm func(string) error
 }
 
 func New(o Options) *cobra.Command {
@@ -43,24 +39,24 @@ func (o Options) repair(id, from string) error {
 		return interaction.RepairPreviewError(err)
 	}
 	preview := plan.Preview()
-	u, output := view.NewPreview(o.ErrOut, o.Lang)
+	u := o.Message()
 	u.Heading(o.Lang.Text("Repair preview"))
 	u.Fields(presentation.Indent, interaction.RepairFields(o.Lang, preview)...)
 	for _, note := range interaction.RepairNotes(preview) {
 		u.Note(o.Lang.Text(note), presentation.Warning)
 	}
 	u.Note(o.Lang.Text(interaction.RepairRescueWarning), presentation.Warning)
-	if err := output.Check(); err != nil {
-		return errors.New("cannot display repair preview")
+	if err := u.Err(); err != nil {
+		return errs.Wrap(err, "cannot display repair preview")
 	}
 	if err := o.Confirm(o.Lang.Text(interaction.RepairQuestion)); err != nil {
-		if errors.Is(err, interaction.ErrCancelled) {
+		if errs.Primary(err) == interaction.ErrCancelled {
 			return err
 		}
-		return errors.New("cannot complete repair confirmation")
+		return errs.Wrap(err, "cannot complete repair confirmation")
 	}
 	if err := plan.Commit(); err != nil {
 		return interaction.RepairCommitError(err)
 	}
-	return view.New(o.Out, o.Lang).Result("Repaired entry", preview.Name, presentation.Success)
+	return errs.Wrap(o.Success("Repaired entry", preview.Name), "entry repaired, but could not display the result")
 }

@@ -1,7 +1,6 @@
 package importcmd
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli/view"
@@ -66,7 +65,7 @@ func writePreview(u view.UI, source importing.ImportSource, items []importing.Im
 			u.Note(tr("API Server also used by an existing entry"), presentation.Warning)
 		}
 	}
-	fmt.Fprintln(u.Out)
+	u.Line("")
 	for _, item := range items {
 		writeItem(item)
 	}
@@ -76,7 +75,7 @@ func writePreview(u view.UI, source importing.ImportSource, items []importing.Im
 		if problem.Context != "" {
 			fields = append(fields, interaction.Field("Context", problem.Context))
 		}
-		fields = append(fields, interaction.Field("Reason", u.Lang.Localize(problem.Err).Error()))
+		fields = append(fields, interaction.Field("Reason", interaction.ErrorText(u.Lang, problem.Err, "cannot read this source")))
 		u.Fields(presentation.Indent, fields...)
 	}
 }

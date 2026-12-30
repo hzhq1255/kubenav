@@ -1,17 +1,6 @@
-package locale
+package i18n
 
-import (
-	"errors"
-	"testing"
-)
-
-func TestTranslationPreservesCause(t *testing.T) {
-	cause := errors.New("private detail")
-	err := SimplifiedChinese.Localize(WithMessage(cause, "cannot probe this target"))
-	if !errors.Is(err, cause) || err.Error() != SimplifiedChinese.Text("cannot probe this target") {
-		t.Fatal("翻译必须保留错误身份并隐藏底层详情")
-	}
-}
+import "testing"
 
 func TestLanguageSelection(t *testing.T) {
 	t.Setenv("LC_ALL", "")

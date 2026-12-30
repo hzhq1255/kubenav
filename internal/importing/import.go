@@ -105,7 +105,7 @@ func (i importer) ImportSources(request ImportSource) ([]Source, error) {
 			}
 		}
 		if len(sources) == 0 {
-			return nil, errors.New("no legacy config-* files found")
+			return nil, errNoLegacyFiles
 		}
 		return sources, nil
 	case SSHHost:
@@ -116,7 +116,7 @@ func (i importer) ImportSources(request ImportSource) ([]Source, error) {
 		source.handoff = i.handoff
 		return []Source{source}, nil
 	default:
-		return nil, errors.New("unknown source")
+		return nil, errUnknownSource
 	}
 }
 
@@ -151,7 +151,7 @@ func (s *source) bindLocal() error {
 	dir, base := filepath.Split(path)
 	resolved, err := localfs.ResolveDir(dir)
 	if err != nil {
-		return errors.New("cannot open file")
+		return errOpenFile
 	}
 	dir = strings.TrimSuffix(resolved, "/") + "/"
 	s.origin.Locator = localLocator(importKey(s.origin).Locator, dir)

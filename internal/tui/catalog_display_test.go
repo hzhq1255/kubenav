@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -34,7 +34,7 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 	if err := env.store.InTransaction(func(tx storage.Transaction) error { return tx.Apply(changes) }); err != nil {
 		t.Fatal(err)
 	}
-	d, quit := startTestUI(t, testApp(env, locale.SimplifiedChinese))
+	d, quit := startTestUI(t, testApp(env, i18n.SimplifiedChinese))
 	quitEarly := true
 	defer func() {
 		if quitEarly {
@@ -216,7 +216,7 @@ func TestTUIDirectoryResponsiveFocusAndEffectiveContext(t *testing.T) {
 	put(t, ext, strings.ReplaceAll(config("https://outside.example.invalid", "test-outside"), "shared", "actual-context"))
 	t.Setenv("KUBECONFIG", ext)
 
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.expect("KubeNav  /  Context library", "Global default: Alpha", "Actions", "> * Alpha", "Status", "default (implicit)", "API Server", "* = global default")
 	d.forbid("CURRENT", "┼", "test-mixed")
 	d.press(tcell.KeyDown)

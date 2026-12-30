@@ -3,13 +3,13 @@ package settings
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/localfs"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
@@ -21,10 +21,10 @@ type preferences struct {
 }
 
 // LoadLanguage 从配置目录读取语言偏好，首次使用时在目录锁内发布默认文件。
-func LoadLanguage(root string) (locale.Language, error) {
+func LoadLanguage(root string) (i18n.Language, error) {
 	store, err := storage.New(root)
 	if err != nil {
-		return locale.English, err
+		return i18n.English, err
 	}
 	path := filepath.Join(store.Root, storage.SettingsFilename)
 	data, err := readSettings(path)
@@ -32,18 +32,21 @@ func LoadLanguage(root string) (locale.Language, error) {
 		data, err = initializeSettings(store, path)
 	}
 	if err != nil {
-		return locale.English, fmt.Errorf("读取配置 / read settings %q: %w", path, err)
+		if lines := errs.Diagnostics(err); len(lines) == 1 {
+			return i18n.English, errs.Wrapf(err, "%s %q: %s", i18n.Startup("read settings"), path, lines[0].String())
+		}
+		return i18n.English, errs.Wrapf(err, "%s %q", i18n.Startup("read settings"), path)
 	}
 	prefs := &preferences{Language: "zh-CN"}
 	if err := json.Unmarshal(data, &prefs); err != nil {
-		return locale.English, fmt.Errorf("配置 JSON 无效 / invalid settings JSON %q: %w", path, err)
+		return i18n.English, errs.Wrapf(err, "%s %q", i18n.Startup("invalid settings JSON"), path)
 	}
 	if prefs == nil {
-		return locale.English, fmt.Errorf("配置必须是 JSON 对象 / settings must be a JSON object: %q", path)
+		return i18n.English, errs.Newf("%s: %q", i18n.Startup("settings must be a JSON object"), path)
 	}
-	lang, err := locale.Select(prefs.Language)
+	lang, err := i18n.Select(prefs.Language)
 	if err != nil {
-		return locale.English, fmt.Errorf("%s: %w", path, err)
+		return i18n.English, errs.Wrapf(err, "%s: %s", path, err.Error())
 	}
 	return lang, nil
 }
@@ -54,7 +57,7 @@ func readSettings(path string) ([]byte, error) {
 		return nil, err
 	}
 	if !dir.IsDir() {
-		return nil, errors.New("配置目录必须是普通目录 / settings directory must not be a symlink")
+		return nil, errs.New(i18n.Startup("settings directory must not be a symlink"))
 	}
 	file, err := os.OpenFile(path, syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
@@ -66,12 +69,12 @@ func readSettings(path string) ([]byte, error) {
 		return nil, err
 	}
 	if !stat.Mode().IsRegular() {
-		return nil, errors.New("配置必须是普通文件 / settings must be a regular file")
+		return nil, errs.New(i18n.Startup("settings must be a regular file"))
 	}
 	const maxSettingsBytes = 64 << 10
 	data, err := io.ReadAll(io.LimitReader(file, maxSettingsBytes+1))
 	if len(data) > maxSettingsBytes {
-		return nil, errors.New("配置超过 64 KiB / settings exceed 64 KiB")
+		return nil, errs.New(i18n.Startup("settings exceed 64 KiB"))
 	}
 	return data, err
 }

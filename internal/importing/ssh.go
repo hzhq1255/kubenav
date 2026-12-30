@@ -28,7 +28,7 @@ func newSSHSource(host, remote string) (source, error) {
 		remote = DefaultRemotePath
 	}
 	if strings.HasPrefix(remote, "~") && !strings.HasPrefix(remote, "~/") {
-		return source{}, errors.New("invalid SSH path; use an absolute path or a path relative to the remote home")
+		return source{}, errSSHPath
 	}
 	if rest, ok := strings.CutPrefix(remote, "~/"); ok {
 		remote = strings.TrimLeft(rest, "/")
@@ -38,18 +38,18 @@ func newSSHSource(host, remote string) (source, error) {
 
 func sshSource(host, remote string) (source, error) {
 	if !sshHost.MatchString(host) || strings.HasPrefix(host, "-") {
-		return source{}, errors.New("invalid SSH destination; use an OpenSSH host alias, address or user@host")
+		return source{}, errSSHDestination
 	}
 	if strings.ContainsAny(remote, "\x00\r\n") {
-		return source{}, errors.New("invalid SSH path; use an absolute path or a path relative to the remote home")
+		return source{}, errSSHPath
 	}
 	_, file := path.Split(remote)
 	if file == "" || file == "." || file == ".." {
-		return source{}, errors.New("SSH path must specify a file")
+		return source{}, errSSHFile
 	}
 	ssh, err := exec.LookPath("ssh")
 	if err != nil {
-		return source{}, errors.New("OpenSSH client executable not found")
+		return source{}, errSSHExecutable
 	}
 	source := source{
 		origin:    importKey(model.Source{Kind: string(SSHHost), Locator: host, Path: remote}),
@@ -58,7 +58,7 @@ func sshSource(host, remote string) (source, error) {
 		resolve: func(command string) (string, error) {
 			// 绝对路径和通过 PATH 查找的程序可在本机配置；远端相对路径没有对应的本地源目录。
 			if strings.ContainsRune(command, '/') && !path.IsAbs(command) {
-				return "", errors.New("relative remote exec command is not portable; use a PATH command or an absolute path")
+				return "", errRemoteExec
 			}
 			return command, nil
 		},
@@ -124,9 +124,9 @@ func sshRun(ctx context.Context, ssh, host string, control *sshControl, remoteCo
 	if err := command.Run(); err != nil {
 		switch {
 		case data.oversize:
-			return nil, errors.New("remote file exceeds 16 MiB")
+			return nil, errRemoteSize
 		case ctx.Err() != nil:
-			return nil, errors.New("SSH read timed out")
+			return nil, errSSHTimeout
 		default:
 			return nil, errSSHRead
 		}

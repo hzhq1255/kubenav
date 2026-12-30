@@ -1,7 +1,6 @@
 package importing
 
 import (
-	"errors"
 	"slices"
 	"strings"
 
@@ -118,7 +117,7 @@ func planEntry(item importCandidate, entries []model.Entry, refresh bool) (impor
 		entry := &entries[i]
 		if entry.Source == item.Source && entry.Context == item.Context {
 			if matched != nil {
-				return importDecision{}, errors.New("multiple entries match the import source and context")
+				return importDecision{}, errMultipleMatches
 			}
 			matched = entry
 		}

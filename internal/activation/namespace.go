@@ -231,7 +231,7 @@ func (w activation) switchNamespace(env, namespace string, expected *NamespaceTa
 			config.Contexts[details.Context].Namespace = namespace
 			updated, err := clientcmd.Write(*config)
 			if err != nil || len(updated) > kube.MaxConfigBytes {
-				return errors.New("cannot serialize managed kubeconfig")
+				return errSerializeManaged
 			}
 			probe := fresh.Probe
 			fresh.ReplaceConfig(storage.Digest(updated))

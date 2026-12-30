@@ -27,7 +27,7 @@ func replaceDefault(path, target string) error {
 		return err
 	}
 	if info.Mode()&os.ModeSymlink == 0 {
-		return errors.New("default kubeconfig is not a symlink; preserve or move it yourself before switching")
+		return errDefaultNotLink
 	}
 	if samePath(path, target) {
 		return syncDefault(path)
@@ -46,7 +46,7 @@ func replaceDefault(path, target string) error {
 		return err
 	}
 	if info.Mode()&os.ModeSymlink == 0 {
-		return errors.New("default kubeconfig changed to a non-symlink; refusing to overwrite")
+		return errDefaultReplaced
 	}
 	if err := os.Rename(link, path); err != nil {
 		return err

@@ -1,9 +1,8 @@
 package interaction
 
 import (
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 // ProbeStatuses 按筛选菜单顺序返回独立的候选列表。
@@ -15,8 +14,8 @@ func ProbeStatuses() []string {
 	}
 }
 
-func CanonicalProbeStatus(l locale.Language, value string) string {
-	if l == locale.SimplifiedChinese {
+func CanonicalProbeStatus(l i18n.Language, value string) string {
+	if l == i18n.SimplifiedChinese {
 		// 旧脚本仍可能传入改名前的状态值。
 		if value == "服务可用" {
 			return kube.Available
@@ -31,9 +30,6 @@ func CanonicalProbeStatus(l locale.Language, value string) string {
 }
 
 // 探测表使用短标签，筛选器和诊断沿用完整译文。
-func ProbeStatusText(l locale.Language, status string) string {
-	if status == kube.UnexpectedServiceStatus {
-		return presentation.Bilingual(l, status, "意外 HTTP 状态")
-	}
-	return l.Text(status)
+func ProbeStatusText(l i18n.Language, status string) string {
+	return l.TextContext(i18n.Short, status)
 }

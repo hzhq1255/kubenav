@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/ui/completion"
@@ -111,7 +111,7 @@ func TestLocalImportPathCandidateLimit(t *testing.T) {
 	clitest.Put(t, "配置 beta.yaml", "")
 	got := completion.ScanLocalPath(t.Context(), "配")
 	if len(got.Candidates) < 2 || len(got.Candidates) >= 50 || got.Value != "配置 " ||
-		!strings.Contains(got.Feedback(locale.English, "配").Text, "Some matches are not shown") {
+		!strings.Contains(got.Feedback(i18n.English, "配").Text, "Some matches are not shown") {
 		t.Fatalf("want bounded matches, truncation notice and a prefix considering the omitted match; got %#v", got)
 	}
 }

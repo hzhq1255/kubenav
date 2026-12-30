@@ -7,8 +7,9 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
@@ -18,7 +19,7 @@ func TestRemovalReferenceOrder(t *testing.T) {
 		{Path: "/known"}, {Path: "/unknown", Err: errors.New("private-detail")},
 	}}
 	var out bytes.Buffer
-	writePreview(view.UI{Out: &out, Lang: locale.English, Width: 120}, preview, true)
+	writePreview(view.UI{Out: &out, Lang: i18n.English, Width: 120}, preview, true)
 	if strings.Contains(out.String(), "private-detail") {
 		t.Fatal("引用检查错误泄露")
 	}
@@ -52,7 +53,7 @@ func TestBlockedRemovalStillPreviewsWithoutConfirming(t *testing.T) {
 			return environment.Item{Entry: model.Entry{ID: "selected"}}, nil
 		},
 		Planner: planner,
-		Out:     &result, ErrOut: &preview, Lang: locale.English,
+		Output:  output.New(&result, &preview, i18n.English),
 		Confirm: func(string) error { t.Fatal("阻断时不应确认"); return nil },
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true

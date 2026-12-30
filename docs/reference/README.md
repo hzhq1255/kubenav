@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-29 / 0.6.1 J08 探测状态筛选与展示
+> 核对基准：2026-12-30 / 0.6.2 输出与诊断
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -21,7 +21,7 @@
 | `show` | `commands/show`、`environment` | ✅ [show](cli/show.md) |
 | `tui` | `commands/tui`、`commands`、`tui` | ✅ [全屏管理、批量编辑与目录重读](cli/tui.md) |
 | `use`、裸 `kubenav`、zsh `kn` | `commands/use`、`activation` | ✅ [切换作用域、过期选择与终端覆盖提示](cli/use.md) |
-| `shell` | `commands/shell`、`activation` | ✅ [独立会话提示、编号选择与输入继承](cli/shell.md) |
+| `shell` | `commands/shell`、`activation` | ✅ [独立会话提示、原地切换、编号选择与输入继承](cli/shell.md) |
 | `run` | `commands/run`、`activation` | ✅ [run：目标与命令分隔](cli/run.md) |
 | `path` | `commands/path`、`environment`、`storage` | ✅ [path](cli/path.md) |
 | `--help`、`--schema`、`__complete`、`__command_metadata` | `internal/commands`、`internal/commands/zsh` | ✅ [帮助、离线 Schema 和补全](cli/help.md) |
@@ -51,8 +51,9 @@
 | `internal/commands/shell` | 会话作用域、目标选择和交互程序 | ✅ [shell](cli/shell.md) |
 | `internal/commands/run` | 精确目标与子进程参数分隔 | ✅ [run](cli/run.md) |
 | `internal/commands/tui` | 全屏命令参数、交互终端检查与启动 | ✅ [tui](cli/tui.md) |
-| `internal/cli` | 通用命令声明、语法错误和格式解析 | ✅ [cli](modules/cli.md) |
-| `internal/cli/view` | CLI 人读排版与预览写入检查 | ✅ [CLI 排版](modules/cli-view.md) |
+| `internal/cli` | 通用命令声明和语法错误 | ✅ [cli](modules/cli.md) |
+| `internal/cli/output` | 格式解析、结果与提示分流、短写和预览检查 | ✅ [CLI 输出](modules/cli-output.md) |
+| `internal/cli/view` | CLI 人读排版与终端能力 | ✅ [CLI 排版](modules/cli-view.md) |
 | `internal/cli/console` | 行式提问、确认、管理信息表单、限制预读、本地路径编辑与 SSH 终端交接 | ✅ [CLI 控制台](modules/cli-console.md) |
 | `internal/cli/process` | 隔离子进程、信号、会话提示与退出状态 | ✅ [CLI 子进程](modules/cli-process.md) |
 | `internal/cli/selector` | 环境和命名空间选择、编号回退、候选刷新与目标快照 | ✅ [CLI 选择器](modules/cli-selector.md) · [环境选择器视觉基线](modules/cli-selector/visual/selector.md) |
@@ -69,7 +70,8 @@
 | `internal/environment/model` | 环境实体、元数据及状态转换 | ✅ [model](modules/model.md) |
 | `internal/kube` | kubeconfig 解析、合并、引用校验、API 探测 | ✅ [kube](modules/kube.md) |
 | `internal/backup` | 整库备份、恢复与 v1、v2 归档校验 | ✅ [backup](modules/backup.md) |
-| `internal/common/locale` | 语言选择、翻译与固定诊断 | ✅ [locale](modules/locale.md) |
+| `internal/common/errs` | 公开诊断、原因链与主错误 | ✅ [errs](modules/errs.md) |
+| `internal/common/i18n` | 语言选择、固定模板与语境翻译 | ✅ [i18n](modules/i18n.md) |
 | `internal/common/render` | 字格、折行与裁剪 | ✅ [render](modules/render.md) |
 | `internal/common/localfs` | 文件系统基础操作 | ✅ [localfs](modules/localfs.md) |
 

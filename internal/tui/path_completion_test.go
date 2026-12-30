@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/ui/completion"
@@ -38,7 +38,7 @@ func TestTUIUsesSharedLocalImportPathSlot(t *testing.T) {
 	}
 
 	const busy = "A directory lookup is still running."
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.typeText("a")
 	d.expect("Import source")
 	d.press(tcell.KeyEnter)
@@ -53,7 +53,7 @@ func TestTUIUsesSharedLocalImportPathSlot(t *testing.T) {
 
 func TestTUILocalImportPathCancelDuringLookup(t *testing.T) {
 	env := isolate(t)
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	started, release := make(chan string, 1), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	defer unblock()
@@ -87,7 +87,7 @@ func TestTUILocalImportPathCancelDuringLookup(t *testing.T) {
 func TestTUILocalImportPathPlainSelection(t *testing.T) {
 	env := isolate(t)
 	t.Setenv("NO_COLOR", "")
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.typeText("a")
 	d.expect("Import source")
 	d.press(tcell.KeyEnter)
@@ -126,8 +126,15 @@ func TestTUILocalImportPathPlainSelection(t *testing.T) {
 }
 
 func TestTUILocalImportPathCompletion(t *testing.T) {
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
-		t.Run(presentation.Bilingual(lang, "English", "中文"), func(t *testing.T) {
+	for _, want := range []struct {
+		lang                                 i18n.Language
+		code, tab, failed, scroll, cancelled string
+	}{
+		{i18n.English, "English", "Tab Complete path", "Cannot list this local directory.", "Scroll matches", "Cancelled."},
+		{i18n.SimplifiedChinese, "中文", "Tab 补全路径", "无法列出此本地目录。", "翻看匹配项", "已取消。"},
+	} {
+		lang := want.lang
+		t.Run(want.code, func(t *testing.T) {
 			env := isolate(t)
 			t.Chdir(env.home)
 			t.Setenv("NO_COLOR", "")
@@ -142,18 +149,18 @@ func TestTUILocalImportPathCompletion(t *testing.T) {
 				d.typeText("a")
 				d.expect(lang.Text("Import source"))
 				d.press(tcell.KeyEnter)
-				d.expect(presentation.Bilingual(lang, "Tab Complete path", "Tab 补全路径"))
+				d.expect(want.tab)
 			}
 			open()
 			d.typeText("不存在/")
 			d.press(tcell.KeyTab)
-			d.expect(presentation.Bilingual(lang, "Cannot list this local directory.", "无法列出此本地目录。"))
+			d.expect(want.failed)
 			d.press(tcell.KeyCtrlU)
 			d.typeText("./团")
 			d.press(tcell.KeyTab)
 			for _, width := range []int{60, 80, 120} {
 				d.resize(width, 24)
-				d.expect(`"团队 A/"`, `"团队 B/"`, "> ./团队 ", presentation.Bilingual(lang, "Scroll matches", "翻看匹配项"))
+				d.expect(`"团队 A/"`, `"团队 B/"`, "> ./团队 ", want.scroll)
 			}
 			if _, colored := d.snapshot(); colored {
 				d.ui.screen.QueueUpdate(func() {
@@ -171,7 +178,7 @@ func TestTUILocalImportPathCompletion(t *testing.T) {
 			d.press(tcell.KeyPgDn, tcell.KeyPgDn)
 			d.expect(`"团队 L/"`)
 			d.press(tcell.KeyEscape)
-			d.expect(presentation.Bilingual(lang, "Cancelled.", "已取消。"))
+			d.expect(want.cancelled)
 			open()
 			d.typeText("./团队 A")
 			d.press(tcell.KeyTab)
@@ -190,7 +197,7 @@ func TestTUILocalImportPathCompletion(t *testing.T) {
 			d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
 			d.expect(lang.Text("Import preview"), "> "+lang.Text("Cancel"))
 			d.press(tcell.KeyEnter)
-			d.expect(presentation.Bilingual(lang, "Cancelled.", "已取消。"))
+			d.expect(want.cancelled)
 			quit()
 			if _, err := os.Stat(env.root); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("cancel created a library: %v", err)

@@ -14,7 +14,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
@@ -58,34 +58,34 @@ func TestNamespaceNumberedMenu(t *testing.T) {
 		names       []string
 		online      bool
 		reason      string
-		lang        locale.Language
+		lang        i18n.Language
 		wantOutput  string
 		wantError   string
 		menuParts   []string
 		omit        []string
 	}{
 		{
-			name: "online", input: "1\n", names: []string{"apps"}, online: true, reason: kube.Forbidden, lang: locale.English,
+			name: "online", input: "1\n", names: []string{"apps"}, online: true, reason: kube.Forbidden, lang: i18n.English,
 			wantOutput: "Updated namespace: apps (work)\n",
 			menuParts:  []string{"Choose a namespace\n", "1.   apps\n", "q or Enter to cancel"},
 			omit:       []string{"team", "Server namespaces unavailable"},
 		},
 		{
-			name: "offline zh-CN", input: "1\n", names: []string{"apps", "team"}, reason: kube.Forbidden, lang: locale.SimplifiedChinese,
+			name: "offline zh-CN", input: "1\n", names: []string{"apps", "team"}, reason: kube.Forbidden, lang: i18n.SimplifiedChinese,
 			wantOutput: "已更新命名空间：apps（work）\n",
 			menuParts:  []string{"在线命名空间不可用（权限不足），仅显示本地候选。\n", "1.   apps\n", "2. * team\n", "q 或直接回车取消"},
 		},
 		{
-			name: "offline en", input: "1\n", names: []string{"apps"}, reason: kube.Timeout, lang: locale.English,
+			name: "offline en", input: "1\n", names: []string{"apps"}, reason: kube.Timeout, lang: i18n.English,
 			wantOutput: "Updated namespace: apps (work)\n",
 			menuParts:  []string{"Server namespaces unavailable (timeout); showing local candidates.\n"},
 		},
 		{
-			name: "offline without reason", input: "q\n", names: []string{"team"}, lang: locale.English,
+			name: "offline without reason", input: "q\n", names: []string{"team"}, lang: i18n.English,
 			omit: []string{"Server namespaces unavailable", "showing local candidates"},
 		},
 		{
-			name: "empty server list", input: "1\n", online: true, lang: locale.English,
+			name: "empty server list", input: "1\n", online: true, lang: i18n.English,
 			wantError: "No matching namespaces",
 			omit:      []string{"team", "Server namespaces unavailable", "Choose a namespace"},
 		},

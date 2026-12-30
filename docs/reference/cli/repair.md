@@ -1,10 +1,10 @@
 # `kubenav repair`
 
-> 核对基准：2026-12-28 / 0.6.0 E1f 修复预览
+> 核对基准：2026-12-30 / 0.6.2 输出与诊断
 
 用可信的本地 kubeconfig 替换一个损坏的受管文件。修复不会将候选路径登记为新来源。
 
-`internal/commands/repair/command.go` 将完整 ID 和原始候选路径直接交给 [importing](../modules/importing.md) 的 `PlanRepair`，避免先触发普通目录读取。命令用 [view.NewPreview](../modules/cli-view.md) 将修复字段和救援副本警告写到 stderr。预览写入失败时不确认；确认失败时保留取消身份，其他输入错误只显示固定诊断。
+`internal/commands/repair/command.go` 将完整 ID 和原始候选路径直接交给 [importing](../modules/importing.md) 的 `PlanRepair`，避免先触发普通目录读取。命令用 [cli/output](../modules/cli-output.md) 将修复字段和救援副本警告写到 stderr。预览写入失败时不确认；确认失败时保留取消身份，其他输入错误只显示固定诊断。
 
 提交成功后，命令将修复结果写到 stdout。此时即使输出失败，修复也已生效，命令会返回写入错误。
 
@@ -29,7 +29,7 @@ kubenav repair ID --from FILE
 | 情况 | 结果 | 退出码 |
 | --- | --- | --- |
 | 确认、提交和结果输出均成功 | stdout 显示修复结果 | `0` |
-| 提交成功，但结果写入 stdout 失败 | 修复已生效，救援副本已保留；先核对条目，勿自动重试 | `1` |
+| 提交成功，但 stdout 写入失败或短写 | 修复已生效，救援副本已保留；先核对条目，勿自动重试 | `1` |
 | 参数错误、无法预览或提交失败 | stderr 显示诊断 | `1` |
 | 拒绝、空输入或 EOF | 取消，不创建救援副本 | `2` |
 

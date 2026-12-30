@@ -1,11 +1,9 @@
 package current
 
 import (
-	"io"
-
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/spf13/cobra"
 )
 
@@ -16,8 +14,7 @@ type Options struct {
 		Current(string) (activation.Current, error)
 		Effective(string) (activation.Current, error)
 	}
-	Out  io.Writer
-	Lang locale.Language
+	output.Output
 }
 
 type currentOutput string
@@ -58,7 +55,7 @@ func IsShellField(arg string) bool {
 
 func New(a Options) *cobra.Command {
 	cmd := &cobra.Command{Use: Name, Short: "Show the effective kubeconfig"}
-	output := cmd.Flags().StringP("output", "o", "", "Output format: json or yaml")
+	rawFormat := cmd.Flags().StringP("output", "o", "", "Output format: json or yaml")
 	prompt := cmd.Flags().Bool("prompt", false, "")
 	_ = cmd.Flags().MarkHidden("prompt")
 	for _, field := range currentFields {
@@ -69,8 +66,8 @@ func New(a Options) *cobra.Command {
 			return cli.ErrSyntax
 		}
 		if cmd.Flags().Changed("output") {
-			format, err := cli.ParseOutput(*output)
-			if err != nil || format == cli.Table {
+			format, err := output.Structured.Parse(*rawFormat, true)
+			if err != nil {
 				return cli.ErrSyntax
 			}
 			return a.currentMachine(format)

@@ -1,6 +1,6 @@
 # `internal/commands`
 
-> 核对基准：2026-12-29 / 0.6.1 J09 集成测试归属
+> 核对基准：2026-12-30 / 0.6.2 输出与诊断
 
 ## 职责
 
@@ -18,7 +18,7 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 
 `commands/import` 的 Go 包名为 `importcmd`。导入和刷新共用该命令，来源、初始元数据、上下文名称和全选标记分别传给 `Collector.Collect`。`Menu.Source` 处理来源选择，仅本地文件使用路径编辑器。`Menu.ChooseContexts` 显示来源的上下文并解析编号。命令参数结构留在子包内。
 
-`commands/probe` 使用 `probe.Observation` 探测当前配置或受管目标。机器模式按目标顺序返回 `Diagnostics`，每项保留独立的脱敏消息。人读结果由命令使用 [CLI 共用排版](cli-view.md) 绘制。
+`commands/probe` 使用 `probe.Observation` 探测当前配置或受管目标。机器模式先写已取得的结果，再按目标顺序合并公开诊断。结果写入失败时直接返回写入错误。人读结果由命令使用 [CLI 共用排版](cli-view.md) 绘制。
 
 `commands/use` 提供裸命令与显式切换共用的名称和执行流程。命令根包组装 `Backend`，`commands/tui` 检查交互条件并启动[全屏界面](tui.md)。
 
@@ -30,9 +30,9 @@ CLI/TUI 的组装层：解析入口、注册命令、调用用例、本地化、
 
 注册时不读取目录、不访问终端。全局帮助、Schema 和补全元数据可用空业务依赖构造命令树。终端组装时绑定标准流。
 
-`exitCode` 接收已经本地化的执行结果。成功返回 0；`process.Status` 直接返回子进程退出码，不追加诊断；`interaction.ErrCancelled` 向 stderr 写中性提示并返回 2；其他错误返回 1。探测命令返回的 `Diagnostics` 逐行加 `kubenav:` 前缀。分类依据错误类型和身份，普通错误即使文本为 `cancelled` 也返回 1。
+`exitCode` 先按 [errs.Primary](errs.md) 判定状态。成功返回 0；`process.Status` 直接返回子进程退出码，不追加诊断；`interaction.ErrCancelled` 向 stderr 写中性提示并返回 2；其他错误返回 1。普通错误即使文本为 `cancelled` 也返回 1。由 [interaction](interaction.md) 选择安全诊断并逐条翻译，CLI 为每条加 `kubenav:` 前缀。stderr 失败时停止报告，保留主状态。
 
-`writeRootHelp` 按使用场景分组，`writeCommandHelp` 展示单个命令的用法和可见选项。两者与 zsh 快捷帮助共用[帮助行排版](cli-view.md)。`writeMetadata` 只接收完整的 `__command_metadata commands` 或 `__command_metadata flags COMMAND` 请求。输出顺序、未知命令和机器字段见[帮助与补全](../cli/help.md)。
+`writeRootHelp` 按使用场景分组，`writeCommandHelp` 展示单个命令的用法和可见选项。两者与 zsh 快捷帮助共用[帮助行排版](cli-view.md)。全局和子命令帮助写入失败时返回 `helpWriteError`，`exitCode` 保留退出码 `0`。`writeMetadata` 只接收完整的 `__command_metadata commands` 或 `__command_metadata flags COMMAND` 请求。输出顺序、未知命令和机器字段见[帮助与补全](../cli/help.md)。
 
 `newRoot` 为 `ls`、`show`、`current` 和 `probe` 注册 `--schema`。`offlineSchema` 用各命令的选项集区分独立请求、选项值和 `--` 后的字面目标。独立请求由 [protocol.WriteSchema](protocol.md) 根据登记的实际输出类型生成，参数冲突返回 `cli.ErrSyntax`。详见[离线 Schema](../cli/help.md#离线-schema)。
 
@@ -50,6 +50,8 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 
 ## 边界与不变量
 
+专用协议沿用 `v0.6.1` 的写入约定。`__command_metadata` 和 `__complete` 在写入失败时仍继续枚举，单独的输出故障不改变退出码。`__kn_env select` 写出路径和 `--schema` 写出 JSON 时，底层显式写错返回 `1`，无错误短写仍返回 `0`。调用方需校验数据完整性。回归见 `TestDedicatedProtocolWriteFailures`。
+
 - `cli.go` 在读取设置和创建库之前调用 `offlineSchema`。已处理的请求直接返回；字面参数继续走正常命令路径。
 
 ### 共享用例
@@ -61,18 +63,18 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 - CLI 和 TUI 调用同一用例方法；界面只决定输入方式、字段顺序、预览排版和结果呈现。TUI 不构造 CLI 参数，也不截取 CLI 输出作为业务判断依据。
 - 导入/刷新、删除和恢复直接消费 `ImportItem`、`ImportProblem`、`RemovalPreview`、`RestorePreview`；CLI 预览和 `tui/preview.go` 各自排版。编辑、切换、`current` 和探测在 TUI 中也使用结构化字段或文档。
 - 确认和提交是两步：预览数据来自用例，确认由 `console` 或 TUI 对话框完成，提交仍由用例在锁内复核。界面不缓存提交结果，也不因重绘或尺寸变化触发写操作。
-- CLI 的导入、修复、删除、编辑和恢复用 [view.NewPreview](cli-view.md) 记录首次写入错误，包括短写。预览写入失败时，必须在读取确认前返回错误。
+- CLI 的导入、修复、删除、编辑和恢复用 [cli/output](cli-output.md) 记录首次写入错误，包括短写。预览写入失败时，必须在读取确认前返回错误。
 
 ### 机器协议
 
-- `cobra.go` 为[探测命令](../cli/probe.md)组装目录、探测用例、选择器、语言和输出流。命令排版人读结果，`exitCode` 将命令返回的 `Diagnostics` 逐行写入错误流。
+- `cobra.go` 为[探测命令](../cli/probe.md)组装目录、探测用例、选择器、语言和输出流。命令排版人读结果，`exitCode` 将公开诊断逐行写入错误流。
 - CLI 和 TUI 通过 [interaction](interaction.md) 调用 `probe.Batch`。`NewProbeRow` 通过 `errors.Is` 识别 `activation.ErrSourceChanged` 和 `probe.ErrConfigChanged`，只翻译固定诊断，不展示包装详情或按同名文本匹配。
 
 - `__command_metadata commands|flags` 在读取路径和打开库之前返回；命令和选项来自 Cobra 注册，逐行输出、保持顺序，不初始化配置库。
 - `__complete` 输出成对的 ID 和名称，每项两行；允许尾随参数，但只有不带参数时才跳过语言偏好加载。`current --prompt` 固定三行：显示名称（可认领时为条目名称，否则为 context）、context、namespace；省略命名空间时按 Kubernetes 规则输出 `default`。
 - `current --get-config-name`、`--get-context`、`--get-user`、`--get-cluster`、`--get-namespace` 各输出一行；用户为空时为空行，缺省 namespace 输出 `default`。`skipLanguage` 按 `current.IsShellField` 识别原始单参数请求，跳过语言偏好加载。裸 `path` 在路径初始化前调用 `path.WriteEffective`。
-- **`ls -o json|yaml` 投影。** `protocol.WriteEntries` 输出数组；空库和零匹配都写成 `[]`，不混入人读提示。输出格式由 [cli.ParseOutput](cli.md) 解析。字段顺序不构成契约。
-- 机器模式直接写原流，不经过列表、宽度、颜色、折行或本地化组件；不探测终端宽度。字段顺序、换行、空行和转义属于兼容契约。
+- **`ls -o json|yaml` 投影。** `protocol.Entries` 生成数组；空库和零匹配都写成 `[]`，不混入人读提示。输出格式由 [cli/output](cli-output.md) 解析。对象字段顺序不构成契约。
+- 机器模式跳过列表、宽度、颜色、折行和本地化组件。行式协议的字段顺序、换行、空行和转义属于兼容契约。
 - **进程适配。** `shell`、`run` 在取得副本后启动进程、等待退出并清理，子进程标准流原样透传。新建交互式 `shell` 仅在 `Start` 和 `Attach` 成功后向 stderr 输出副本信息，`Wait` 后提示返回，清理失败另报。`path` 仅输出路径。`show` 与 `ls` 共享条目模型，`current` 单独报告作用域。
 - 退出码由 `exitCode` 统一映射：成功 `0`、错误 `1`、显式取消 `2`。错误和取消写 stderr；取消是中性结果，不写成成功。
 
@@ -110,9 +112,9 @@ SSH 导入和刷新由[控制台](cli-console.md#ssh-交接)检查终端输入�
 | `run`、`executeCobra` | 调用 [settings.ResolvePaths](settings.md) 取得目录，按入口加载语言和组装活动库，处理帮助旁路，调用命令分派器 |
 | `bindApp`、`app` | 按能力绑定用例；CLI 与 TUI 共用 |
 | `console.Console` | 从 `cli/console` 注入提问与确认能力；终端组装缓冲输入、stderr 和语言，按 shell 与 SSH 交接需要限制预读 |
-| `view.New`、`view.NewPreview` | CLI 字段、角色、折行、裁剪、颜色和预览完整性检查 |
+| `view.New`、`output.Operation.CheckPreview` | CLI 字段、角色、折行、裁剪、颜色和预览完整性检查 |
 | `interaction.EntryDetails`、`interaction.CurrentDetailFields` | 条目与当前配置详情字段模型 |
-| `cli.ParseOutput`、`protocol.WriteEntries` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
+| `output.WithTable.Parse`、`protocol.Entries` | `ls` 的 `table`/`json`/`yaml` 格式解析与机器投影 |
 | `importMenu`、`cobraRoot` | 为[导入命令](../cli/import.md)的 `Collector` 组装菜单、原始输入和导入用例。后续确认仍读取原控制台 |
 | `cobraRoot` 中的修复组装 | 提供修复用例、语言、输出流和确认函数；[修复命令](../cli/repair.md) 检查预览完整性并输出提交结果 |
 | `cobraRoot` 中的表单与确认组装 | [编辑](../cli/edit.md)和[导入](../cli/import.md)复用[控制台](cli-console.md)的 `MetadataForm`。两者与[删除](../cli/rm.md)共用 `Confirm`，各命令自行排版预览和结果 |

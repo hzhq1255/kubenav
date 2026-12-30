@@ -1,10 +1,9 @@
 package probe
 
 import (
-	"fmt"
-	"strings"
-
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -12,15 +11,10 @@ import (
 	"github.com/hzhq1255/kubenav/internal/protocol"
 )
 
-// Diagnostics 按目标顺序保存脱敏诊断，供终端逐行输出。
-type Diagnostics []string
-
-func (d Diagnostics) Error() string { return strings.Join(d, "\n") }
-
 // 一个目标未能读取时不虚构结果。历史保存失败不改变已经取得的探测结论。
-func (a Options) writeMachineProbes(rows []interaction.ProbeRow, format protocol.Format) error {
+func (a Options) writeMachineProbes(rows []interaction.ProbeRow, format output.Format) error {
 	items := make([]protocol.Probe, 0, len(rows))
-	var failures Diagnostics
+	var failures []error
 	for _, row := range rows {
 		failure := row.Err
 		if row.Result.Status != "" {
@@ -30,30 +24,29 @@ func (a Options) writeMachineProbes(rows []interaction.ProbeRow, format protocol
 			}
 		}
 		if failure != nil {
-			message := failure.Error()
-			if row.ID != "" {
-				message = row.ID + ": " + message
-			}
-			failures = append(failures, message)
+			failures = append(failures, errs.Target(row.ID, failure))
 		}
 	}
 	if len(items) != 0 {
-		if err := protocol.Write(a.Out, items, format); err != nil {
+		if err := output.Machine(a.Output, format, items); err != nil {
 			return err
 		}
 	}
-	if len(failures) != 0 {
-		return failures
-	}
-	return nil
+	return errs.Join(failures...)
+}
+
+type probeDisplay struct {
+	name             string
+	service, version interaction.DetailField
+	details          []interaction.DetailField
 }
 
 func (a Options) writeProbeResults(rows []interaction.ProbeRow) {
 	if len(rows) == 0 {
 		return
 	}
-	u := view.New(a.Out, a.Lang)
-	u.Heading(a.Lang.Text("Probe results"))
+	u := a.Result()
+	data := make([]probeDisplay, 0, len(rows))
 	names := make(map[string]int, len(rows))
 	for _, row := range rows {
 		names[presentation.Display(row.Name)]++
@@ -69,6 +62,28 @@ func (a Options) writeProbeResults(rows []interaction.ProbeRow) {
 		}
 		service := interaction.DetailField{Label: "Service", Value: status, Role: interaction.ServiceRole(row.Result.Status)}
 		version := interaction.Field("Kubernetes version", row.Result.Version)
+		identity := row.Result.Identity
+		text := a.Lang.Text(identity)
+		if identity == kube.Authentication {
+			text = a.Lang.Text("identity authentication failed")
+		}
+		details := []interaction.DetailField{
+			{Label: "Identity check", Value: text, Role: interaction.IdentityRole(identity)},
+			interaction.Field("Review API attempts", interaction.ProbeReviewText(row.Result.ReviewAttempts, u.Dumb)),
+		}
+		if row.Err != nil {
+			details = append(details, interaction.DetailField{Label: "Problem", Value: interaction.ErrorText(a.Lang, row.Err, "cannot probe this target"), Role: presentation.Failure})
+		}
+		data = append(data, probeDisplay{name, service, version, details})
+	}
+	_ = output.Human(u, data, printProbeResults)
+}
+
+func printProbeResults(u view.UI, rows []probeDisplay) {
+	u.Heading(u.Lang.Text("Probe results"))
+	for _, row := range rows {
+		name, service, version := row.name, row.service, row.version
+		status := service.Value
 		servicePrefix := u.Label(service.Label) + u.LabelGap()
 		versionPrefix := u.Label(version.Label) + u.LabelGap()
 		nameLine := presentation.Indent + name
@@ -83,21 +98,11 @@ func (a Options) writeProbeResults(rows []interaction.ProbeRow) {
 			} else {
 				info = append(info, version)
 			}
-			fmt.Fprintln(a.Out, line)
+			u.Line(line)
 		} else {
 			u.Write(presentation.Indent, presentation.Indent+presentation.Indent, name, presentation.Heading, u.Sized)
 			info = append(info, service, version)
 		}
-		identity := row.Result.Identity
-		text := a.Lang.Text(identity)
-		if identity == kube.Authentication {
-			text = a.Lang.Text("identity authentication failed")
-		}
-		info = append(info, interaction.DetailField{Label: "Identity check", Value: text, Role: interaction.IdentityRole(identity)},
-			interaction.Field("Review API attempts", interaction.ProbeReviewText(row.Result.ReviewAttempts, u.Dumb)))
-		if row.Err != nil {
-			info = append(info, interaction.DetailField{Label: "Problem", Value: a.Lang.Localize(row.Err).Error(), Role: presentation.Failure})
-		}
-		u.Fields(presentation.Indent+presentation.Indent, info...)
+		u.Fields(presentation.Indent+presentation.Indent, append(info, row.details...)...)
 	}
 }

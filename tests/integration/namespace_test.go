@@ -49,18 +49,34 @@ func TestNamespaceRoutingAndHelp(t *testing.T) {
 
 func TestNamespaceInvalidNameLocalized(t *testing.T) {
 	env := commandtest.Isolate(t)
-	clitest.Put(t, env.SettingsPath, `{"language":"zh-CN"}`)
+	source := filepath.Join(env.Home, "source.yaml")
+	clitest.Put(t, source, commandtest.Config("https://namespace.example.invalid", "test-only"))
+	invoke(t, "y\n", "import", "--no-edit", "--name", "demo", source)
+	invoke(t, "", "use", "demo")
 	longName := strings.Repeat("a", 64)
-	for _, tc := range []struct{ arg, want string }{
-		{"", "命名空间不能为空。"},
-		{"Bad_Name", `命名空间 "Bad_Name" 只能含小写字母、数字或连字符`},
-		{longName, `命名空间 "` + longName + `" 不能超过 63 个字符。`},
+	for _, tc := range []struct{ arg, en, zh string }{
+		{"", "namespace must not be empty", "命名空间不能为空。"},
+		{"Bad_Name", `namespace "Bad_Name" must be lowercase alphanumeric or '-', starting and ending alphanumeric`, `命名空间 "Bad_Name" 只能含小写字母、数字或连字符，且首尾必须是字母或数字。`},
+		{"a\"\n\x1b", `namespace "a\"\n\x1b" must be lowercase alphanumeric or '-', starting and ending alphanumeric`, `命名空间 "a\"\n\x1b" 只能含小写字母、数字或连字符，且首尾必须是字母或数字。`},
+		{longName, `namespace "` + longName + `" must be at most 63 characters`, `命名空间 "` + longName + `" 不能超过 63 个字符。`},
 	} {
-		var out, stderr bytes.Buffer
-		if code := commands.Execute([]string{"ns", tc.arg}, strings.NewReader(""), &out, &stderr); code != 1 ||
-			out.Len() != 0 || !strings.Contains(stderr.String(), tc.want) {
-			t.Errorf("ns %q: exit %d, stdout %q, stderr %q; want %q", tc.arg, code, &out, &stderr, tc.want)
+		for lang, want := range map[string]string{"en": tc.en, "zh-CN": tc.zh} {
+			clitest.Put(t, env.SettingsPath, `{"language":"`+lang+`"}`)
+			for _, args := range [][]string{
+				{"ns", tc.arg},
+				{"run", "-n", tc.arg, "missing", "--", "unused"},
+				{"shell", "--namespace=" + tc.arg, "missing"},
+			} {
+				var out, stderr bytes.Buffer
+				if code := commands.Execute(args, strings.NewReader(""), &out, &stderr); code != 1 ||
+					out.Len() != 0 || !strings.Contains(stderr.String(), want) {
+					t.Errorf("%s %q: exit %d, stdout %q, stderr %q; want %q", lang, args, code, &out, &stderr, want)
+				}
+			}
 		}
+	}
+	if got := invoke(t, "", "current", "--get-namespace"); got != "team\n" {
+		t.Errorf("namespace changed after invalid input: %q", got)
 	}
 }
 

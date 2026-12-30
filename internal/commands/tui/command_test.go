@@ -7,7 +7,8 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	screen "github.com/hzhq1255/kubenav/internal/tui"
 )
 
@@ -19,9 +20,9 @@ func TestStartRejectsWrappedOutput(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	var out wrappedOutput
 	var diag bytes.Buffer
-	o := Options{Backend: screen.Backend{Lang: locale.SimplifiedChinese}, Terminal: true, Out: &out, ErrOut: &diag}
+	o := Options{Backend: screen.Backend{Lang: i18n.SimplifiedChinese}, Terminal: true, Out: &out, ErrOut: &diag}
 	err := o.Start()
-	if err == nil || err.Error() != "TUI 需要在交互式终端中运行。" || out.Len() != 0 ||
+	if err == nil || interaction.ErrorText(o.Backend.Lang, err, "operation failed") != "TUI 需要在交互式终端中运行。" || out.Len() != 0 ||
 		diag.String() != "可用 kubenav ls 查看条目，或用 kubenav --help 查看命令。\n" {
 		t.Fatalf("包装输出不应启动全屏：%v %q %q", err, out.String(), diag.String())
 	}

@@ -83,7 +83,7 @@ func (a archive) snapshotFormat(v int) (storage.SnapshotFormat, error) {
 	case v == version && !a.legacyOnly:
 		return storage.SnapshotProbe, nil
 	default:
-		return 0, errors.New("unsupported backup format version")
+		return 0, errFormatVersion
 	}
 }
 
@@ -115,7 +115,7 @@ func (a archive) Create(store SnapshotSource, output string) error {
 	}
 	output = filepath.Join(parent, name)
 	if _, err := os.Lstat(output); err == nil {
-		return errors.New("backup output already exists")
+		return errOutputExists
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -186,7 +186,7 @@ func (a archive) writeSnapshot(tx storage.SnapshotReader, stage string, w *tar.W
 		return err
 	}
 	if len(metadata) > maxManifest {
-		return errors.New("backup manifest exceeds 4 MiB")
+		return errManifestSize
 	}
 	if err := tarFile(w, manifestName, int64(len(metadata)), bytes.NewReader(metadata)); err != nil {
 		return err
@@ -200,11 +200,11 @@ func (a archive) writeSnapshot(tx storage.SnapshotReader, stage string, w *tar.W
 			return err
 		}
 		if _, err := kube.InspectManaged(data, entry.Context); err != nil {
-			return errors.New("directory entry has an invalid kubeconfig")
+			return errInvalidConfig
 		}
 		rec := description.Files[i+1]
 		if int64(len(data)) != rec.Size {
-			return errors.New("config changed during backup")
+			return errConfigChanged
 		}
 		if err := tarFile(w, rec.Path, rec.Size, bytes.NewReader(data)); err != nil {
 			return err
@@ -222,7 +222,7 @@ func tarFile(archive *tar.Writer, name string, size int64, source io.Reader) err
 		return err
 	}
 	if n != size {
-		return errors.New("unexpected file size while writing backup")
+		return errBackupSize
 	}
 	return nil
 }
@@ -232,19 +232,19 @@ func fileRecords(description manifest) (map[string]record, error) {
 	var total int64
 	for _, file := range description.Files {
 		if (file.Path != database && !configName.MatchString(file.Path)) || !hashName.MatchString(file.Hash) {
-			return nil, errors.New("backup manifest contains an invalid path or checksum")
+			return nil, errManifestPath
 		}
 		if _, exists := expected[file.Path]; exists {
-			return nil, errors.New("backup manifest contains duplicate paths")
+			return nil, errDuplicatePath
 		}
 		if file.Size <= 0 || file.Size > maxContents-total || (file.Path != database && file.Size > kube.MaxConfigBytes) {
-			return nil, errors.New("invalid file size or backup exceeds 512 MiB")
+			return nil, errArchiveSize
 		}
 		total += file.Size
 		expected[file.Path] = file
 	}
 	if _, exists := expected[database]; !exists {
-		return nil, errors.New("backup has no SQLite snapshot")
+		return nil, errMissingSnapshot
 	}
 	return expected, nil
 }
@@ -265,28 +265,28 @@ func (a archive) unpack(input string, stage RestoreDestination) (*inventory, err
 		return nil, err
 	}
 	if !stat.Mode().IsRegular() || stat.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("backup must be a regular private file (use chmod 600)")
+		return nil, errFileMode
 	}
 	if stat.Size() > maxContents+2*maxManifest {
-		return nil, errors.New("compressed backup exceeds size limit")
+		return nil, errCompressedSize
 	}
 	raw := bufio.NewReader(file)
 	stream, err := gzip.NewReader(raw)
 	if err != nil {
-		return nil, errors.New("invalid gzip backup")
+		return nil, errGzip
 	}
 	stream.Multistream(false)
 	defer stream.Close()
 	reader := tar.NewReader(stream)
 	header, err := reader.Next()
 	if err != nil || !plainFile(header) || header.Name != manifestName || header.Size > maxManifest {
-		return nil, errors.New("missing or invalid backup manifest")
+		return nil, errMissingManifest
 	}
 	var description manifest
 	decoder := json.NewDecoder(reader)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&description); err != nil || decoder.Decode(new(any)) != io.EOF {
-		return nil, errors.New("invalid backup manifest")
+		return nil, errManifest
 	}
 	format, err := a.snapshotFormat(description.Version)
 	if err != nil {
@@ -303,11 +303,11 @@ func (a archive) unpack(input string, stage RestoreDestination) (*inventory, err
 			break
 		}
 		if err != nil || !plainFile(header) {
-			return nil, errors.New("invalid member in backup archive")
+			return nil, errMember
 		}
 		rec, exists := expected[header.Name]
 		if !exists || seen[header.Name] || rec.Size != header.Size {
-			return nil, errors.New("backup member is unexpected, duplicated or has the wrong size")
+			return nil, errUnexpectedMember
 		}
 		output := stage.SnapshotPath()
 		if rec.Path != database {
@@ -321,13 +321,13 @@ func (a archive) unpack(input string, stage RestoreDestination) (*inventory, err
 		seen[header.Name] = true
 	}
 	if len(seen) != len(expected) {
-		return nil, errors.New("backup is missing files")
+		return nil, errMissingFiles
 	}
 	if _, err := io.CopyN(io.Discard, stream, 1); err != io.EOF {
-		return nil, errors.New("invalid gzip checksum or trailing archive content")
+		return nil, errChecksum
 	}
 	if _, err := raw.Peek(1); err != io.EOF {
-		return nil, errors.New("trailing data after gzip backup")
+		return nil, errTrailingData
 	}
 	return &inventory{format: format, files: expected}, nil
 }
@@ -347,7 +347,7 @@ func unpackMember(reader io.Reader, output, checksum string) error {
 		return err
 	}
 	if hex.EncodeToString(digest.Sum(nil)) != checksum {
-		return errors.New("backup member checksum mismatch")
+		return errMemberChecksum
 	}
 	return nil
 }
@@ -360,16 +360,16 @@ func (a archive) PrepareRestore(input string, stage RestoreDestination) (Preview
 	}
 	entries, err := stage.ReadEntries(snapshot.format)
 	if err != nil {
-		return Preview{}, fmt.Errorf("invalid SQLite snapshot: %w", err)
+		return Preview{}, fmt.Errorf("%w: %w", ErrSnapshot, err)
 	}
 	preview := Preview{Count: len(entries), Dependencies: make(map[string]int)}
 	if len(entries)+1 != len(snapshot.files) {
-		return Preview{}, errors.New("snapshot entries and credential files do not match")
+		return Preview{}, errSnapshotFiles
 	}
 	for _, item := range entries {
 		name := nameFor(item.ID)
 		if rec, exists := snapshot.files[name]; !exists || rec.Hash != item.Digest {
-			return Preview{}, errors.New("snapshot entry and credential checksum do not match")
+			return Preview{}, errSnapshotChecksum
 		}
 		data, err := kube.ReadFile(stage.ConfigPath(item.ID))
 		if err != nil {
@@ -377,7 +377,7 @@ func (a archive) PrepareRestore(input string, stage RestoreDestination) (Preview
 		}
 		detail, err := kube.InspectManaged(data, item.Context)
 		if err != nil {
-			return Preview{}, errors.New("snapshot entry has an invalid kubeconfig")
+			return Preview{}, errSnapshotConfig
 		}
 		for _, dependency := range detail.Dependencies {
 			preview.Dependencies[dependency]++

@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
@@ -63,8 +64,11 @@ func (r sshChoiceReader) Read(p []byte) (int, error) {
 
 func RestoreSSHState(fd int, state *term.State) error {
 	group, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP)
-	if err != nil || group != unix.Getpgrp() {
-		return errors.New("cannot restore SSH foreground process group")
+	if err != nil {
+		return errs.Wrap(err, "cannot restore SSH foreground process group")
+	}
+	if group != unix.Getpgrp() {
+		return errs.New("cannot restore SSH foreground process group")
 	}
 	return term.Restore(fd, state)
 }
@@ -75,18 +79,18 @@ func AuthenticateSSH(ctx context.Context, connect func(int) error) error {
 	}
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
-		return errors.New("SSH authentication requires an interactive terminal")
+		return errs.Wrap(err, "SSH authentication requires an interactive terminal")
 	}
 	defer tty.Close()
 	fd := int(tty.Fd())
 	state, err := term.GetState(fd)
 	if err != nil {
-		return errors.New("cannot save terminal state for SSH authentication")
+		return errs.Wrap(err, "cannot save terminal state for SSH authentication")
 	}
 	err = connect(fd)
 	// 超时强制终止 OpenSSH 时，它可能来不及恢复回显。
-	if RestoreSSHState(fd, state) != nil {
-		return errors.New("cannot restore terminal after SSH authentication")
+	if restoreErr := RestoreSSHState(fd, state); restoreErr != nil {
+		return errs.Wrap(errors.Join(restoreErr, err), "cannot restore terminal after SSH authentication")
 	}
 	return err
 }

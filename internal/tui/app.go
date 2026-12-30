@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"fmt"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"os"
 
 	"github.com/gdamore/tcell/v2"
@@ -78,7 +78,7 @@ func Run(backend Backend, hint string, restore func(int, *term.State) error) err
 		return ui.terminalErr
 	}
 	if err != nil {
-		return fmt.Errorf("%s: %w", hint, err)
+		return errs.Wrap(err, hint)
 	}
 	return nil
 }
@@ -133,7 +133,7 @@ func newTerminalUI(a Backend) (*terminalUI, error) {
 	u.root.SetBorderPadding(0, 0, 1, 1)
 	u.pages.AddPage("catalog", u.root, true, true)
 	small := tuiText().SetWrap(true).SetWordWrap(true)
-	small.SetText(u.theme.paint(presentation.Bilingual(a.Lang, "Enlarge the terminal (at least 36 × 12).", "请放大终端（至少 36 列 × 12 行）。"), presentation.Heading))
+	small.SetText(u.theme.paint(a.Lang.Text("Enlarge the terminal (at least 36 × 12)."), presentation.Heading))
 	u.screen.SetRoot(u.pages, true).SetFocus(u.table).SetInputCapture(u.key)
 	u.screen.SetBeforeDrawFunc(func(s tcell.Screen) bool {
 		if u.terminalErr != nil {

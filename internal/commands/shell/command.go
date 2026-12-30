@@ -1,7 +1,7 @@
 package shell
 
 import (
-	"errors"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"os"
 	"strings"
 
@@ -38,11 +38,11 @@ func New(o Options) *cobra.Command {
 			return err
 		}
 		if scope == "run" {
-			return errors.New("cannot start shell inside run")
+			return errs.New("cannot start shell inside run")
 		}
 		if cmd.Flags().Changed("shell") {
 			if scope == "session" {
-				return errors.New("exit the session before specifying --shell")
+				return errs.New("exit the session before specifying --shell")
 			}
 			if shell == "" {
 				return cli.ErrSyntax

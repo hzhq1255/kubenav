@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/localfs"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -90,8 +90,8 @@ func (c *PathCompleter) Start(parent context.Context, value string, wake func())
 	return PathRequest{result, cancel}
 }
 
-func PathLookupBusy(lang locale.Language) presentation.Note {
-	return presentation.Note{Text: presentation.Bilingual(lang, "A directory lookup is still running. Try Tab again.", "仍在读取目录，请稍后再按 Tab。"), Role: presentation.Plain}
+func PathLookupBusy(lang i18n.Language) presentation.Note {
+	return presentation.Note{Text: lang.Text("A directory lookup is still running. Try Tab again."), Role: presentation.Plain}
 }
 
 func SafePathText(value string) bool {
@@ -191,23 +191,23 @@ func ScanLocalPath(ctx context.Context, value string) PathCompletion {
 	return result
 }
 
-func (c PathCompletion) Feedback(lang locale.Language, previous string) presentation.Note {
+func (c PathCompletion) Feedback(lang i18n.Language, previous string) presentation.Note {
 	switch {
 	case c.Unavailable:
-		return presentation.Note{Text: presentation.Bilingual(lang, "Cannot list this local directory. Check the path and try Tab again.", "无法列出此本地目录。请检查路径，再按 Tab。"), Role: presentation.Warning}
+		return presentation.Note{Text: lang.Text("Cannot list this local directory. Check the path and try Tab again."), Role: presentation.Warning}
 	case c.More:
-		return presentation.Note{Text: presentation.Bilingual(lang, "Some matches are not shown. Type more to narrow.", "仅显示部分匹配项，请继续输入以缩小范围。"), Role: presentation.Plain}
+		return presentation.Note{Text: lang.Text("Some matches are not shown. Type more to narrow."), Role: presentation.Plain}
 	case len(c.Candidates) > 0:
-		return presentation.Note{Text: presentation.Bilingual(lang, "Matches · type more to narrow", "匹配项 · 继续输入以缩小范围"), Role: presentation.Plain}
+		return presentation.Note{Text: lang.Text("Matches · type more to narrow"), Role: presentation.Plain}
 	case c.Value == previous:
-		return presentation.Note{Text: presentation.Bilingual(lang, "No further matches.", "没有更多匹配项。"), Role: presentation.Plain}
+		return presentation.Note{Text: lang.Text("No further matches."), Role: presentation.Plain}
 	default:
 		return presentation.Note{}
 	}
 }
 
-func UnsafePathNote(lang locale.Language) presentation.Note {
-	return presentation.Note{Text: presentation.Bilingual(lang, "That input contains characters this path field cannot accept.", "输入包含此路径字段不接受的字符。"), Role: presentation.Warning}
+func UnsafePathNote(lang i18n.Language) presentation.Note {
+	return presentation.Note{Text: lang.Text("That input contains characters this path field cannot accept."), Role: presentation.Warning}
 }
 
 // 文件名用引号标出边界，按字素硬折行，不吞掉文件名中的空格。

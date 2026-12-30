@@ -6,7 +6,8 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -32,26 +33,34 @@ func (u *terminalUI) authenticateSSH(ctx context.Context, connect func(int) erro
 			return
 		}
 		if u.restoreTerminal == nil {
-			err = errors.New("cannot save terminal state for SSH authentication")
+			err = errs.New("cannot save terminal state for SSH authentication")
 			return
 		}
 		// tview.Application.Suspend 不返回 Resume 的错误，必须在事件循环里分别检查。
 		s := u.activeScreen
-		if s == nil || s.Suspend() != nil {
-			err = errors.New("cannot suspend terminal for SSH authentication")
+		if s == nil {
+			err = errs.New("cannot suspend terminal for SSH authentication")
+			return
+		}
+		if err = s.Suspend(); err != nil {
+			err = errs.Wrap(err, "cannot suspend terminal for SSH authentication")
 			return
 		}
 		// 暂停成功不保证底层终端已恢复。失败时不能输入密码，也不能把异常状态保存为下一次退出的基准。
-		if u.restoreTerminal() != nil {
-			u.terminalErr = errors.New("cannot restore terminal before SSH authentication")
+		if restoreErr := u.restoreTerminal(); restoreErr != nil {
+			u.terminalErr = errs.Wrap(restoreErr, "cannot restore terminal before SSH authentication")
 			err = u.terminalErr
 			return
 		}
 		if err = ctx.Err(); err == nil {
 			err = connect(u.ttyFD)
 		}
-		if u.restoreTerminal() != nil || s.Resume() != nil {
-			u.terminalErr = errors.New("cannot restore terminal after SSH authentication")
+		restoreErr := u.restoreTerminal()
+		if restoreErr == nil {
+			restoreErr = s.Resume()
+		}
+		if restoreErr != nil {
+			u.terminalErr = errs.Wrap(errors.Join(restoreErr, err), "cannot restore terminal after SSH authentication")
 			err = u.terminalErr
 		}
 	})
@@ -75,7 +84,7 @@ type Backend struct {
 	Observation        probe.EntryProber
 	Transfer           backup.Transfer
 	Runtime            interface{ Scope() (string, error) }
-	Lang               locale.Language
+	Lang               i18n.Language
 	Local              bool
 	CanAuthenticateSSH func() bool
 }

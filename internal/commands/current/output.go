@@ -5,19 +5,20 @@ import (
 	"os"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/protocol"
 )
 
-func (a Options) currentMachine(format protocol.Format) error {
+func (a Options) currentMachine(format output.Format) error {
 	env := os.Getenv("KUBECONFIG")
 	cur, err := a.Reader.Current(env)
 	if err != nil {
 		return err
 	}
-	return protocol.Write(a.Out, protocol.ProjectCurrent(cur), format)
+	return output.Machine(a.Output, format, protocol.ProjectCurrent(cur))
 }
 
 func (a Options) current(mode currentOutput) error {
@@ -35,7 +36,7 @@ func (a Options) current(mode currentOutput) error {
 		name = active.Managed.Name
 	}
 	if mode == currentPrompt {
-		fmt.Fprintf(a.Out, "%s\n%s\n%s\n", presentation.Display(name), presentation.Display(details.Context), presentation.Display(details.Namespace))
+		_ = a.Raw(fmt.Sprintf("%s\n%s\n%s\n", presentation.Display(name), presentation.Display(details.Context), presentation.Display(details.Namespace)))
 		return nil
 	}
 	if mode != currentDetails {
@@ -55,8 +56,7 @@ func (a Options) current(mode currentOutput) error {
 				value = "default"
 			}
 		}
-		_, err := fmt.Fprintln(a.Out, presentation.Display(value))
-		return err
+		return a.Raw(presentation.Display(value) + "\n")
 	}
 	a.writeCurrentDetails(active)
 	return nil
@@ -64,7 +64,8 @@ func (a Options) current(mode currentOutput) error {
 
 func (a Options) writeCurrentDetails(active activation.Current) {
 	title, groups := interaction.CurrentDetailFields(a.Lang, active, active.GlobalID(), os.Getenv("KUBECONFIG") != "")
-	ui := view.New(a.Out, a.Lang)
+	ui := a.Result()
+	data := view.Details{Title: title, Groups: groups}
 	if ui.Sized && ui.Width < presentation.Narrow {
 		scope, refs, sources := groups[0], groups[1], groups[2]
 		// 按加载优先级完整列出路径，实际各引用仍标明它来自哪一项。
@@ -78,8 +79,8 @@ func (a Options) writeCurrentDetails(active activation.Current) {
 			}
 		}
 		// 标题仍显示实际 context；长路径之后保留当前条目、作用域和命名空间。
-		ui.DetailWithLeadingVerbatimValues(title, len(paths), sources, scope, refs)
-		return
+		data.Verbatim = len(paths)
+		data.Groups = [][]interaction.DetailField{sources, scope, refs}
 	}
-	ui.Detail(title, groups...)
+	_ = output.Human(ui, data, view.PrintDetails)
 }

@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/importing"
 )
@@ -30,12 +30,12 @@ func TestTUIRepairRecheckErrorsAreRedacted(t *testing.T) {
 	readFailure := errors.New("permission denied")
 	for _, tc := range []struct {
 		name, heading, want string
-		lang                locale.Language
+		lang                i18n.Language
 		cause               error
 	}{
-		{"en", "Could not complete repair entry", "cannot check the selected entry for repair", locale.English, readFailure},
-		{"zh-CN", "操作未完成：修复条目", "无法检查所选条目是否需要修复。", locale.SimplifiedChinese, readFailure},
-		{"wrapped-missing", "操作未完成：修复条目", "所选条目已不存在。", locale.SimplifiedChinese, environment.ErrEntryMissing},
+		{"en", "Could not complete repair entry", "cannot check the selected entry for repair", i18n.English, readFailure},
+		{"zh-CN", "操作未完成：修复条目", "无法检查所选条目是否需要修复。", i18n.SimplifiedChinese, readFailure},
+		{"wrapped-missing", "操作未完成：修复条目", "所选条目已不存在。", i18n.SimplifiedChinese, environment.ErrEntryMissing},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env, entry, _ := repairCLIFixture(t)
@@ -92,7 +92,7 @@ func TestTUIRepairRecheckUpdatesStaleCatalog(t *testing.T) {
 			}
 			put(t, targetPath, repairTestBroken)
 
-			d, quit := startTestUI(t, testApp(env, locale.English))
+			d, quit := startTestUI(t, testApp(env, i18n.English))
 			d.expect("alpha [1]", "alpha [2]", "invalid config")
 			d.press(tcell.KeyDown)
 			d.expect(">   alpha [2]", "Context: "+target.Context, "F Repair")
@@ -149,7 +149,7 @@ func TestTUIRepairRecheckUpdatesStaleCatalog(t *testing.T) {
 func TestTUIRepairStaleCommitRefreshesCatalogWithoutReplacingSameName(t *testing.T) {
 	unsetShellMarker(t)
 	env := isolate(t)
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	importEntry := func(name, source, data string) string {
 		t.Helper()
 		put(t, source, data)
@@ -243,7 +243,7 @@ func TestTUIRepairRechecksSelectedIDAfterExternalDamage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d, quit := startTestUI(t, testApp(env, locale.SimplifiedChinese))
+	d, quit := startTestUI(t, testApp(env, i18n.SimplifiedChinese))
 	d.resize(80, 28)
 	d.expect("alpha [1]", "alpha [2]")
 	d.press(tcell.KeyDown)
@@ -284,7 +284,7 @@ func TestTUIRepairRejectsEntryMadeHealthyAfterOpening(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.expect("invalid config", "F Repair")
 	// 不重开界面：磁盘已恢复完好，屏幕仍显示旧的损坏状态。
 	put(t, managed, string(valid))

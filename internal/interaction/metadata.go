@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
@@ -33,7 +33,7 @@ func (s *Suggestions) Add(metadata model.Metadata) {
 	}
 }
 
-func MetadataChanges(lang locale.Language, blank string, before, after model.Metadata) []DetailField {
+func MetadataChanges(lang i18n.Language, blank string, before, after model.Metadata) []DetailField {
 	old := []string{before.Name, before.Group, strings.Join(before.Tags, ", "), before.Description}
 	next := []string{after.Name, after.Group, strings.Join(after.Tags, ", "), after.Description}
 	var fields []DetailField

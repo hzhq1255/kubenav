@@ -135,7 +135,7 @@ func validateLayout(db schemaReader, want dbLayout) error {
 		return err
 	}
 	if app != applicationID || version != want.version || version < 1 || version > schemaVersion {
-		return errors.New("unsupported library database format or version")
+		return errDatabaseVersion
 	}
 	type object struct {
 		kind, table string
@@ -159,10 +159,10 @@ func validateLayout(db schemaReader, want dbLayout) error {
 		var kind, name, table string
 		var ddl sql.NullString
 		if err := rows.Scan(&kind, &name, &table, &ddl); err != nil {
-			return errors.New("invalid library schema")
+			return errInvalidSchema
 		}
 		if want, ok := expected[name]; !ok || kind != want.kind || table != want.table || ddl != want.ddl {
-			return errors.New("invalid library schema")
+			return errInvalidSchema
 		}
 		delete(expected, name)
 	}
@@ -170,7 +170,7 @@ func validateLayout(db schemaReader, want dbLayout) error {
 		return err
 	}
 	if len(expected) != 0 {
-		return errors.New("incomplete library schema")
+		return errIncompleteSchema
 	}
 	return nil
 }

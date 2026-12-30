@@ -1,14 +1,13 @@
 package importcmd
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli/console"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -20,10 +19,13 @@ type Menu struct {
 }
 
 func (m Menu) Source() (importing.ImportSource, error) {
-	u := view.New(m.Out, m.Lang)
+	u := m.Message()
 	u.Heading(m.Lang.Text("Import source"))
 	for i, label := range []string{"Local kubeconfig file", "Legacy ~/.kube/config-* files", "SSH host"} {
-		fmt.Fprintf(u.Out, "  %d. %s\n", i+1, m.Lang.Text(label))
+		u.Line(fmt.Sprintf("  %d. %s", i+1, m.Lang.Text(label)))
+	}
+	if err := u.Err(); err != nil {
+		return importing.ImportSource{}, err
 	}
 	answer, err := m.Ask(m.Lang.Text("Enter a number (q or Enter to cancel): "))
 	if err != nil {
@@ -40,7 +42,7 @@ func (m Menu) Source() (importing.ImportSource, error) {
 	case "", "q":
 		return importing.ImportSource{}, interaction.ErrCancelled
 	default:
-		return importing.ImportSource{}, errors.New("unknown source")
+		return importing.ImportSource{}, errs.New("unknown source")
 	}
 	ask := m.Ask
 	if kind == importing.LocalFile {
@@ -50,7 +52,7 @@ func (m Menu) Source() (importing.ImportSource, error) {
 }
 
 func (m Menu) ChooseContexts(source string, contexts []importing.SourceContext) ([]string, error) {
-	u := view.New(m.Out, m.Lang)
+	u := m.Message()
 	u.Heading(m.Lang.Text("Select contexts"))
 	u.Fields(presentation.Indent, interaction.Field("Source", source))
 	defaultChoice := ""
@@ -63,7 +65,7 @@ func (m Menu) ChooseContexts(source string, contexts []importing.SourceContext) 
 		}
 		u.Heading(fmt.Sprintf("%d. %s%s", i+1, presentation.Display(option.Name), mark))
 		if option.Problem != nil {
-			u.Fields(presentation.Indent, interaction.DetailField{Label: "Problem", Value: m.Lang.Localize(option.Problem).Error(), Role: presentation.Warning})
+			u.Fields(presentation.Indent, interaction.DetailField{Label: "Problem", Value: interaction.ErrorText(m.Lang, option.Problem, "cannot read this source"), Role: presentation.Warning})
 		} else {
 			u.Fields(presentation.Indent, interaction.Field("API Server", option.Details.Server),
 				interaction.Field("User", option.Details.User), interaction.Field("Namespace", interaction.NamespaceLabel(m.Lang, option.Details.Namespace, option.Details.NamespaceImplicit)))
@@ -72,6 +74,9 @@ func (m Menu) ChooseContexts(source string, contexts []importing.SourceContext) 
 	}
 	if defaultChoice != "" {
 		u.Note(m.Lang.Text("* = source current context"), presentation.Plain)
+	}
+	if err := u.Err(); err != nil {
+		return nil, err
 	}
 	answer, err := m.Ask(fmt.Sprintf(m.Lang.Text("Contexts (comma-separated numbers, all, q; default %s): "), defaultChoice))
 	if err != nil {
@@ -90,7 +95,7 @@ func (m Menu) ChooseContexts(source string, contexts []importing.SourceContext) 
 	for _, part := range strings.Split(answer, ",") {
 		number, err := strconv.Atoi(strings.TrimSpace(part))
 		if err != nil || number < 1 || number > len(names) {
-			return nil, errors.New("invalid context selection")
+			return nil, errs.New("invalid context selection")
 		}
 		if !slices.Contains(chosen, names[number-1]) {
 			chosen = append(chosen, names[number-1])

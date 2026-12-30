@@ -1,10 +1,11 @@
-package view
+package output
 
 import (
 	"errors"
+	"io"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 )
 
 type incompleteOutput struct {
@@ -20,10 +21,14 @@ func (w *incompleteOutput) Write(p []byte) (int, error) {
 func TestPreviewStopsAtFirstWriteFailure(t *testing.T) {
 	for _, failure := range []error{nil, errors.New("private detail")} {
 		out := &incompleteOutput{err: failure}
-		u, preview := NewPreview(out, locale.English)
+		u := New(nil, out, i18n.English).Message()
 		u.Heading("first")
 		u.Heading("second")
-		if err := preview.Check(); err == nil || err.Error() != "cannot display complete preview" || out.calls != 1 {
+		cause := failure
+		if cause == nil {
+			cause = io.ErrShortWrite
+		}
+		if err := u.CheckPreview(); !errors.Is(err, cause) || err.Error() != "cannot display complete preview" || out.calls != 1 {
 			t.Fatalf("err=%v calls=%d", err, out.calls)
 		}
 	}

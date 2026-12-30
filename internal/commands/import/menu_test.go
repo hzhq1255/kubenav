@@ -9,9 +9,10 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli/console"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
 func TestSourceMenuRoutesOnlyLocalPathToEditor(t *testing.T) {
@@ -26,7 +27,7 @@ func TestSourceMenuRoutesOnlyLocalPathToEditor(t *testing.T) {
 		var out bytes.Buffer
 		in := bufio.NewReader(strings.NewReader(tc.input + "ny\n"))
 		edited := false
-		m := Menu{Console: console.Console{In: in, Out: &out, Lang: locale.English}, AskLocalPath: func(string) (string, error) {
+		m := Menu{Console: console.Console{In: in, Out: &out, Lang: i18n.English}, AskLocalPath: func(string) (string, error) {
 			edited = true
 			return "团队 A", nil
 		}}
@@ -42,7 +43,7 @@ func TestSourceMenuRoutesOnlyLocalPathToEditor(t *testing.T) {
 
 func TestSourceMenuStopsBeforePathInput(t *testing.T) {
 	for _, input := range []string{"", "q\n", "\n", "unknown\n"} {
-		m := Menu{Console: console.Console{In: bufio.NewReader(strings.NewReader(input)), Out: &bytes.Buffer{}, Lang: locale.English}}
+		m := Menu{Console: console.Console{In: bufio.NewReader(strings.NewReader(input)), Out: &bytes.Buffer{}, Lang: i18n.English}}
 		_, err := m.Source()
 		if input == "unknown\n" {
 			if err == nil || err.Error() != "unknown source" {
@@ -55,7 +56,8 @@ func TestSourceMenuStopsBeforePathInput(t *testing.T) {
 }
 
 func TestContextMenuPreservesOrderAndCurrent(t *testing.T) {
-	rows := []importing.SourceContext{{Name: "西区"}, {Name: "east", Current: true}, {Name: "invalid", Problem: errors.New("invalid config")}}
+	_, invalid := kube.Parse([]byte("token: synthetic-private"))
+	rows := []importing.SourceContext{{Name: "西区"}, {Name: "east", Current: true}, {Name: "invalid", Problem: invalid}}
 	for _, tc := range []struct {
 		input string
 		want  []string
@@ -65,12 +67,12 @@ func TestContextMenuPreservesOrderAndCurrent(t *testing.T) {
 		{"all", []string{"西区", "east", "invalid"}},
 	} {
 		var out bytes.Buffer
-		m := Menu{Console: console.Console{In: bufio.NewReader(strings.NewReader(tc.input + "\n")), Out: &out, Lang: locale.English}}
+		m := Menu{Console: console.Console{In: bufio.NewReader(strings.NewReader(tc.input + "\n")), Out: &out, Lang: i18n.English}}
 		got, err := m.ChooseContexts("source", rows)
 		if err != nil || !slices.Equal(got, tc.want) {
 			t.Fatalf("input=%q got=%q err=%v", tc.input, got, err)
 		}
-		for _, want := range []string{"2. east *", "Problem: invalid config", "default 2"} {
+		for _, want := range []string{"2. east *", "Problem: invalid kubeconfig or no contexts (content omitted)", "default 2"} {
 			if !strings.Contains(out.String(), want) {
 				t.Fatalf("缺少 %q：%q", want, out.String())
 			}
@@ -80,7 +82,7 @@ func TestContextMenuPreservesOrderAndCurrent(t *testing.T) {
 
 func TestContextMenuRejectsIncompleteSelection(t *testing.T) {
 	for _, input := range []string{"", "\n", "q\n", "1,4\n"} {
-		m := Menu{Console: console.Console{In: bufio.NewReader(strings.NewReader(input)), Out: &bytes.Buffer{}, Lang: locale.English}}
+		m := Menu{Console: console.Console{In: bufio.NewReader(strings.NewReader(input)), Out: &bytes.Buffer{}, Lang: i18n.English}}
 		got, err := m.ChooseContexts("source", []importing.SourceContext{{Name: "west"}})
 		if got != nil || err == nil {
 			t.Fatalf("input=%q got=%q err=%v", input, got, err)

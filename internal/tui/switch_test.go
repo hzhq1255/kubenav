@@ -9,7 +9,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 )
 
 func TestTUISwitchReportsOverride(t *testing.T) {
@@ -20,7 +20,7 @@ func TestTUISwitchReportsOverride(t *testing.T) {
 		invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
 	}
 	t.Setenv("KUBECONFIG", strings.TrimSpace(invoke(t, "", "path", "Alpha")))
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.expect(">   Alpha")
 	d.press(tcell.KeyDown)
 	d.typeText("u")
@@ -42,7 +42,7 @@ func TestTUISwitchScopeAndMissingMarker(t *testing.T) {
 		invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
 	}
 	invoke(t, "", "use", "Alpha")
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	id, err := a.exact("Alpha")
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestTUISwitchScopeAndMissingMarker(t *testing.T) {
 	}()
 	t.Setenv("KUBECONFIG", l.Path)
 	t.Setenv("KUBENAV_SESSION", l.ID)
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	for _, width := range []int{60, 80, 120} {
 		d.resize(width, 32)
 		d.expect("u: session", "Global default: Alpha")
@@ -73,7 +73,7 @@ func TestTUISwitchScopeAndMissingMarker(t *testing.T) {
 	if err := os.Unsetenv("KUBENAV_SESSION"); err != nil {
 		t.Fatal(err)
 	}
-	d, quit = startTestUI(t, testApp(env, locale.SimplifiedChinese))
+	d, quit = startTestUI(t, testApp(env, i18n.SimplifiedChinese))
 	for _, width := range []int{60, 80, 120} {
 		d.resize(width, 32)
 		d.expect("u: 禁止切换")
@@ -108,7 +108,7 @@ func TestReselectMissingTarget(t *testing.T) {
 			env, _, _ := importListFixtures(t)
 			t.Setenv("TMPDIR", env.home)
 			invoke(t, "", "use", "Alpha")
-			a := testApp(env, locale.English)
+			a := testApp(env, i18n.English)
 			global := a.environment.DefaultID()
 			missing, hint := "selected entry no longer exists", "select the target again"
 			var copyPath string
@@ -134,7 +134,7 @@ func TestReselectMissingTarget(t *testing.T) {
 				}
 				t.Setenv("KUBECONFIG", copyPath)
 				t.Setenv("KUBENAV_SESSION", lease.ID)
-				a = testApp(env, locale.SimplifiedChinese)
+				a = testApp(env, i18n.SimplifiedChinese)
 				missing, hint = "所选条目已不存在", "重新选择目标"
 			}
 			d, quit := startTestUI(t, a)

@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	backupcmd "github.com/hzhq1255/kubenav/internal/commands/backup"
 	"github.com/hzhq1255/kubenav/internal/commands/current"
 	"github.com/hzhq1255/kubenav/internal/commands/edit"
@@ -41,47 +42,48 @@ func (a app) cobraRoot() *cobra.Command {
 	picker := a.picker()
 	launch := a.launcher().Launch
 	collector := importcmd.Collector{Menu: a.importMenu(), Input: a.stdin, Importer: a.importer}
+	streams := output.New(a.out, a.console.Out, a.lang)
 	root := newRoot(rootOptions{
 		Use: use.Options{
 			Runtime: a.runtime, Switcher: a.environment, Choose: picker.Target,
-			Notice: a.switchNotice, Local: a.local, Lang: a.lang, Out: a.out, ErrOut: a.console.Out,
+			Notice: a.switchNotice, Local: a.local, Output: streams,
 		},
 		NS: ns.Options{
 			Runtime: a.runtime, Switcher: a.namespaces,
-			Choose: picker.Namespace, Local: a.local, Lang: a.lang, Out: a.out,
+			Choose: picker.Namespace, Local: a.local, Output: streams,
 		},
 		TUI:     a.tuiOptions().Start,
 		Shell:   shell.Options{Runtime: a.runtime, Choose: a.chooseShellTarget, Launch: launch},
 		Run:     runcmd.Options{Exact: a.exact, Launch: launch},
 		Path:    path.Options{Lookup: a.lookup, Directory: a.directory, Out: a.out},
-		Current: current.Options{Reader: a.environment, Out: a.out, Lang: a.lang},
+		Current: current.Options{Reader: a.environment, Output: streams},
 		Edit: edit.Options{
-			Directory: a.directory, Lang: a.lang, Choose: picker.WithTitle, Form: a.console.MetadataForm,
-			Out: a.out, ErrOut: a.console.Out, Confirm: a.console.Confirm,
+			Directory: a.directory, Choose: picker.WithTitle, Form: a.console.MetadataForm,
+			Output: streams, Confirm: a.console.Confirm,
 		},
 		Remove: rm.Options{
-			Lang: a.lang, Choose: picker.Entry, Planner: a.environment,
-			Out: a.out, ErrOut: a.console.Out, Confirm: a.console.Confirm,
+			Choose: picker.Entry, Planner: a.environment,
+			Output: streams, Confirm: a.console.Confirm,
 		},
 		Import: importcmd.Options{
-			Planner: a.importer, Lang: a.lang, Source: collector.Menu.Source,
-			Collect: collector.Collect, Form: a.console.MetadataForm, Confirm: a.console.Confirm, ErrOut: a.console.Out,
+			Planner: a.importer, Output: streams, Source: collector.Menu.Source,
+			Collect: collector.Collect, Form: a.console.MetadataForm, Confirm: a.console.Confirm,
 		},
-		Probe: a.probeOptions(),
+		Probe: a.probeOptions(streams),
 		Repair: repair.Options{
-			Repairer: a.repairer, Lang: a.lang, Out: a.out, ErrOut: a.console.Out,
+			Repairer: a.repairer, Output: streams,
 			Confirm: a.console.Confirm,
 		},
-		Backup: backupcmd.Options{Exporter: a.transfer, Out: a.out, Lang: a.lang},
+		Backup: backupcmd.Options{Exporter: a.transfer, Output: streams},
 		Restore: restore.Options{
-			Restorer: a.transfer, Lang: a.lang, Out: a.out, ErrOut: a.console.Out,
+			Restorer: a.transfer, Output: streams,
 			Confirm: a.console.Confirm,
 		},
 		List: ls.Options{
-			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
+			Directory: a.directory, Defaults: a.environment, Output: streams,
 		},
 		Show: show.Options{
-			Directory: a.directory, Defaults: a.environment, Out: a.out, Lang: a.lang,
+			Directory: a.directory, Defaults: a.environment, Output: streams,
 			Exact: a.exact, Choose: picker.Entry,
 		},
 	})
@@ -100,9 +102,9 @@ func (a app) importMenu() importcmd.Menu {
 	}
 }
 
-func (a app) probeOptions() probecmd.Options {
+func (a app) probeOptions(streams output.Output) probecmd.Options {
 	return probecmd.Options{
-		Directory: a.directory, Observation: a.observation, Lang: a.lang, Out: a.out,
+		Directory: a.directory, Observation: a.observation, Output: streams,
 		Choose: a.picker().From,
 	}
 }

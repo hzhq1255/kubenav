@@ -55,13 +55,13 @@ func (u *terminalUI) confirmDialog(title string, doc tuiDocument, question, acti
 	finish := func(accepted bool) {
 		u.closeDialog()
 		if accepted && u.busy {
-			u.setBusy(presentation.Bilingual(l, "Writing changes…", "正在写入变更…"))
+			u.setBusy(l.Text("Writing changes…"))
 		}
 		done(accepted, nil)
 	}
 	choices.SetSelectedFunc(func(row, _ int) { finish(row == 1) })
 	riskView, questionView := tuiText(), tuiText()
-	hint := u.footer(presentation.Bilingual(l, "Enter Select · Esc Cancel  [y/N]\n↑↓ Choose · PgUp/PgDn Review", "Enter 选择 · Esc 取消  [y/N]\n↑↓ 移动 · PgUp/PgDn 翻页"))
+	hint := u.footer(l.Text("Enter Select · Esc Cancel  [y/N]\n↑↓ Choose · PgUp/PgDn Review"))
 	layout := tuiDialogLayout().AddItem(riskView, 0, 0, false).AddItem(body, 0, 1, false).
 		AddItem(questionView, 1, 0, false).AddItem(choices, 2, 0, true).AddItem(hint, 2, 0, false)
 	u.dialog(title, layout, 20, func(w int) {
@@ -105,7 +105,7 @@ func (u *terminalUI) pickDialog(title string, labels []string, selected int, don
 		u.closeDialog()
 		done(row, nil)
 	})
-	hint := presentation.Bilingual(u.backend.Lang, "Enter Continue  ·  Esc Cancel  ·  ↑↓ Choose", "Enter 继续  ·  Esc 取消  ·  ↑↓ 选择")
+	hint := u.backend.Lang.Text("Enter Continue  ·  Esc Cancel  ·  ↑↓ Choose")
 	footer := u.footer(hint)
 	layout := tuiDialogLayout().AddItem(choices, 0, 1, true).AddItem(footer, 1, 0, false)
 	u.dialog(title, layout, min(20, len(labels)+4), func(w int) {
@@ -146,7 +146,7 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 		line := check + " " + current + " " + name
 		detail, role := option.Details.Server, presentation.Plain
 		if option.Problem != nil {
-			detail, role = l.Localize(option.Problem).Error(), presentation.Warning
+			detail, role = interaction.ErrorText(l, option.Problem, "cannot read this source"), presentation.Warning
 		}
 		if w := width - render.Width(line) - 2; w >= 12 && detail != "" {
 			return u.theme.paint(line+"  ", presentation.Plain) + u.theme.paint(render.Clip(presentation.Display(detail), w, role == presentation.Plain, "…"), role)
@@ -154,7 +154,7 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 		return u.theme.paint(line, presentation.Plain)
 	})
 	label, legend := tuiText(), u.footer(l.Text("* = source current context"))
-	hint := presentation.Bilingual(l, "Enter Continue  ·  Esc Cancel\n↑↓ Move  ·  Space Toggle  ·  a All", "Enter 继续  ·  Esc 取消\n↑↓ 移动  ·  空格勾选  ·  a 全选")
+	hint := l.Text("Enter Continue  ·  Esc Cancel\n↑↓ Move  ·  Space Toggle  ·  a All")
 	footer := u.footer(hint)
 	layout := tuiDialogLayout().AddItem(label, 1, 0, false).AddItem(legend, 1, 0, false).
 		AddItem(table, 0, 1, true).AddItem(footer, 2, 0, false)
@@ -176,7 +176,7 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 				}
 			}
 			if len(names) == 0 {
-				footer.SetText(u.theme.paint(presentation.Bilingual(l, "Select at least one context.\nSpace Toggle  ·  Esc Cancel", "请至少勾选一个上下文。\n空格勾选  ·  Esc 取消"), presentation.Warning))
+				footer.SetText(u.theme.paint(l.Text("Select at least one context.\nSpace Toggle  ·  Esc Cancel"), presentation.Warning))
 			} else {
 				u.closeDialog()
 				done(names, nil)

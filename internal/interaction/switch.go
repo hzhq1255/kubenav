@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
@@ -21,7 +21,7 @@ type defaultOverrideChecker interface {
 	OverridesDefault(env, target string, relative kube.RelativeReferences) bool
 }
 
-func SwitchNotice(lang locale.Language, local bool, directory switchDirectory, checker defaultOverrideChecker, id string, relative kube.RelativeReferences) string {
+func SwitchNotice(lang i18n.Language, local bool, directory switchDirectory, checker defaultOverrideChecker, id string, relative kube.RelativeReferences) string {
 	env := os.Getenv("KUBECONFIG")
 	if local || env == "" {
 		return ""
@@ -50,7 +50,7 @@ func SwitchNotice(lang locale.Language, local bool, directory switchDirectory, c
 	return notice
 }
 
-func CurrentDetailFields(lang locale.Language, active activation.Current, defaultID string, fromEnv bool) (string, [][]DetailField) {
+func CurrentDetailFields(lang i18n.Language, active activation.Current, defaultID string, fromEnv bool) (string, [][]DetailField) {
 	d := active.Details
 	scope := []DetailField{Field("Scope", lang.Text("Outside the library"))}
 	if active.Managed != nil {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
@@ -39,11 +39,11 @@ func TestCatalogListStatusDistinguishesCurrentAndHistorical(t *testing.T) {
 	}
 	for _, lang := range []struct {
 		name                                                                                 string
-		lang                                                                                 locale.Language
+		lang                                                                                 i18n.Language
 		title, available, auth, forbidden, lastOK, lastForbidden, lastAuth, invalid, unknown string
 	}{
-		{"zh-CN", locale.SimplifiedChinese, "受管条目", "可用", "认证失败", "权限不足", "上次：可用", "上次：权限不足", "上次：认证失败", "配置无效", "未知"},
-		{"en", locale.English, "Managed entries", "available", "authentication failed", "permission denied", "last: available", "last: permission denied", "last: authentication failed", "invalid config", "unknown"},
+		{"zh-CN", i18n.SimplifiedChinese, "受管条目", "可用", "认证失败", "权限不足", "上次：可用", "上次：权限不足", "上次：认证失败", "配置无效", "未知"},
+		{"en", i18n.English, "Managed entries", "available", "authentication failed", "permission denied", "last: available", "last: permission denied", "last: authentication failed", "invalid config", "unknown"},
 	} {
 		t.Run(lang.name, func(t *testing.T) {
 			var plain bytes.Buffer
@@ -114,10 +114,10 @@ func TestCatalogListHidesAllEmptyVersionField(t *testing.T) {
 	}
 	for _, lang := range []struct {
 		name, versionLabel, apiLabel, namespaceLabel string
-		lang                                         locale.Language
+		lang                                         i18n.Language
 	}{
-		{"zh-CN", "Kubernetes 版本", "API 地址", "命名空间", locale.SimplifiedChinese},
-		{"en", "Kubernetes version", "API Server", "Namespace", locale.English},
+		{"zh-CN", "Kubernetes 版本", "API 地址", "命名空间", i18n.SimplifiedChinese},
+		{"en", "Kubernetes version", "API Server", "Namespace", i18n.English},
 	} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%s/%d", lang.name, width), func(t *testing.T) {
@@ -193,7 +193,7 @@ func TestCatalogListKeepsVersionAlignmentWhenMixed(t *testing.T) {
 			Namespace: "team", Server: "https://without.invalid:6443"},
 	}
 	var wide bytes.Buffer
-	writeCatalogList(tableOutput{Writer: &wide, width: 120}, locale.English, "", rows)
+	writeCatalogList(tableOutput{Writer: &wide, width: 120}, i18n.English, "", rows)
 	lines := strings.Split(wide.String(), "\n")
 	if !strings.Contains(lines[1], "KUBERNETES VERSION") {
 		t.Fatalf("混合版本时宽屏应保留版本列：\n%s", &wide)
@@ -212,7 +212,7 @@ func TestCatalogListKeepsVersionAlignmentWhenMixed(t *testing.T) {
 		t.Fatalf("宽屏混合版本应对齐并用占位符保留缺值：\n%s", &wide)
 	}
 	var narrow bytes.Buffer
-	writeCatalogList(tableOutput{Writer: &narrow, width: 80}, locale.English, "", rows)
+	writeCatalogList(tableOutput{Writer: &narrow, width: 80}, i18n.English, "", rows)
 	got := narrow.String()
 	if !strings.Contains(got, "Kubernetes version: v1.35.0") ||
 		strings.Count(got, "Kubernetes version:") != 1 {
@@ -237,7 +237,7 @@ func TestCatalogListWidePreservesNameAndAPI(t *testing.T) {
 	for _, width := range []int{112, 120} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			var out bytes.Buffer
-			writeCatalogListAt(tableOutput{Writer: &out, width: width}, locale.English, "", rows, now)
+			writeCatalogListAt(tableOutput{Writer: &out, width: width}, i18n.English, "", rows, now)
 			got := out.String()
 			for _, line := range strings.Split(got, "\n") {
 				if render.Width(line) > width {
@@ -292,7 +292,7 @@ func TestCatalogListWideChineseSampleFitsOneRow(t *testing.T) {
 				Namespace: "production", Server: server,
 			}}
 			var out bytes.Buffer
-			writeCatalogListAt(tableOutput{Writer: &out, width: 120}, locale.SimplifiedChinese, "", rows, now)
+			writeCatalogListAt(tableOutput{Writer: &out, width: 120}, i18n.SimplifiedChinese, "", rows, now)
 			got := out.String()
 			var row string
 			for _, line := range strings.Split(got, "\n") {

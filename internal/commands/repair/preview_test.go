@@ -11,8 +11,9 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli/console"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -41,13 +42,13 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 	preview := importing.RepairPreview{Name: commandtest.RepairName, ID: strings.Repeat("abcdef", 15), Context: "原上下文",
 		Server: "https://example.invalid:6443", Fault: importing.RepairInvalidReferences,
 		BackupPath: "/" + strings.Repeat("研发e\u0301", 20) + "/original.yaml", AffectsShared: true, ClearsProbe: true}
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				draw := func() string {
 					diag := &clitest.Screen{Width: width}
 					c := console.Console{Lang: lang, Out: diag, In: bufio.NewReader(strings.NewReader(""))}
-					cmd := New(Options{Lang: lang, ErrOut: diag, Out: io.Discard, Confirm: c.Confirm,
+					cmd := New(Options{Output: output.New(io.Discard, diag, lang), Confirm: c.Confirm,
 						Repairer: repairerFunc(func(context.Context, string, string) (importing.RepairPlan, error) {
 							return terminalRepairPlan{preview: preview, commit: func() error { t.Fatal("empty input committed"); return nil }}, nil
 						})})
@@ -83,8 +84,8 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 	}
 	t.Setenv("TERM", "dumb")
 	var buf bytes.Buffer
-	u := view.New(&buf, locale.English)
-	u.Fields(presentation.Indent, interaction.RepairFields(locale.English, preview)...)
+	u := view.New(&buf, i18n.English)
+	u.Fields(presentation.Indent, interaction.RepairFields(i18n.English, preview)...)
 	if !strings.Contains(buf.String(), "Namespace: -") || !strings.Contains(buf.String(), preview.BackupPath) {
 		t.Error("dumb/non-TTY output did not preserve the placeholder and full path")
 	}
@@ -96,7 +97,7 @@ func TestRepairErrorsAreRedacted(t *testing.T) {
 			var diag bytes.Buffer
 			secretErr := errors.New("synthetic-error-secret\x1b[31m")
 			c := console.Console{Out: &diag, In: bufio.NewReader(strings.NewReader("y\n"))}
-			cmd := New(Options{Out: io.Discard, ErrOut: &diag, Confirm: c.Confirm,
+			cmd := New(Options{Output: output.New(io.Discard, &diag, i18n.English), Confirm: c.Confirm,
 				Repairer: repairerFunc(func(context.Context, string, string) (importing.RepairPlan, error) {
 					if stage == "preview" {
 						return nil, secretErr
@@ -109,7 +110,7 @@ func TestRepairErrorsAreRedacted(t *testing.T) {
 			if !errors.Is(err, secretErr) || !strings.Contains(err.Error(), "cannot "+stage+" repair") {
 				t.Fatal("repair failure did not preserve the cause and safe stage")
 			}
-			commandtest.AssertRepairRedacted(t, diag.String()+err.Error()+locale.SimplifiedChinese.Localize(err).Error())
+			commandtest.AssertRepairRedacted(t, diag.String()+err.Error()+interaction.ErrorText(i18n.SimplifiedChinese, err, "operation failed"))
 		})
 	}
 }

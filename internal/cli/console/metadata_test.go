@@ -9,13 +9,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 )
 
 func TestMetadataFormSuggestionsAndConfirmation(t *testing.T) {
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
 		var out bytes.Buffer
 		in := bufio.NewReader(strings.NewReader("\n?east\n-\n?OPS\nops, 西区,ops\n?说明\ny\n"))
 		c := Console{In: in, Out: &out, Lang: lang}
@@ -44,7 +44,7 @@ func TestMetadataFormSuggestionsAndConfirmation(t *testing.T) {
 func TestMetadataFormStopsAtFailedField(t *testing.T) {
 	for _, input := range []string{"/cancel\n", "\n/cancel\n", "\n\n/cancel\n", "\n\n\n/cancel\n", "-\n"} {
 		in := bufio.NewReader(strings.NewReader(input + "next\n"))
-		c := Console{In: in, Out: io.Discard, Lang: locale.English}
+		c := Console{In: in, Out: io.Discard, Lang: i18n.English}
 		err := c.MetadataForm("cluster", &model.Metadata{Name: "old"}, interaction.Suggestions{})
 		if input == "-\n" {
 			if err == nil || err.Error() != "name must not be empty" {
@@ -62,7 +62,7 @@ func TestMetadataFormStopsAtFailedField(t *testing.T) {
 func TestMetadataFormEOFWhileSearchingEmptySuggestions(t *testing.T) {
 	for input, prompt := range map[string]string{"\n?group\n": "Group [", "\n\n?tag\n": "Tags (comma-separated) ["} {
 		var out bytes.Buffer
-		c := Console{In: bufio.NewReader(strings.NewReader(input)), Out: &out, Lang: locale.English}
+		c := Console{In: bufio.NewReader(strings.NewReader(input)), Out: &out, Lang: i18n.English}
 		m := model.Metadata{Name: "old"}
 		err := c.MetadataForm("cluster", &m, interaction.Suggestions{})
 		if !errors.Is(err, interaction.ErrCancelled) || m.Group != "" || len(m.Tags) != 0 || strings.Count(out.String(), prompt) != 2 {

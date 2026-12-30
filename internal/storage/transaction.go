@@ -72,7 +72,7 @@ func (tx *session) apply(changes []Change, repair *RepairTarget) error {
 			}
 		}
 		if tx.db == nil && (change.Data == nil || change.refresh != nil) {
-			return errors.New("entry does not exist")
+			return ErrMissingEntry
 		}
 	}
 	if tx.db == nil {
@@ -124,12 +124,12 @@ func (tx *session) stage(sqlTx *sql.Tx, changes []Change, repair *RepairTarget) 
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			if change.Data == nil || change.refresh != nil {
-				return m, errors.New("entry does not exist")
+				return m, ErrMissingEntry
 			}
 		case err != nil:
 			return m, err
 		case !model.ValidDigest(previousDigest):
-			return m, errors.New("invalid existing entry digest")
+			return m, ErrExistingDigest
 		}
 		switch {
 		case change.Adopt:
@@ -140,7 +140,7 @@ func (tx *session) stage(sqlTx *sql.Tx, changes []Change, repair *RepairTarget) 
 					return m, err
 				}
 				if Digest(data) != e.Digest {
-					return m, errors.New("adopted digest does not match current file")
+					return m, ErrAdoptDigest
 				}
 			}
 		case change.Data == nil && !change.Delete:
@@ -150,7 +150,7 @@ func (tx *session) stage(sqlTx *sql.Tx, changes []Change, repair *RepairTarget) 
 		default:
 			if prior := change.refresh; prior != nil {
 				if previousDigest != prior.catalogDigest {
-					return m, errors.New("managed refresh catalog digest changed")
+					return m, ErrRefreshDigest
 				}
 				// 清单的 Old 对应实际回滚原件，目录记录由 SQLite 自行回滚。
 				previousDigest = prior.diskDigest
@@ -208,7 +208,7 @@ func (tx *session) stageFile(m *manifest, change Change, previousDigest string) 
 	if previousDigest != "" {
 		preimage, err := readConfig(path, previousDigest)
 		if err != nil {
-			return fmt.Errorf("cannot stage existing config: %w", err)
+			return fmt.Errorf("%w: %w", ErrStageConfig, err)
 		}
 		if err := createPrivateFile(filepath.Join(dir, file.ID+".old"), preimage); err != nil {
 			return err
@@ -217,7 +217,7 @@ func (tx *session) stageFile(m *manifest, change Change, previousDigest string) 
 		if err != nil {
 			return err
 		}
-		return errors.New("untracked config file already exists")
+		return ErrUntrackedConfig
 	}
 	if !change.Delete {
 		file.New = change.Entry.Digest
@@ -238,12 +238,12 @@ func (tx *session) commit(sqlTx *sql.Tx, m manifest) error {
 	}
 	if err := sqlTx.Commit(); err != nil {
 		if reopenErr := tx.reopenAfterCommit(); reopenErr != nil {
-			tx.err = errors.Join(fmt.Errorf("library commit outcome could not be recovered: %w", err), reopenErr)
+			tx.err = errors.Join(fmt.Errorf("%w: %w", ErrCommitUnknown, err), reopenErr)
 			return tx.err
 		}
 		committed, recoveryErr := tx.recover(m.Token)
 		if recoveryErr != nil {
-			tx.err = errors.Join(fmt.Errorf("library commit outcome could not be recovered: %w", err), recoveryErr)
+			tx.err = errors.Join(fmt.Errorf("%w: %w", ErrCommitUnknown, err), recoveryErr)
 			return tx.err
 		}
 		if !committed {
@@ -291,7 +291,7 @@ func databaseToken(db rowQueryer) (string, error) {
 	var singleton int
 	var token string
 	if !rows.Next() || rows.Scan(&singleton, &token) != nil || singleton != 1 || (token != "" && !model.ValidID(token)) || rows.Next() {
-		return "", errors.New("invalid library transaction token")
+		return "", ErrTransactionToken
 	}
 	return token, rows.Err()
 }
@@ -324,7 +324,7 @@ func (tx *session) recover(commitToken string) (bool, error) {
 		return committed, err
 	}
 	if token != m.Token && token != *m.PreviousToken {
-		return committed, errors.New("library transaction does not match the database token")
+		return committed, ErrTransactionMismatch
 	}
 	if err := tx.install(m, token == m.Token); err != nil {
 		return committed, err
@@ -352,17 +352,17 @@ func readManifest(path string) (manifest, error) {
 	d := json.NewDecoder(f)
 	d.DisallowUnknownFields()
 	if err := d.Decode(&m); err != nil {
-		return manifest{}, errors.New("invalid library transaction manifest")
+		return manifest{}, ErrInvalidManifest
 	}
 	seen := make(map[string]bool, len(m.Files))
 	if err := d.Decode(new(any)); err != io.EOF || !model.ValidID(m.Token) || len(m.Files) == 0 ||
 		m.PreviousToken == nil || (*m.PreviousToken != "" && !model.ValidID(*m.PreviousToken)) || m.Token == *m.PreviousToken {
-		return manifest{}, errors.New("invalid library transaction manifest")
+		return manifest{}, ErrInvalidManifest
 	}
 	for _, file := range m.Files {
 		if !model.ValidID(file.ID) || seen[file.ID] || (file.Old == "" && file.New == "") ||
 			(file.Old != "" && !model.ValidDigest(file.Old)) || (file.New != "" && !model.ValidDigest(file.New)) {
-			return manifest{}, errors.New("invalid library transaction file")
+			return manifest{}, ErrTransactionFile
 		}
 		seen[file.ID] = true
 	}
@@ -381,7 +381,7 @@ func (tx *session) install(m manifest, forward bool) error {
 			return err
 		}
 		if current != file.Old && current != file.New {
-			return errors.New("managed config differs from both transaction states")
+			return ErrTransactionConflict
 		}
 		hash, suffix := file.Old, ".old"
 		if forward {
@@ -399,7 +399,7 @@ func (tx *session) install(m manifest, forward bool) error {
 		src := filepath.Join(dir, file.ID+suffix)
 		data, err := readConfig(src, hash)
 		if err != nil {
-			return fmt.Errorf("cannot install staged config: %w", err)
+			return fmt.Errorf("%w: %w", ErrInstallConfig, err)
 		}
 		if err := removeFile(temp); err != nil {
 			return err

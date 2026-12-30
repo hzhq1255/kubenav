@@ -5,7 +5,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 )
 
@@ -48,13 +47,6 @@ func Wrap(text string, width int) []string {
 		}
 		text = rest
 	}
-}
-
-func Bilingual(lang locale.Language, en, zh string) string {
-	if lang == locale.SimplifiedChinese {
-		return zh
-	}
-	return en
 }
 
 // 避免文件名、远端数据或元数据中的控制字符影响终端。

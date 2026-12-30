@@ -12,7 +12,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli/process"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
@@ -53,7 +53,7 @@ func TestShellFeedback(t *testing.T) {
 	clitest.Put(t, path, strings.Replace(commandtest.Config("https://dev.invalid", "synthetic"), ", namespace: team", "", 1))
 	invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
 	id := commandtest.Entries(t, env.Store)[0].ID
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				a := testApp(env, lang)
@@ -69,7 +69,7 @@ func TestShellFeedback(t *testing.T) {
 				styled := draw()
 				plain := clitest.Plain(styled)
 				want := []string{"Entered isolated shell", name, "Namespace", "default (implicit)", "only this copy", "exit", "Returned to the parent shell."}
-				if lang == locale.SimplifiedChinese {
+				if lang == i18n.SimplifiedChinese {
 					want = []string{"已进入独立会话", name, "命名空间", "default（隐式）", "只修改当前副本", "exit", "已返回父终端。"}
 				}
 				rest := clitest.WithoutWhitespace(plain)
@@ -104,7 +104,7 @@ func TestShellLaunchLifecycle(t *testing.T) {
 	t.Setenv("TMPDIR", env.Home)
 	t.Setenv("NO_COLOR", "1")
 	invoke(t, "", "use", "Alpha")
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	id, err := a.exact("Beta")
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +174,7 @@ func TestShellReturnBeforeCleanupFailure(t *testing.T) {
 	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	t.Setenv("TMPDIR", env.Home)
 	t.Setenv("NO_COLOR", "")
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	id, err := a.exact("Alpha")
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +190,7 @@ func TestShellReturnBeforeCleanupFailure(t *testing.T) {
 			t.Fatal(diag.String())
 		}
 		if status == 0 {
-			if err == nil || !strings.HasPrefix(err.Error(), "Session cleanup failed:") || !strings.HasSuffix(diag.String(), "Returned to the parent shell.\n") {
+			if err == nil || err.Error() != "Session cleanup failed" || errors.Unwrap(err) == nil || !strings.HasSuffix(diag.String(), "Returned to the parent shell.\n") {
 				t.Fatalf("清理错误：%v %q", err, diag.String())
 			}
 		} else if !errors.Is(err, process.Status(status)) || !strings.HasSuffix(diag.String(), "Returned to the parent shell.\nSession cleanup failed\n") {
@@ -203,7 +203,7 @@ func TestShellSwitchInPlace(t *testing.T) {
 	unsetShellMarker(t)
 	env, _, _ := commandtest.ImportListFixtures(t, invoke)
 	t.Setenv("TMPDIR", env.Home)
-	parent := testApp(env, locale.English)
+	parent := testApp(env, i18n.English)
 	id, err := parent.exact("Alpha")
 	if err != nil {
 		t.Fatal(err)
@@ -219,11 +219,32 @@ func TestShellSwitchInPlace(t *testing.T) {
 	}()
 	t.Setenv("KUBECONFIG", l.Path)
 	t.Setenv("KUBENAV_SESSION", l.ID)
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	var out, diag bytes.Buffer
 	a.terminal, a.out, a.console.Out = true, &out, shellPrompt{&diag, 80}
 	if err := a.launcher().Launch("session", activation.SwitchTarget{ID: id}, "local", nil); err != nil || out.String() != "Switched session: "+id+"\n" || diag.Len() != 0 {
 		t.Fatalf("原地切换：%v %q %q", err, out.String(), diag.String())
+	}
+	for _, lang := range []string{"en", "zh-CN"} {
+		clitest.Put(t, env.SettingsPath, `{"language":"`+lang+`"}`)
+		for i, failure := range []error{nil, io.ErrShortWrite, errors.New("private detail")} {
+			ns := fmt.Sprintf("team-%d", i)
+			w := &firstWriteFault{failure: failure}
+			diag.Reset()
+			code := Execute([]string{"shell", "Alpha", "-n", ns}, strings.NewReader(""), w, &diag)
+			wantCode, want := 0, ""
+			if failure != nil {
+				wantCode, want = 1, "kubenav: session switched, but could not display the result\n"
+				if lang == "zh-CN" {
+					want = "kubenav: 会话已切换，但结果显示失败。\n"
+				}
+			}
+			out.Reset()
+			read := Execute([]string{"current", "--get-namespace"}, strings.NewReader(""), &out, io.Discard)
+			if code != wantCode || diag.String() != want || w.calls != 1 || read != 0 || out.String() != ns+"\n" {
+				t.Errorf("%s #%d: code=%d diag=%q writes=%d read=%d namespace=%q", lang, i, code, diag.String(), w.calls, read, out.String())
+			}
+		}
 	}
 }
 
@@ -234,7 +255,7 @@ func TestChildLaunchFailuresAndCleanup(t *testing.T) {
 	clitest.Put(t, source, commandtest.Config("https://prod.invalid", "synthetic"))
 	invoke(t, "y\n", "import", "--no-edit", source)
 	id := commandtest.Entries(t, env.Store)[0].ID
-	a := testApp(env, locale.English)
+	a := testApp(env, i18n.English)
 	failure := errors.New("owner update failed")
 	a.runtime = failedAttachment{a.runtime, failure}
 	if err := a.launcher().Launch("run", activation.SwitchTarget{ID: id}, "", []string{"/bin/sleep", "10"}); !errors.Is(err, failure) {

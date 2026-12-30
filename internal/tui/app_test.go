@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
@@ -36,7 +36,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	data := strings.Replace(config(server.URL, "test-tui"), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1)
 	put(t, source, data+"- name: another\n  context: {cluster: cluster, user: operator}\n")
 
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.expect("KubeNav", "Actions", "Selected context", "bootstrap")
 
 	// 从侧栏打开导入，选择来源，再用方向键和空格选择上下文；全程不输入命令。
@@ -167,7 +167,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 func TestTUIEmptyLibraryAndUndersizedConfirm(t *testing.T) {
 	env := isolate(t)
 	t.Setenv("NO_COLOR", "1")
-	a := testApp(env, locale.SimplifiedChinese)
+	a := testApp(env, i18n.SimplifiedChinese)
 	d, quit := startTestUI(t, a)
 	d.resize(60, 12)
 	d.expect("配置库为空", "0/0 个环境")
@@ -179,6 +179,9 @@ func TestTUIEmptyLibraryAndUndersizedConfirm(t *testing.T) {
 	}
 	d.press(tcell.KeyPgDn)
 	d.expect("条目", "从源刷新")
+	d.forbid("条目数")
+	d.press(tcell.KeyEnd)
+	d.expect("关闭与退出", "关闭、取消或退出")
 	d.press(tcell.KeyEscape)
 	d.expect("配置库为空")
 	quit()
@@ -224,7 +227,7 @@ func TestTUIRejectsEmptySelectionAndSupportsCancellation(t *testing.T) {
 		strings.Contains(diag.String(), "/p9x") || out.Len() != 0 {
 		t.Fatal("CLI 选择 context 后取消时未完整展示安全预览")
 	}
-	d, quit := startTestUI(t, testApp(env, locale.English))
+	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.expect("KubeNav")
 	for _, step := range []struct{ key, title string }{{"a", "Import source"}, {"b", "Backup output path"}, {"r", "Backup input path"}} {
 		d.typeText(step.key)
@@ -273,7 +276,7 @@ func TestTUIRejectsEmptySelectionAndSupportsCancellation(t *testing.T) {
 func TestChineseTUILocalizesWorkflowAndPreservesData(t *testing.T) {
 	env := isolate(t)
 	put(t, env.settingsPath, `{"language":"zh-CN"}`)
-	lang := locale.SimplifiedChinese
+	lang := i18n.SimplifiedChinese
 	source := filepath.Join(env.home, "Backup.yaml")
 	put(t, source, config("https://demo.example.invalid", "test-chinese"))
 	d, quit := startTestUI(t, testApp(env, lang))

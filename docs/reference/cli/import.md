@@ -1,10 +1,10 @@
 # `kubenav import`
 
-> 核对基准：2026-12-28 / 0.6.0 E1t SSH 交接
+> 核对基准：2026-12-30 / 0.6.2 输出与诊断
 
 从本地文件、旧版 `~/.kube/config-*` 或 SSH 主机读取 kubeconfig，选择上下文、编辑新条目的管理信息，预览后确认写入配置库。来源文件不会被改写。
 
-`internal/commands/import` 解析参数并调用 [importing](../modules/importing.md) 生成计划。`--no-edit` 仅跳过表单。命令用 [view.NewPreview](../modules/cli-view.md) 将条目和来源问题写到 stderr。有变更时，必须完整输出预览并获得确认才能提交。无变更提示和保存计数也写到 stderr。保存数量取自提交返回的 ID 列表，未写入数量包含预览中跳过的条目和来源问题。
+`internal/commands/import` 解析参数并调用 [importing](../modules/importing.md) 生成计划。`--no-edit` 仅跳过表单。命令用 [cli/output](../modules/cli-output.md) 将条目和来源问题写到 stderr。有变更时，必须完整输出预览并获得确认才能提交。无变更提示和保存计数也写到 stderr。保存数量取自提交返回的 ID 列表，未写入数量包含预览中跳过的条目和来源问题。
 
 ## 语法
 
@@ -94,6 +94,8 @@ TUI 等待选择来源、输入路径或选择上下文时不显示「正在读�
 - `NO_COLOR`、非 TTY 和 `TERM=dumb` 不改变动作、原因、字段或确认默认值，只去掉颜色和终端控制。
 
 ## 退出码
+
+来源菜单、context 菜单、预览或确认提示未完整写出时退出 `1`，不读取依赖该输出的答案，不提交导入。提交后的计数提示写入失败不改变保存结果。
 
 | 情况 | 退出码 |
 | --- | --- |

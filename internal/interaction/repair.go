@@ -1,10 +1,8 @@
 package interaction
 
 import (
-	"context"
-	"errors"
-
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
@@ -14,7 +12,7 @@ const (
 	RepairRescueWarning = "The rescue copy contains unencrypted credentials and is not a library backup."
 )
 
-func RepairFields(lang locale.Language, preview importing.RepairPreview) []DetailField {
+func RepairFields(lang i18n.Language, preview importing.RepairPreview) []DetailField {
 	fault := ""
 	switch preview.Fault {
 	case importing.RepairInvalidConfig:
@@ -45,16 +43,16 @@ func RepairNotes(preview importing.RepairPreview) []string {
 
 func RepairPreviewError(err error) error {
 	switch {
-	case errors.Is(err, context.Canceled):
-		return ErrCancelled
-	case errors.Is(err, importing.ErrRepairNotNeeded):
-		return importing.ErrRepairNotNeeded
+	case Cancelled(err):
+		return CancellationError(err)
+	case errs.Primary(err) == importing.ErrRepairNotNeeded:
+		return errs.Wrap(err, importing.ErrRepairNotNeeded.Error())
 	default:
 		// 预览可能收到包含路径或 YAML 输入的下游诊断。只向界面返回安全说明。
-		return locale.WithMessage(err, "cannot preview repair; check the full ID and use a readable local kubeconfig with the original context")
+		return errs.Wrap(err, "cannot preview repair; check the full ID and use a readable local kubeconfig with the original context")
 	}
 }
 
 func RepairCommitError(err error) error {
-	return locale.WithMessage(err, "cannot commit repair; the entry or file may have changed, or the rescue copy or replacement could not be saved")
+	return errs.Wrap(err, "cannot commit repair; the entry or file may have changed, or the rescue copy or replacement could not be saved")
 }

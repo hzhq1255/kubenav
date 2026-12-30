@@ -10,9 +10,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/commands"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
-	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/wiring"
 	"github.com/hzhq1255/kubenav/testdata/clitest"
 	"github.com/hzhq1255/kubenav/testdata/commandtest"
@@ -98,8 +96,11 @@ func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
 	t.Setenv("KUBECONFIG", session.Path)
 	t.Setenv("KUBENAV_SESSION", session.ID)
 
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
-		code := presentation.Bilingual(lang, "en", "zh-CN")
+	for _, code := range []string{"en", "zh-CN"} {
+		shell := "Isolated shell"
+		if code == "zh-CN" {
+			shell = "独立会话"
+		}
 		clitest.Put(t, env.SettingsPath, fmt.Sprintf(`{"language":%q}`, code))
 		for _, width := range []int{60, 80, 120} {
 			t.Run(fmt.Sprintf("%s/%d", code, width), func(t *testing.T) {
@@ -132,7 +133,7 @@ func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
 					wantCount = 1
 					// 保留最后一行给下一条 shell 提示符。
 					tail := strings.Join(lines[max(0, len(lines)-17):], "\n")
-					for _, want := range []string{name, namespace, presentation.Bilingual(lang, "Isolated shell", "独立会话")} {
+					for _, want := range []string{name, namespace, shell} {
 						if !strings.Contains(tail, want) {
 							t.Errorf("60×18 最后一屏缺少 %q：\n%s", want, tail)
 						}

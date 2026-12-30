@@ -12,6 +12,8 @@ import (
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
+var ErrDefaultSync = errors.New("cannot make default entry durable before deletion")
+
 type Reference struct {
 	Path string
 	Err  error
@@ -78,7 +80,7 @@ func (w activation) removalReferences(path, env string) ([]Reference, error) {
 		return nil, err
 	}
 	if global {
-		return nil, errors.New("this entry is the global default; switch it before deleting")
+		return nil, errDefaultEntry
 	}
 	var result []Reference
 	for _, source := range filepath.SplitList(env) {
@@ -98,24 +100,24 @@ func (w activation) remove(original model.Entry, previewCount int) error {
 				return err
 			}
 			if fresh.Name != original.Name || fresh.Digest != original.Digest {
-				return errors.New("entry changed after preview; re-run rm")
+				return errRemovalChanged
 			}
 			count, err := tx.CopyReferences(original.ID)
 			if err != nil {
 				return err
 			}
 			if count > previewCount {
-				return errors.New("entry changed after preview; re-run rm")
+				return errRemovalChanged
 			}
 			global, err := references(w.defaultPath(), w.store.Path(original.ID))
 			if err != nil {
 				return err
 			}
 			if global {
-				return errors.New("this entry became the global default; switch it before deleting")
+				return errBecameDefault
 			}
 			if err := syncDefault(w.defaultPath()); err != nil {
-				return fmt.Errorf("cannot make default entry durable before deletion: %w", err)
+				return fmt.Errorf("%w: %w", ErrDefaultSync, err)
 			}
 			return tx.Apply([]storage.Change{{Entry: fresh, Delete: true}})
 		})

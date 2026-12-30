@@ -7,7 +7,8 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 )
 
 type namespaceFixture struct {
@@ -63,11 +64,11 @@ func TestSelectedNamespaceUsesOriginalEnvironmentAndReportsOutputFailure(t *test
 			t.Setenv("KUBECONFIG", "changed")
 			return "team", activation.NamespaceTarget{}, nil
 		},
-		Out: out, Lang: locale.English,
+		Output: output.New(out, nil, i18n.English),
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs([]string{})
-	if err := cmd.Execute(); err != failure || f.env != "original" || f.name != "team" {
+	if err := cmd.Execute(); !errors.Is(err, failure) || err.Error() != "namespace updated, but could not display the result" || f.env != "original" || f.name != "team" {
 		t.Fatalf("err=%v env=%q name=%q", err, f.env, f.name)
 	}
 	if got := out.text.String(); got != "Updated namespace: team (actual)\n" {
@@ -82,7 +83,7 @@ func TestNamespaceResultScope(t *testing.T) {
 	} {
 		var out bytes.Buffer
 		f := &namespaceFixture{}
-		cmd := New(Options{Runtime: f, Switcher: f, Out: &out, Lang: locale.English, Local: local,
+		cmd := New(Options{Runtime: f, Switcher: f, Output: output.New(&out, nil, i18n.English), Local: local,
 			Choose: func(string) (string, activation.NamespaceTarget, error) {
 				return "team", activation.NamespaceTarget{}, nil
 			},
