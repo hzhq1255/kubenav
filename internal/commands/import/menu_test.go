@@ -12,6 +12,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
 func TestSourceMenuRoutesOnlyLocalPathToEditor(t *testing.T) {
@@ -55,7 +56,8 @@ func TestSourceMenuStopsBeforePathInput(t *testing.T) {
 }
 
 func TestContextMenuPreservesOrderAndCurrent(t *testing.T) {
-	rows := []importing.SourceContext{{Name: "西区"}, {Name: "east", Current: true}, {Name: "invalid", Problem: errors.New("invalid config")}}
+	_, invalid := kube.Parse([]byte("token: synthetic-private"))
+	rows := []importing.SourceContext{{Name: "西区"}, {Name: "east", Current: true}, {Name: "invalid", Problem: invalid}}
 	for _, tc := range []struct {
 		input string
 		want  []string
@@ -70,7 +72,7 @@ func TestContextMenuPreservesOrderAndCurrent(t *testing.T) {
 		if err != nil || !slices.Equal(got, tc.want) {
 			t.Fatalf("input=%q got=%q err=%v", tc.input, got, err)
 		}
-		for _, want := range []string{"2. east *", "Problem: invalid config", "default 2"} {
+		for _, want := range []string{"2. east *", "Problem: invalid kubeconfig or no contexts (content omitted)", "default 2"} {
 			if !strings.Contains(out.String(), want) {
 				t.Fatalf("缺少 %q：%q", want, out.String())
 			}

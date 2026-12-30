@@ -1,11 +1,10 @@
 package commands
 
 import (
-	"fmt"
 	"io"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/commands/use"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -26,8 +25,20 @@ func commandDescription(lang locale.Language, cmd *cobra.Command) string {
 	return description
 }
 
-func writeCommandHelp(out io.Writer, lang locale.Language, cmd *cobra.Command) {
-	u := view.New(out, lang)
+// 帮助写入错误传回分派层，退出时沿用原有帮助状态。
+type helpWriteError struct{ error }
+
+func (e helpWriteError) Unwrap() error { return e.error }
+
+func helpResult(op output.Operation) error {
+	if err := op.Err(); err != nil {
+		return helpWriteError{err}
+	}
+	return nil
+}
+
+func writeCommandHelp(out io.Writer, lang locale.Language, cmd *cobra.Command) error {
+	u := output.New(out, nil, lang).Result()
 	u.Heading("kubenav " + cmd.Use)
 	if cmd.Short != "" {
 		u.Write(presentation.Indent, presentation.Indent, commandDescription(lang, cmd), presentation.Plain, true)
@@ -42,18 +53,19 @@ func writeCommandHelp(out io.Writer, lang locale.Language, cmd *cobra.Command) {
 		}
 		u.HelpLine(presentation.Indent, strings.Join(flagNames(f), ", "), usage)
 	})
+	return helpResult(u)
 }
 
-func writeRootHelp(out io.Writer, lang locale.Language, root *cobra.Command) {
+func writeRootHelp(out io.Writer, lang locale.Language, root *cobra.Command) error {
 	t := lang.Text
-	u := view.New(out, lang)
+	u := output.New(out, nil, lang).Result()
 	u.Heading(t("KubeNav manages standalone Kubernetes contexts."))
-	fmt.Fprintln(out)
+	u.Line("")
 	u.Heading(t("Common examples"))
 	u.HelpLine(presentation.Indent, root.Name(), t("Search and switch the global default"))
 	u.HelpLine(presentation.Indent, root.Name()+" shell dev", t("Start an isolated shell"))
 	u.HelpLine(presentation.Indent, root.Name()+" current", t("Show what is active now"))
-	fmt.Fprintln(out)
+	u.Line("")
 	for _, group := range []struct {
 		title string
 		names string
@@ -79,10 +91,11 @@ func writeRootHelp(out io.Writer, lang locale.Language, root *cobra.Command) {
 		if group.title == "Library and terminal" {
 			u.HelpLine(presentation.Indent, root.Name()+" --help", t("Show this help"))
 		}
-		fmt.Fprintln(out)
+		u.Line("")
 	}
 	u.Heading(t("Settings"))
 	u.Write(presentation.Indent, presentation.Indent, t(`Set "language" (zh-CN, en or auto) in ~/.config/kswitch/config.json (or $XDG_CONFIG_HOME/kswitch/config.json).`), presentation.Plain, true)
+	return helpResult(u)
 }
 
 func flagNames(f *pflag.Flag) []string {

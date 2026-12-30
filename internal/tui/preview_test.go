@@ -58,7 +58,7 @@ func TestTUIStructuredPreviewKeepsFullValues(t *testing.T) {
 		want []string
 	}{
 		{importDoc, []string{"refresh:", "Keeps the entry ID and management info.", "previous probe result", "external token file", "refresh-target.invalid",
-			"Namespace before: default", "Namespace after: default (implicit)", "skip: Duplicate", "Invalid", "invalid fixture", "Mixed [red[] name"}},
+			"Namespace before: default", "Namespace after: default (implicit)", "skip: Duplicate", "Invalid", "cannot read this source", "Mixed [red[] name"}},
 		{deleteDoc, []string{"Global default: not referenced", "KUBECONFIG", "/known-reference", "/unknown-reference", "Other shells", "Active sessions will keep using"}},
 		{restoreDoc, []string{"Entries: 7", "configured proxy: 2", "historical", "KUBECONFIG"}},
 	} {

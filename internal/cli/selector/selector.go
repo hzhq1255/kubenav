@@ -1,11 +1,11 @@
 package selector
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
@@ -14,7 +14,7 @@ import (
 	"github.com/rivo/tview"
 )
 
-var ErrUnavailable = errors.New("terminal selection is unavailable")
+var ErrUnavailable = errs.New("terminal selection is unavailable")
 
 const (
 	selectorBottomPadding = 1 // 命名空间选择器仍使用原有布局。
@@ -155,7 +155,7 @@ func choose(screen tcell.Screen, lang locale.Language, defaultID func() string, 
 			// 例如 stdin 是 PTY 但进程没有控制终端；尚未开始接收按键，可以用编号菜单。
 			return environment.Item{}, ErrUnavailable
 		}
-		return environment.Item{}, fmt.Errorf("terminal selection failed: %w", err)
+		return environment.Item{}, errs.Wrap(err, "terminal selection failed")
 	}
 	if !confirmed {
 		return environment.Item{}, interaction.ErrCancelled

@@ -10,12 +10,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 )
+
+func writeCatalogList(out io.Writer, lang locale.Language, defaultID string, items []environment.Item) {
+	writeCatalogListAt(out, lang, defaultID, items, time.Now())
+}
+
+func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, items []environment.Item, now time.Time) {
+	_ = output.Human(output.New(out, nil, lang).Result(), catalogRows(defaultID, items, now, lang), printCatalog)
+}
 
 type tableOutput struct {
 	io.Writer

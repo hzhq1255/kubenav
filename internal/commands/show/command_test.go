@@ -3,15 +3,33 @@ package show
 import (
 	"bytes"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
+	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/internal/protocol"
 )
 
 type detailDirectory struct{ unreadableDirectory }
+
+func TestShowCancellationSkipsPrinter(t *testing.T) {
+	var out bytes.Buffer
+	o := output.New(&out, nil, locale.English).WithMachinePrinter(func(io.Writer, any, protocol.Format) error {
+		t.Fatal("取消选择不应调用机器 Printer")
+		return nil
+	})
+	cmd := New(Options{Output: o, Choose: func(string) (environment.Item, error) { return environment.Item{}, interaction.ErrCancelled }})
+	cmd.SetArgs([]string{"dev"})
+	cmd.SilenceErrors, cmd.SilenceUsage = true, true
+	if err := cmd.Execute(); err != interaction.ErrCancelled || out.Len() != 0 {
+		t.Fatalf("err=%v output=%q", err, out.String())
+	}
+}
 
 func (detailDirectory) ConfigPath(id string) string { return "/managed/" + id }
 func (detailDirectory) DefaultID() string           { return "selected" }
@@ -20,7 +38,7 @@ func TestShowRendersChosenEntry(t *testing.T) {
 	var out bytes.Buffer
 	dir := &detailDirectory{}
 	cmd := New(Options{
-		Directory: dir, Defaults: dir, Lang: locale.English, Out: &out,
+		Directory: dir, Defaults: dir, Output: output.New(&out, nil, locale.English),
 		Choose: func(query string) (environment.Item, error) {
 			if query != "dev" {
 				t.Fatalf("query=%q", query)
@@ -53,7 +71,7 @@ func TestMachineShowStopsAtItemReadFailure(t *testing.T) {
 			var out bytes.Buffer
 			dir := &unreadableDirectory{err: errors.New("read failed")}
 			cmd := New(Options{
-				Directory: dir, Out: &out,
+				Directory: dir, Output: output.New(&out, nil, locale.English),
 				Exact: func(string) (string, error) { return "resolved-id", nil },
 				Choose: func(string) (environment.Item, error) {
 					t.Fatal("机器输出不能回退到交互选择")

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
@@ -28,7 +29,7 @@ func (w *importOutput) Write(p []byte) (int, error) {
 		w.earlyResult = true
 	}
 	n, err := w.text.Write(p)
-	if w.fail && bytes.Contains(p, []byte("invalid config")) {
+	if w.fail && bytes.Contains(p, []byte("cannot read this source")) {
 		return n, errors.New("private output failure")
 	}
 	return n, err
@@ -48,15 +49,15 @@ func TestNoEditStillRequiresCompletePreviewAndConfirmation(t *testing.T) {
 			previewed := func() bool {
 				text := out.text.String()
 				return strings.Count(text, "first") == 1 && strings.Count(text, "second") == 1 &&
-					strings.Count(text, "/broken") == 1 && strings.Contains(text, "invalid config")
+					strings.Count(text, "/broken") == 1 && strings.Contains(text, "cannot read this source") && !strings.Contains(text, "private")
 			}
 			cmd := New(Options{
-				Planner: p, ErrOut: out, Lang: locale.English,
+				Planner: p, Output: output.New(nil, out, locale.English),
 				Collect: func(s importing.ImportSource, _ model.Metadata, names []string, all bool) (importing.ImportDraft, []importing.ImportProblem, error) {
 					if s.Kind != importing.SSHHost || s.Locator != "demo" || s.Path != "remote file" || all || !slices.Equal(names, []string{"b", "a"}) {
 						t.Fatal("来源或上下文顺序错误")
 					}
-					return nil, []importing.ImportProblem{{Source: "/broken", Err: errors.New("invalid config")}}, nil
+					return nil, []importing.ImportProblem{{Source: "/broken", Err: errors.New("token: private\nusers: [private]")}}, nil
 				},
 				Confirm: func(string) error {
 					if !previewed() || p.commits != 0 {

@@ -9,12 +9,59 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/cli/process"
-	probecmd "github.com/hzhq1255/kubenav/internal/commands/probe"
 	"github.com/hzhq1255/kubenav/internal/commands/use"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/testdata/commandtest"
 	"github.com/spf13/cobra"
 )
+
+func TestCLISafeDiagnostics(t *testing.T) {
+	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+		for _, tc := range commandtest.DiagnosticCases(t.Context()) {
+			var diag bytes.Buffer
+			if code := exitCode(&diag, lang, tc.Err); code != 1 || diag.String() != "kubenav: "+lang.Text(tc.Want)+"\n" {
+				t.Fatalf("诊断不符：%d %q", code, diag.String())
+			}
+		}
+	}
+}
+
+func TestProbeDiagnosticLines(t *testing.T) {
+	err := errs.Join(
+		errs.Target("one\n\x1b[31m", errs.New("cannot probe this target")),
+		errs.Target("two", errs.Newf("probe failed: %s", interaction.MessageKey("timeout"))),
+		errs.Target("three", errs.New("could not save probe history")),
+	)
+	var out bytes.Buffer
+	want := "kubenav: one��[31m: 无法探测该目标。\nkubenav: two: 探测失败：超时\nkubenav: three: 无法保存探测历史。\n"
+	if code := exitCode(&out, locale.SimplifiedChinese, err); code != 1 || out.String() != want {
+		t.Fatalf("逐项诊断未保留顺序或安全转义：%d %q", code, out.String())
+	}
+}
+
+type failedDiagnostics struct{ calls int }
+
+func (w *failedDiagnostics) Write([]byte) (int, error) {
+	w.calls++
+	return 0, errors.New("synthetic-private")
+}
+
+func TestDiagnosticWriteFailurePreservesStatus(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		code int
+	}{
+		{errs.Join(errs.New("first"), errs.New("second")), 1},
+		{interaction.ErrCancelled, 2},
+	} {
+		var w failedDiagnostics
+		if code := exitCode(&w, locale.English, tc.err); code != tc.code || w.calls != 1 {
+			t.Fatalf("退出码 %d，写入次数 %d", code, w.calls)
+		}
+	}
+}
 
 func TestDispatchHiddenEntrypoints(t *testing.T) {
 	var steps []string
@@ -93,13 +140,15 @@ func TestExitCodePreservesErrorIdentity(t *testing.T) {
 		{"子进程退出", fmt.Errorf("run: %w", process.Status(23)), 23, ""},
 		{"子进程信号", process.Status(143), 143, ""},
 		{"子进程退出码与取消相同", process.Status(2), 2, ""},
-		{"取消", fmt.Errorf("import: %w", interaction.ErrCancelled), 2, "kubenav: import: cancelled\n"},
-		{"同文案普通错误", errors.New("cancelled"), 1, "kubenav: cancelled\n"},
-		{"探测诊断", fmt.Errorf("probe: %w", probecmd.Diagnostics{"first", "第二条"}), 1, "kubenav: first\nkubenav: 第二条\n"},
+		{"取消", fmt.Errorf("private: %w", interaction.ErrCancelled), 2, "kubenav: cancelled\n"},
+		{"同文案普通错误", errors.New("cancelled"), 1, "kubenav: operation failed\n"},
+		{"探测诊断", errs.Join(errs.New("first"), errs.New("second")), 1, "kubenav: first\nkubenav: second\n"},
+		{"次要退出状态", errors.Join(errors.New("private"), process.Status(23)), 1, "kubenav: operation failed\n"},
+		{"取消且关闭失败", errs.Wrap(errors.Join(errors.New("private"), interaction.ErrCancelled), "operation cancelled; could not close the source"), 1, "kubenav: operation cancelled; could not close the source\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var diag bytes.Buffer
-			if code := exitCode(&diag, tc.err); code != tc.code || diag.String() != tc.diag {
+			if code := exitCode(&diag, locale.English, tc.err); code != tc.code || diag.String() != tc.diag {
 				t.Fatalf("退出码 %d，诊断 %q；预期 %d，%q", code, diag.String(), tc.code, tc.diag)
 			}
 		})

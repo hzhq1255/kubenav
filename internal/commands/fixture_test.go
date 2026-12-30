@@ -13,7 +13,7 @@ import (
 
 func attempt(input string, args ...string) (string, error) {
 	var output bytes.Buffer
-	err := run(args, strings.NewReader(input), &output, &output)
+	_, err := run(args, strings.NewReader(input), &output, &output)
 	return output.String(), err
 }
 

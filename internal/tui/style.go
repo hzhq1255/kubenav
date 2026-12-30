@@ -47,11 +47,8 @@ func (theme tuiTheme) cursor(focused bool) string {
 }
 
 func (u *terminalUI) label(key string) string {
-	if key == "Search" {
-		return u.backend.Lang.Text("Search: ")
-	}
 	l := u.backend.Lang
-	return l.Text(key) + presentation.Bilingual(l, ": ", "：")
+	return l.Text(key) + l.Text(": ")
 }
 
 func tuiText() *tview.TextView {

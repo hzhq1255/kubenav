@@ -55,7 +55,7 @@ func TestLaunchCleanupPreservesChildFailure(t *testing.T) {
 			if !errors.Is(err, r.failure) || diag.Len() != 0 {
 				t.Fatalf("清理错误：%v %q", err, diag.String())
 			}
-		} else if !errors.Is(err, Status(23)) || diag.String() != "Session cleanup failed\n" {
+		} else if !errors.Is(err, Status(23)) || !errors.Is(err, r.failure) || diag.String() != "Session cleanup failed\n" {
 			t.Fatalf("子进程退出状态丢失：%v %q", err, diag.String())
 		}
 	}

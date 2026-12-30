@@ -1,7 +1,6 @@
 package selector
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -9,14 +8,14 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli/console"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 func chooseNumbered(c console.Console, terminal bool, readDefaultID func() string, rows []environment.Item, query, title string) (environment.Item, error) {
-	u := view.New(c.Out, c.Lang)
+	u := c.Message()
 	u.Heading(c.Lang.Text(title))
 	if query != "" {
 		u.Note(c.Lang.Text("Ambiguous match; choose a number or enter an ID."), presentation.Plain)
@@ -76,6 +75,9 @@ func chooseNumbered(c console.Console, terminal bool, readDefaultID func() strin
 	hasOptions := render("")
 	u.Note(c.Lang.Text("Numbers select shown entries only. A full ID ignores the menu filter."), presentation.Plain)
 	for {
+		if err := u.Err(); err != nil {
+			return environment.Item{}, err
+		}
 		prompt := "Number or full ID (/ search, q or Enter cancel): "
 		if !hasOptions {
 			prompt = "Full ID (/ search, q or Enter cancel): "
@@ -100,7 +102,7 @@ func chooseNumbered(c console.Console, terminal bool, readDefaultID func() strin
 			return rows[index-1], nil
 		}
 		if !terminal {
-			return environment.Item{}, errors.New("invalid selection")
+			return environment.Item{}, errs.New("invalid selection")
 		}
 		u.Note(c.Lang.Text("Invalid selection. Use a shown number or a full ID."), presentation.Plain)
 	}
@@ -111,7 +113,7 @@ func chooseNumberedNamespace(c console.Console, candidates activation.NamespaceC
 	if current == "" {
 		current = "default"
 	}
-	u := view.New(c.Out, c.Lang)
+	u := c.Message()
 	role := presentation.Plain
 	if !candidates.Online && candidates.Reason != "" {
 		role = presentation.Warning
@@ -122,14 +124,17 @@ func chooseNumberedNamespace(c console.Console, candidates activation.NamespaceC
 	}
 	names := candidates.Names
 	if len(names) == 0 {
-		return "", errors.New("No matching namespaces")
+		return "", errs.New("No matching namespaces")
 	}
 	u.Heading(c.Lang.Text("Choose a namespace"))
 	if slices.Contains(names, current) {
 		u.Note(c.Lang.Text("* = current namespace"), presentation.Plain)
 	}
 	for i, name := range names {
-		fmt.Fprintf(c.Out, "%d. %1s %s\n", i+1, interaction.CurrentMark(name, current), presentation.Display(name))
+		u.Line(fmt.Sprintf("%d. %1s %s", i+1, interaction.CurrentMark(name, current), presentation.Display(name)))
+	}
+	if err := u.Err(); err != nil {
+		return "", err
 	}
 	answer, err := c.Ask(c.Lang.Text("Enter a number (q or Enter to cancel): "))
 	if err != nil {
@@ -140,7 +145,7 @@ func chooseNumberedNamespace(c console.Console, candidates activation.NamespaceC
 	}
 	number, err := strconv.Atoi(answer)
 	if err != nil || number < 1 || number > len(names) {
-		return "", errors.New("invalid selection")
+		return "", errs.New("invalid selection")
 	}
 	return names[number-1], nil
 }

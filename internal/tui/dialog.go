@@ -95,7 +95,7 @@ func (u *terminalUI) footer(text string) *tview.TextView {
 
 func (u *terminalUI) message(title string, doc tuiDocument) {
 	body, resize := u.document(doc)
-	text := presentation.Bilingual(u.backend.Lang, "Enter / Esc Close  ·  ↑↓ / PgUp PgDn Scroll", "Enter / Esc 关闭  ·  ↑↓ / PgUp PgDn 翻页")
+	text := u.backend.Lang.Text("Enter / Esc Close  ·  ↑↓ / PgUp PgDn Scroll")
 	hint := u.footer(text)
 	layout := tuiDialogLayout().AddItem(body, 0, 1, true).AddItem(hint, 1, 0, false)
 	u.dialog(title, layout, 20, func(w int) {

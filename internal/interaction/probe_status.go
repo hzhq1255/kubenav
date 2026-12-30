@@ -3,7 +3,6 @@ package interaction
 import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/kube"
-	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 // ProbeStatuses 按筛选菜单顺序返回独立的候选列表。
@@ -32,8 +31,5 @@ func CanonicalProbeStatus(l locale.Language, value string) string {
 
 // 探测表使用短标签，筛选器和诊断沿用完整译文。
 func ProbeStatusText(l locale.Language, status string) string {
-	if status == kube.UnexpectedServiceStatus {
-		return presentation.Bilingual(l, status, "意外 HTTP 状态")
-	}
-	return l.Text(status)
+	return l.TextContext(locale.Short, status)
 }

@@ -31,7 +31,7 @@ func EntryDetails(lang locale.Language, item environment.Item, defaultID, path s
 	}
 	config := []DetailField{Field("Source type", lang.Text(item.Source.Kind)), Field("Source", source), Field("Config file", path)}
 	if item.ConfigProblem != nil {
-		config = append(config, DetailField{"Config problem", lang.Localize(item.ConfigProblem).Error(), presentation.Failure})
+		config = append(config, DetailField{"Config problem", ErrorText(lang, item.ConfigProblem, "invalid managed kubeconfig"), presentation.Failure})
 	}
 	if len(item.Dependencies) > 0 {
 		config = append(config, Field("Dependencies", lang.Dependencies(item.Dependencies)))

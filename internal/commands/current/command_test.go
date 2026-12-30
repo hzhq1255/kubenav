@@ -2,22 +2,30 @@ package current
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"strings"
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/protocol"
 )
 
 type narrowOutput struct{ bytes.Buffer }
 
 func (*narrowOutput) TerminalWidth() int { return 60 }
 
-type detailReader struct{ effectiveOnly }
+type detailReader struct {
+	effectiveOnly
+	reads int
+}
 
-func (*detailReader) Current(string) (activation.Current, error) {
+func (r *detailReader) Current(string) (activation.Current, error) {
+	r.reads++
 	return activation.Current{
 		Details:       kube.Details{Context: "demo", Cluster: "cluster"},
 		Sources:       []string{"/first  file", "/second"},
@@ -25,10 +33,29 @@ func (*detailReader) Current(string) (activation.Current, error) {
 	}, nil
 }
 
+func TestCurrentPrinterFailureDoesNotRepeatRead(t *testing.T) {
+	r := &detailReader{}
+	calls := 0
+	o := output.New(io.Discard, nil, locale.English).WithMachinePrinter(func(_ io.Writer, value any, format protocol.Format) error {
+		calls++
+		if _, ok := value.(protocol.Current); !ok || format != protocol.JSON {
+			t.Fatal("当前配置未按公开投影输出")
+		}
+		return io.ErrClosedPipe
+	})
+	cmd := New(Options{Reader: r, Output: o})
+	if err := cmd.Flags().Set("output", "json"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.RunE(cmd, nil); !errors.Is(err, io.ErrClosedPipe) || calls != 1 || r.reads != 1 {
+		t.Fatalf("读取 %d 次，输出 %d 次，错误 %v", r.reads, calls, err)
+	}
+}
+
 func TestNarrowDetailsPreserveSourceOrderAndReferences(t *testing.T) {
 	t.Setenv("KUBECONFIG", "/first  file:/second")
 	var out narrowOutput
-	cmd := New(Options{Reader: &detailReader{}, Out: &out, Lang: locale.English})
+	cmd := New(Options{Reader: &detailReader{}, Output: output.New(&out, nil, locale.English)})
 	cmd.SetArgs([]string{})
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
@@ -75,7 +102,7 @@ func TestShellFieldsUseEffectiveOnly(t *testing.T) {
 	} {
 		var out bytes.Buffer
 		reader := &effectiveOnly{}
-		cmd := New(Options{Reader: reader, Out: &out})
+		cmd := New(Options{Reader: reader, Output: output.New(&out, nil, locale.English)})
 		cmd.SetArgs([]string{tc.flag})
 		if err := cmd.Execute(); err != nil || reader.env != "first:second" || out.String() != tc.want {
 			t.Fatalf("%s: env=%q output=%q err=%v", tc.flag, reader.env, out.String(), err)

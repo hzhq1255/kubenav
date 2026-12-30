@@ -10,6 +10,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -147,7 +148,7 @@ func chooseNamespaceOnScreen(screen tcell.Screen, lang locale.Language, names []
 		if !started {
 			return "", ErrUnavailable
 		}
-		return "", fmt.Errorf("terminal selection failed: %w", err)
+		return "", errs.Wrap(err, "terminal selection failed")
 	}
 	if selected == "" {
 		return "", interaction.ErrCancelled

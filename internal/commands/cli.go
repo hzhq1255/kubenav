@@ -37,40 +37,38 @@ type app struct {
 
 // Execute 执行命令并将结果转换为 shell 退出码。
 func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
-	err := run(args, in, out, stderr)
-	return exitCode(stderr, err)
+	lang, err := run(args, in, out, stderr)
+	return exitCode(stderr, lang, err)
 }
 
-func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
+func run(args []string, in io.Reader, out, stderr io.Writer) (locale.Language, error) {
+	lang := locale.English
 	if handled, err := offlineSchema(out, args); handled {
-		return err
+		return lang, err
 	}
 	if writeMetadata(out, args) {
-		return nil
+		return lang, nil
 	}
 	if len(args) == 1 && args[0] == "path" {
-		return path.WriteEffective(out)
+		return lang, path.WriteEffective(out)
 	}
 	home, configRoot, root, err := settings.ResolvePaths()
 	if err != nil {
-		return err
+		return lang, err
 	}
-	lang := locale.English
 	if !skipLanguage(args) {
 		lang, err = settings.LoadLanguage(configRoot)
 		if err != nil {
-			return err
+			return lang, err
 		}
 	}
-	defer func() { err = lang.Localize(err) }()
 
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		writeRootHelp(out, lang, newRoot(rootOptions{}))
-		return nil
+		return lang, writeRootHelp(out, lang, newRoot(rootOptions{}))
 	}
 	services, err := wiring.New(home, root)
 	if err != nil {
-		return err
+		return lang, err
 	}
 	a := bindApp(services)
 	a.out = out
@@ -78,7 +76,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 	a.terminal = view.IsTerminal(in)
 	a.lang = lang
 	a.stdin = in
-	return a.executeCobra(args)
+	return lang, a.executeCobra(args)
 }
 
 func bindApp(s wiring.Services) app {

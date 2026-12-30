@@ -62,7 +62,7 @@ func TestProbeReloadDiagnosticKeepsResult(t *testing.T) {
 func TestProbeHumanDiagnosticsOmitPrivateErrors(t *testing.T) {
 	for _, result := range []kube.Result{{}, {Status: kube.Available}} {
 		a := app{lang: locale.English}
-		rows := []interaction.ProbeRow{interaction.NewProbeRow(a.lang, "first", "", result, errors.New("private-detail\nsecond"))}
+		rows := []interaction.ProbeRow{interaction.NewProbeRow("first", "", result, errors.New("private-detail\nsecond"))}
 
 		doc := (&terminalUI{backend: a.tuiBackend()}).probeDocument(rows, 1)
 		want := "cannot probe this target"

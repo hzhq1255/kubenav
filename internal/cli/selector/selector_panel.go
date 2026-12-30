@@ -23,7 +23,7 @@ func (v *selectorView) selectedFields() []interaction.DetailField {
 
 func (v *selectorView) fieldLine(f interaction.DetailField) string {
 	tr := v.lang.Text
-	return tr(f.Label) + tr(":") + presentation.Bilingual(v.lang, " ", "") + selectorValue(f.Value)
+	return tr(f.Label) + tr(": ") + selectorValue(f.Value)
 }
 
 func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int) {

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -43,7 +44,7 @@ func TestRepairConfirmationAndResult(t *testing.T) {
 			previewed := false
 			cmd := New(Options{
 				Repairer: plan,
-				Out:      &saved, ErrOut: &preview, Lang: locale.English,
+				Output:   output.New(&saved, &preview, locale.English),
 				Confirm: func(question string) error {
 					previewed = strings.Contains(preview.String(), "  ID: full-id\n") &&
 						strings.HasSuffix(preview.String(), "The rescue copy contains unencrypted credentials and is not a library backup.\n")
@@ -90,12 +91,12 @@ func TestRepairWriteFailures(t *testing.T) {
 			var preview, result bytes.Buffer
 			failure := errors.New("result write failed")
 			confirms := 0
-			o := Options{Repairer: plan, Lang: locale.English, Out: &result, ErrOut: &preview,
+			o := Options{Repairer: plan, Output: output.New(&result, &preview, locale.English),
 				Confirm: func(string) error { confirms++; return nil }}
 			if stage == "preview" {
-				o.ErrOut = brokenOutput{}
+				o.Output = output.New(&result, brokenOutput{}, o.Lang)
 			} else {
-				o.Out = brokenOutput{err: failure}
+				o.Output = output.New(brokenOutput{err: failure}, &preview, o.Lang)
 			}
 			cmd := New(o)
 			cmd.SilenceErrors, cmd.SilenceUsage = true, true

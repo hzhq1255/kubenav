@@ -58,7 +58,7 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
     if local in {"internal/common/localfs", "internal/common/render", "internal/kube"}:
         bad += [imp for imp in imports if imp.startswith(INTERNAL)]
     if local == "internal/settings":
-        allowed = ("common/locale", "common/localfs", "storage")
+        allowed = ("common/locale", "common/localfs", "common/errs", "storage")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
     if local != "internal/commands" and hit(INTERNAL + "settings"):
         bad.append(INTERNAL + "settings")
@@ -100,12 +100,12 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
         allowed = ("cli/view", "protocol", "presentation", "common/locale", "common/errs")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
     elif local == "internal/cli/process":
-        allowed = ("activation", "cli/view", "cli/output", "common/locale", "interaction", "presentation")
+        allowed = ("activation", "cli/view", "cli/output", "common/errs", "common/locale", "interaction", "presentation")
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
     elif local in ("internal/cli/view", "internal/cli/selector", "internal/cli/console"):
         allowed = ("interaction", "presentation", "common/locale", "common/render")
         if local != "internal/cli/view":
-            allowed += ("cli/output",)
+            allowed += ("cli/output", "common/errs")
         if local == "internal/cli/selector":
             allowed += ("environment", "activation", "kube", "cli/view", "cli/console")
         if local == "internal/cli/console":
@@ -113,7 +113,7 @@ def forbidden(pkg: str, imports: list[str]) -> list[str]:
         bad += [imp for imp in imports if imp.startswith(INTERNAL) and imp.removeprefix(INTERNAL) not in allowed]
     elif name in ("presentation", "protocol", "cli"):
         allowed = {
-            "cli": ("cli", "protocol"),
+            "cli": ("cli", "protocol", "common/errs"),
             "presentation": ("presentation", "common/locale", "common/render"),
             "protocol": ("protocol", "activation", "environment", "probe", "kube"),
         }[name]

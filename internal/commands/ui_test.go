@@ -10,6 +10,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	importcmd "github.com/hzhq1255/kubenav/internal/commands/import"
 	"github.com/hzhq1255/kubenav/internal/commands/restore"
@@ -94,7 +95,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 							Refresh: importing.RefreshDiff{Source: entry.Source, ClearsHistory: true,
 								After: importing.RefreshConfig{Server: server, Namespace: "default", NamespaceImplicit: true}}}}
 						cmd := importcmd.New(importcmd.Options{
-							Planner: layoutImport{items}, Lang: lang, ErrOut: out,
+							Planner: layoutImport{items}, Output: output.New(nil, out, lang),
 							Collect: func(importing.ImportSource, model.Metadata, []string, bool) (importing.ImportDraft, []importing.ImportProblem, error) {
 								return nil, []importing.ImportProblem{{Source: "/invalid", Context: "broken", Err: errors.New("invalid config")}}, nil
 							},
@@ -110,7 +111,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 					{"restore", func(out *clitest.Screen) {
 						cmd := restore.New(restore.Options{
 							Restorer: layoutRestore{backup.RestorePreview{Target: path, Count: 2, Dependencies: map[string]int{"exec authentication program": 2}}},
-							Lang:     lang, ErrOut: out, Out: io.Discard, Confirm: func(string) error { return nil },
+							Output:   output.New(io.Discard, out, lang), Confirm: func(string) error { return nil },
 						})
 						cmd.SetArgs([]string{"archive"})
 						if err := cmd.Execute(); err != nil {
@@ -122,7 +123,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 							References: []activation.Reference{{Path: "/alias"}, {Path: "/unreadable", Err: errors.New("unreadable")}}}
 						cmd := rm.New(rm.Options{
 							Planner: layoutRemoval{preview}, Choose: func(string) (environment.Item, error) { return entry, nil },
-							Lang: lang, ErrOut: out, Out: io.Discard, Confirm: func(string) error { return nil },
+							Output: output.New(io.Discard, out, lang), Confirm: func(string) error { return nil },
 						})
 						cmd.SetArgs([]string{entry.Name})
 						if err := cmd.Execute(); err != nil {

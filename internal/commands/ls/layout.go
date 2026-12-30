@@ -2,7 +2,6 @@ package ls
 
 import (
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -81,22 +80,8 @@ func catalogListColumnsFit(lang locale.Language, columns []int, rows []catalogLi
 	return total <= budget
 }
 
-func writeCatalogList(out io.Writer, lang locale.Language, defaultID string, items []environment.Item) {
-	writeCatalogListAt(out, lang, defaultID, items, time.Now())
-}
-
-func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, items []environment.Item, now time.Time) {
-	u := view.New(out, lang)
-	if len(items) == 0 {
-		u.Note(lang.Text("No matching contexts. Change the query or filters."), presentation.Plain)
-		return
-	}
-	layout := catalogListLayout{UI: u, columns: []int{interaction.CatalogListName, interaction.CatalogListNamespace, interaction.CatalogListProbe}}
-	if u.Width < presentation.Narrow {
-		layout.columns = []int{interaction.CatalogListName, interaction.CatalogListProbe}
-	}
+func catalogRows(defaultID string, items []environment.Item, now time.Time, lang locale.Language) []catalogListRow {
 	rows := make([]catalogListRow, 0, len(items))
-	var marked, hasGroup, hasTags, hasVersion bool
 	for _, item := range items {
 		label, role := catalogListStatus(item, now, lang)
 		row := catalogListRow{
@@ -114,11 +99,27 @@ func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, i
 		for i, value := range row.values {
 			row.values[i] = presentation.Display(strings.TrimSpace(value))
 		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func printCatalog(u view.UI, rows []catalogListRow) {
+	lang := u.Lang
+	if len(rows) == 0 {
+		u.Note(lang.Text("No matching contexts. Change the query or filters."), presentation.Plain)
+		return
+	}
+	layout := catalogListLayout{UI: u, columns: []int{interaction.CatalogListName, interaction.CatalogListNamespace, interaction.CatalogListProbe}}
+	if u.Width < presentation.Narrow {
+		layout.columns = []int{interaction.CatalogListName, interaction.CatalogListProbe}
+	}
+	var marked, hasGroup, hasTags, hasVersion bool
+	for _, row := range rows {
 		marked = marked || row.mark != ""
 		hasGroup = hasGroup || row.values[interaction.CatalogListGroup] != ""
 		hasTags = hasTags || row.values[interaction.CatalogListTags] != ""
 		hasVersion = hasVersion || row.values[catalogListVersion] != ""
-		rows = append(rows, row)
 	}
 	wide := u.Width >= presentation.Wide
 	layout.details = !wide
@@ -155,14 +156,14 @@ func writeCatalogListAt(out io.Writer, lang locale.Language, defaultID string, i
 	if u.Dumb {
 		rule = "-"
 	}
-	fmt.Fprintln(out, catalogListIndent+u.Paint(strings.Repeat(rule, ruleWidth), presentation.Decoration))
+	u.Line(catalogListIndent + u.Paint(strings.Repeat(rule, ruleWidth), presentation.Decoration))
 	for _, row := range rows {
 		layout.writeRow(row, false)
 		if layout.details {
 			layout.writeDetails(row)
 		}
 	}
-	fmt.Fprintln(out)
+	u.Line("")
 	if marked {
 		u.Note(lang.Text("* = global default"), presentation.Plain)
 	}
@@ -272,7 +273,7 @@ func (l catalogListLayout) writeRow(row catalogListRow, header bool) {
 			line.WriteString(catalogListGap)
 		}
 	}
-	fmt.Fprintln(l.Out, strings.TrimRight(line.String(), " "))
+	l.Line(strings.TrimRight(line.String(), " "))
 }
 
 func (l catalogListLayout) writeDetails(row catalogListRow) {
@@ -330,7 +331,7 @@ func (l catalogListLayout) writeCompactDetailLine(row catalogListRow, cols []int
 		}
 		parts = append(parts, part)
 	}
-	fmt.Fprintln(l.Out, indent+strings.Join(parts, catalogListGap))
+	l.Line(indent + strings.Join(parts, catalogListGap))
 	return true
 }
 
@@ -349,15 +350,15 @@ func (l catalogListLayout) writeDetailLine(row catalogListRow, cols ...int) {
 	}
 	left := cols[0]
 	if len(cols) == 1 {
-		fmt.Fprintln(l.Out, indent+format(left, budget))
+		l.Line(indent + format(left, budget))
 		return
 	}
 	right := cols[1]
 	leftWidth, rightWidth := width(left), width(right)
 	if right == interaction.CatalogListAPI && l.Width < presentation.Narrow && leftWidth+len(catalogListGap)+rightWidth > budget {
 		// 窄屏上地址放不下时单独一行，避免挤掉地址的识别部分。
-		fmt.Fprintln(l.Out, indent+format(left, budget))
-		fmt.Fprintln(l.Out, indent+format(right, budget))
+		l.Line(indent + format(left, budget))
+		l.Line(indent + format(right, budget))
 		return
 	}
 	budget -= len(catalogListGap)
@@ -366,7 +367,7 @@ func (l catalogListLayout) writeDetailLine(row catalogListRow, cols ...int) {
 		leftWidth = min(leftWidth, max(budget/2, budget-rightWidth))
 		rightWidth = budget - leftWidth
 	}
-	fmt.Fprintln(l.Out, indent+format(left, leftWidth)+catalogListGap+format(right, rightWidth))
+	l.Line(indent + format(left, leftWidth) + catalogListGap + format(right, rightWidth))
 }
 
 // 按完整字素裁剪；地址的省略号放在中间，以保留端口。

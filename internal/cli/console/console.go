@@ -2,15 +2,12 @@ package console
 
 import (
 	"bufio"
-	"fmt"
 	"io"
 	"strings"
 
-	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
-	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
-	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 // MenuInput 每次最多读取一个字节，把选择行后的输入留给确认或子进程。
@@ -26,17 +23,12 @@ type Console struct {
 	Lang locale.Language
 }
 
+func (c Console) Message() output.Operation {
+	return output.New(nil, c.Out, c.Lang).Message()
+}
+
 func (c Console) Ask(prompt string) (string, error) {
-	u := view.New(c.Out, c.Lang)
-	prefix := ""
-	for u.Sized && render.Width(prompt) >= u.Width {
-		head, tail := render.Split(prompt, max(2, u.Width-render.Width(prefix)-1))
-		if _, err := fmt.Fprintln(c.Out, prefix+head); err != nil {
-			return "", err
-		}
-		prefix, prompt = presentation.Indent, tail
-	}
-	if _, err := fmt.Fprint(c.Out, prefix+prompt); err != nil {
+	if err := c.Message().Prompt(prompt); err != nil {
 		return "", err
 	}
 	line, err := c.In.ReadString('\n')

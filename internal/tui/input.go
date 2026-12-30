@@ -103,7 +103,7 @@ const pathCompletionReadyKey tcell.Key = 0x7fff
 func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer *tview.TextView, layout *tview.Flex, completer *completion.PathCompleter) (func(int), func(*tcell.EventKey) bool) {
 	l := u.backend.Lang
 	primary := strings.TrimSpace(l.Text(" Enter Continue    Esc Cancel"))
-	tab := presentation.Bilingual(l, "Tab Complete path", "Tab 补全路径")
+	tab := l.Text("Tab Complete path")
 	var names []string
 	var note presentation.Note
 	var request completion.PathRequest
@@ -124,7 +124,7 @@ func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer
 		candidates.SetText(strings.Join(lines, "\n")).ScrollTo(row, 0)
 		hint := tab
 		if len(names) > 0 {
-			hint += presentation.Bilingual(l, " · PgUp/PgDn Scroll matches", " · PgUp/PgDn 翻看匹配项")
+			hint += l.Text(" · PgUp/PgDn Scroll matches")
 		}
 		lines = append(presentation.Wrap(primary, width), presentation.Wrap(hint, width)...)
 		footer.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Plain))
@@ -183,7 +183,7 @@ func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer
 					_ = screen.PostEvent(tcell.NewEventKey(pathCompletionReadyKey, 0, tcell.ModNone))
 				})
 				if request.Active() {
-					setFeedback(presentation.Note{Text: presentation.Bilingual(l, "Looking for local paths…", "正在查找本地路径…"), Role: presentation.Plain}, nil)
+					setFeedback(presentation.Note{Text: l.Text("Looking for local paths…"), Role: presentation.Plain}, nil)
 				} else {
 					setFeedback(completion.PathLookupBusy(l), nil)
 				}

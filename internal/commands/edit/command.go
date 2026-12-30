@@ -1,12 +1,10 @@
 package edit
 
 import (
-	"io"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -19,11 +17,10 @@ type Options struct {
 		Entries() ([]model.Entry, error)
 		Edit(model.Entry, model.Metadata) error
 	}
-	Lang        locale.Language
-	Choose      func(query, title string) (environment.Item, error)
-	Form        func(string, *model.Metadata, interaction.Suggestions) error
-	Out, ErrOut io.Writer
-	Confirm     func(string) error
+	output.Output
+	Choose  func(query, title string) (environment.Item, error)
+	Form    func(string, *model.Metadata, interaction.Suggestions) error
+	Confirm func(string) error
 }
 
 func New(o Options) *cobra.Command {
@@ -69,7 +66,7 @@ func (o Options) edit(original model.Entry) error {
 }
 
 func (o Options) preview(original model.Entry, edited model.Metadata, changed bool) error {
-	u, output := view.NewPreview(o.ErrOut, o.Lang)
+	u := o.Message()
 	u.Heading(o.Lang.Text("Edit preview"))
 	u.Fields(presentation.Indent, interaction.Field("Name", original.Name), interaction.Field("ID", original.ID))
 	if changed {
@@ -77,14 +74,13 @@ func (o Options) preview(original model.Entry, edited model.Metadata, changed bo
 	} else {
 		u.Fields(presentation.Indent, interaction.Field("Changes", o.Lang.Text("None")))
 	}
-	return output.Check()
+	return u.CheckPreview()
 }
 
 func (o Options) saved(name string, changed bool) {
-	result := view.New(o.Out, o.Lang)
 	if changed {
-		result.Result("Management info saved", name, presentation.Success)
+		_ = o.Success("Management info saved", name)
 	} else {
-		result.Note(o.Lang.Text("No changes to management info."), presentation.Plain)
+		_ = o.Info("No changes to management info.")
 	}
 }

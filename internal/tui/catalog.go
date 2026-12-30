@@ -24,11 +24,11 @@ func (u *terminalUI) reload(prefer []string) error {
 	scope, scopeErr := u.backend.Runtime.Scope()
 	switch {
 	case scopeErr != nil:
-		u.switchScope = presentation.Bilingual(u.backend.Lang, "u: blocked", "u: 禁止切换")
+		u.switchScope = u.backend.Lang.Text("u: blocked")
 	case scope == "global":
-		u.switchScope = presentation.Bilingual(u.backend.Lang, "u: global", "u: 全局")
+		u.switchScope = u.backend.Lang.Text("u: global")
 	default:
-		u.switchScope = presentation.Bilingual(u.backend.Lang, "u: session", "u: 会话")
+		u.switchScope = u.backend.Lang.Text("u: session")
 	}
 	u.renderRows(prefer)
 	return nil
@@ -117,7 +117,7 @@ func (u *terminalUI) renderRows(prefer []string) {
 		}
 	}
 	prefix := u.label("Global default")
-	product := presentation.Bilingual(u.backend.Lang, "Context library", "Kubernetes 配置库")
+	product := u.backend.Lang.Text("Context library")
 	if render.Width(product)+render.Width(u.switchScope)+15 > u.width {
 		product = ""
 	} else {
@@ -297,13 +297,13 @@ func (u *terminalUI) catalogLine(values catalogListValues, widths [interaction.C
 }
 
 func (u *terminalUI) renderFilters(width int) {
-	count := presentation.Bilingual(u.backend.Lang, "%d/%d contexts", "%d/%d 个环境")
+	count := u.backend.Lang.Format("%d/%d contexts", len(u.visible), len(u.rows))
 	role := presentation.Heading
 	if u.table.HasFocus() {
 		role = presentation.Focus
 	}
 	title := u.backend.Lang.Text("Contexts")
-	scope := title + "  " + fmt.Sprintf(count, len(u.visible), len(u.rows))
+	scope := title + "  " + count
 	parts := []string{scope}
 	if len(u.checked) > 0 {
 		hidden, missing := u.checkedOutsideView()

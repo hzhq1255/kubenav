@@ -179,6 +179,9 @@ func TestTUIEmptyLibraryAndUndersizedConfirm(t *testing.T) {
 	}
 	d.press(tcell.KeyPgDn)
 	d.expect("条目", "从源刷新")
+	d.forbid("条目数")
+	d.press(tcell.KeyEnd)
+	d.expect("关闭与退出", "关闭、取消或退出")
 	d.press(tcell.KeyEscape)
 	d.expect("配置库为空")
 	quit()

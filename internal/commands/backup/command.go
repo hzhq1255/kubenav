@@ -1,20 +1,15 @@
 package backup
 
 import (
-	"io"
-
 	"github.com/hzhq1255/kubenav/internal/backup"
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
-	"github.com/hzhq1255/kubenav/internal/presentation"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/spf13/cobra"
 )
 
 type Options struct {
 	Exporter backup.Backup
-	Out      io.Writer
-	Lang     locale.Language
+	output.Output
 }
 
 func New(o Options) *cobra.Command {
@@ -26,7 +21,7 @@ func New(o Options) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		view.New(o.Out, o.Lang).Result("Private backup saved (unencrypted credentials)", path, presentation.Success)
+		o.Success("Private backup saved (unencrypted credentials)", path)
 		return nil
 	})
 }

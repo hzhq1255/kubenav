@@ -1,14 +1,14 @@
 package zsh
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
@@ -33,7 +33,7 @@ func (o Options) Shortcut(args []string) error {
 		if len(args) != 0 {
 			return cli.ErrSyntax
 		}
-		u := view.New(o.Out, o.Lang)
+		u := output.New(o.Out, nil, o.Lang).Result()
 		u.Heading(o.Lang.Text("Zsh shortcut only"))
 		u.HelpLine(presentation.Indent, "-e, --env [NAME|ID]", o.Lang.Text("Set KUBECONFIG in this shell (shared file)"))
 		u.HelpLine(presentation.Indent, "--unset", o.Lang.Text("Clear KUBECONFIG in this shell"))
@@ -59,7 +59,7 @@ func (o Options) Shortcut(args []string) error {
 		return err
 	}
 	if scope != "global" {
-		return errors.New("exit shell or run before changing KUBECONFIG")
+		return errs.New("exit shell or run before changing KUBECONFIG")
 	}
 	if op == "unset" {
 		return nil
@@ -70,7 +70,7 @@ func (o Options) Shortcut(args []string) error {
 	}
 	path := o.ConfigPath(target.ID)
 	if strings.ContainsAny(path, ":\r\n") {
-		return errors.New("managed path cannot be represented as one KUBECONFIG entry")
+		return errs.New("managed path cannot be represented as one KUBECONFIG entry")
 	}
 	if _, err := o.PrepareSwitch(target); err != nil {
 		return err

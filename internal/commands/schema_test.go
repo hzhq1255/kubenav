@@ -92,7 +92,7 @@ func TestSchemaArguments(t *testing.T) {
 	}
 	for _, args := range conflicts {
 		var out bytes.Buffer
-		if err := run(args, strings.NewReader(""), &out, io.Discard); !errors.Is(err, cli.ErrSyntax) || out.Len() != 0 {
+		if _, err := run(args, strings.NewReader(""), &out, io.Discard); !errors.Is(err, cli.ErrSyntax) || out.Len() != 0 {
 			t.Fatalf("%v: err=%v stdout=%q", args, err, out.String())
 		}
 	}

@@ -2,15 +2,13 @@ package ls
 
 import (
 	"flag"
-	"io"
 	"strings"
+	"time"
 
 	"github.com/hzhq1255/kubenav/internal/cli"
-	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
-	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/protocol"
 	"github.com/spf13/cobra"
 )
@@ -21,14 +19,14 @@ type Options struct {
 		ConfigPath(string) string
 	}
 	Defaults interface{ DefaultID() string }
-	Out      io.Writer
-	Lang     locale.Language
+	output.Output
 }
 
 func New(o Options) *cobra.Command {
-	var output string
+	var rawFormat string
+	var cmd *cobra.Command
 	var tags tagList
-	cmd := cli.FlagCommand("ls [QUERY]", "List, search and filter managed contexts", func(fs *flag.FlagSet) func([]string) error {
+	cmd = cli.FlagCommand("ls [QUERY]", "List, search and filter managed contexts", func(fs *flag.FlagSet) func([]string) error {
 		group := fs.String("group", "", "Filter by exact group")
 		probeStatus := fs.String("status", "", "Filter by exact probe status")
 		namespace := fs.String("namespace", "", "Filter by exact namespace")
@@ -42,15 +40,15 @@ func New(o Options) *cobra.Command {
 				Namespace: *namespace,
 				Context:   *context,
 				Tags:      tags,
-			}, output)
+			}, rawFormat, cmd.Flags().Changed("output"))
 		}
 	})
-	cmd.Flags().StringVarP(&output, "output", "o", "table", "Output format: table, json or yaml")
+	cmd.Flags().StringVarP(&rawFormat, "output", "o", "table", "Output format: table, json or yaml")
 	return cmd
 }
 
-func (o Options) list(filter environment.Filter, output string) error {
-	format, err := cli.ParseOutput(output)
+func (o Options) list(filter environment.Filter, rawFormat string, explicit bool) error {
+	format, err := output.WithTable.Parse(rawFormat, explicit)
 	if err != nil {
 		return err
 	}
@@ -58,14 +56,17 @@ func (o Options) list(filter environment.Filter, output string) error {
 	if err != nil {
 		return err
 	}
-	if format != cli.Table {
-		return protocol.WriteEntries(o.Out, filter.Apply(rows), o.Defaults.DefaultID(), o.Directory.ConfigPath, format)
+	if format != output.Table {
+		defaultID := o.Defaults.DefaultID()
+		entries := protocol.Entries(filter.Apply(rows), defaultID, o.Directory.ConfigPath)
+		return output.Machine(o.Output, format, entries)
 	}
 	if len(rows) == 0 {
-		view.New(o.Out, o.Lang).Note(o.Lang.Text("The library is empty. Add an entry with kubenav import."), presentation.Plain)
+		_ = o.Info("The library is empty. Add an entry with kubenav import.")
 		return nil
 	}
-	writeCatalogList(o.Out, o.Lang, o.Defaults.DefaultID(), filter.Apply(rows))
+	data := catalogRows(o.Defaults.DefaultID(), filter.Apply(rows), time.Now(), o.Lang)
+	_ = output.Human(o.Result(), data, printCatalog)
 	return nil
 }
 

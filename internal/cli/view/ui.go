@@ -1,7 +1,6 @@
 package view
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -24,39 +23,6 @@ type UI struct {
 	Width       int
 	Sized, ANSI bool
 	Dumb        bool
-}
-
-// 预览由多个独立字段组成。保留首次输出错误，避免未显示完整预览仍进入确认。
-type PreviewWriter struct {
-	out io.Writer
-	err error
-}
-
-func NewPreview(out io.Writer, lang locale.Language) (UI, *PreviewWriter) {
-	// 包装前读取原终端的宽度和颜色能力。
-	u := New(out, lang)
-	output := &PreviewWriter{out: out}
-	u.Out = output
-	return u, output
-}
-
-func (w *PreviewWriter) Check() error {
-	if w.err != nil {
-		return errors.New("cannot display complete preview")
-	}
-	return nil
-}
-
-func (w *PreviewWriter) Write(p []byte) (int, error) {
-	if w.err != nil {
-		return 0, w.err
-	}
-	n, err := w.out.Write(p)
-	if n < len(p) && err == nil {
-		err = io.ErrShortWrite
-	}
-	w.err = err
-	return n, err
 }
 
 func New(out io.Writer, lang locale.Language) UI {
@@ -102,6 +68,22 @@ func (u UI) Clip(value string, width int, middle bool) string {
 
 func (u UI) Heading(title string) {
 	u.Write("", "", presentation.Display(title), presentation.Heading, u.Sized)
+}
+
+// Line 输出已完成布局的一行，保留空行和列间距。
+func (u UI) Line(text string) { fmt.Fprintln(u.Out, text) }
+
+func (u UI) Prompt(prompt string) error {
+	prefix := ""
+	for u.Sized && render.Width(prompt) >= u.Width {
+		head, tail := render.Split(prompt, max(2, u.Width-render.Width(prefix)-1))
+		if _, err := fmt.Fprintln(u.Out, prefix+head); err != nil {
+			return err
+		}
+		prefix, prompt = presentation.Indent, tail
+	}
+	_, err := fmt.Fprint(u.Out, prefix+prompt)
+	return err
 }
 
 func (u UI) Note(text string, role presentation.Role) error {
@@ -154,6 +136,16 @@ func (u UI) fieldsWithVerbatimValues(indent string, verbatim int, fields ...inte
 			u.writeValue(prefix, strings.Repeat(" ", render.Width(prefix)), value, f.Role, u.Sized, keepSpaces)
 		}
 	}
+}
+
+type Details struct {
+	Title    string
+	Groups   [][]interaction.DetailField
+	Verbatim int
+}
+
+func PrintDetails(u UI, data Details) {
+	u.DetailWithLeadingVerbatimValues(data.Title, data.Verbatim, data.Groups...)
 }
 
 func (u UI) Detail(title string, groups ...[]interaction.DetailField) {

@@ -9,6 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli/console"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 )
@@ -63,14 +64,14 @@ func (p Picker) Target(query, title string) (activation.SwitchTarget, error) {
 // 只有确实展示过候选的交互才需要在写入时复核所见版本。
 func (p Picker) selectEntry(rows []environment.Item, query, title string) (item environment.Item, viewed bool, err error) {
 	if len(rows) == 0 {
-		return environment.Item{}, false, errors.New("The library is empty. Add an entry with kubenav import.")
+		return environment.Item{}, false, errs.New("The library is empty. Add an entry with kubenav import.")
 	}
 	rows = environment.Candidates(rows, query)
 	if query != "" && len(rows) == 1 {
 		return rows[0], false, nil
 	}
 	if len(rows) == 0 {
-		return environment.Item{}, false, errors.New("no matching entries")
+		return environment.Item{}, false, errs.New("no matching entries")
 	}
 	item, err = p.chooseMenu(rows, query, title)
 	return item, true, err
@@ -95,7 +96,7 @@ func (p Picker) Namespace(env string) (string, activation.NamespaceTarget, error
 	}
 	// 重定向了输入但没有提供选择时，不查询集群，也不显示无法操作的菜单。
 	if _, err := p.Console.In.Peek(1); errors.Is(err, io.EOF) {
-		return "", activation.NamespaceTarget{}, errors.New("specify a namespace with 'kubenav ns NAMESPACE' when not in an interactive terminal")
+		return "", activation.NamespaceTarget{}, errs.New("specify a namespace with 'kubenav ns NAMESPACE' when not in an interactive terminal")
 	} else if err != nil {
 		return "", activation.NamespaceTarget{}, err
 	}

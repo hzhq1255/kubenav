@@ -10,6 +10,9 @@ import (
 )
 
 func TestProbeStatusTranslationsCanFilterHistory(t *testing.T) {
+	if got := interaction.CanonicalProbeStatus(locale.English, "服务可用"); got != "服务可用" {
+		t.Fatalf("英文筛选误接受中文旧别名：%q", got)
+	}
 	for display, want := range map[string]string{
 		"可用":             kube.Available,
 		"服务可用":           kube.Available, // 旧值继续可用

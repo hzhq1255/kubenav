@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/cli/console"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
@@ -47,7 +48,7 @@ func TestRepairPreviewTerminalWidths(t *testing.T) {
 				draw := func() string {
 					diag := &clitest.Screen{Width: width}
 					c := console.Console{Lang: lang, Out: diag, In: bufio.NewReader(strings.NewReader(""))}
-					cmd := New(Options{Lang: lang, ErrOut: diag, Out: io.Discard, Confirm: c.Confirm,
+					cmd := New(Options{Output: output.New(io.Discard, diag, lang), Confirm: c.Confirm,
 						Repairer: repairerFunc(func(context.Context, string, string) (importing.RepairPlan, error) {
 							return terminalRepairPlan{preview: preview, commit: func() error { t.Fatal("empty input committed"); return nil }}, nil
 						})})
@@ -96,7 +97,7 @@ func TestRepairErrorsAreRedacted(t *testing.T) {
 			var diag bytes.Buffer
 			secretErr := errors.New("synthetic-error-secret\x1b[31m")
 			c := console.Console{Out: &diag, In: bufio.NewReader(strings.NewReader("y\n"))}
-			cmd := New(Options{Out: io.Discard, ErrOut: &diag, Confirm: c.Confirm,
+			cmd := New(Options{Output: output.New(io.Discard, &diag, locale.English), Confirm: c.Confirm,
 				Repairer: repairerFunc(func(context.Context, string, string) (importing.RepairPlan, error) {
 					if stage == "preview" {
 						return nil, secretErr
@@ -109,7 +110,7 @@ func TestRepairErrorsAreRedacted(t *testing.T) {
 			if !errors.Is(err, secretErr) || !strings.Contains(err.Error(), "cannot "+stage+" repair") {
 				t.Fatal("repair failure did not preserve the cause and safe stage")
 			}
-			commandtest.AssertRepairRedacted(t, diag.String()+err.Error()+locale.SimplifiedChinese.Localize(err).Error())
+			commandtest.AssertRepairRedacted(t, diag.String()+err.Error()+interaction.ErrorText(locale.SimplifiedChinese, err, "operation failed"))
 		})
 	}
 }

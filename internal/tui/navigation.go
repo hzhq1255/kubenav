@@ -1,11 +1,12 @@
 package tui
 
 import (
-	"errors"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"slices"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -30,12 +31,12 @@ func (u *terminalUI) renderKeys() {
 			text = render.Clip(presentation.Display(text), max(1, width-render.Width(hint)), false, "…") + hint
 		}
 	case u.catalogStale:
-		text = presentation.Bilingual(lang, "Stale list: Enter Reload  q Quit", "目录已过时：Enter 重读  q 退出")
+		text = lang.Text("Stale list: Enter Reload  q Quit")
 		note.Role = presentation.Warning
 	case note.Text != "":
 		text = note.Text
 	case u.cancelled:
-		text = presentation.Bilingual(lang, "Cancelled.", "已取消。")
+		text = lang.Text("Cancelled.")
 		const gap = "  ·  "
 		if keys := u.navigationKeys(width - render.Width(text+gap)); keys != "" {
 			text += gap + keys
@@ -51,7 +52,7 @@ func (u *terminalUI) navigationKeys(width int) string {
 	tr := lang.Text
 	var keys []string
 	if u.sideVisible && u.sidebar.HasFocus() {
-		keys = []string{presentation.Bilingual(lang, "Enter Open", "Enter 打开"), presentation.Bilingual(lang, "Tab Catalog", "Tab 目录"), tr("? Help")}
+		keys = []string{lang.Text("Enter Open"), lang.Text("Tab Catalog"), tr("? Help")}
 	} else {
 		item, visible := u.selected()
 		var optional []string
@@ -72,7 +73,7 @@ func (u *terminalUI) navigationKeys(width int) string {
 				keys = withSearch
 			}
 		default:
-			keys = append(keys, tr("/ Search"), presentation.Bilingual(lang, "a Import", "a 导入"), tr("? Help"))
+			keys = append(keys, tr("/ Search"), lang.Text("a Import"), tr("? Help"))
 		}
 		if visible && item.ConfigProblem != nil {
 			optional = append(optional, tr("F Repair"))
@@ -120,7 +121,7 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 		if u.cancelBusy != nil && (event.Key() == tcell.KeyEscape || event.Key() == tcell.KeyCtrlC) {
 			u.cancelBusy()
 			u.cancelBusy = nil
-			u.setBusy(presentation.Bilingual(u.backend.Lang, "Cancelling request…", "正在取消请求…"))
+			u.setBusy(u.backend.Lang.Text("Cancelling request…"))
 		}
 		return nil
 	}
@@ -265,7 +266,7 @@ func (u *terminalUI) inspect() {
 			}
 			u.renderRows([]string{item.ID})
 			if current, ok := u.selected(); !ok || current.ID != item.ID {
-				err = errors.New("switch target changed; select it again")
+				err = errs.New("switch target changed; select it again")
 			}
 		})
 		if err != nil {
@@ -278,19 +279,19 @@ func (u *terminalUI) inspect() {
 func (u *terminalUI) help() {
 	l := u.backend.Lang
 	u.message("Keyboard shortcuts", tuiDocument{
-		{title: presentation.Bilingual(l, "Navigation", "导航"), fields: []interaction.DetailField{
-			interaction.Field("Tab / ← →", presentation.Bilingual(l, "Move between actions and catalog (wide screens)", "在操作栏和目录之间切换（宽屏）")),
-			interaction.Field("↑ ↓ / PgUp PgDn", presentation.Bilingual(l, "Move or scroll", "移动或翻页")),
-			interaction.Field("Enter", presentation.Bilingual(l, "Open details or activate the selected action", "打开详情或执行所选操作")),
+		{title: l.TextContext(locale.Heading, "Navigation"), fields: []interaction.DetailField{
+			interaction.Field("Tab / ← →", l.Text("Move between actions and catalog (wide screens)")),
+			interaction.Field("↑ ↓ / PgUp PgDn", l.Text("Move or scroll")),
+			interaction.Field("Enter", l.Text("Open details or activate the selected action")),
 		}},
-		{title: presentation.Bilingual(l, "Search and filters", "搜索与筛选"), fields: []interaction.DetailField{
-			interaction.Field("/", presentation.Bilingual(l, "Search names, groups and tags", "搜索名称、分组和标签")),
-			interaction.Field("g / s / x", presentation.Bilingual(l, "Filter group / filter probe status / clear filters", "筛选分组 / 筛选探测状态 / 清除筛选")),
+		{title: l.Text("Search and filters"), fields: []interaction.DetailField{
+			interaction.Field("/", l.Text("Search names, groups and tags")),
+			interaction.Field("g / s / x", l.Text("Filter group / filter probe status / clear filters")),
 		}},
-		{title: presentation.Bilingual(l, "Entries", "条目"), fields: []interaction.DetailField{
+		{title: l.TextContext(locale.Heading, "Entries"), fields: []interaction.DetailField{
 			interaction.Field("c", l.Text("Current context")),
-			interaction.Field("e / u / d", presentation.Bilingual(l, "Edit / switch session or default / delete", "编辑 / 切换会话或全局默认 / 删除")),
-			interaction.Field("p / P", presentation.Bilingual(l, "Probe selected / probe all", "探测所选条目 / 探测全部")),
+			interaction.Field("e / u / d", l.Text("Edit / switch session or default / delete")),
+			interaction.Field("p / P", l.Text("Probe selected / probe all")),
 			interaction.Field("R", l.Text("Refresh source")),
 			interaction.Field("F", l.Text("Repair damaged entry")),
 		}, notes: []presentation.Note{{Text: l.Text("* = global default"), Role: presentation.Plain}}},
@@ -299,12 +300,12 @@ func (u *terminalUI) help() {
 			interaction.Field("E", l.Text("Batch edit checked entries, including entries hidden by filters")),
 			interaction.Field("X", l.Text("Clear checked entries without clearing filters")),
 		}},
-		{title: presentation.Bilingual(l, "Library", "配置库"), fields: []interaction.DetailField{
-			interaction.Field("a / b / r", presentation.Bilingual(l, "Import / backup / restore", "导入 / 备份 / 恢复")),
+		{title: l.Text("Library"), fields: []interaction.DetailField{
+			interaction.Field("a / b / r", l.Text("Import / backup / restore")),
 		}},
-		{title: presentation.Bilingual(l, "Close and quit", "关闭与退出"), fields: []interaction.DetailField{
+		{title: l.TextContext(locale.Heading, "Close and quit"), fields: []interaction.DetailField{
 			interaction.Field("?", l.Text("Help")),
-			interaction.Field("Esc / Ctrl-C", presentation.Bilingual(l, "Close, cancel or quit", "关闭、取消或退出")),
+			interaction.Field("Esc / Ctrl-C", l.Text("Close, cancel or quit")),
 			interaction.Field("q", l.Text("Quit")),
 		}},
 	})

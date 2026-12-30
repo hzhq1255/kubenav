@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
@@ -30,7 +31,7 @@ func TestListRendersEmptyAndFilteredHints(t *testing.T) {
 		{false, "No matching contexts. Change the query or filters.\n"},
 	} {
 		var out bytes.Buffer
-		o := Options{Directory: populatedLibrary{}, Defaults: emptyLibrary{}, Lang: locale.English, Out: &out}
+		o := Options{Directory: populatedLibrary{}, Defaults: emptyLibrary{}, Output: output.New(&out, nil, locale.English)}
 		if tc.empty {
 			o.Directory = emptyLibrary{}
 		}
@@ -44,7 +45,7 @@ func TestListRendersEmptyAndFilteredHints(t *testing.T) {
 
 func TestListEmptyMachineSkipsHumanOutput(t *testing.T) {
 	var out bytes.Buffer
-	cmd := New(Options{Directory: emptyLibrary{}, Defaults: emptyLibrary{}, Out: &out})
+	cmd := New(Options{Directory: emptyLibrary{}, Defaults: emptyLibrary{}, Output: output.New(&out, nil, locale.English)})
 	cmd.SetArgs([]string{"search", "--tag", "a,b", "--tag", "c", "-o", " JSON "})
 	if err := cmd.Execute(); err != nil || out.String() != "[]\n" {
 		t.Fatalf("空目录机器输出 %q: %v", out.String(), err)

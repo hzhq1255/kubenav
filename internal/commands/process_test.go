@@ -190,7 +190,7 @@ func TestShellReturnBeforeCleanupFailure(t *testing.T) {
 			t.Fatal(diag.String())
 		}
 		if status == 0 {
-			if err == nil || !strings.HasPrefix(err.Error(), "Session cleanup failed:") || !strings.HasSuffix(diag.String(), "Returned to the parent shell.\n") {
+			if err == nil || err.Error() != "Session cleanup failed" || errors.Unwrap(err) == nil || !strings.HasSuffix(diag.String(), "Returned to the parent shell.\n") {
 				t.Fatalf("清理错误：%v %q", err, diag.String())
 			}
 		} else if !errors.Is(err, process.Status(status)) || !strings.HasSuffix(diag.String(), "Returned to the parent shell.\nSession cleanup failed\n") {

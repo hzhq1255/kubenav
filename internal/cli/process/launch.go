@@ -3,6 +3,7 @@ package process
 import (
 	"errors"
 	"fmt"
+	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"os/exec"
@@ -12,11 +13,12 @@ import (
 	"syscall"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
-	"golang.org/x/sys/unix"
 )
 
 type Launcher struct {
@@ -76,7 +78,7 @@ func (a Launcher) writeShellPrompt(render func(view.UI)) {
 			runtime.UnlockOSThread()
 		}
 	}()
-	_, _ = io.WriteString(a.ErrOut, text.String())
+	_ = output.Raw(a.ErrOut, text.String())
 }
 
 func (a Launcher) Launch(scope string, target activation.SwitchTarget, ns string, argv []string) (err error) {
@@ -85,20 +87,20 @@ func (a Launcher) Launch(scope string, target activation.SwitchTarget, ns string
 		return err
 	}
 	if scope == "session" && a.Local {
-		return view.New(a.Out, a.Lang).Result("Switched session", target.ID, presentation.Success)
+		return output.New(a.Out, a.ErrOut, a.Lang).Success("Switched session", target.ID)
 	}
 	interactive := a.interactiveShell(scope)
 	defer func() {
 		if e := a.Runtime.Close(l); e != nil {
 			if err == nil {
-				err = e
-				if interactive {
-					err = fmt.Errorf("Session cleanup failed: %w", e)
-				}
-			} else if interactive {
+				err = errs.Wrap(e, "Session cleanup failed")
+				return
+			}
+			err = errors.Join(err, e)
+			if interactive {
 				a.writeShellPrompt(func(u view.UI) { u.Note(a.Lang.Text("Session cleanup failed"), presentation.Warning) })
 			} else {
-				view.New(a.ErrOut, a.Lang).Note(a.Lang.Text("Session cleanup failed"), presentation.Warning)
+				output.New(a.Out, a.ErrOut, a.Lang).Message().Note(a.Lang.Text("Session cleanup failed"), presentation.Warning)
 			}
 		}
 	}()
@@ -109,7 +111,7 @@ func (a Launcher) Launch(scope string, target activation.SwitchTarget, ns string
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGQUIT)
 	defer signal.Stop(signals)
 	if err := cmd.Start(); err != nil {
-		return err
+		return errs.Wrap(err, "cannot start child process")
 	}
 	// 等待进程异常退出后，仍在运行的直接子进程继续持有副本。
 	if err := a.Runtime.Attach(l, cmd.Process.Pid); err != nil {

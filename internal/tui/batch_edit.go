@@ -3,6 +3,8 @@ package tui
 import (
 	"errors"
 	"fmt"
+
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"slices"
 
 	"github.com/hzhq1255/kubenav/internal/common/locale"
@@ -63,7 +65,7 @@ func (u *terminalUI) editChecked() {
 	}
 	hidden, _ := u.checkedOutsideView()
 	u.batchEditForm(originals, func(changes []environment.MetadataChange, formErr error) {
-		if errors.Is(formErr, interaction.ErrCancelled) {
+		if interaction.Cancelled(formErr) {
 			u.showCancelled()
 			return
 		}
@@ -82,13 +84,13 @@ func (u *terminalUI) editChecked() {
 			}
 			if err := u.backend.Directory.EditBatch(changes); err != nil {
 				result := tuiOutcome{reload: true}
-				switch {
-				case errors.Is(err, environment.ErrEntryMissing):
-					err = environment.ErrEntryMissing
-				case errors.Is(err, environment.ErrMetadataChanged):
-					err = errors.New("Management info changed since the entries were checked.")
+				switch errs.Primary(err) {
+				case environment.ErrEntryMissing:
+					err = errs.Wrap(err, environment.ErrEntryMissing.Error())
+				case environment.ErrMetadataChanged:
+					err = errs.Wrap(err, "Management info changed since the entries were checked.")
 				default:
-					return result, errors.New("Could not save changes. Check the library before retrying.")
+					return result, errs.Wrap(err, "Could not save changes. Check the library before retrying.")
 				}
 				result.doc = tuiDocument{{notes: []presentation.Note{{Text: tr("Press X in the catalog to clear checks, then check the entries again."), Role: presentation.Plain}}}}
 				return result, err
@@ -115,7 +117,7 @@ func (u *terminalUI) batchEditForm(originals []model.Entry, done func([]environm
 			changes, err := environment.PreviewBatch(originals, edit)
 			if errors.Is(err, environment.ErrTagConflict) {
 				// 仅回到冲突字段，保留其他字段和当前输入。
-				askRemove(remove, presentation.Note{Text: u.backend.Lang.Localize(err).Error(), Role: presentation.Failure})
+				askRemove(remove, presentation.Note{Text: interaction.ErrorText(u.backend.Lang, err, "operation failed"), Role: presentation.Failure})
 				return
 			}
 			done(changes, err)

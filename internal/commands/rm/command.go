@@ -1,14 +1,13 @@
 package rm
 
 import (
-	"io"
 	"os"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
@@ -16,13 +15,12 @@ import (
 )
 
 type Options struct {
-	Lang    locale.Language
+	output.Output
 	Choose  func(string) (environment.Item, error)
 	Planner interface {
 		PlanRemoval(id, env string) (activation.RemovalPlan, error)
 	}
-	Out, ErrOut io.Writer
-	Confirm     func(string) error
+	Confirm func(string) error
 }
 
 func New(o Options) *cobra.Command {
@@ -36,9 +34,9 @@ func New(o Options) *cobra.Command {
 		}
 		plan, err := o.Planner.PlanRemoval(item.ID, os.Getenv("KUBECONFIG"))
 		if plan != nil {
-			u, output := view.NewPreview(o.ErrOut, o.Lang)
-			writePreview(u, plan.Preview(), err == nil)
-			if writeErr := output.Check(); writeErr != nil {
+			u := o.Message()
+			writePreview(u.UI, plan.Preview(), err == nil)
+			if writeErr := u.CheckPreview(); writeErr != nil {
 				return writeErr
 			}
 		}
@@ -51,7 +49,7 @@ func New(o Options) *cobra.Command {
 		if err := plan.Commit(); err != nil {
 			return err
 		}
-		view.New(o.Out, o.Lang).Result("Deleted entry and credential file", plan.Preview().Entry.Name, presentation.Success)
+		o.Success("Deleted entry and credential file", plan.Preview().Entry.Name)
 		return nil
 	})
 }

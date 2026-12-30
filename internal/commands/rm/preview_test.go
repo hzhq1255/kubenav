@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
@@ -52,7 +53,7 @@ func TestBlockedRemovalStillPreviewsWithoutConfirming(t *testing.T) {
 			return environment.Item{Entry: model.Entry{ID: "selected"}}, nil
 		},
 		Planner: planner,
-		Out:     &result, ErrOut: &preview, Lang: locale.English,
+		Output:  output.New(&result, &preview, locale.English),
 		Confirm: func(string) error { t.Fatal("阻断时不应确认"); return nil },
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true

@@ -56,7 +56,7 @@ func TestNumberedPickerRejectsHiddenNumbersAndKeepsExplicitID(t *testing.T) {
 	}
 	for _, query := range []string{"/Beta", "/nothing"} {
 		var out, stderr bytes.Buffer
-		err := run([]string{"use"}, strings.NewReader(query+"\n1\n"), &out, &stderr)
+		_, err := run([]string{"use"}, strings.NewReader(query+"\n1\n"), &out, &stderr)
 		if err == nil || err.Error() != "invalid selection" || out.Len() != 0 {
 			t.Fatalf("%s 后不能执行旧编号：err=%v, stdout=%q", query, err, out.String())
 		}

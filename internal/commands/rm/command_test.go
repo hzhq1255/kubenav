@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
@@ -40,7 +41,7 @@ func TestRemovalCommitFailureDoesNotReportSuccess(t *testing.T) {
 		Choose: func(string) (environment.Item, error) {
 			return environment.Item{Entry: model.Entry{ID: "selected"}}, nil
 		},
-		Out: &result, ErrOut: &preview, Lang: locale.English,
+		Output:  output.New(&result, &preview, locale.English),
 		Confirm: func(string) error { confirmed = true; return nil },
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true

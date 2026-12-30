@@ -11,7 +11,6 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
-	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 type tuiGatedEditDirectory struct {
@@ -34,30 +33,37 @@ func (d tuiGatedEditDirectory) Edit(original model.Entry, updated model.Metadata
 }
 
 func TestEditFooter(t *testing.T) {
-	for _, lang := range []locale.Language{locale.English, locale.SimplifiedChinese} {
+	for _, want := range []struct {
+		lang                                              locale.Language
+		keys, management, next, preview, saved, cancelled string
+	}{
+		{locale.English, "Enter Details  / Search  ? Help", "Management info", "Tab Next", "Edit preview", "Management info saved", "Cancelled."},
+		{locale.SimplifiedChinese, "Enter 详情  / 搜索  ? 帮助", "管理信息", "Tab 下项", "编辑预览", "已保存管理信息", "已取消。"},
+	} {
+		lang := want.lang
 		env, _, _ := importListFixtures(t)
 		t.Setenv("NO_COLOR", "")
 		d, quit := startTestUI(t, testApp(env, lang))
-		keys := presentation.Bilingual(lang, "Enter Details  / Search  ? Help", "Enter 详情  / 搜索  ? 帮助")
+		keys := want.keys
 		for _, save := range []bool{false, true} {
 			d.expect(keys)
 			d.typeText("e")
-			d.expect(presentation.Bilingual(lang, "Management info", "管理信息"))
+			d.expect(want.management)
 			d.press(tcell.KeyTab)
 			d.typeText("研发")
 			for _, width := range []int{60, 80, 120, 60} {
 				d.resize(width, 16)
-				d.expect("platform研发", presentation.Bilingual(lang, "Tab Next", "Tab 下项"))
+				d.expect("platform研发", want.next)
 				d.forbid("Enter Details", "/ Search", "? Help", "Enter 详情", "/ 搜索", "? 帮助")
 			}
 			if save {
 				d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
-				d.expect(presentation.Bilingual(lang, "Edit preview", "编辑预览"))
+				d.expect(want.preview)
 				d.typeText("y")
-				d.expect(presentation.Bilingual(lang, "Management info saved", "已保存管理信息"))
+				d.expect(want.saved)
 			} else {
 				d.press(tcell.KeyEscape)
-				d.expect(presentation.Bilingual(lang, "Cancelled.", "已取消。"))
+				d.expect(want.cancelled)
 			}
 			d.press(tcell.KeyDown)
 			d.expect(keys, ">   Beta")
@@ -161,7 +167,7 @@ func TestTUIEditBusyNotice(t *testing.T) {
 				checkGroup(group)
 
 				startRead()
-				read <- errors.New("selected entry no longer exists")
+				read <- environment.ErrEntryMissing
 				d.expect(tc.failure, tc.missing)
 				d.forbid(tc.reading, tc.writing, tc.saved, tc.form)
 				d.press(tcell.KeyEscape)
@@ -211,7 +217,8 @@ func TestTUIWritingDoesNotAdvertiseCancellation(t *testing.T) {
 	d.press(tcell.KeyEscape, tcell.KeyCtrlC)
 	d.expect("Writing changes")
 	unblock()
-	d.expect("Could not complete global switch", "fixture write failure", "Enter / Esc Close")
+	d.expect("Could not complete global switch", "operation failed", "Enter / Esc Close")
+	d.forbid("fixture write failure")
 	d.forbid("select the target again")
 	d.press(tcell.KeyEnter)
 	d.expect(">   fixture", "Enter Details")

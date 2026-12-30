@@ -3,12 +3,11 @@ package tui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
-	"github.com/hzhq1255/kubenav/internal/common/locale"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
@@ -29,10 +28,10 @@ func (u *terminalUI) repairSelected() {
 		// 目录画面可能过时；仅用所选 ID 重查，不用条目名称或旧行号。
 		item, err := u.backend.Directory.Item(id)
 		if err != nil {
-			if errors.Is(err, environment.ErrEntryMissing) {
-				return tuiOutcome{reload: true}, environment.ErrEntryMissing
+			if errs.Primary(err) == environment.ErrEntryMissing {
+				return tuiOutcome{reload: true}, err
 			}
-			return tuiOutcome{}, locale.WithMessage(err, "cannot check the selected entry for repair")
+			return tuiOutcome{}, errs.Wrap(err, "cannot check the selected entry for repair")
 		}
 		if item.ConfigProblem == nil {
 			result := tuiOutcome{notice: presentation.Note{Text: l.Text("Repair is only for damaged entries."), Role: presentation.Plain}}
@@ -97,7 +96,7 @@ func (u *terminalUI) currentContext() {
 func (u *terminalUI) backup() {
 	u.runTask("Backup", func() (tuiOutcome, error) {
 		l := u.backend.Lang
-		path, err := u.ask("Backup output path", presentation.Bilingual(l, "Required. Leave blank to cancel.", "必填，留空取消。"))
+		path, err := u.ask("Backup output path", l.Text("Required. Leave blank to cancel."))
 		if err != nil || path == "" {
 			return tuiOutcome{}, cancelledIfEmpty(err)
 		}
@@ -143,7 +142,7 @@ func (u *terminalUI) editSelected() {
 			fields = append(fields, interaction.Field("Changes", l.Text("None")))
 		}
 		doc := tuiDocument{{title: original.Name, fields: fields}}
-		if err := u.confirm("Edit preview", doc, "Save this entry's management info?", presentation.Bilingual(l, "Save", "保存"), ""); err != nil {
+		if err := u.confirm("Edit preview", doc, "Save this entry's management info?", "Save", ""); err != nil {
 			return tuiOutcome{}, err
 		}
 		if err := u.backend.Directory.Edit(original.Entry, metadata); err != nil {
@@ -167,7 +166,7 @@ func (u *terminalUI) switchSelected() {
 		task, label = "Session switch", "Switched session"
 	}
 	u.runTask(task, func() (tuiOutcome, error) {
-		reselect := presentation.Note{Text: presentation.Bilingual(u.backend.Lang, "Check the catalog and select the target again.", "请核对目录并重新选择目标。"), Role: presentation.Warning}
+		reselect := presentation.Note{Text: u.backend.Lang.Text("Check the catalog and select the target again."), Role: presentation.Warning}
 		target := activation.ViewedTarget(item.ID, item.Name, item.ViewedDigest)
 		adopted, err := u.backend.Environment.PrepareSwitch(target)
 		if err != nil {
@@ -186,7 +185,7 @@ func (u *terminalUI) switchSelected() {
 			notes = append(notes, reselect)
 		}
 		if adopted {
-			notes = append(notes, presentation.Note{Text: presentation.Bilingual(u.backend.Lang, "The managed file changed; its current contents were accepted.", "受管文件已变化，已接管文件的当前内容。"), Role: presentation.Warning})
+			notes = append(notes, presentation.Note{Text: u.backend.Lang.Text("The managed file changed; its current contents were accepted."), Role: presentation.Warning})
 		}
 		if len(notes) > 0 {
 			if err == nil {
@@ -216,21 +215,21 @@ func (u *terminalUI) probeTargets(title, id string) {
 			// 与原单项入口一样按 ID 重新读取，而不是使用屏幕快照。
 			item, err := u.backend.Directory.Item(id)
 			if err != nil {
-				return tuiOutcome{}, interaction.ErrProbeTargets
+				return tuiOutcome{}, interaction.ProbeTargetsError(err)
 			}
 			targets = []model.Entry{item.Entry}
 		} else {
 			targets, err = u.backend.Directory.Entries()
 			if err != nil {
-				return tuiOutcome{}, interaction.ErrProbeTargets
+				return tuiOutcome{}, interaction.ProbeTargetsError(err)
 			}
 		}
 		if len(targets) == 0 {
-			return tuiOutcome{notice: presentation.Note{Text: presentation.Bilingual(u.backend.Lang, "No entries to probe. Press a to import.", "没有可探测的条目。按 a 导入。"), Role: presentation.Plain}}, nil
+			return tuiOutcome{notice: presentation.Note{Text: u.backend.Lang.Text("No entries to probe. Press a to import."), Role: presentation.Plain}}, nil
 		}
 		var rows []interaction.ProbeRow
-		err = u.cancellable(presentation.Bilingual(u.backend.Lang, "Probing API servers…", "正在探测 API 服务…"), func(ctx context.Context) error {
-			rows, err = interaction.CollectProbes(ctx, u.backend.Lang, u.backend.Observation, targets, interaction.DefaultProbeTimeout)
+		err = u.cancellable(u.backend.Lang.Text("Probing API servers…"), func(ctx context.Context) error {
+			rows, err = interaction.CollectProbes(ctx, u.backend.Observation, targets, interaction.DefaultProbeTimeout)
 			return err
 		})
 		if err != nil && len(rows) == 0 {
@@ -253,10 +252,10 @@ func (u *terminalUI) probeDocument(rows []interaction.ProbeRow, total int) tuiDo
 	}
 	var notes []presentation.Note
 	if len(rows) < total {
-		notes = append(notes, presentation.Note{Text: fmt.Sprintf(presentation.Bilingual(l, "Probe cancelled. Showing %d of %d results.", "探测已取消，显示 %d/%d 项结果。"), len(rows), total), Role: presentation.Plain})
+		notes = append(notes, presentation.Note{Text: l.Format("Probe cancelled. Showing %d of %d results.", len(rows), total), Role: presentation.Plain})
 	}
 	if failures > 0 {
-		notes = append(notes, presentation.Note{Text: fmt.Sprintf(presentation.Bilingual(l, "%d checks did not succeed.", "%d 项探测未成功。"), failures), Role: presentation.Failure})
+		notes = append(notes, presentation.Note{Text: l.Format("%d checks did not succeed.", failures), Role: presentation.Failure})
 	}
 	var doc tuiDocument
 	if len(notes) > 0 {
@@ -279,7 +278,7 @@ func (u *terminalUI) probeDocument(rows []interaction.ProbeRow, total int) tuiDo
 			interaction.Field("Review API attempts", interaction.ProbeReviewText(r.ReviewAttempts, false)),
 		}
 		if row.Err != nil {
-			locals = append(locals, interaction.DetailField{Label: "Problem", Value: l.Localize(row.Err).Error(), Role: presentation.Failure})
+			locals = append(locals, interaction.DetailField{Label: "Problem", Value: interaction.ErrorText(l, row.Err, "cannot probe this target"), Role: presentation.Failure})
 		}
 		if names[presentation.Display(row.Name)] > 1 {
 			locals = append([]interaction.DetailField{interaction.Field("ID", row.ID)}, locals...)

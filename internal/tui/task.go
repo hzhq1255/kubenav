@@ -2,9 +2,9 @@ package tui
 
 import (
 	"context"
-	"errors"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/common/locale"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
@@ -103,14 +103,14 @@ func (u *terminalUI) clearNotice() {
 }
 
 func (u *terminalUI) reloadFailure() tuiSection {
-	msg := presentation.Bilingual(u.backend.Lang, "Could not reload the library. The list may be out of date.", "无法重新读取配置库，列表可能已过时。")
+	msg := u.backend.Lang.Text("Could not reload the library. The list may be out of date.")
 	return tuiSection{notes: []presentation.Note{{Text: msg, Role: presentation.Failure}}}
 }
 
 func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error)) {
 	u.busy = true
 	u.clearNotice()
-	u.setBusy(presentation.Bilingual(u.backend.Lang, "Reading…", "正在读取…"))
+	u.setBusy(u.backend.Lang.Text("Reading…"))
 	go func() {
 		result, err := operation()
 		u.screen.QueueUpdateDraw(func() {
@@ -120,14 +120,18 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 				u.screen.Stop()
 				return
 			}
-			if errors.Is(err, interaction.ErrCancelled) || errors.Is(err, context.Canceled) {
+			if interaction.Cancelled(err) {
 				u.showCancelled()
 				return
 			}
 			lang := u.backend.Lang
 			if err != nil {
-				msg := lang.Localize(err).Error()
-				result.doc = append(tuiDocument{{title: presentation.Bilingual(lang, "Could not complete "+strings.ToLower(title), "操作未完成："+lang.Text(title)),
+				msg := interaction.ErrorText(lang, err, "operation failed")
+				action := lang.Text(title)
+				if lang == locale.English {
+					action = strings.ToLower(action)
+				}
+				result.doc = append(tuiDocument{{title: lang.Format("Could not complete %s", action),
 					titleRole: presentation.Failure, notes: []presentation.Note{{Text: msg, Role: presentation.Failure}}}}, result.doc...)
 			}
 			if result.clearChecks {
@@ -160,7 +164,7 @@ func (u *terminalUI) runTask(title string, operation func() (tuiOutcome, error))
 
 func (u *terminalUI) writing() {
 	u.screen.QueueUpdateDraw(func() {
-		u.setBusy(presentation.Bilingual(u.backend.Lang, "Writing changes…", "正在写入变更…"))
+		u.setBusy(u.backend.Lang.Text("Writing changes…"))
 	})
 }
 
@@ -175,7 +179,7 @@ func (u *terminalUI) cancellable(message string, operation func(context.Context)
 	err := operation(ctx)
 	u.screen.QueueUpdateDraw(func() {
 		u.cancelBusy = nil
-		u.setBusy(presentation.Bilingual(u.backend.Lang, "Reading…", "正在读取…"))
+		u.setBusy(u.backend.Lang.Text("Reading…"))
 	})
 	return err
 }

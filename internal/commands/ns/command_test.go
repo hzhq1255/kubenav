@@ -7,6 +7,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/locale"
 )
 
@@ -63,7 +64,7 @@ func TestSelectedNamespaceUsesOriginalEnvironmentAndReportsOutputFailure(t *test
 			t.Setenv("KUBECONFIG", "changed")
 			return "team", activation.NamespaceTarget{}, nil
 		},
-		Out: out, Lang: locale.English,
+		Output: output.New(out, nil, locale.English),
 	})
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 	cmd.SetArgs([]string{})
@@ -82,7 +83,7 @@ func TestNamespaceResultScope(t *testing.T) {
 	} {
 		var out bytes.Buffer
 		f := &namespaceFixture{}
-		cmd := New(Options{Runtime: f, Switcher: f, Out: &out, Lang: locale.English, Local: local,
+		cmd := New(Options{Runtime: f, Switcher: f, Output: output.New(&out, nil, locale.English), Local: local,
 			Choose: func(string) (string, activation.NamespaceTarget, error) {
 				return "team", activation.NamespaceTarget{}, nil
 			},
