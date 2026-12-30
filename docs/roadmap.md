@@ -1,11 +1,11 @@
 # KubeNav 路线图
 
-> 核对基准：2026-12-29 / 0.6.1 本地开发验收。本文是版本计划，已发布行为以[规格契约](reference/README.md)为准。
+> 核对基准：2026-12-30 / 0.6.1 范围冻结。本文是版本计划，已发布行为以[规格契约](reference/README.md)为准。
 
 ## 当前位置
 
 - [v0.5.2](https://github.com/hzhq1255/kubenav/releases/tag/v0.5.2) 已修复删除预览脱敏、确认前输出失败和命名空间候选一致性问题。
-- `0.6.1` 的[领域边界复核](../.agents/specs/2026-12-29-domain-boundaries/plan.md)以 `v0.6.0` 为基线，尚未发布。
+- `0.6.1` 的[领域边界复核](../.agents/specs/2026-12-29-domain-boundaries/plan.md)以 `v0.6.0` 为基线，验收范围见[架构评审](../.agents/specs/2026-12-29-domain-boundaries/review.md)。
 - [v0.6.0](https://github.com/hzhq1255/kubenav/releases/tag/v0.6.0) 已发布。V01–V09 的[本地验收证据](../.agents/specs/2026-12-25-terminal-boundaries/task.md#版本交接与需求追踪)与历史回归分开记录。
 
 - `0.4.1` 已交付 Skill 使用文档和终端集成说明。
