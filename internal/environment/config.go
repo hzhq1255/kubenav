@@ -12,6 +12,7 @@ import (
 )
 
 var ErrEntryMissing = errors.New("selected entry no longer exists")
+var ErrInvalidManaged = errors.New("managed entry is no longer a valid kubeconfig")
 
 type entryLister interface {
 	List() ([]model.Entry, error)
@@ -63,7 +64,7 @@ func ReconcileContext(ctx context.Context, tx reconciler, entry model.Entry) (mo
 	}
 	details, err := kube.InspectManaged(data, entry.Context)
 	if err != nil {
-		return entry, kube.Details{}, false, fmt.Errorf("managed entry is no longer a valid kubeconfig: %w", err)
+		return entry, kube.Details{}, false, fmt.Errorf("%w: %w", ErrInvalidManaged, err)
 	}
 	digest := storage.Digest(data)
 	if digest == entry.Digest {

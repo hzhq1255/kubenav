@@ -109,7 +109,7 @@ func copyConfig(data []byte, base, namespace string) ([]byte, string, error) {
 	resolveCopyPaths(config, base)
 	out, err := clientcmd.Write(*config)
 	if err != nil || len(out) > kube.MaxConfigBytes {
-		return nil, "", errors.New("cannot serialize managed kubeconfig")
+		return nil, "", errSerializeManaged
 	}
 	return out, current.Namespace, nil
 }
@@ -140,7 +140,7 @@ func (w activation) Open(scope string, target SwitchTarget, namespace string) (s
 			return session, err
 		}
 		if parent == "run" {
-			return session, errors.New("cannot start shell inside run")
+			return session, errNestedShell
 		}
 		_, err = w.changeCopy(target, namespace, nil)
 		return session, err

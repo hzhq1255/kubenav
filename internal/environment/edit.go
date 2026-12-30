@@ -53,17 +53,17 @@ func PreviewBatch(originals []model.Entry, edit BatchEdit) ([]MetadataChange, er
 
 func validateBatch(changes []MetadataChange) error {
 	if len(changes) == 0 {
-		return errors.New("no entries selected for batch edit")
+		return errNoSelection
 	}
 	seen := make(map[string]bool, len(changes))
 	for _, change := range changes {
 		original, updated := change.Original, change.Updated
 		if seen[original.ID] {
-			return errors.New("duplicate entry ID in batch edit")
+			return errDuplicateEntry
 		}
 		seen[original.ID] = true
 		if original.Name != updated.Name || original.Description != updated.Description {
-			return errors.New("batch edit can only change groups and tags")
+			return errBatchFields
 		}
 		if err := updated.Validate(); err != nil {
 			return err

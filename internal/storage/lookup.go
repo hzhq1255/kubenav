@@ -30,7 +30,7 @@ func (s Store) LookupEntries() ([]model.Entry, error) {
 		return nil, err
 	}
 	if _, err := os.Lstat(path + "-journal"); !errors.Is(err, os.ErrNotExist) {
-		return nil, errors.New("library needs recovery")
+		return nil, errRecoveryRequired
 	}
 	db, err := openDB(path, "ro")
 	if err != nil {

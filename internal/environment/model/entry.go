@@ -46,7 +46,7 @@ func (e Entry) Metadata() Metadata {
 
 func (m Metadata) Validate() error {
 	if strings.TrimSpace(m.Name) == "" {
-		return errors.New("name must not be empty")
+		return ErrEmptyName
 	}
 	return nil
 }
@@ -72,30 +72,39 @@ func (e *Entry) ReplaceConfig(digest string) {
 	e.Probe = Probe{}
 }
 
+var (
+	ErrIdentity     = errors.New("invalid entry ID or digest")
+	ErrRequired     = errors.New("entry context and name are required")
+	ErrMetadata     = errors.New("invalid library metadata")
+	ErrTag          = errors.New("invalid library tag")
+	ErrProbeOutcome = errors.New("invalid library probe outcome")
+	ErrProbeTime    = errors.New("invalid library probe time")
+)
+
 // Validate 校验目录记录。纯空白的旧名称仍可读取；新增或编辑时校验更严格。
 func (e Entry) Validate() error {
 	if !ValidID(e.ID) || !ValidDigest(e.Digest) {
-		return errors.New("invalid entry ID or digest")
+		return ErrIdentity
 	}
 	if e.Context == "" || e.Name == "" {
-		return errors.New("entry context and name are required")
+		return ErrRequired
 	}
 	for _, value := range []string{e.Context, e.Name, e.Group, e.Description, e.Source.Kind, e.Source.Locator,
 		e.Source.Path, e.Probe.Status, e.Probe.Version} {
 		if !validText(value) {
-			return errors.New("invalid library metadata")
+			return ErrMetadata
 		}
 	}
 	for _, tag := range e.Tags {
 		if !validText(tag) {
-			return errors.New("invalid library tag")
+			return ErrTag
 		}
 	}
 	if e.Probe.Outcome > ProbePassed {
-		return errors.New("invalid library probe outcome")
+		return ErrProbeOutcome
 	}
 	if year := e.Probe.Time.UTC().Year(); !e.Probe.Time.IsZero() && (year < 0 || year > 9999) {
-		return errors.New("invalid library probe time")
+		return ErrProbeTime
 	}
 	return nil
 }

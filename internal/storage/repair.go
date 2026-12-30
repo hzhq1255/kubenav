@@ -26,7 +26,7 @@ func (s Store) withRepair(fn func(*session) error) error {
 	return s.withLock(func(s Store) error {
 		return s.lockedSession(openRepair, func(tx *session) error {
 			if tx.db == nil {
-				return errors.New("library does not exist")
+				return errLibraryMissing
 			}
 			return fn(tx)
 		})

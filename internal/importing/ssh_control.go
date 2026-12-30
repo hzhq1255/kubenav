@@ -31,7 +31,7 @@ type sshControl struct {
 // ssh 和 host 由 sshSource 查找、校验。调用方在来源读取结束时负责 Close。
 func openSSHControl(ctx context.Context, ssh, host string, handoff SSHHandoff) (*sshControl, error) {
 	if handoff == nil {
-		return nil, errors.New("SSH authentication requires an interactive terminal")
+		return nil, errSSHInteractive
 	}
 	var control *sshControl
 	err := handoff(ctx, func(ttyFD int) (err error) {
@@ -41,12 +41,12 @@ func openSSHControl(ctx context.Context, ssh, host string, handoff SSHHandoff) (
 		if ttyFD >= 0 {
 			group, e := unix.IoctlGetInt(ttyFD, unix.TIOCGPGRP)
 			if e != nil || group != unix.Getpgrp() {
-				return errors.New("SSH authentication requires an interactive terminal")
+				return errSSHInteractive
 			}
 			// 建连失败时先回收仍在读终端的进程，再把前台交还给调用者。
 			defer func() {
 				if restoreSSHForeground(ttyFD, group) != nil {
-					err = errors.New("cannot restore SSH foreground process group")
+					err = errSSHForeground
 				}
 			}()
 		}
@@ -57,7 +57,7 @@ func openSSHControl(ctx context.Context, ssh, host string, handoff SSHHandoff) (
 		}
 		dir, err := os.MkdirTemp(root, "kn-")
 		if err != nil {
-			return errors.New("cannot create private SSH control directory")
+			return errControlDirectory
 		}
 		c := &sshControl{dir: dir, done: make(chan struct{})}
 		if err := c.connect(ctx, ssh, host, ttyFD); err != nil {
@@ -106,7 +106,7 @@ func supportsSSHNoFork(ctx context.Context, ssh string) (bool, error) {
 	if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 255 {
 		return false, nil
 	}
-	return false, errors.New("cannot start SSH control connection")
+	return false, errControlStart
 }
 
 func (c *sshControl) connect(ctx context.Context, ssh, host string, ttyFD int) error {
@@ -129,7 +129,7 @@ func (c *sshControl) connect(ctx context.Context, ssh, host string, ttyFD int) e
 		cmd.SysProcAttr.Foreground, cmd.SysProcAttr.Ctty = true, ttyFD
 	}
 	if err := cmd.Start(); err != nil {
-		return errors.New("cannot start SSH control connection")
+		return errControlStart
 	}
 	c.process = cmd.Process
 	go func() {
@@ -137,7 +137,7 @@ func (c *sshControl) connect(ctx context.Context, ssh, host string, ttyFD int) e
 		waitSSHExit(cmd.Process.Pid)
 		c.killGroup()
 		if !reapSSHGroup(cmd) {
-			c.groupErr = errors.New("cannot stop SSH proxy processes")
+			c.groupErr = errProxyStop
 		}
 		close(c.done)
 	}()
@@ -154,7 +154,7 @@ func (c *sshControl) connect(ctx context.Context, ssh, host string, ttyFD int) e
 			if cmd.ProcessState != nil && cmd.ProcessState.Sys().(syscall.WaitStatus).Signal() == syscall.SIGINT {
 				return context.Canceled
 			}
-			return errors.New("SSH connection failed; check host, authentication and host key")
+			return errSSHConnection
 		case <-tick.C:
 			if _, err := os.Lstat(c.dir + "/m"); err != nil {
 				continue
@@ -189,11 +189,11 @@ func (c *sshControl) killGroup() {
 	c.killOnce.Do(func() {
 		pid := c.process.Pid
 		if pid <= 1 || pid == unix.Getpgrp() {
-			c.groupErr = errors.New("cannot stop SSH proxy processes")
+			c.groupErr = errProxyStop
 			return
 		}
 		if err := killSSHGroup(pid); err != nil && err != syscall.ESRCH {
-			c.groupErr = errors.New("cannot stop SSH proxy processes")
+			c.groupErr = errProxyStop
 		}
 	})
 }
@@ -223,14 +223,14 @@ func (c *sshControl) Close() error {
 				select {
 				case <-c.done:
 				case <-time.After(time.Second):
-					c.closeErr = errors.New("SSH control process did not exit")
+					c.closeErr = errControlExit
 					return
 				}
 			}
 			c.closeErr = c.groupErr
 		}
 		if err := os.RemoveAll(c.dir); err != nil {
-			c.closeErr = errors.New("cannot remove private SSH control directory")
+			c.closeErr = errControlRemove
 		}
 	})
 	return c.closeErr

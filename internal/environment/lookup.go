@@ -1,8 +1,6 @@
 package environment
 
 import (
-	"errors"
-
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 )
 
@@ -20,10 +18,10 @@ func ExactID(entries []model.Entry, query string) (string, error) {
 		}
 	}
 	if count > 1 {
-		return "", errors.New("ambiguous name; specify an entry ID")
+		return "", errAmbiguousName
 	}
 	if count == 0 {
-		return "", errors.New("no matching entries")
+		return "", errNoMatch
 	}
 	return id, nil
 }

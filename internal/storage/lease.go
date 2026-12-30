@@ -39,7 +39,7 @@ func (tx *session) SetCopyOwner(l Lease, pid int) error {
 		return err
 	}
 	if n, err := result.RowsAffected(); err != nil || n != 1 {
-		return errors.New("session owner changed")
+		return errSessionOwner
 	}
 	return nil
 }
@@ -168,7 +168,7 @@ func (tx *session) CreateCopy(scope, entry string, data []byte) (Lease, error) {
 	l := Lease{ID: id, Scope: scope, EntryID: entry, Path: copyPath(id), Owner: os.Getpid()}
 	dir := filepath.Dir(l.Path)
 	if !filepath.IsAbs(dir) || strings.ContainsRune(dir, os.PathListSeparator) {
-		return Lease{}, errors.New("invalid temporary directory for KUBECONFIG")
+		return Lease{}, ErrTemporaryDirectory
 	}
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return Lease{}, err
@@ -320,7 +320,7 @@ func (tx *session) CloseCopy(l Lease) error {
 		return err
 	}
 	if current.Owner != l.Owner {
-		return errors.New("session owner changed")
+		return errSessionOwner
 	}
 	dir := filepath.Dir(l.Path)
 	dirKey, err := pathKey(dir, os.ModeDir|0700)

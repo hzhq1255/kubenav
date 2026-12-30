@@ -3,7 +3,6 @@ package storage
 import (
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"time"
 	"unicode/utf8"
 
@@ -56,22 +55,22 @@ func scanEntry(row rowScanner) (model.Entry, error) {
 	case int64(1):
 		e.Probe.Outcome = model.ProbePassed
 	default:
-		return model.Entry{}, errors.New("invalid library probe outcome")
+		return model.Entry{}, model.ErrProbeOutcome
 	}
 	var values []*string
 	if err := json.Unmarshal([]byte(tags), &values); err != nil || values == nil || !utf8.ValidString(tags) {
-		return model.Entry{}, errors.New("invalid library tags")
+		return model.Entry{}, ErrTags
 	}
 	for _, value := range values {
 		if value == nil {
-			return model.Entry{}, errors.New("invalid library tag")
+			return model.Entry{}, model.ErrTag
 		}
 		e.Tags = append(e.Tags, *value)
 	}
 	if probeTime != "" {
 		t, err := time.Parse(probeTimeFormat, probeTime)
 		if err != nil || t.IsZero() || t.UTC().Format(probeTimeFormat) != probeTime {
-			return model.Entry{}, errors.New("invalid library probe time")
+			return model.Entry{}, model.ErrProbeTime
 		}
 		e.Probe.Time = t
 	}
@@ -109,13 +108,13 @@ func writeEntry(tx *sql.Tx, change Change, layout dbLayout) error {
 		case model.ProbePassed:
 			value = 1
 		default:
-			return errors.New("invalid library probe outcome")
+			return model.ErrProbeOutcome
 		}
 		columns, placeholders = layout.columns(), placeholders+", ?"
 		args = append(args, value)
 		update = ", probe_success = excluded.probe_success"
 	} else if e.Probe.Outcome != model.ProbeUnknown {
-		return errors.New("legacy snapshot cannot preserve probe outcome")
+		return ErrLegacyProbe
 	}
 	_, err := tx.Exec(`INSERT INTO entries (`+columns+`) VALUES (`+placeholders+`)
 		ON CONFLICT(id) DO UPDATE SET digest = excluded.digest, context = excluded.context,

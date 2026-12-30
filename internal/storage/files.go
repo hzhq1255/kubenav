@@ -20,7 +20,7 @@ func (tx *session) ReadCurrent(e model.Entry) ([]byte, error) {
 		return nil, errors.New("invalid entry ID")
 	}
 	if tx.db == nil {
-		return nil, errors.New("library does not exist")
+		return nil, errLibraryMissing
 	}
 	return readPrivateConfig(path)
 }
@@ -34,7 +34,7 @@ func (tx *session) Read(e model.Entry) ([]byte, error) {
 		return nil, errors.New("invalid entry ID or digest")
 	}
 	if tx.db == nil {
-		return nil, errors.New("library does not exist")
+		return nil, errLibraryMissing
 	}
 	return readConfig(path, e.Digest)
 }
@@ -45,7 +45,7 @@ func readConfig(path, digest string) ([]byte, error) {
 		return nil, err
 	}
 	if Digest(data) != digest {
-		return nil, errors.New("managed config digest mismatch")
+		return nil, errDigestMismatch
 	}
 	return data, nil
 }
@@ -64,7 +64,7 @@ func readPrivateConfig(path string) ([]byte, error) {
 		return nil, err
 	}
 	if len(data) > maxConfigBytes {
-		return nil, errors.New("managed config exceeds 16 MiB")
+		return nil, errConfigSize
 	}
 	return data, nil
 }
@@ -75,7 +75,7 @@ func privateFile(path string) error {
 		return err
 	}
 	if info.Mode() != 0600 {
-		return errors.New("library file must be regular and mode 0600")
+		return errFileMode
 	}
 	return nil
 }
@@ -86,7 +86,7 @@ func checkOpenPrivateFile(file *os.File) error {
 		return err
 	}
 	if info.Mode() != 0600 {
-		return errors.New("library file must be regular and mode 0600")
+		return errFileMode
 	}
 	return nil
 }
@@ -97,7 +97,7 @@ func privateDir(path string) error {
 		return err
 	}
 	if info.Mode() != os.ModeDir|0700 {
-		return errors.New("library directory must be a real directory and mode 0700")
+		return errDirectoryMode
 	}
 	return nil
 }

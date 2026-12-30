@@ -60,14 +60,17 @@ func (tx *session) checkLegacyIntegrity() error {
 	}
 	var integrity string
 	if err := tx.db.QueryRow("PRAGMA integrity_check(1)").Scan(&integrity); err != nil || integrity != "ok" {
-		return errors.New("invalid library database integrity")
+		return ErrIntegrity
 	}
 	return nil
 }
 
 func (tx *session) migrate() error {
 	if tx.store.MigrationBackup == nil {
-		return fmt.Errorf("v%d library requires a verified migration backup", tx.version)
+		if tx.version == 1 {
+			return ErrBackupV1
+		}
+		return ErrBackupV2
 	}
 	if err := tx.checkLegacyIntegrity(); err != nil {
 		return err
@@ -109,7 +112,7 @@ func (tx *session) migrate() error {
 		return err
 	}
 	if err := tx.store.MigrationBackup(migrationSnapshot{tx, entries}, stage, path); err != nil {
-		return fmt.Errorf("pre-migration backup %q: %w", path, err)
+		return &MigrationBackupError{path: path, cause: err}
 	}
 	for _, e := range entries {
 		if _, err := tx.Read(e); err != nil {
@@ -151,7 +154,7 @@ func (tx *session) checkMigrationSessions() error {
 			return err
 		}
 		if !processGone(owner, ownerStart) || !processGone(waiter, waiterStart) {
-			return errors.New("close active sessions before upgrading the library")
+			return errActiveSessions
 		}
 	}
 	return rows.Err()

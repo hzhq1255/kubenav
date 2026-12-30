@@ -13,6 +13,26 @@ import (
 	"time"
 )
 
+func TestNamespaceValidationError(t *testing.T) {
+	long := strings.Repeat("A", 64)
+	for _, tc := range []struct {
+		name   string
+		reason NamespaceReason
+		want   string
+	}{
+		{"", NamespaceEmpty, "namespace must not be empty"},
+		{long, NamespaceTooLong, `namespace "` + long + `" must be at most 63 characters`},
+		{"a\"\nb", NamespaceInvalidLabel, `namespace "a\"\nb" must be lowercase alphanumeric or '-', starting and ending alphanumeric`},
+	} {
+		err := ValidateNamespace(tc.name)
+		var invalid NamespaceError
+		if !errors.As(fmt.Errorf("wrapped: %w", err), &invalid) || invalid.Name != tc.name ||
+			invalid.Reason != tc.reason || err.Error() != tc.want {
+			t.Errorf("ValidateNamespace(%q) = %#v; want %q", tc.name, err, tc.want)
+		}
+	}
+}
+
 func TestValidateNamespace(t *testing.T) {
 	for _, name := range []string{
 		"default", "a", "a1", "a-b", "a--b", "kube-system", strings.Repeat("a", 63),

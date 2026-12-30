@@ -32,7 +32,7 @@ func (s Store) configInventory(entries []model.Entry) ([]SnapshotEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	mismatch := errors.New("directory entries and credential files do not match")
+	mismatch := errRestoreFiles
 	if len(entries) != len(files) {
 		return nil, mismatch
 	}
@@ -51,7 +51,7 @@ func (s Store) configInventory(entries []model.Entry) ([]SnapshotEntry, error) {
 			return nil, err
 		}
 		if info.Mode() != 0600 {
-			return nil, errors.New("library file must be regular and mode 0600")
+			return nil, errFileMode
 		}
 		inventory[i] = SnapshotEntry{Entry: entries[i], Size: info.Size()}
 	}
@@ -201,7 +201,7 @@ func (tx *session) restoreTargetInPlace() (bool, error) {
 		return false, err
 	}
 	if len(entries) != 0 {
-		return false, errors.New("restore target library is not empty")
+		return false, errNonemptyLibrary
 	}
 	files, err := os.ReadDir(tx.store.Root)
 	if errors.Is(err, os.ErrNotExist) || (err == nil && len(files) == 0) {
@@ -217,7 +217,7 @@ func (tx *session) restoreTargetInPlace() (bool, error) {
 			}
 			// 只允许已有库保留其私有备份目录，不替换或遍历其中的文件。
 			if tx.db == nil {
-				return false, errors.New("restore target directory contains existing files")
+				return false, errNonemptyDirectory
 			}
 			files = slices.Delete(files, i, i+1)
 			break
@@ -234,7 +234,7 @@ func (tx *session) restoreTargetInPlace() (bool, error) {
 		}
 	}
 	if len(files) != 2 || files[0].Name() != configDir || !files[0].IsDir() || files[1].Name() != dbName || !files[1].Type().IsRegular() {
-		return false, errors.New("restore target directory contains existing files")
+		return false, errNonemptyDirectory
 	}
 	if _, err := tx.store.configInventory(nil); err != nil {
 		return false, err

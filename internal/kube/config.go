@@ -2,7 +2,6 @@ package kube
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -44,7 +43,7 @@ type Active struct {
 func Parse(data []byte) (*api.Config, error) {
 	config, err := clientcmd.Load(data)
 	if err != nil || len(config.Contexts) == 0 {
-		return nil, errors.New("invalid kubeconfig or no contexts (content omitted)")
+		return nil, errInvalidConfig
 	}
 	return config, nil
 }
@@ -52,12 +51,12 @@ func Parse(data []byte) (*api.Config, error) {
 func ReadFile(path string) ([]byte, error) {
 	file, err := os.OpenFile(path, syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, errors.New("cannot open file")
+		return nil, errOpenFile
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return nil, errors.New("cannot read a regular file at the specified path")
+		return nil, errRegularFile
 	}
 	return readLimited(file)
 }
@@ -65,7 +64,7 @@ func ReadFile(path string) ([]byte, error) {
 func readLimited(reader io.Reader) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(reader, MaxConfigBytes+1))
 	if err != nil || len(data) > MaxConfigBytes {
-		return nil, errors.New("cannot read file or file exceeds 16 MiB")
+		return nil, errFileSize
 	}
 	return data, nil
 }
@@ -82,15 +81,15 @@ func Contexts(config *api.Config) []string {
 func Describe(config *api.Config, name string) (Details, error) {
 	context := config.Contexts[name]
 	if name == "" || context == nil {
-		return Details{}, errors.New("current or selected context is missing")
+		return Details{}, errMissingContext
 	}
 	cluster := config.Clusters[context.Cluster]
 	if context.Cluster == "" || cluster == nil {
-		return Details{}, errors.New("context has no valid cluster reference")
+		return Details{}, errMissingCluster
 	}
 	server, err := url.Parse(cluster.Server)
 	if err != nil || (server.Scheme != "https" && server.Scheme != "http") || server.Hostname() == "" || server.User != nil {
-		return Details{}, errors.New("cluster has an invalid HTTP(S) API Server URL")
+		return Details{}, errServerURL
 	}
 	server.RawQuery, server.Fragment, server.RawFragment, server.ForceQuery = "", "", "", false
 	details := Details{Context: name, Cluster: context.Cluster, User: context.AuthInfo, Namespace: context.Namespace, Server: server.String()}
@@ -101,7 +100,7 @@ func Describe(config *api.Config, name string) (Details, error) {
 	if context.AuthInfo != "" {
 		auth := config.AuthInfos[context.AuthInfo]
 		if auth == nil {
-			return Details{}, errors.New("context has no valid user reference")
+			return Details{}, errMissingUser
 		}
 		if auth.Exec != nil {
 			details.Dependencies = append(details.Dependencies, "exec authentication program")
@@ -138,33 +137,33 @@ func Single(config *api.Config, name string, readReference func(string) ([]byte,
 	single.Contexts[name] = context
 	single.Clusters[context.Cluster] = cluster
 	if cluster.InsecureSkipTLSVerify && (cluster.CertificateAuthority != "" || len(cluster.CertificateAuthorityData) > 0) {
-		return nil, Details{}, errors.New("cluster cannot set both a certificate authority and insecure TLS")
+		return nil, Details{}, errInsecureCA
 	}
-	if err := embed("certificate authority", &cluster.CertificateAuthority, &cluster.CertificateAuthorityData, readReference); err != nil {
+	if err := embed(ErrCAConflict, ErrCARead, &cluster.CertificateAuthority, &cluster.CertificateAuthorityData, readReference); err != nil {
 		return nil, Details{}, err
 	}
 	if context.AuthInfo != "" {
 		auth := config.AuthInfos[context.AuthInfo].DeepCopy()
 		single.AuthInfos[context.AuthInfo] = auth
-		if err := embed("client certificate", &auth.ClientCertificate, &auth.ClientCertificateData, readReference); err != nil {
+		if err := embed(ErrCertConflict, ErrCertRead, &auth.ClientCertificate, &auth.ClientCertificateData, readReference); err != nil {
 			return nil, Details{}, err
 		}
-		if err := embed("client key", &auth.ClientKey, &auth.ClientKeyData, readReference); err != nil {
+		if err := embed(ErrKeyConflict, ErrKeyRead, &auth.ClientKey, &auth.ClientKeyData, readReference); err != nil {
 			return nil, Details{}, err
 		}
 		if (len(auth.ClientCertificateData) == 0) != (len(auth.ClientKeyData) == 0) {
-			return nil, Details{}, errors.New("client certificate and key must both be present")
+			return nil, Details{}, errCertificatePair
 		}
 		if auth.TokenFile != "" {
 			token, err := readReference(auth.TokenFile)
 			if err != nil || strings.TrimSpace(string(token)) == "" {
-				return nil, Details{}, errors.New("cannot read referenced token file")
+				return nil, Details{}, errReadToken
 			}
 			auth.Token, auth.TokenFile = strings.TrimSpace(string(token)), ""
 		}
 		if auth.Exec != nil {
 			if auth.Exec.Command == "" {
-				return nil, Details{}, errors.New("exec authentication command is empty")
+				return nil, Details{}, errEmptyExec
 			}
 			command, err := resolveExec(auth.Exec.Command)
 			if err != nil {
@@ -179,21 +178,30 @@ func Single(config *api.Config, name string, readReference func(string) ([]byte,
 	}
 	data, err := clientcmd.Write(*single)
 	if err != nil || len(data) > MaxConfigBytes {
-		return nil, Details{}, errors.New("cannot serialize standalone kubeconfig or it exceeds 16 MiB")
+		return nil, Details{}, errSerializeConfig
 	}
 	return data, details, nil
 }
 
-func embed(label string, path *string, data *[]byte, readReference func(string) ([]byte, error)) error {
+var (
+	ErrCAConflict   = errors.New("both a path and inline data are set for certificate authority")
+	ErrCertConflict = errors.New("both a path and inline data are set for client certificate")
+	ErrKeyConflict  = errors.New("both a path and inline data are set for client key")
+	ErrCARead       = errors.New("cannot read referenced certificate authority")
+	ErrCertRead     = errors.New("cannot read referenced client certificate")
+	ErrKeyRead      = errors.New("cannot read referenced client key")
+)
+
+func embed(conflict, unreadable error, path *string, data *[]byte, readReference func(string) ([]byte, error)) error {
 	if *path == "" {
 		return nil
 	}
 	if len(*data) > 0 {
-		return fmt.Errorf("both a path and inline data are set for %s", label)
+		return conflict
 	}
 	contents, err := readReference(*path)
 	if err != nil || len(contents) == 0 {
-		return fmt.Errorf("cannot read referenced %s", label)
+		return unreadable
 	}
 	*data, *path = contents, ""
 	return nil
@@ -242,10 +250,10 @@ func ParseManaged(data []byte, expectedContext string) (*api.Config, Details, er
 		expectedUsers = 1
 	}
 	if len(config.Contexts) != 1 || len(config.Clusters) != 1 || len(config.AuthInfos) != expectedUsers {
-		return nil, Details{}, errors.New("managed kubeconfig must have one context and only its references")
+		return nil, Details{}, errManagedReferences
 	}
 	if expectedContext != "" && details.Context != expectedContext {
-		return nil, Details{}, errors.New("managed kubeconfig context does not match its catalog entry")
+		return nil, Details{}, errManagedContext
 	}
 	refs := clientcmd.GetClusterFileReferences(config.Clusters[details.Cluster])
 	if details.User != "" {
@@ -270,7 +278,7 @@ func ParseManagedAt(data []byte, expectedContext, path string) (*api.Config, err
 func resolveManaged(config *api.Config, details Details, origins []string) error {
 	if len(origins) < 2 || origins[0] == "" || origins[1] == "" ||
 		(details.User != "" && (len(origins) < 3 || origins[2] == "")) {
-		return errors.New("missing managed kubeconfig origin")
+		return errMissingOrigin
 	}
 	config.Contexts[details.Context].LocationOfOrigin = origins[0]
 	config.Clusters[details.Cluster].LocationOfOrigin = origins[1]
@@ -278,7 +286,7 @@ func resolveManaged(config *api.Config, details Details, origins []string) error
 		config.AuthInfos[details.User].LocationOfOrigin = origins[2]
 	}
 	if err := clientcmd.ResolveLocalPaths(config); err != nil {
-		return errors.New("cannot resolve managed kubeconfig references")
+		return errResolveReferences
 	}
 	return nil
 }
@@ -340,7 +348,7 @@ func (effectiveLoader) CurrentBound(defaultPath, env string, targets map[string]
 		err = restoreOrigins(config, origins)
 	}
 	if err != nil {
-		return Active{}, errors.New("cannot load effective kubeconfig (missing, unreadable or invalid; content omitted)")
+		return Active{}, errEffectiveConfig
 	}
 	details, err := Describe(config, config.CurrentContext)
 	if err != nil {
