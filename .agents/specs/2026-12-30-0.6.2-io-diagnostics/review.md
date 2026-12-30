@@ -37,6 +37,24 @@ Oracle 另发现两个 P1，均在 `1d3f682` 修复并复核关闭：
 
 ## 开发验证
 
+### PR 复查与子项证据
+
+[PR #47 跟踪评论](https://github.com/hzhq1255/kubenav/pull/47#issuecomment-8216734642)。复查 `d7f0da0` 时发现会话内再次调用 `shell` 的通知短写从退出 0 变成 1，且诊断误报操作失败。`bf8acd4` 修正此 P1，独立复核通过。以下证据补充原验收，完整工作流结果见跟踪评论。
+
+| 子项（按清单顺序） | 验证结果 |
+| --- | --- |
+| K01 断管与通知 | `compare_cli.py` 重跑 442/442，含 26 组管道对照。`TestShellSwitchInPlace` 修复前 6 个中英文断言失败，修复后均通过：无错误短写退出 0，显式错误含 `io.ErrShortWrite` 退出 1，诊断确认已生效；均只写一次，回读为目标命名空间。 |
+| K02 字段与子进程 | `controls`、`child` 核对替换字符、JSON/YAML、双流和退出 37。`TestDedicatedProtocolWriteFailures` 在旧版导出副本和候选核对退出码、写入次数；私有错误不外泄仅对候选断言。元数据和补全继续枚举，Schema 与 `__kn_env select` 只在显式写错时退出 1。 |
+| K02 替代 Printer | `TestAlternativeMachinePrinter`、`TestListPrinterReceivesOnlySelectedModel`、`TestCurrentPrinterFailureDoesNotRepeatRead` 核对投影、未选模型和单次读取；`formats`、`protocols` 对照非法格式、帮助和补全。 |
+| K02 选择与精确查询 | `TestShowCancellationSkipsPrinter`、`TestMachineShowStopsAtExactLookup`、`TestMachinePrinterDoesNotRepeatObservation`、`TestListMachineOutputEmptyAndInvalid` 核对取消、空数组和观察次数。 |
+| K03 菜单与接管 | `TestIncompleteMenuDoesNotReadAnswer` 首错后保留答案，默认入口不变。将 `baseline_test.go.txt` 复制到 `d7f0da0` 导出副本的 `tests/integration`，`TestBaselineAdoption` 的 `rm`、`use` 五个分支均通过，复核摘要、配置文件、默认入口及剩余输入。 |
+| K03 终端与重绘 | `native-picker`、`tui-shared`、`fake-ssh` 及 `TestCLIImportPathBlockedOutputCancels`、`TestTUISSHScreenHandoff`、`TestTUIDirectoryResponsiveFocusAndEffectiveContext` 覆盖真实 PTY 和模拟终端。 |
+| K05 组合失败 | `TestSSHControlFailure`、`TestOpenCancellationKeepsCleanupCause`、`TestTUISSHImportCancellationStopsRead`、`TestSSHSelectionAndOpenFailureReleaseControl`、`TestTUISSHRestoreFailureStopsAfterCleanup` 分阶段核对。另见 `TestImportStopsBeforePreview`、`TestDiagnosticWriteFailurePreservesStatus`、`TestShellReturnBeforeCleanupFailure`、`TestRestoreSuccessVisibleAfterReloadFailure`。 |
+| K05 错误身份 | `TestCLISafeDiagnostics` 与 `TestTaskSafeDiagnostics` 使用同一组 `DiagnosticCases`，覆盖同文匿名错误、合法包装、外层选择和私有原因。 |
+| K09 异常配置 | `problems` 64 组原路径对照通过，含缺失、权限、损坏及失效引用，保留旧版机器字段。 |
+| K09 SSH 隔离 | `TestTUISSHCancelDuringContextSelection` 在上下文选择及取消后检查模拟认证、读取 stderr 和远端内容；`TestSSHImportResolvesRemoteFilesAndPreservesOldEntryOnFailure` 核对 CLI、JSON/YAML 和读取日志。`TestSSHReadRejectsOversizeOutput`、`TestSSHControlProbeFailure` 验证超限和超时。仅使用合成数据。 |
+| K10 包边界 | `test_dependency_gate` 正反例、45 包依赖检查及 `TestPrinterIsolation` 通过，机器编码函数只接收 writer、公开投影和格式。 |
+
 ### I 批候选验收
 
 [草稿 PR #47](https://github.com/hzhq1255/kubenav/pull/47) 的候选 `08e7ab4`，基线 `v0.6.1`（`a275770`）。[Actions 52719206987](https://github.com/hzhq1255/kubenav/actions/runs/52719206987) 检出合并提交 `b3a9b56`，已核对双亲及 Git 树 `e0837be` 与候选一致。质量报告 `quality-ci-52719206987-1`：历史需求 10/10、验收 13/13、E2E 15/15。四平台归档构建、Linux amd64 冒烟、离线测试、Race、安全扫描和 benchmark 通过。未在其他三个平台运行全部归档，未做发布放行。

@@ -75,6 +75,7 @@ func control(args []string) int {
 			return 10
 		}
 		event("master")
+		fmt.Fprintln(os.Stderr, "fixture-auth-private")
 		if root.WriteFile("master.pid", []byte(strconv.Itoa(os.Getpid())), 0600) != nil ||
 			root.WriteFile("path", []byte(args[4]), 0600) != nil {
 			return 1
@@ -118,6 +119,7 @@ func control(args []string) int {
 		return 14
 	}
 	event(name)
+	fmt.Fprintln(os.Stderr, "fixture-read-private")
 	data, err := os.ReadFile(name)
 	if err != nil {
 		return 1

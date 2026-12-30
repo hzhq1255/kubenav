@@ -49,12 +49,20 @@ exec /bin/sh -c "${10}"
 	clitest.Put(t, certPath, "test-mock-ca")
 	args := []string{"import", "--no-edit", "--ssh", "deploy@master-alias", "--remote-path", "~/" + relative}
 	out := invoke(t, "y\n", args...)
-	if strings.Contains(out, "test-diagnostic-secret") {
-		t.Fatal("SSH stderr was unexpectedly exposed")
-	}
 	first := commandtest.Entries(t, env.Store)
 	if len(first) != 1 || first[0].Source.Kind != "ssh" || first[0].Source.Path != relative {
 		t.Fatal("SSH source metadata not preserved")
+	}
+	log, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{out, string(log), invoke(t, "", "ls", "-o", "json"), invoke(t, "", "show", first[0].ID, "-o", "yaml")} {
+		for _, marker := range []string{"test-diagnostic-secret", "test-ssh", "test-mock-ca"} {
+			if strings.Contains(text, marker) {
+				t.Fatal("SSH 诊断、远端凭据或证书内容进入输出或读取日志")
+			}
+		}
 	}
 	data, err := os.ReadFile(env.Store.Path(first[0].ID))
 	if err != nil {

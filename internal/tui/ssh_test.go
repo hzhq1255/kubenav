@@ -34,6 +34,7 @@ func TestTUISSHCancelDuringContextSelection(t *testing.T) {
 	d.typeText("link/../config")
 	d.press(tcell.KeyEnter)
 	d.expect("Select contexts", "shared", "second")
+	d.forbid("fixture-auth-private", "fixture-read-private", "client-key: client.key")
 	// 模拟读取上下文从外部取消，不给弹窗发送 Esc 或 Enter。
 	d.ui.screen.QueueUpdate(func() { d.ui.cancelBusy() })
 	for deadline := time.Now().Add(2 * time.Second); ; {
@@ -49,7 +50,7 @@ func TestTUISSHCancelDuringContextSelection(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	d.expect("Cancelled.", "The library is empty")
-	d.forbid("Select contexts", "Write the previewed changes?")
+	d.forbid("Select contexts", "Write the previewed changes?", "fixture-auth-private", "fixture-read-private", "client-key: client.key")
 	checkSSHReads(t, "master bind config")
 	data, err := os.ReadFile("master.pid")
 	if err != nil {
