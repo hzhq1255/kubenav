@@ -1322,25 +1322,56 @@ def fake_ssh(s):
     foreground_ssh(s, ssh)
     s.check(s.config_files() == files and s.default.readlink() == Path(anchor.name),
             "前台 SSH 取消导入后保留受管配置和默认入口")
+    for outcome, code in (("cancel", 2), ("failure", 1), ("success", 0)):
+        ssh_streams(s, outcome, code)
+        current = s.config_files()
+        if outcome == "success":
+            s.check(len(current) == len(files) + 1 and files.items() <= current.items() and
+                    any(SSH_BODY.encode() in current[key] for key in current.keys() - files.keys()),
+                    "成功时仅新增包含合成远端凭据的条目")
+        else:
+            s.check(current == files, "取消或读取失败不写入条目")
+        s.check(s.default.readlink() == Path(anchor.name), "默认入口保持不变")
+    check_ssh_markers(s, calls.read_bytes(), "模拟 SSH 调用日志")
+    check_ssh_markers(s, Path(s.log.name).read_bytes(), "E2E 日志")
+
+
+SSH_BODY = "fixture-private-body"
+SSH_AUTH_OUT = "fixture-auth-out"
+SSH_AUTH_ERR = "fixture-auth-err"
+SSH_READ_ERR = "fixture-read-err"
+
+
+def check_ssh_markers(s, data, channel):
+    markers = (SSH_AUTH_OUT, SSH_AUTH_ERR, SSH_READ_ERR, SSH_BODY, SECRET)
+    s.check(all(marker.encode() not in data for marker in markers),
+            f"{channel} 的认证、读取诊断和远端正文泄露检查")
 
 
 def foreground_ssh(s, ssh):
     fixture(s.home / "foreground.yaml", "foreground")
     # 只有模拟主连接能改动回显。读取必须复用其控制路径，不允许回退到直连。
-    ssh.write_text("""#!/bin/sh
+    ssh.write_text(f"""#!/bin/sh
 set -eu
 case "$1" in
   -oForkAfterAuthentication=no) [ "$2" = -V ];;
   -M)
     /bin/stty -echo </dev/tty
+    echo {SSH_AUTH_OUT}
+    echo {SSH_AUTH_ERR} >&2
+    echo auth >> "$HOME/ssh-events"
+    echo "$$" > "$HOME/control-pid"
     echo "$5" > "$HOME/control-path"
     : > "$5"
     exec /bin/sleep 30;;
   -F)
     [ "$3" = -S ] && [ "$4" = "$(/bin/cat "$HOME/control-path")" ] && [ -e "$4" ] || exit 10
     if [ "$7" = -O ]; then [ "$8" = check ]; exit; fi
-    [ "$7" = -T ] && [ "$9" = fixture-host ] && [ "${10}" = "cat < '/foreground'" ] || exit 11
-    exec /bin/cat "$HOME/foreground.yaml";;
+    [ "$7" = -T ] && [ "$9" = fixture-host ] && [ "${{10}}" = "cat < '/foreground'" ] || exit 11
+    echo {SSH_READ_ERR} >&2
+    /bin/cat "$HOME/foreground.yaml"
+    echo read >> "$HOME/ssh-events"
+    if [ "${{SSH_OUTCOME:-}}" = failure ]; then exit 255; fi;;
   *) exit 12;;
 esac
 """, encoding="utf-8")
@@ -1353,6 +1384,77 @@ esac
     s.finish(serial, code=2, expected=("foreground", "decline-ssh-write"), absent=(SECRET,))
     s.check(not Path((s.home / "control-path").read_text().strip()).exists(),
             "前台 SSH 退出后已恢复终端状态并释放控制路径")
+
+
+def ssh_streams(s, outcome, code):
+    from contextlib import ExitStack
+
+    # stdin 和 /dev/tty 仍属于 tmux 前台；两个额外 PTY 只接收应用输出，排除输入回显。
+    fixture(s.home / "foreground.yaml", "foreground", auth={"token": SSH_BODY})
+    events = s.home / "ssh-events"
+    events.write_bytes(b"")
+    s.note(f"SSH 双流：{outcome}")
+    with ExitStack() as stack:
+        streams = {}
+        redirects = []
+        for fd in (1, 2):
+            master, slave = os.openpty()
+            stack.callback(os.close, master)
+            stack.callback(os.close, slave)
+            os.set_blocking(master, False)
+            streams[master] = bytearray()
+            redirects.append(f"{fd}>{shlex.quote(os.ttyname(slave))}")
+        stdout, stderr = streams.values()
+
+        def drain():
+            for master, data in streams.items():
+                try:
+                    while chunk := os.read(master, 8192):
+                        data.extend(chunk)
+                except BlockingIOError:
+                    pass
+
+        # 两端各加一个结束标记，空 stdout 也能证明采集有效。
+        serial = s.start(f"saved_tty=$(/bin/stty -g); {{ SSH_OUTCOME={outcome} "
+                         "kubenav import --no-edit --ssh fixture-host --remote-path /foreground; "
+                         "result=$?; print -rn -- END_OUT; print -rn -- END_ERR >&2; } "
+                         + " ".join(redirects) + "; "
+                         '[[ "$(/bin/stty -g)" == "$saved_tty" ]] || result=99; (exit "$result")')
+        deadline = time.monotonic() + 8
+        answered = False
+        while time.monotonic() < deadline:
+            drain()
+            if not answered and outcome != "failure" and IMPORT.encode() in stderr:
+                s.input("main", "y" if outcome == "success" else "decline-ssh-write")
+                answered = True
+            if stdout.endswith(b"END_OUT") and stderr.endswith(b"END_ERR"):
+                break
+            time.sleep(0.05)
+        terminal = s.finish(serial, code=code)
+    check_ssh_markers(s, stdout, "stdout")
+    check_ssh_markers(s, stderr, "stderr")
+    check_ssh_markers(s, terminal.encode(), "控制终端")
+    s.check(stdout == b"END_OUT" and stderr.endswith(b"END_ERR") and b"END_OUT" not in stderr,
+            "双流独立，应用 stdout 为空")
+    s.check(events.read_bytes() == b"auth\nread\n", "认证、读取各一次，子进程已写出诊断和正文")
+    if outcome == "failure":
+        s.check(b"SSH read failed" in stderr and IMPORT.encode() not in stderr,
+                "读取失败经 stderr 报告且不提示写入")
+    else:
+        s.check(answered and b"foreground" in stderr, "预览和确认经 stderr 输出")
+        if outcome == "success":
+            s.check(b"Saved 1 entries." in stderr, "stderr 报告保存成功")
+        else:
+            s.check("decline-ssh-write" in terminal, "确认前已恢复控制终端回显")
+    pid = int((s.home / "control-pid").read_text())
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        stopped = True
+    else:
+        stopped = False
+    control = Path((s.home / "control-path").read_text().strip())
+    s.check(stopped and not control.parent.exists(), "SSH 控制进程已回收且控制目录已删除")
 
 
 @scenario
