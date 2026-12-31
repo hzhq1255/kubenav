@@ -55,6 +55,16 @@ func TestProbeEmptyAndLongName(t *testing.T) {
 	}
 }
 
+func TestNetworkIdentityExplanation(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	t.Setenv("NO_COLOR", "")
+	out := &layoutTTY{width: 120}
+	Options{Output: output.New(out, nil, i18n.English)}.writeProbeResults([]interaction.ProbeRow{{Name: "demo", Result: kube.Result{Status: kube.Network, Identity: kube.Network}}})
+	if !strings.Contains(out.String(), "identity unconfirmed: network unavailable") {
+		t.Fatal(out.String())
+	}
+}
+
 func TestProbeResultsAtTerminalWidths(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("NO_COLOR", "")
@@ -62,7 +72,7 @@ func TestProbeResultsAtTerminalWidths(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
-		for _, width := range []int{60, 80, 120} {
+		for _, width := range []int{60, 80, 120, 209, 273} {
 			t.Run(fmt.Sprintf("%d/%d", lang, width), func(t *testing.T) {
 				out := &layoutTTY{width: width}
 				draw := func() {
@@ -88,6 +98,12 @@ func TestProbeResultsAtTerminalWidths(t *testing.T) {
 				draw()
 				styled := out.String()
 				plain := clitest.Plain(styled)
+				if width >= 209 && !strings.Contains(strings.Split(plain, "\n")[1], lang.Text("Identity check")) {
+					t.Error("宽屏未并排列出身份检查结果")
+				}
+				if !strings.HasPrefix(plain, "◆ KubeNav") || !strings.Contains(plain, "────") {
+					t.Error("缺少统一标题与分隔线")
+				}
 				if styled == plain {
 					t.Error("彩色终端没有标题或语义样式")
 				}

@@ -20,7 +20,7 @@ type Menu struct {
 
 func (m Menu) Source() (importing.ImportSource, error) {
 	u := m.Message()
-	u.Heading(m.Lang.Text("Import source"))
+	u.ReportHeading(m.Lang.Text("Import source"))
 	for i, label := range []string{"Local kubeconfig file", "Legacy ~/.kube/config-* files", "SSH host"} {
 		u.Line(fmt.Sprintf("  %d. %s", i+1, m.Lang.Text(label)))
 	}
@@ -53,7 +53,7 @@ func (m Menu) Source() (importing.ImportSource, error) {
 
 func (m Menu) ChooseContexts(source string, contexts []importing.SourceContext) ([]string, error) {
 	u := m.Message()
-	u.Heading(m.Lang.Text("Select contexts"))
+	u.ReportHeading(m.Lang.Text("Select contexts"))
 	u.Fields(presentation.Indent, interaction.Field("Source", source))
 	defaultChoice := ""
 	var names []string

@@ -13,7 +13,7 @@ import (
 type tuiTheme struct{ plain bool }
 
 var tuiColors = [...]tcell.Color{
-	presentation.Focus: tcell.ColorTeal, presentation.Success: tcell.ColorGreen, presentation.Warning: tcell.ColorYellow, presentation.Failure: tcell.ColorRed,
+	presentation.Focus: tcell.ColorAqua, presentation.Success: tcell.ColorLime, presentation.Warning: tcell.ColorYellow, presentation.Failure: tcell.ColorRed,
 }
 
 func (theme tuiTheme) color(role presentation.Role) tcell.Color {
@@ -95,10 +95,13 @@ func tuiPack(items []string, width int) []string {
 }
 
 type tuiSection struct {
-	title     string
-	titleRole presentation.Role
-	fields    []interaction.DetailField
-	notes     []presentation.Note
+	number       int
+	shortcuts    bool
+	title        string
+	titleRole    presentation.Role
+	fields       []interaction.DetailField
+	reviewFields int // 刷新确认前必须显示的前置字段数。
+	notes        []presentation.Note
 }
 
 type tuiDocument []tuiSection
@@ -114,6 +117,10 @@ func tuiFields(title string, groups ...[]interaction.DetailField) tuiDocument {
 }
 
 func (u *terminalUI) documentText(doc tuiDocument, width int) string {
+	if len(doc) > 0 && doc[0].shortcuts {
+		// 窗口缩放后侧栏可能出现或消失，按本帧的导航方式重建按键说明。
+		return u.helpText(u.help(), width)
+	}
 	var lines []string
 	add := func(text string, role presentation.Role, prefix, continuation string) {
 		text = presentation.Display(text)
@@ -127,6 +134,11 @@ func (u *terminalUI) documentText(doc tuiDocument, width int) string {
 		}
 	}
 	for _, section := range doc {
+		if section.number > 0 {
+			lines = append(lines, u.sectionHeading(section, width))
+			lines = append(lines, u.detailLines(section.fields, width)...)
+			continue
+		}
 		if len(lines) > 0 {
 			lines = append(lines, "")
 		}
@@ -139,6 +151,14 @@ func (u *terminalUI) documentText(doc tuiDocument, width int) string {
 		}
 		for _, f := range section.fields {
 			label := u.label(f.Label)
+			if width < 44 {
+				switch f.Label {
+				case "API Server before":
+					label = u.label("Old")
+				case "API Server after":
+					label = u.label("New")
+				}
+			}
 			if render.Width(label) > min(width/3, width-26) {
 				add(strings.TrimSpace(label), presentation.Plain, presentation.Indent, presentation.Indent)
 				add(orDash(f.Value), f.Role, presentation.Indent+presentation.Indent, presentation.Indent+presentation.Indent)

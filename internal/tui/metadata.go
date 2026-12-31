@@ -11,7 +11,7 @@ import (
 	"github.com/rivo/tview"
 )
 
-func (u *terminalUI) metadataDialog(context string, original model.Metadata, values interaction.Suggestions, done func(model.Metadata, error)) {
+func (u *terminalUI) metadataDialog(context string, original model.Metadata, values interaction.Suggestions, progress interaction.ImportProgress, done func(model.Metadata, error)) {
 	l := u.backend.Lang
 	names := []string{"Name", "Group", "Tags (comma-separated)", "Description"}
 	var fields []*tview.InputField
@@ -20,8 +20,13 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 	}
 	addSuggestions(fields[1], values.Groups, false)
 	addSuggestions(fields[2], values.Tags, true)
-	hint := l.Text("Tab Next · Enter Continue · Esc Cancel")
-	target, footer := tuiText(), u.footer(hint)
+	cancelHint := l.Text("Esc Cancel")
+	title := progress.Title(l)
+	if progress.Total > 1 {
+		cancelHint = l.Text("Esc Cancel batch")
+	}
+	target, footer := tuiText(), u.footer("")
+	invalid := false
 	layout := tuiDialogLayout().AddItem(target, 1, 0, false)
 	for i, f := range fields {
 		layout.AddItem(f, 1, 0, i == 0)
@@ -56,6 +61,7 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 			Tags: interaction.ParseTags(fields[2].GetText()), Description: strings.TrimSpace(fields[3].GetText()),
 		}
 		if err := meta.Validate(); err != nil {
+			invalid = true
 			footer.SetText(u.theme.paint(l.Text("A name is required."), presentation.Failure))
 			move(0)
 			return
@@ -75,10 +81,27 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 			}
 		})
 	}
-	u.dialog("Management info", layout, 12, func(w int) {
+	u.openDialog(centeredDialog{title: title, height: 12, resize: func(w int) {
 		prefix := u.label("Context")
-		target.SetText(u.theme.paint(prefix+render.Clip(presentation.Display(context), w-render.Width(prefix), false, "…"), presentation.Plain))
-	}, func(event *tcell.EventKey) *tcell.EventKey {
+		target.SetText(u.theme.key("F1") + " " + u.theme.paint(l.Text("Details")+"  "+prefix+render.Clip(presentation.Display(context), w-render.Width("F1 "+l.Text("Details")+"  "+prefix), true, "…"), presentation.Plain))
+		next := l.Text("Tab / Enter Next")
+		if current >= len(fields) {
+			next = l.Text("Tab Next · Enter Select")
+		}
+		hint := next + " · " + cancelHint
+		lines := []string{hint}
+		if render.Width(hint) > w {
+			lines = []string{next, cancelHint}
+		}
+		if !invalid {
+			footer.SetText(u.theme.footerKeys(strings.Join(lines, "\n")))
+		}
+		layout.ResizeItem(footer, len(lines), 0)
+	}}, layout, func(event *tcell.EventKey) *tcell.EventKey {
+		if event.Key() == tcell.KeyF1 {
+			u.showDocument("Context details", tuiDocument{{fields: []interaction.DetailField{interaction.Field("Context", context)}, notes: []presentation.Note{{Text: l.Text("Use Ctrl-U to clear a field. The form treats - and /cancel as text.")}}}}, true)
+			return nil
+		}
 		if current < len(fields) {
 			return event
 		}

@@ -1,12 +1,16 @@
 # KubeNav 路线图
 
-> 核对基准：2026-12-31 / [v0.6.2](https://github.com/hzhq1255/kubenav/releases/tag/v0.6.2) 与 [GitHub Issues](https://github.com/hzhq1255/kubenav/issues)。
+> 核对基准：2027-01-01 / [v0.6.3](https://github.com/hzhq1255/kubenav/releases/tag/v0.6.3) 与 [GitHub Issues](https://github.com/hzhq1255/kubenav/issues)。
 
-`v0.6.2` 已交付输出、错误诊断与国际化治理。下一步先解决探测结果误读和 SSH 异常处理，再评估版本自报告与自动化输出。过去各版的范围、取舍和验收见[历史版本规划](roadmap/history.md)。
+`v0.6.3` 已交付探测提示与 SSH 异常处理修复。下一版聚焦交互式终端体验。过去各版的范围、取舍和验收见[历史版本规划](roadmap/history.md)。
 
-0.6.3 的开发范围见[验收单 #50](https://github.com/hzhq1255/kubenav/issues/50)，0.7.0 仍在评估。两个里程碑均未确定发布日期。
+## 0.7.0 · Aurora 交互界面专项（MINOR，[验收单 #62](https://github.com/hzhq1255/kubenav/issues/62)）
 
-## [0.6.3](https://github.com/hzhq1255/kubenav/milestone/1) · 修复与交互体验（PATCH）
+九轮本地验收完成，进入发布评审。`use`、`tui` 和 `ls` 改进了相似名称辨识；切换后可核对 API 来源和命名空间，独立会话可对照全局默认。导入最终确认明确提示回车取消。`current` 和 TUI 详情分组展示，快捷键帮助随窗口宽度切换栏数。大目录排版、缩放和焦点保持已做回归。详见[方案](../.agents/specs/2026-12-31-0.6.4-aurora/plan.md)和[本地验收记录](../.agents/specs/2026-12-31-0.6.4-aurora/issue.md#本地验收记录)。
+
+[Aurora 后续反馈](#aurora-后续反馈未排期)、探测并发和新筛选能力另行评估。原定 0.7.0 的候选项随里程碑顺延至 0.8.0。
+
+## [0.6.3](https://github.com/hzhq1255/kubenav/milestone/1) · 已发布（[验收单 #50](https://github.com/hzhq1255/kubenav/issues/50)）
 
 保持现有命令参数、机器字段、退出语义和存储格式。本版处理以下三项：
 
@@ -18,7 +22,7 @@
 
 留待后续评估：[选择器三项 P3](../.agents/specs/2026-12-15-selector-fixes/review.md)（搜索态输入字面 `?`、配置无效列标签、60/80 列摘要行数）和备份校验、恢复失败提示。新增演练命令按 MINOR 处理。
 
-## [0.7.0](https://github.com/hzhq1255/kubenav/milestone/2) · 版本识别、探测时间与自动化输出（MINOR）
+## [0.8.0](https://github.com/hzhq1255/kubenav/milestone/2) · 版本识别、探测时间与自动化输出（MINOR）
 
 | Issue | 已有能力与缺口 | 候选范围 |
 | --- | --- | --- |
@@ -31,6 +35,39 @@
 1. `ls` 排序与额外视图。保持默认顺序，明确筛选、排序与空值的关系。
 2. `custom-columns`、`jsonpath`、`go-template`。逐种评估字段范围、表达式限制和失败语义，复用[公开投影](reference/modules/protocol.md)与[输出检查](reference/modules/cli-output.md)。
 3. 上次身份检查结果的离线筛选。现有 `ls --status` 按历史服务状态筛选；新增记录前先验证旧库、备份和机器输出兼容性。
+
+## Aurora 后续反馈（未排期）
+
+以下是建议的评估顺序，尚未分配版本。编号回链到 [Aurora 问题清单与实测记录](../.agents/specs/2026-12-31-0.6.4-aurora/issue.md)。已解决的反馈保留在原验收记录中。
+
+| 分类 | GitHub Issue |
+| --- | --- |
+| 缺陷 | [#52 `shell -n` 错误补全](https://github.com/hzhq1255/kubenav/issues/52) |
+| 优化 | [#54 大目录首屏与内存](https://github.com/hzhq1255/kubenav/issues/54) · [#55 批量导入与事务恢复](https://github.com/hzhq1255/kubenav/issues/55) · [#60 终端视觉与操作效率盲评](https://github.com/hzhq1255/kubenav/issues/60) |
+| 帮助优化 | [#61 顶层列出命令用途，参数下沉到子命令帮助](https://github.com/hzhq1255/kubenav/issues/61) |
+| 功能 | [#53 本地命名空间补全](https://github.com/hzhq1255/kubenav/issues/53) · [#56 非交互导入](https://github.com/hzhq1255/kubenav/issues/56) · [#57 `run` 错误分类](https://github.com/hzhq1255/kubenav/issues/57) · [#58 高风险环境标记](https://github.com/hzhq1255/kubenav/issues/58) · [#59 常用环境与快速返回](https://github.com/hzhq1255/kubenav/issues/59) |
+
+### 优先复现与修正
+
+| 事项 | 已观察到的现象 | 下一步与验收重点 |
+| --- | --- | --- |
+| CLI 分层帮助（[#61](https://github.com/hzhq1255/kubenav/issues/61)） | A16 调整了示例位置，全局帮助仍逐项展开参数。 | `kubenav --help` 按场景列出公开命令和一句用途，引导查看 `kubenav <命令> --help`。逐项迁移参数、匹配与安全说明，核对双语、管道及补全兼容性。 |
+| zsh 命名空间补全（B02、B03） | `ns` 补不出已知命名空间；`shell -n` 会补出带 `/` 的环境名 | 先修正目标与参数识别，再评估本地候选。覆盖 `ns`、`shell -n`、`run -n`、空候选和离线使用；不阻塞终端，保留 `--` 后的子命令补全。 |
+| 大目录首屏与内存（A35、A36） | 5000 条合成库中，TUI 首屏三次中位数 335 ms，最慢一次 931 ms | 分开测读库、首次排版和绘制，增加同机冷启动与热启动样本，记录中位数、P95、分配量和峰值内存。复查 200 ms 中位数目标及缩放后的焦点。 |
+
+### 需要先定安全与兼容边界
+
+| 事项 | 反馈与证据 | 规划前要回答的问题 |
+| --- | --- | --- |
+| 非交互导入（A34） | `import --no-edit` 仍需确认，无输入时退出 2，流水线难以无人值守 | 如何显式授权写入并核对目标和范围？保留默认取消、预览失败不提交和锁内复核，覆盖计划过期、冲突及部分来源失败。 |
+| 自动化错误分类（A34） | `run` 目标匹配失败和子进程启动失败都可能返回 1 | 评估可机器识别的诊断，区分未匹配、重名、启动失败与子进程自身失败。对照旧脚本、标准流、凭据脱敏及子进程退出码透传。 |
+| 批量导入性能（A37） | 本机 500 条空库导入测量中，显式文件同步约占 CLI 耗时的 88% | 评估安装阶段能否复用已同步的暂存文件。先验证中断恢复、回滚、文件权限和摘要一致性，再比较首次导入与重复导入耗时。 |
+
+### 先做体验验证
+
+- **常用环境与快速往返**：用多集群轮值任务比较最近使用、收藏和返回上一环境的操作成本。核对同名、删除后引用、全局与独立会话隔离，以及是否需要持久记录访问历史。
+- **生产环境辨识**：验证用户显式标记高风险环境的方案，在无颜色、窄屏和相似名称下测试误选率。不能仅凭名称猜测生产环境。
+- **终端视觉与操作效率**：安排新一轮独立盲评，覆盖设计、交互、SRE、新手、高频 CLI 和综合体验。重点观察深浅主题对比度、搜索时布局跳动、密集列表、空库、加载与错误恢复，以及 context 和命名空间切换步骤。记录任务成功率、误操作和可复现步骤，再决定具体改动。
 
 ## 后续候选（未排期）
 

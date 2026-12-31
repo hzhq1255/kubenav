@@ -60,6 +60,52 @@ func TestRemovalRechecksSessionCountAndIdentity(t *testing.T) {
 	readManaged(t, store, e.ID)
 }
 
+func TestSessionSameNamespaceKeepsCopy(t *testing.T) {
+	for _, name := range []string{"", "team"} {
+		t.Run("namespace="+name, func(t *testing.T) {
+			home, store := managedNamespaceFixture(t, namespaceConfig("https://prod.invalid", name), "a")
+			t.Setenv("TMPDIR", home)
+			global := activation.NewRuntime(home, store, "", "")
+			lease, err := global.Open("session", activation.SwitchTarget{ID: strings.Repeat("a", 32)}, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := global.Close(lease); err != nil {
+					t.Error(err)
+				}
+			})
+			child := activation.NewRuntime(home, store, lease.ID, lease.Path)
+			local, err := child.LocalCandidates(lease.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.Stat(lease.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			change, err := child.SwitchSelected(lease.Path, local.Current, local.Target)
+			if err != nil || change.ID != lease.EntryID || change.Namespace != local.Current {
+				t.Fatalf("重复选择失败：%+v %v", change, err)
+			}
+			after, err := os.Stat(lease.Path)
+			if err != nil || !os.SameFile(before, after) {
+				t.Errorf("重复选择替换了副本：%v", err)
+			}
+			active, _, err := child.ReadActive(t.Context(), lease.Path)
+			if err != nil || active.Details.NamespaceImplicit != (name == "") {
+				t.Errorf("隐式命名空间标记变化：%v %v", active.Details.NamespaceImplicit, err)
+			}
+			if _, err := child.Switch(lease.Path, "other"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := child.SwitchSelected(lease.Path, "other", local.Target); err == nil {
+				t.Fatal("同名目标也应拒绝过期快照")
+			}
+		})
+	}
+}
+
 func TestSwitchViewedRechecksTargetInBothScopes(t *testing.T) {
 	home, store := managedNamespaceFixture(t, namespaceConfig("https://original.invalid", "prod"), "a")
 	t.Setenv("TMPDIR", home)
@@ -91,7 +137,7 @@ func TestSwitchViewedRechecksTargetInBothScopes(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 在准备和提交之间刷新同名的第二个条目，入口和副本都应保持原状。
-	data = namespaceConfig("https://new.invalid", "prod")
+	data = namespaceConfig("https://new.invalid/private-path", "prod")
 	other.Digest = storage.Digest(data)
 	applyManaged(t, store, other, data)
 	reject := func(target activation.SwitchTarget, reason string) {
@@ -126,10 +172,10 @@ func TestSwitchViewedRechecksTargetInBothScopes(t *testing.T) {
 	}
 	reject(viewed, "no longer exists")
 	applyManaged(t, store, other, data)
-	if _, err := child.SwitchDefault(viewed); err != nil || !strings.Contains(readCopy(), "new.invalid") || global.DefaultID() != initial {
+	if result, err := child.SwitchDefault(viewed); err != nil || result.ServerOrigin != "https://new.invalid" || result.Namespace != "prod" || !strings.Contains(readCopy(), "new.invalid") || global.DefaultID() != initial {
 		t.Fatalf("会话切换失败或影响全局：%v", err)
 	}
-	if _, err := global.SwitchDefault(viewed); err != nil || global.DefaultID() != other.ID {
+	if result, err := global.SwitchDefault(viewed); err != nil || result.ServerOrigin != "https://new.invalid" || result.Namespace != "prod" || global.DefaultID() != other.ID {
 		t.Fatalf("同名条目按 ID 切换失败：%v", err)
 	}
 }

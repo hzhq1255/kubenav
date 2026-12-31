@@ -6,6 +6,8 @@
 
 选择器提示目标已变化时，重新查看条目，核对名称、API 地址和命名空间后再选择。不要自动改用旧 ID 重试：直接指定 ID 会使用该条目的当前配置。
 
+0.7.0 的全局 `use` 菜单在确认时会检查默认标记是否变化；`tui` 在目录交互时更新标记，若按 `u` 时才检测到变化，会先停止本次切换。核对新默认和目标后再决定是否继续。首次导入不切换默认；`run` 需要完整名称或 ID。
+
 ```sh
 kubenav                      # 名称优先的交互式选择器
 kubenav use NAME             # 切换全局默认；有歧义时打开选择器
@@ -20,7 +22,7 @@ kubenav show NAME|ID
 kubenav edit NAME|ID         # 只改名称/分组/标签/描述
 kubenav ns [NAMESPACE]       # 修改当前生效受管条目的命名空间
 kubenav probe [--timeout 5s] [NAME|ID]
-kubenav probe --all [--timeout 5s]
+kubenav probe --all [--timeout 5s]  # 0.7.0 起，前台双流可着色时 stderr 显示已处理数，含失败项
 kubenav probe --all -o json      # 0.5 起，按 ID 读取已完成行
 kubenav import FILE [--refresh]
 kubenav import --legacy
@@ -47,6 +49,8 @@ kubenav tui                  # 全屏管理界面
 ## 命名空间切换
 
 `kubenav ns` 打开选择器，先立即渲染本地候选，再在后台从 `GET /api/v1/namespaces` 刷新。集群可达时以服务端列表为准；不可达时回退到本地已知命名空间加 `default`，并显示原因（权限不足、超时、需要外部认证等）。`kubenav ns NAME` 直接切换。
+
+0.7.0 的全屏 `ns` 初始焦点优先定位当前命名空间。核对顶部的共享条目或会话副本、context 和焦点全名后再确认，按 `?` 查看键位。`tui` 导入选择与管理信息表单可按 `F1` 查看详情，按 `Esc` 返回表单；在表单内按 `Esc` 会取消整批导入。刷新时若提示核对 API 地址，先翻页核对，再决定是否确认。
 
 在独立会话内只改副本。普通终端会写入共享受管 YAML，影响所有直接使用该条目的终端。
 

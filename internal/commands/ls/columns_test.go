@@ -55,7 +55,7 @@ func TestCatalogListStatusDistinguishesCurrentAndHistorical(t *testing.T) {
 			if got := sgr.ReplaceAllString(styled, ""); got != plain.String() {
 				t.Errorf("去色后布局应与纯文本一致：\n%s\n期望：\n%s", got, &plain)
 			}
-			if !strings.HasPrefix(styled, "\x1b[1m"+lang.title) {
+			if !strings.Contains(styled, " / \x1b[1m"+lang.title) {
 				t.Errorf("标题应加粗：\n%q", styled)
 			}
 			line := func(name string) string {
@@ -71,15 +71,15 @@ func TestCatalogListStatusDistinguishesCurrentAndHistorical(t *testing.T) {
 			for _, tc := range []struct {
 				name, label, style, forbiddenText string
 			}{
-				{"cur-ok", lang.available, "\x1b[32m", ""},
-				{"cur-auth", lang.auth, "\x1b[31m", ""},
-				{"cur-identity", lang.auth, "\x1b[31m", ""},
-				{"cur-forbidden", lang.forbidden, "\x1b[33m", ""},
-				{"migrated", lang.lastOK, "\x1b[32m", ""},
-				{"expired-forbidden", lang.lastForbidden, "\x1b[33m", ""},
-				{"expired-auth", lang.lastAuth, "\x1b[31m", ""},
-				{"digest-auth", lang.lastAuth, "\x1b[31m", ""},
-				{"broken", lang.invalid, "\x1b[31m", lang.lastOK},
+				{"cur-ok", lang.available, "\x1b[92m", ""},
+				{"cur-auth", lang.auth, "\x1b[91m", ""},
+				{"cur-identity", lang.auth, "\x1b[91m", ""},
+				{"cur-forbidden", lang.forbidden, "\x1b[93m", ""},
+				{"migrated", lang.lastOK, "\x1b[92m", ""},
+				{"expired-forbidden", lang.lastForbidden, "\x1b[93m", ""},
+				{"expired-auth", lang.lastAuth, "\x1b[91m", ""},
+				{"digest-auth", lang.lastAuth, "\x1b[91m", ""},
+				{"broken", lang.invalid, "\x1b[91m", lang.lastOK},
 			} {
 				got := line(tc.name)
 				if !strings.Contains(got, "\x1b[1m"+tc.name) || !strings.Contains(got, tc.style+tc.label) {

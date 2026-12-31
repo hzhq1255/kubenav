@@ -36,6 +36,8 @@ var errNamespaceChanged = errors.New("namespace target changed; re-run ns")
 type NamespaceCandidates struct {
 	Names   []string
 	Current string
+	Context string
+	Session bool
 	Target  NamespaceTarget
 	Online  bool
 	Reason  string // 离线回退原因，使用 kube 状态分类；在线或无法尝试时为空。
@@ -99,7 +101,7 @@ func (w activation) LocalCandidates(env string) (NamespaceCandidates, error) {
 	if err != nil {
 		return NamespaceCandidates{}, err
 	}
-	return NamespaceCandidates{Names: names, Current: active.Details.Namespace, Target: target}, nil
+	return NamespaceCandidates{Names: names, Current: active.Details.Namespace, Context: active.Details.Context, Session: w.marker != "", Target: target}, nil
 }
 
 // activeManaged 读取生效配置并确认它属于受管条目；Candidates 与 LocalCandidates

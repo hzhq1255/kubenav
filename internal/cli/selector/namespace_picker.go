@@ -29,11 +29,7 @@ func chooseNamespace(screen tcell.Screen, lang i18n.Language, source NamespaceSo
 	if err != nil {
 		return "", activation.NamespaceTarget{}, err
 	}
-	current := local.Current
-	if current == "" {
-		current = "default"
-	}
-	name, err := chooseNamespaceOnScreen(screen, lang, local.Names, current, func(ctx context.Context) (activation.NamespaceCandidates, error) {
+	name, err := chooseNamespaceOnScreen(screen, lang, local, func(ctx context.Context) (activation.NamespaceCandidates, error) {
 		return source.CandidatesContext(ctx, env, interaction.DefaultProbeTimeout, &local.Target)
 	})
 	return name, local.Target, err
@@ -50,7 +46,7 @@ func namespaceHint(lang i18n.Language, candidates activation.NamespaceCandidates
 }
 
 // screen 为 nil 时，和环境选择器一样使用控制终端，不在 stdout 写交互内容。
-func chooseNamespaceOnScreen(screen tcell.Screen, lang i18n.Language, names []string, active string, refresh func(context.Context) (activation.NamespaceCandidates, error)) (string, error) {
+func chooseNamespaceOnScreen(screen tcell.Screen, lang i18n.Language, local activation.NamespaceCandidates, refresh func(context.Context) (activation.NamespaceCandidates, error)) (string, error) {
 	picker := tview.NewApplication().EnablePaste(true)
 	if screen != nil {
 		picker.SetScreen(screen)
@@ -59,10 +55,14 @@ func chooseNamespaceOnScreen(screen tcell.Screen, lang i18n.Language, names []st
 	search.SetBackgroundColor(tcell.ColorDefault)
 	view := &namespacePicker{
 		Box: tview.NewBox(), search: search, lang: lang,
-		names: names, active: active,
+		names: local.Names, active: local.Current, contextName: local.Context, session: local.Session,
+	}
+	if view.active == "" {
+		view.active = "default"
 	}
 	search.SetChangedFunc(view.filter)
 	view.filter("")
+	view.current = max(0, slices.Index(view.visible, view.active))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	var refreshClaimed atomic.Bool
@@ -122,7 +122,26 @@ func chooseNamespaceOnScreen(screen tcell.Screen, lang i18n.Language, names []st
 		if closing {
 			return nil
 		}
+		if event.Key() == tcell.KeyEscape || event.Key() == tcell.KeyCtrlC {
+			stop()
+			return nil
+		}
+		if !view.frameReady() {
+			return nil
+		}
+		if event.Key() == tcell.KeyRune && event.Rune() == '?' {
+			view.help = !view.help
+			return nil
+		}
+		if view.help {
+			return nil
+		}
+		if event.Key() == tcell.KeyRune && event.Rune() == '/' && view.search.GetText() == "" {
+			return nil
+		}
 		switch event.Key() {
+		case tcell.KeyCtrlU:
+			view.search.SetText("")
 		case tcell.KeyUp:
 			view.move(-1)
 		case tcell.KeyDown:
@@ -132,13 +151,10 @@ func chooseNamespaceOnScreen(screen tcell.Screen, lang i18n.Language, names []st
 		case tcell.KeyPgDn:
 			view.move(view.pageSize)
 		case tcell.KeyEnter:
-			_, _, width, height := view.GetRect()
-			if len(view.visible) > 0 && selectorRoom(width, height) {
+			if len(view.visible) > 0 && view.shown != "" && view.shown == view.visible[view.current] && canConfirmFrame(view.screen, view.Box) {
 				selected = view.visible[view.current]
 				stop()
 			}
-		case tcell.KeyEscape, tcell.KeyCtrlC:
-			stop()
 		default:
 			return event
 		}
@@ -158,12 +174,27 @@ func chooseNamespaceOnScreen(screen tcell.Screen, lang i18n.Language, names []st
 
 type namespacePicker struct {
 	*tview.Box
+	screen                   tcell.Screen
+	shown                    string
+	help                     bool
 	search                   *tview.InputField
 	lang                     i18n.Language
 	names, visible           []string
 	active, hint             string
+	contextName              string
+	session                  bool
 	warning                  bool
 	current, first, pageSize int
+}
+
+// 缩放事件可能晚于按键。只有屏幕与上一帧相同，才允许操作该帧的候选。
+func (v *namespacePicker) frameReady() bool {
+	if v.screen == nil {
+		return false
+	}
+	_, _, w, h := v.GetRect()
+	sw, sh := v.screen.Size()
+	return selectorRoom(w, h) && w == sw && h == sh
 }
 
 func (v *namespacePicker) HasFocus() bool { return v.search.HasFocus() }
@@ -210,6 +241,7 @@ func (v *namespacePicker) move(delta int) {
 }
 
 func (v *namespacePicker) Draw(screen tcell.Screen) {
+	v.screen, v.shown = screen, ""
 	x, y, width, height := v.GetRect()
 	if width <= 0 || height <= 0 {
 		return
@@ -228,28 +260,77 @@ func (v *namespacePicker) Draw(screen tcell.Screen) {
 		line(tview.Escape(tr("Esc Cancel")))
 		return
 	}
-	line(selectorStyle(presentation.Heading) + tview.Escape(tr("Choose a namespace")))
-	line(tview.Escape(tr("* = current namespace")))
+	frame := presentation.FrameWidth(width)
+	x += (width - frame) / 2
+	width = frame
+	line(pickerTitle(tr("Choose a namespace"), width))
+	if v.help {
+		screen.HideCursor()
+		line(selectorStyle(presentation.Heading) + tview.Escape(tr("Keyboard shortcuts")))
+		for _, key := range []string{"? Back", "↑↓ Move", "PgUp/PgDn Page", "Ctrl-U Clear", "Enter Select", "Esc Cancel", "Ctrl-C Cancel"} {
+			line(pickerKeys(tr(key)))
+		}
+		return
+	}
+	full := height >= 16
+	if full {
+		line(presentation.Rule(width, func(color, part string) string { return tint(color) + part }))
+	}
+	if v.contextName != "" {
+		scope := tr("Shared entry")
+		if v.session {
+			scope = tr("Session copy")
+		}
+		prefix := fmt.Sprintf("%s  %d/%d  ", scope, len(v.visible), len(v.names))
+		line(tint(presentation.Accent) + tview.Escape(prefix+render.Clip(presentation.Display(v.contextName), width-render.Width(prefix), true, "…")))
+	}
+	line(pickerInfo(tr("* = current namespace"), width))
+	if full {
+		top, base := presentation.SearchEdges(width)
+		line(tint(presentation.RuleColor) + top)
+		printSelectorCell(screen, "│", tint(presentation.RuleColor), x, y, 1)
+		printSelectorCell(screen, "│", tint(presentation.RuleColor), x+width-1, y, 1)
+		label := tr("Search: ")
+		printSelectorCell(screen, label, tint(presentation.Accent), x+2, y, width-4)
+		start := 2 + render.Width(label)
+		v.search.SetRect(x+start, y, width-start-2, 1)
+		v.search.Draw(screen)
+		y++
+		line(tint(presentation.RuleColor) + base)
+	}
 	bottom--
-	footer := tr("↑↓  Type to filter  Enter Select  Esc Cancel")
-	if render.Width(footer) > width {
-		footer = tr("↑↓  Enter Select  Esc Cancel  ? Help")
-		footer = strings.Split(footer, "  ?")[0]
+	var summary []string
+	if len(v.visible) > 0 {
+		name := presentation.Display(v.visible[v.current])
+		if render.Width(name) > width-selectorNameX {
+			summary = presentation.Wrap(name, width-2)
+		}
 	}
-	if len(v.visible) == 0 {
-		footer = tr("Type to filter  Esc Cancel")
+	if full {
+		bottom = min(bottom, y+max(6, len(v.visible)+len(summary)+4))
 	}
-	printSelectorLine(screen, tview.Escape(footer), x, bottom, width)
+	footer := tr("Esc Cancel") + "  " + tr("? Help")
+	if len(v.visible) > 0 {
+		footer = tr("Enter Select") + "  " + footer
+		if render.Width(footer+"  "+tr("↑↓ Move")) <= width {
+			footer += "  " + tr("↑↓ Move")
+		}
+	}
+	keys := pickerKeys(footer)
+	if render.Width(footer+"  "+tr("Type to filter")) <= width {
+		keys += "  " + tview.Escape(tr("Type to filter"))
+	}
+	printSelectorLine(screen, keys, x, bottom, width)
+	bottom -= len(summary)
+	var query []string
 	if v.search.GetText() == "" {
 		screen.HideCursor()
 	} else {
-		_, labelWidth := tview.Print(screen, tr("Search: "), x, y, width, tview.AlignLeft, tcell.ColorDefault)
-		fieldWidth := width - labelWidth
-		if fieldWidth > 0 {
-			v.search.SetRect(x+labelWidth, y, fieldWidth, 1)
-			v.search.Draw(screen)
+		if !full {
+			drawQuery(screen, v.search, tr("Search: "), x, y, width)
+			y++
 		}
-		y++
+		query = []string{strings.TrimSpace(v.search.GetText())}
 	}
 	if v.hint != "" {
 		role := presentation.Plain
@@ -268,27 +349,37 @@ func (v *namespacePicker) Draw(screen tcell.Screen) {
 		return
 	}
 
-	v.pageSize = max(1, bottom-y-selectorBottomPadding)
+	if bottom <= y {
+		return
+	}
+	v.pageSize = max(1, bottom-y-1)
 	v.first = max(v.current-v.pageSize+1, min(v.current, v.first))
 	v.first = min(v.first, max(0, len(v.visible)-v.pageSize))
 	end := min(len(v.visible), v.first+v.pageSize)
 	for row := v.first; row < end && y < bottom; row, y = row+1, y+1 {
+		if row == v.current {
+			focusBand(screen, x, y, width)
+		}
 		if row == v.first && v.first > 0 {
 			printSelectorCell(screen, "↑", "[::d]", x, y, 1)
 		} else if row == end-1 && end < len(v.visible) {
 			printSelectorCell(screen, "↓", "[::d]", x, y, 1)
 		}
 		nameStyle, markStyle := "", ""
-		if row == v.current {
-			if width > 2 {
-				printSelectorCell(screen, ">", selectorStyle(presentation.Focus), x+2, y, 1)
-			}
-			nameStyle, markStyle = selectorStyle(presentation.Focus), selectorStyle(presentation.Heading)
-		}
 		name := v.visible[row]
+		if row == v.current {
+			nameStyle, markStyle = selectorStyle(presentation.Focus), tint(presentation.RowText)+selectorStyle(presentation.Heading)
+			v.shown = name
+			for i, part := range summary {
+				if i == 0 {
+					printSelectorCell(screen, "◇", tint(presentation.Accent), x, bottom, 1)
+				}
+				printSelectorCell(screen, part, selectorStyle(presentation.Heading), x+2, bottom+i, width-2)
+			}
+		}
 		if width > selectorMarkerX {
 			printSelectorCell(screen, interaction.CurrentMark(name, v.active), markStyle, x+selectorMarkerX, y, 1)
 		}
-		printSelectorCell(screen, presentation.Display(name), nameStyle, x+selectorNameX, y, width-selectorNameX)
+		pickerValue(screen, presentation.Display(name), name, nameStyle, query, presentation.Substring, x+selectorNameX, y, width-selectorNameX)
 	}
 }

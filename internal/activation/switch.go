@@ -75,7 +75,9 @@ func (w activation) PrepareSwitch(target SwitchTarget) (adopted bool, err error)
 
 type SwitchResult struct {
 	model.Entry
-	RelativeReferences kube.RelativeReferences
+	RelativeReferences      kube.RelativeReferences
+	ServerOrigin, Namespace string
+	NamespaceImplicit       bool
 }
 
 // SwitchTarget 直接指定时只需 ID；经过选择器时必须保留用户看到的名称和文件摘要。
@@ -94,13 +96,13 @@ func (t SwitchTarget) validate(tx storage.Transaction) (SwitchResult, bool, erro
 	if err == nil && t.viewed && (entry.Name != t.name || entry.Digest != t.digest) {
 		return SwitchResult{}, adopted, errSwitchChanged
 	}
-	return SwitchResult{Entry: entry, RelativeReferences: details.RelativeReferences}, adopted, err
+	return SwitchResult{Entry: entry, RelativeReferences: details.RelativeReferences,
+		ServerOrigin: kube.ServerOrigin(details.Server), Namespace: details.Namespace, NamespaceImplicit: details.NamespaceImplicit}, adopted, err
 }
 
 func (w activation) SwitchDefault(target SwitchTarget) (entry SwitchResult, err error) {
 	if w.marker != "" {
-		entry.Entry, err = w.changeCopy(target, "", nil)
-		return entry, err
+		return w.changeCopy(target, "", nil)
 	}
 	err = w.defaultLock(func() error {
 		commit := func(tx storage.Transaction) error {

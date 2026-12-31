@@ -86,13 +86,13 @@ func TestPickerResizesWithSelectionAndPages(t *testing.T) {
 		}
 	}
 	got, err := runPicker(t, rows, screen)
-	if err != nil || got.ID != rows[44].ID {
+	if err != nil || got.ID != rows[39].ID {
 		t.Errorf("选择应在缩放后保持，再前进一页: ID=%q, err=%v", got.ID, err)
 	}
-	if len(frames) < 5 || !strings.Contains(frames[2], "Selected context") ||
+	if len(frames) < 5 || !strings.Contains(frames[2], "◇ context-02") ||
 		!strings.Contains(frames[2], "team-02") || !strings.Contains(frames[2], ">    context-02") ||
 		strings.Contains(frames[2], rows[13].Name) || frames[1] != frames[3] ||
-		!strings.Contains(frames[4], "↑") || !strings.Contains(frames[4], ">    context-45") {
+		!strings.Contains(frames[4], "↑") || !strings.Contains(frames[4], ">    context-40") {
 		t.Errorf("缩放、页码或窄版详情未保持选择: %v 帧", len(frames))
 	}
 }
@@ -172,13 +172,13 @@ func TestPickerClearsSearchAndKeepsHelpAvailable(t *testing.T) {
 	}{
 		{0, "Enter Select  Esc Cancel  ? Help"}, {0, "Tab Full details"}, {1, "No matching contexts"}, {1, "Ctrl-U"},
 		{2, "Keyboard shortcuts"}, {2, "Home/End"}, {3, "Esc / Ctrl-C"},
-		{6, ">    beta"}, {7, "Search:"}, {9, ">    beta"},
+		{6, ">    beta"}, {7, "Ctrl-U Clear"}, {9, ">    beta"},
 	} {
 		if !strings.Contains(frames[assertion.frame], assertion.text) {
 			t.Errorf("第 %d 帧缺少 %q\n%s", assertion.frame, assertion.text, frames[assertion.frame])
 		}
 	}
-	if strings.Contains(frames[1], "Enter Select") || strings.Contains(frames[5], "Search:") || strings.Contains(frames[8], "Search:") {
+	if strings.Contains(frames[1], "Enter Select") || strings.Contains(frames[5], "Ctrl-U Clear") || strings.Contains(frames[8], "Ctrl-U Clear") {
 		t.Error("零匹配不应提示确认，退格或 Ctrl-U 清空后搜索输入不应残留")
 	}
 }

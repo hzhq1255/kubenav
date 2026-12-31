@@ -34,7 +34,7 @@ func (o Options) Shortcut(args []string) error {
 			return cli.ErrSyntax
 		}
 		u := output.New(o.Out, nil, o.Lang).Result()
-		u.Heading(o.Lang.Text("Zsh shortcut only"))
+		u.ReportHeading(o.Lang.Text("Zsh shortcut only"))
 		u.HelpLine(presentation.Indent, "-e, --env [NAME|ID]", o.Lang.Text("Set KUBECONFIG in this shell (shared file)"))
 		u.HelpLine(presentation.Indent, "--unset", o.Lang.Text("Clear KUBECONFIG in this shell"))
 		return nil

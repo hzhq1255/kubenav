@@ -67,7 +67,7 @@ func (o Options) edit(original model.Entry) error {
 
 func (o Options) preview(original model.Entry, edited model.Metadata, changed bool) error {
 	u := o.Message()
-	u.Heading(o.Lang.Text("Edit preview"))
+	u.ReportHeading(o.Lang.Text("Edit preview"))
 	u.Fields(presentation.Indent, interaction.Field("Name", original.Name), interaction.Field("ID", original.ID))
 	if changed {
 		u.Fields(presentation.Indent, interaction.MetadataChanges(o.Lang, u.Blank(), original.Metadata(), edited)...)

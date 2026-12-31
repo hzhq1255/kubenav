@@ -5,11 +5,15 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/spf13/cobra"
 )
 
 type Options struct {
+	output.Output
 	Exact  func(string) (string, error)
 	Launch func(string, activation.SwitchTarget, string, []string) error
 }
@@ -34,6 +38,9 @@ func New(o Options) *cobra.Command {
 		}
 		id, err := o.Exact(args[0])
 		if err != nil {
+			if u := o.Message(); err == environment.ErrNoMatch && u.Sized && !u.Dumb {
+				return errs.Wrap(err, "No matching entries. run requires an exact name or ID. Check kubenav ls.")
+			}
 			return err
 		}
 		return o.Launch("run", activation.SwitchTarget{ID: id}, *ns, args[1:])

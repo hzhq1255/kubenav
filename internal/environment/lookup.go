@@ -21,7 +21,7 @@ func ExactID(entries []model.Entry, query string) (string, error) {
 		return "", errAmbiguousName
 	}
 	if count == 0 {
-		return "", errNoMatch
+		return "", ErrNoMatch
 	}
 	return id, nil
 }

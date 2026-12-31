@@ -1,8 +1,10 @@
 # `internal/cli/output`
 
-> 核对基准：2026-12-30 / 0.6.2 输出与诊断
+> 核对基准：2026-12-31 / 0.7.0 终端进度
 
 ## 输出与写入检查
+
+`Operation.ProgressWidth` 每次读取原始流的当前宽度，实际终端还要核对前台进程组。不可着色、后台、无法取宽或之前写入失败时返回零，调用方跳过进度输出。
 
 `Output` 绑定 stdout、stderr 和本次调用的语言。`Result()` 写 stdout，`Message()` 写 stderr。每次操作先从原始流读取宽度和颜色能力，再给 [view.UI](cli-view.md) 配置独立的写入器。包装后的流不能用于终端交接。
 

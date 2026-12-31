@@ -20,6 +20,74 @@ type catalogListTestTTY struct {
 
 func (tty *catalogListTestTTY) TerminalWidth() int { return tty.width }
 
+func TestDistinctNameEndings(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	t.Setenv("NO_COLOR", "")
+	prefix := strings.Repeat("生产环境", 12)
+	var rows []environment.Item
+	for _, tail := range []string{"蓝区", "绿区", "primary", "secondary"} {
+		rows = append(rows, environment.Item{Entry: model.Entry{Name: prefix + tail}, Server: "https://same.invalid"})
+	}
+	for _, width := range []int{60, 80, 120} {
+		out := &catalogListTestTTY{width: width}
+		writeCatalogList(out, i18n.English, "", rows)
+		for _, tail := range []string{"蓝区", "绿区", "mary", "dary"} {
+			if !strings.Contains(out.String(), tail) {
+				t.Errorf("%d 缺少 %q: %s", width, tail, out.String())
+			}
+		}
+	}
+}
+
+func TestCompactMetadataAndServer(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	t.Setenv("NO_COLOR", "")
+	out := &catalogListTestTTY{width: 80}
+	writeCatalogList(out, i18n.English, "", []environment.Item{{Entry: model.Entry{Name: "prod", Group: "core", Tags: []string{"one"}}, Server: "https://api.invalid:6443"}})
+	if !strings.Contains(out.String(), "Group: core  Tags: one  API Server: https://api.invalid:6443") {
+		t.Fatal(out.String())
+	}
+}
+
+func TestShortDuplicateNamesInReport(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	t.Setenv("NO_COLOR", "")
+	for _, n := range []int{2, 101} {
+		rows := make([]environment.Item, n)
+		for i := range rows {
+			rows[i].Name = "prod"
+		}
+		for _, width := range []int{60, 80, 120} {
+			out := &catalogListTestTTY{width: width}
+			writeCatalogList(out, i18n.English, "", rows)
+			for _, i := range []int{1, n} {
+				if !strings.Contains(out.String(), fmt.Sprintf("prod #%d ", i)) {
+					t.Errorf("%d 列缺少 prod #%d", width, i)
+				}
+			}
+		}
+	}
+}
+
+func TestReportNumberCollision(t *testing.T) {
+	rows := make([]catalogListRow, 3)
+	for i, name := range []string{"prod", "prod", "prod #1"} {
+		rows[i].values[0] = name
+	}
+	if got := strings.Join(reportNames(rows, 20), ","); got != "prod #1,prod #2,prod #1 #3" {
+		t.Fatal(got)
+	}
+}
+
+func TestWideReportExpandsName(t *testing.T) {
+	name := "production-华东-支付-system-long-cluster-name-001"
+	out := &catalogListTestTTY{width: 209}
+	writeCatalogList(out, i18n.English, "", []environment.Item{{Entry: model.Entry{Name: name}}})
+	if !strings.Contains(out.String(), name) {
+		t.Error(out.String())
+	}
+}
+
 func TestCatalogListTTYKeepsPlainLayout(t *testing.T) {
 	now := time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
 	rows := []environment.Item{
@@ -39,14 +107,17 @@ func TestCatalogListTTYKeepsPlainLayout(t *testing.T) {
 			if width == 80 {
 				var pipe bytes.Buffer
 				writeCatalogListAt(&pipe, i18n.English, "prod", rows, now)
-				if pipe.String() != plain.String() {
+				if "◆ KubeNav / "+pipe.String() != plain.String() {
 					t.Errorf("非 TTY 无尺寸时应默认使用 80 列：\n%q", pipe.String())
 				}
 			}
 			tty := &catalogListTestTTY{width: width}
 			writeCatalogListAt(tty, i18n.English, "prod", rows, now)
 			styled := tty.String()
-			for _, want := range []string{"\x1b[1m" + "NAME", "\x1b[1m" + "production", "\x1b[32m" + "available", "\x1b[31m" + "unavailable", "\x1b[2m" + "─"} {
+			if !strings.Contains(styled, "◆ KubeNav") {
+				t.Error("缺少统一标题")
+			}
+			for _, want := range []string{"\x1b[1m" + "NAME", "\x1b[1m" + "production", "\x1b[92m" + "available", "\x1b[91m" + "unavailable", "\x1b[95m─", "\x1b[94m─", "\x1b[96m─"} {
 				if !strings.Contains(styled, want) {
 					t.Errorf("缺少终端样式 %q：\n%q", want, styled)
 				}

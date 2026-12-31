@@ -3,12 +3,14 @@ package output
 import (
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/cli/view"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/presentation"
+	"golang.org/x/sys/unix"
 )
 
 type Output struct {
@@ -37,6 +39,24 @@ func (o Output) operation(out io.Writer) Operation {
 func (o Output) Result() Operation  { return o.operation(o.stdout) }
 func (o Output) Message() Operation { return o.operation(o.stderr) }
 func (op Operation) Err() error     { return op.target.err }
+
+// ProgressWidth 每次重绘前重新检查原始提示流，后台任务不得清除前台行。
+func (op Operation) ProgressWidth() int {
+	if !op.ANSI || op.Err() != nil {
+		return 0
+	}
+	if tty, ok := op.target.out.(*os.File); ok {
+		group, err := unix.IoctlGetInt(int(tty.Fd()), unix.TIOCGPGRP)
+		if err != nil || group != unix.Getpgrp() {
+			return 0
+		}
+	}
+	u := view.New(op.target.out, op.Lang)
+	if !u.Sized {
+		return 0
+	}
+	return u.Width
+}
 
 // ExplicitError 供只按底层写错决定退出码的旧通知使用。底层主动返回的
 // io.ErrShortWrite 仍算写错；检查输出完整性应使用 Err。

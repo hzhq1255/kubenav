@@ -4,6 +4,8 @@
 
 ## Probe 语义
 
+0.7.0 起，在前台交互终端执行 `probe --all`，当 stdout 和 stderr 均支持颜色时，stderr 会显示已处理数和正在探测的目标。失败项也计入进度。`Ctrl-C` 中断后，之前已保存的历史仍在；用 `ls -o json` 按 ID 核对 `probe.time`。不要解析进度行或按计数推断成功。自动化继续使用 `probe --all -o json`。
+
 `probe` 回答的是**“API Server 是否可用”**，不是“我是什么身份”。
 
 - 状态列由 `GET /version` 决定：`available`（中文界面显示「可用」）、`authentication failed`、`permission denied`、`TLS error`、`network unavailable`、`timeout`、`invalid config`、`invalid service response`、`unexpected service HTTP status`、`external authentication required`。

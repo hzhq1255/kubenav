@@ -6,6 +6,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/spf13/cobra"
@@ -59,7 +60,11 @@ func New(o Options) *cobra.Command {
 		if o.Local {
 			label = "Switched session"
 		}
-		_ = o.Success(label, entry.Name+" ("+entry.ID+")")
+		u := o.Result()
+		if err := u.Result(label, entry.Name+" ("+entry.ID+")", presentation.Success); err == nil && u.Sized && !u.Dumb {
+			u.Fields(presentation.Indent, interaction.Field("API Server", entry.ServerOrigin),
+				interaction.Field("Namespace", interaction.NamespaceLabel(o.Lang, entry.Namespace, entry.NamespaceImplicit)))
+		}
 		if notice := o.Notice(entry.ID, entry.RelativeReferences); notice != "" {
 			o.Message().Note(notice, presentation.Warning)
 		}

@@ -12,6 +12,33 @@ import (
 	"github.com/hzhq1255/kubenav/internal/interaction"
 )
 
+func TestImportConfirmIgnoresAnswerAfterShortWrite(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	in := strings.NewReader("y\n")
+	writer := pathTestWriter(func(p []byte) (int, error) {
+		if bytes.Contains(p, []byte("Enter Cancel")) {
+			return len(p) - 1, nil
+		}
+		return len(p), nil
+	})
+	c := Console{In: bufio.NewReader(in), Out: tableOutput{writer, 60}, Lang: i18n.English}
+	if err := c.ConfirmImport("Write?"); !errors.Is(err, io.ErrShortWrite) || in.Len() != 2 {
+		t.Fatalf("err=%v unread=%d", err, in.Len())
+	}
+}
+
+func TestImportConfirmDefaultCancel(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	for _, answer := range []string{"", "y", "是"} {
+		var out bytes.Buffer
+		c := Console{In: bufio.NewReader(strings.NewReader(answer + "\n")), Out: tableOutput{&out, 60}, Lang: i18n.SimplifiedChinese}
+		err := c.ConfirmImport("确认写入？")
+		if (answer == "" && !errors.Is(err, interaction.ErrCancelled)) || (answer != "" && err != nil) || !strings.Contains(out.String(), "y/是 写入  ·  Enter 取消") {
+			t.Fatalf("%q %v %q", answer, err, out.String())
+		}
+	}
+}
+
 type partialAnswer struct{ err error }
 
 func (r partialAnswer) Read(p []byte) (int, error) { return copy(p, "yes"), r.err }

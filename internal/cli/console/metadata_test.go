@@ -41,6 +41,21 @@ func TestMetadataFormSuggestionsAndConfirmation(t *testing.T) {
 	}
 }
 
+func TestBatchFormProgressAndCancel(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	for _, terminal := range []bool{true, false} {
+		var out bytes.Buffer
+		c := Console{In: bufio.NewReader(strings.NewReader("/cancel\n")), Out: &out, Lang: i18n.English}
+		if terminal {
+			c.Out = tableOutput{&out, 60}
+		}
+		err := c.ImportForm("test", &model.Metadata{Name: "test"}, interaction.Suggestions{}, interaction.ImportProgress{Current: 2, Total: 3})
+		if !errors.Is(err, interaction.ErrCancelled) || strings.Contains(out.String(), "Management info 2/3") != terminal || strings.Contains(out.String(), "entire import") != terminal {
+			t.Fatalf("批量取消：%v %q", err, out.String())
+		}
+	}
+}
+
 func TestMetadataFormStopsAtFailedField(t *testing.T) {
 	for _, input := range []string{"/cancel\n", "\n/cancel\n", "\n\n/cancel\n", "\n\n\n/cancel\n", "-\n"} {
 		in := bufio.NewReader(strings.NewReader(input + "next\n"))

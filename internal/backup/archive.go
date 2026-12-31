@@ -47,6 +47,7 @@ type manifest struct {
 
 type Preview struct {
 	Count        int
+	Names        []string
 	Dependencies map[string]int
 }
 
@@ -381,6 +382,9 @@ func (a archive) PrepareRestore(input string, stage RestoreDestination) (Preview
 		}
 		for _, dependency := range detail.Dependencies {
 			preview.Dependencies[dependency]++
+		}
+		if len(preview.Names) < 3 {
+			preview.Names = append(preview.Names, item.Name)
 		}
 	}
 	if err := stage.Seal(entries); err != nil {

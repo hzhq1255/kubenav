@@ -16,6 +16,55 @@ import (
 	"github.com/rivo/tview"
 )
 
+func TestFilterReplacesEqualLengthResults(t *testing.T) {
+	v := selectorView{lang: i18n.English, rows: []environment.Item{
+		{Entry: model.Entry{Name: "prod-east"}}, {Entry: model.Entry{Name: "prod-west"}},
+	}}
+	for _, q := range []string{"east", "west", "east"} {
+		v.filter(q)
+		v.layout(106)
+		if len(v.cells) != 1 || v.cells[0][0] != "prod-"+q {
+			t.Fatalf("%s: %v", q, v.cells)
+		}
+	}
+}
+
+func TestLongNameSummaryKeepsNamespace(t *testing.T) {
+	s := tcell.NewSimulationScreen("UTF-8")
+	if err := s.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Fini()
+	s.SetSize(80, 18)
+	v := selectorView{Box: tview.NewBox(), lang: i18n.SimplifiedChinese, rows: []environment.Item{{Entry: model.Entry{Name: strings.Repeat("生产环境", 10)}, Server: "https://api.invalid:6443", Namespace: "payments", User: "operator"}}}
+	v.SetRect(0, 0, 80, 18)
+	v.filter("")
+	v.Draw(s)
+	for y := 0; y < 18; y++ {
+		line := pickerText(s, 0, y, 80)
+		if strings.Contains(line, "api.invalid:6443") && strings.Contains(line, "payments") {
+			return
+		}
+	}
+	t.Fatal("长名称摘要缺少地址或命名空间")
+}
+
+func TestSimilarTargets(t *testing.T) {
+	for _, width := range []int{106, 120} {
+		v := selectorView{lang: i18n.English}
+		for _, zone := range []string{"east", "west"} {
+			v.rows = append(v.rows, environment.Item{Entry: model.Entry{Name: "生产支付系统多集群主环境区域部署-" + zone, Context: "shared-cluster-admin", Group: "payments", Tags: []string{"prod"}}, Server: "https://" + zone + ".invalid:6443", User: "operator", Namespace: "prod"})
+		}
+		v.filter("")
+		v.layout(presentation.FrameWidth(width))
+		for i, row := range v.cells {
+			if row[0] != v.rows[i].Name || !strings.Contains(strings.Join(row, " "), v.rows[i].Server) {
+				t.Errorf("%d: %v", width, row)
+			}
+		}
+	}
+}
+
 func TestPickerLayoutsAndStyles(t *testing.T) {
 	allowTerminalColor(t)
 	rows := []environment.Item{
@@ -36,41 +85,46 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 				view.SetRect(0, 0, width, 18)
 				view.filter("")
 				view.Draw(screen)
-				assertPickerText(t, screen, 0, 1, "1–2 / 2  "+lang.Text("* = global default"))
-				assertPickerText(t, screen, selectorNameX, 2, lang.Text("Name"))
-				assertPickerText(t, screen, 2, 3, ">")
-				assertPickerText(t, screen, selectorNameX, 3, "E\u0301")
-				assertPickerText(t, screen, selectorMarkerX, 4, "*")
-				assertPickerText(t, screen, selectorNameX, 4, "east[red]")
-				header := pickerText(screen, 0, 2, width)
+				x := (width - presentation.FrameWidth(width)) / 2
+				assertPickerText(t, screen, x, 2, "1–2 / 2  "+lang.Text("* = global default"))
+				assertPickerText(t, screen, x+selectorNameX, 6, lang.Text("Name"))
+				assertPickerText(t, screen, x+2, 7, ">")
+				assertPickerText(t, screen, x+selectorNameX, 7, "E\u0301")
+				assertPickerText(t, screen, x+selectorMarkerX, 8, "*")
+				assertPickerText(t, screen, x+selectorNameX, 8, "east[red]")
+				header := pickerText(screen, 0, 6, width)
 				if strings.Contains(header, lang.Text("Context")) != (width >= presentation.Narrow) ||
-					strings.Contains(header, lang.Text("API Server")) != (width >= presentation.Wide) ||
+					strings.Contains(header, lang.Text("API Server")) != (width >= selectorAPIWidth) ||
 					strings.Contains(header, lang.Text("Tags")) {
 					t.Errorf("候选列不符合断点或空列规则: %q", header)
 				}
-				row := pickerText(screen, 0, 3, width)
+				row := pickerText(screen, 0, 7, width)
 				if !strings.Contains(row, "…") || strings.Contains(row, "│") ||
 					width >= presentation.Wide && (!strings.Contains(row, "https://") || !strings.Contains(row, ":6443")) {
 					t.Errorf("按字格中截地址或尾截名称，不画格线: %q", row)
 				}
 				assertFocus := func(want tcell.Color) {
 					t.Helper()
-					_, _, style, _ := screen.GetContent(2, 3)
-					if fg, bg, attr := style.Decompose(); fg != want || bg != tcell.ColorDefault || attr != tcell.AttrBold {
+					background := tcell.ColorDefault
+					if want != tcell.ColorDefault {
+						background = tcell.GetColor(presentation.RowBackground)
+					}
+					_, _, style, _ := screen.GetContent(x+2, 7)
+					if fg, bg, attr := style.Decompose(); fg != want || bg != background || attr != tcell.AttrBold {
 						t.Errorf("焦点样式得到 %v，期望 %v", style, want)
 					}
-					_, _, style, _ = screen.GetContent(selectorNameX, 3)
-					if style.Underline(false) != tcell.StyleDefault.Foreground(want).Bold(true) || style == style.Underline(false) {
+					_, _, style, _ = screen.GetContent(x+selectorNameX, 7)
+					if style.Underline(false) != tcell.StyleDefault.Foreground(want).Background(background).Bold(true) || style == style.Underline(false) {
 						t.Errorf("焦点名称应使用焦点色、加粗和下划线: %v", style)
 					}
 				}
-				assertFocus(tcell.ColorAqua)
+				assertFocus(tcell.GetColor(presentation.RowText))
 				for _, noColor := range []string{"", "1"} {
 					t.Setenv("NO_COLOR", noColor)
 					screen.Clear()
 					view.Draw(screen)
 					assertFocus(tcell.ColorDefault)
-					if got := pickerText(screen, 0, 3, width); got != row {
+					if got := pickerText(screen, 0, 7, width); got != row {
 						t.Errorf("色彩能力不应影响文字布局: %q / %q", row, got)
 					}
 				}
@@ -102,21 +156,22 @@ func TestPickerFitsShortColumnsAndLongTags(t *testing.T) {
 			v.SetRect(0, 0, width, 20)
 			v.filter("")
 			v.Draw(screen)
-			row := pickerText(screen, 0, 3, width)
-			hint := pickerText(screen, 0, 13, width)
+			x := (width - presentation.FrameWidth(width)) / 2
+			row := pickerText(screen, 0, 7, width)
+			hint := pickerText(screen, 0, 16, width)
 			if !strings.Contains(hint, v.lang.Text("Tab Full details")) ||
-				strings.Contains(hint, v.lang.Text("Selected context")) != (width < presentation.Wide) {
-				t.Errorf("仅在有补充字段时显示摘要标题: %q", hint)
+				!strings.Contains(hint, "◇ 环境0  /  研发") {
+				t.Errorf("焦点摘要与详情入口应始终可见: %q", hint)
 			}
-			if width == 275 && (!strings.Contains(row, tags) || render.Width(strings.TrimRight(row, " ")) > 140) {
+			if width == 275 && (!strings.Contains(row, tags) || render.Width(strings.TrimRight(row, " ")) > width-x) {
 				t.Errorf("短列不应挤占标签空间或横跨全屏: %q", row)
 			}
 			t.Setenv("NO_COLOR", "1")
 			v.current = 1
 			screen.Clear()
 			v.Draw(screen)
-			assertPickerText(t, screen, 2, 4, "> *")
-			if got := pickerText(screen, 0, 3, width); got != strings.Replace(row, ">", " ", 1) {
+			assertPickerText(t, screen, x+2, 8, "> *")
+			if got := pickerText(screen, 0, 7, width); got != strings.Replace(row, "▌>", "  ", 1) {
 				t.Errorf("移动焦点及去色后列布局改变: %q / %q", got, row)
 			}
 		})
@@ -144,12 +199,12 @@ func TestPickerDistinguishesClippedRowsAndKeepsInvalidStatus(t *testing.T) {
 			v.SetRect(0, 0, width, 18)
 			v.filter("")
 			v.Draw(screen)
-			for i, suffix := range []string{"… #1", "… #2"} {
-				if row := pickerText(screen, selectorNameX, 3+i, width-selectorNameX); !strings.Contains(row, suffix) {
-					t.Errorf("截断碰撞没有可见的稳定编号: %q", row)
+			for i, suffix := range []string{"甲", "乙"} {
+				if row := pickerText(screen, selectorNameX, 7+i, width-selectorNameX); !strings.Contains(row, suffix) {
+					t.Errorf("截断碰撞没有保留差异后缀: %q", row)
 				}
 			}
-			if row := pickerText(screen, 0, 5, width); !strings.Contains(row, "配置无效") || strings.Contains(row, "底层诊断") {
+			if row := pickerText(screen, 0, 9, width); !strings.Contains(row, "配置无效") || strings.Contains(row, "底层诊断") {
 				t.Errorf("应显示短状态而不是原始诊断: %q", row)
 			}
 		})
@@ -198,7 +253,7 @@ func TestNarrowPickerScrollsDetailsWithoutClipping(t *testing.T) {
 	if _, err := runPicker(t, rows, screen); !errors.Is(err, interaction.ErrCancelled) || len(frames) < 3 {
 		t.Fatalf("详情内应能滚动、取消: %v, %d 帧", err, len(frames))
 	}
-	if !strings.Contains(frames[0], "Tab Full details") ||
+	if !strings.Contains(frames[0], "Tab Full details") || !strings.Contains(frames[0], ":6443") ||
 		!strings.Contains(frames[1], "API Server:") || !strings.Contains(frames[1], "https://") || strings.Contains(frames[1], "…") {
 		t.Errorf("摘要应提示完整详情，详情应折行而不是省略：\n%s\n%s", frames[0], frames[1])
 	}

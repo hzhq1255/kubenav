@@ -38,7 +38,7 @@ type Options struct {
 	output.Output
 	Source  func() (importing.ImportSource, error)
 	Collect func(importing.ImportSource, model.Metadata, []string, bool) (importing.ImportDraft, []importing.ImportProblem, error)
-	Form    func(string, *model.Metadata, interaction.Suggestions) error
+	Form    func(string, *model.Metadata, interaction.Suggestions, interaction.ImportProgress) error
 	Confirm func(string) error
 }
 
@@ -121,6 +121,9 @@ func (o Options) runImport(request importRequest) error {
 			_ = o.Noticef(presentation.Warning, "Saved %d entries; %d not written (see preview).", count, skipped)
 		} else {
 			_ = o.Noticef(presentation.Success, "Saved %d entries.\n", count)
+		}
+		if count > 0 && len(existing) == 0 && u.Sized && !u.Dumb {
+			_ = o.Noticef(presentation.Plain, "Import leaves the global default unchanged. Run kubenav use to select an entry.")
 		}
 	}
 	return err

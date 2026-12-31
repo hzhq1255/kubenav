@@ -63,6 +63,7 @@ func (u useCase) Backup(path string) (string, error) {
 type RestorePreview struct {
 	Target       string
 	Count        int
+	Names        []string
 	Dependencies map[string]int
 }
 
@@ -97,7 +98,7 @@ func (u useCase) Restore(path, root string, confirm func(RestorePreview) error) 
 		return store.RootPath(), err
 	}
 	// 确认期间不持库锁；发布时重新检查目标。
-	if err := confirm(RestorePreview{store.RootPath(), preview.Count, preview.Dependencies}); err != nil {
+	if err := confirm(RestorePreview{Target: store.RootPath(), Count: preview.Count, Names: preview.Names, Dependencies: preview.Dependencies}); err != nil {
 		return store.RootPath(), err
 	}
 	return store.RootPath(), stage.Install()

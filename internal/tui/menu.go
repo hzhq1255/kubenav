@@ -7,6 +7,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
@@ -52,7 +53,19 @@ func (u *terminalUI) confirmDialog(title string, doc tuiDocument, question, acti
 	choices, resizeChoices, _ := u.menu(len(options), 0, func(i, width int) string {
 		return u.theme.paint(render.Clip(options[i], width, false, "…"), presentation.Plain)
 	})
+	riskView, questionView := tuiText(), tuiText()
+	review := reviewPrefix(doc)
+	seen, required, lastWidth := 0, 0, 0
+	prompt := question
 	finish := func(accepted bool) {
+		if accepted && len(review) > 0 && (lastWidth == 0 || seen < required) {
+			// 跳到尚未显示的第一行，不能用 End 跳过中间的地址。
+			_, _, _, height := body.GetRect()
+			body.ScrollTo(max(0, seen-height/2), 0)
+			choices.Select(0, 0)
+			prompt = "Review API before confirming"
+			return
+		}
 		u.closeDialog()
 		if accepted && u.busy {
 			u.setBusy(l.Text("Writing changes…"))
@@ -60,14 +73,18 @@ func (u *terminalUI) confirmDialog(title string, doc tuiDocument, question, acti
 		done(accepted, nil)
 	}
 	choices.SetSelectedFunc(func(row, _ int) { finish(row == 1) })
-	riskView, questionView := tuiText(), tuiText()
 	hint := u.footer(l.Text("Enter Select · Esc Cancel  [y/N]\n↑↓ Choose · PgUp/PgDn Review"))
 	layout := tuiDialogLayout().AddItem(riskView, 0, 0, false).AddItem(body, 0, 1, false).
 		AddItem(questionView, 1, 0, false).AddItem(choices, 2, 0, true).AddItem(hint, 2, 0, false)
 	u.dialog(title, layout, 20, func(w int) {
 		resizeBody(w)
+		if len(review) > 0 && lastWidth != w {
+			lastWidth, seen = w, 0
+			required = 1 + strings.Count(u.documentText(review, w), "\n")
+			body.ScrollToBeginning()
+		}
 		resizeChoices(w)
-		lines := presentation.Wrap(l.Text(question), w)
+		lines := presentation.Wrap(l.Text(prompt), w)
 		questionView.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Heading))
 		layout.ResizeItem(questionView, len(lines), 0)
 		if risk != "" {
@@ -76,6 +93,14 @@ func (u *terminalUI) confirmDialog(title string, doc tuiDocument, question, acti
 			layout.ResizeItem(riskView, len(lines), 0)
 		}
 	}, func(event *tcell.EventKey) *tcell.EventKey {
+		if seen < required {
+			row, _ := body.GetScrollOffset()
+			_, _, _, height := body.GetRect()
+			if row <= seen {
+				seen = max(seen, row+height)
+			}
+		}
+		prompt = question
 		switch event.Key() {
 		case tcell.KeyEscape:
 			finish(false)
@@ -97,6 +122,16 @@ func (u *terminalUI) confirmDialog(title string, doc tuiDocument, question, acti
 	})
 }
 
+func reviewPrefix(doc tuiDocument) tuiDocument {
+	if len(doc) == 0 || doc[0].reviewFields == 0 {
+		return nil
+	}
+	first := doc[0]
+	first.fields = first.fields[:first.reviewFields]
+	first.notes = nil
+	return tuiDocument{first}
+}
+
 func (u *terminalUI) pickDialog(title string, labels []string, selected int, done func(int, error)) {
 	choices, resize, _ := u.menu(len(labels), selected, func(i, width int) string {
 		return u.theme.paint(render.Clip(presentation.Display(labels[i]), width, false, "…"), presentation.Plain)
@@ -111,7 +146,7 @@ func (u *terminalUI) pickDialog(title string, labels []string, selected int, don
 	u.dialog(title, layout, min(20, len(labels)+4), func(w int) {
 		resize(w)
 		lines := presentation.Wrap(hint, w)
-		footer.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Plain))
+		footer.SetText(u.theme.footerKeys(strings.Join(lines, "\n")))
 		layout.ResizeItem(footer, len(lines), 0)
 	}, func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyEscape {
@@ -144,7 +179,7 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 		}
 		name := render.Clip(presentation.Display(option.Name), min(max(width/2, 20), width-6), false, "…")
 		line := check + " " + current + " " + name
-		detail, role := option.Details.Server, presentation.Plain
+		detail, role := kube.ServerOrigin(option.Details.Server), presentation.Plain
 		if option.Problem != nil {
 			detail, role = interaction.ErrorText(l, option.Problem, "cannot read this source"), presentation.Warning
 		}
@@ -153,17 +188,37 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 		}
 		return u.theme.paint(line, presentation.Plain)
 	})
-	label, legend := tuiText(), u.footer(l.Text("* = source current context"))
+	label, legend := tuiText(), tuiText()
 	hint := l.Text("Enter Continue  ·  Esc Cancel\n↑↓ Move  ·  Space Toggle  ·  a All")
 	footer := u.footer(hint)
 	layout := tuiDialogLayout().AddItem(label, 1, 0, false).AddItem(legend, 1, 0, false).
 		AddItem(table, 0, 1, true).AddItem(footer, 2, 0, false)
 	u.dialog("Select contexts", layout, 18, func(w int) {
 		resizeMenu(w)
+		keys, mark := "F1 "+l.Text("Details"), l.Text("* = source current context")
+		gap := "  "
+		if render.Width(keys+gap+mark) > w {
+			gap = "\n"
+		}
+		legend.SetText(u.theme.footerKeys(keys) + gap + u.theme.paint(mark, presentation.Plain))
+		layout.ResizeItem(legend, 1+strings.Count(gap, "\n"), 0)
 		prefix := u.label("Source")
 		label.SetText(u.theme.paint(prefix+render.Clip(presentation.Display(source), w-render.Width(prefix), true, "…"), presentation.Plain))
 	}, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
+		case tcell.KeyF1:
+			i, _ := table.GetSelection()
+			if i >= 0 && i < len(options) {
+				o := options[i]
+				fields := []interaction.DetailField{interaction.Field("Context", o.Name), interaction.Field("Source", source)}
+				if o.Problem != nil {
+					fields = append(fields, interaction.DetailField{Label: "Problem", Value: interaction.ErrorText(l, o.Problem, "cannot read this source"), Role: presentation.Warning})
+				} else {
+					fields = append(fields, interaction.Field("API Server", kube.ServerOrigin(o.Details.Server)))
+				}
+				u.showDocument("Context details", tuiDocument{{fields: fields}}, true)
+			}
+			return nil
 		case tcell.KeyEscape:
 			u.closeDialog()
 			done(nil, interaction.ErrCancelled)
@@ -198,7 +253,7 @@ func (u *terminalUI) contextDialog(source string, options []importing.SourceCont
 			default:
 				return event
 			}
-			footer.SetText(u.theme.paint(hint, presentation.Plain))
+			footer.SetText(u.theme.footerKeys(hint))
 			return nil
 		}
 		return event

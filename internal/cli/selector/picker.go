@@ -17,6 +17,7 @@ import (
 type Picker struct {
 	Console    console.Console
 	Terminal   bool
+	Switching  bool
 	Catalog    func() ([]environment.Item, error)
 	DefaultID  func() string
 	Namespaces interface {
@@ -44,6 +45,19 @@ func (p Picker) WithTitle(query, title string) (environment.Item, error) {
 func (p Picker) From(rows []environment.Item, query, title string) (environment.Item, error) {
 	item, _, err := p.selectEntry(rows, query, title)
 	return item, err
+}
+
+// GlobalTarget 只比较菜单实际展示过的默认标记；唯一命中直接执行。
+func (p Picker) GlobalTarget(query, title string) (activation.SwitchTarget, error) {
+	read := p.DefaultID
+	var shown string
+	var viewed bool
+	p.DefaultID = func() string { shown, viewed = read(), true; return shown }
+	target, err := p.Target(query, title)
+	if err == nil && viewed && read() != shown {
+		return activation.SwitchTarget{}, errs.New("Global default changed; select the target again.")
+	}
+	return target, err
 }
 
 func (p Picker) Target(query, title string) (activation.SwitchTarget, error) {
@@ -79,7 +93,7 @@ func (p Picker) selectEntry(rows []environment.Item, query, title string) (item 
 
 func (p Picker) chooseMenu(rows []environment.Item, query, title string) (environment.Item, error) {
 	if p.fullScreen() {
-		item, err := choose(nil, p.Console.Lang, p.DefaultID, rows, title)
+		item, err := choose(nil, p.Console.Lang, p.DefaultID, rows, title, p.Switching)
 		if !errors.Is(err, ErrUnavailable) {
 			return item, err
 		}

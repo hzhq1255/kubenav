@@ -66,11 +66,11 @@ func (u *terminalUI) confirm(title string, doc tuiDocument, question, action, ri
 	return err
 }
 
-func (u *terminalUI) editMetadata(context string, metadata *model.Metadata, values interaction.Suggestions) error {
+func (u *terminalUI) editMetadata(context string, metadata *model.Metadata, values interaction.Suggestions, progress interaction.ImportProgress) error {
 	edited, err := interact(u, func(done func(model.Metadata, error)) {
 		// 读取已结束；等待用户编辑时保留任务互斥，只清除进度提示。
 		u.setBusy("")
-		u.metadataDialog(context, *metadata, values, done)
+		u.metadataDialog(context, *metadata, values, progress, done)
 	})
 	if err == nil {
 		*metadata = edited

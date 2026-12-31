@@ -37,8 +37,8 @@ func TestEditFooter(t *testing.T) {
 		lang                                              i18n.Language
 		keys, management, next, preview, saved, cancelled string
 	}{
-		{i18n.English, "Enter Details  / Search  ? Help", "Management info", "Tab Next", "Edit preview", "Management info saved", "Cancelled."},
-		{i18n.SimplifiedChinese, "Enter 详情  / 搜索  ? 帮助", "管理信息", "Tab 下项", "编辑预览", "已保存管理信息", "已取消。"},
+		{i18n.English, "Enter Details  / Search  ? Help", "Management info", "Tab / Enter Next", "Edit preview", "Management info saved", "Cancelled."},
+		{i18n.SimplifiedChinese, "Enter 详情  / 搜索  ? 帮助", "管理信息", "Tab / Enter 下一项", "编辑预览", "已保存管理信息", "已取消。"},
 	} {
 		lang := want.lang
 		env, _, _ := importListFixtures(t)

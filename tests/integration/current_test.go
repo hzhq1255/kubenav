@@ -128,19 +128,24 @@ func TestCurrentNarrowSessionKeepsDetailsInLastScreen(t *testing.T) {
 						t.Errorf("输出超过 %d 字格：%q", width, line)
 					}
 				}
-				wantCount := 4 // 配置路径、上下文来源、集群来源和用户来源。
-				if width == 60 {
-					wantCount = 1
+				ref := "Config source 1"
+				if code == "zh-CN" {
+					ref = "配置来源（优先级 1）"
+				}
+				if strings.Count(clitest.WithoutWhitespace(plain), clitest.WithoutWhitespace(ref)) != 4 {
+					t.Errorf("来源路径及三个引用应使用同一来源标签：\n%s", plain)
+				}
+				if width < 112 {
 					// 保留最后一行给下一条 shell 提示符。
 					tail := strings.Join(lines[max(0, len(lines)-17):], "\n")
 					for _, want := range []string{name, namespace, shell} {
 						if !strings.Contains(tail, want) {
-							t.Errorf("60×18 最后一屏缺少 %q：\n%s", want, tail)
+							t.Errorf("%d×18 最后一屏缺少 %q：\n%s", width, want, tail)
 						}
 					}
 				}
-				if got := strings.Count(clitest.WithoutWhitespace(plain), session.Path); got != wantCount {
-					t.Errorf("%d 列下完整配置路径出现 %d 次，预期 %d 次：\n%s", width, got, wantCount, plain)
+				if got := strings.Count(clitest.WithoutWhitespace(plain), session.Path); got != 1 {
+					t.Errorf("%d 列下完整配置路径出现 %d 次，预期 1 次：\n%s", width, got, plain)
 				}
 			})
 		}

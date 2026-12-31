@@ -443,17 +443,26 @@ def native_picker(s):
     s.keys(pane, "Up")
     s.wait(pane, f">    {focus_labels[first_context]}", screen=True)
     s.text(pane, "green")
-    filtered = s.wait(pane, "Search: green", "beta-context", screen=True)
+    filtered = s.wait(pane, "│ / green", "beta-context", screen=True)
     s.check("alpha.example.invalid" not in filtered, "按标签过滤候选")
     s.keys(pane, "Enter")
     s.finish(first)
     beta = s.library / "configs" / paths["beta"]
     alpha = s.library / "configs" / paths["alpha"]
     s.check(s.default.readlink() == beta, "全局选择命中筛选后的受管文件")
+    stale = s.start(("use",))
+    s.wait(pane, "Global default · Choose a context", "API Server", screen=True)
+    s.text(pane, "beta.example")
+    s.wait(pane, "│ / beta.example", "beta-context", screen=True, missing=("alpha.example.invalid",))
+    s.cli("use", alpha.stem)
+    s.keys(pane, "Enter")
+    s.finish(stale, code=1, expected=("Global default changed",))
+    s.check(s.default.readlink() == alpha, "按过期菜单确认不能覆盖另一终端的全局切换")
+    s.cli("use", beta.stem)
     serial = s.start(())
     s.wait(pane, "Global default · Choose a context", "API Server", screen=True)
     s.text(pane, "beta.example")
-    filtered = s.wait(pane, "Search: beta.example", "beta.example.invalid", screen=True,
+    filtered = s.wait(pane, "│ / beta.example", "beta.example.invalid", screen=True,
                       missing=("alpha.example.invalid",))
     s.check("alpha.example.invalid" not in filtered, "按 API 地址筛选候选")
     s.keys(pane, "Escape")
@@ -491,14 +500,14 @@ def stale_picker(s, args, title):
     serial = s.start(args)
     s.wait(pane, title, "old.example.invalid", screen=True)
     s.text(pane, "target")
-    s.wait(pane, "Search: target", "old.example.invalid", screen=True, missing=("base.example.invalid",))
+    s.wait(pane, "│ / target", "old.example.invalid", screen=True, missing=("base.example.invalid",))
 
     fixture(source, "target", namespace="rotated", server="https://new.example.invalid")
     import_file(s, source, "--refresh")
     s.check(entry_id(s, "target") == target, "另一进程刷新后仍为原 ID")
     s.cli("show", target, expected=("new.example.invalid", "rotated"), absent=("old.example.invalid",))
     refreshed = s.config_files()
-    s.wait(pane, "Search: target", "old.example.invalid", screen=True, missing=("new.example.invalid",))
+    s.wait(pane, "│ / target", "old.example.invalid", screen=True, missing=("new.example.invalid",))
     s.keys(pane, "Enter")
     s.finish(serial, code=1, expected=("switch target changed", "select it again"),
              absent=("Switched global default", "Entered isolated shell", SECRET))
@@ -705,6 +714,20 @@ def tui_shared(s):
     s.wait(pane, "KubeNav", "Context library", "1/1 contexts", ">   Seed",
            "Global default: Outside the library or unset", screen=True)
     original_seed = seed.read_text(encoding="utf-8")
+    # 长地址无法在最小窗口一屏显示。直接确认只能推进预览，不能提交。
+    files = s.config_files()
+    seed.write_text(original_seed.replace("seed.example.invalid", "new-" + "x" * 48 + ".example.invalid"), encoding="utf-8")
+    s.mux("resize-window", "-t", f"={pane}:0", "-x", "36", "-y", "12")
+    s.wait(pane, "u Switch", "? Help", "q Quit", screen=True)
+    s.keys(pane, "R")
+    s.wait(pane, "API changed", "> Cancel", "Refresh from source", screen=True)
+    s.keys(pane, "y")
+    s.wait(pane, "Review API before confirming", "> Cancel", screen=True)
+    s.keys(pane, "Escape")
+    s.wait(pane, "Cancelled.", screen=True)
+    s.check(s.config_files() == files, "刷新地址未展示完整时按 y 再取消，受管文件不变")
+    s.mux("resize-window", "-t", f"={pane}:0", "-x", "120", "-y", "32")
+    s.wait(pane, "Actions", ">   Seed", screen=True)
     seed.write_text(original_seed.replace("seed.example.invalid", "fresh.invalid"), encoding="utf-8")
     import_file(s, seed, "--refresh")
     s.keys(pane, "Enter")
@@ -727,7 +750,7 @@ def tui_shared(s):
     s.wait(pane, "selected entry no longer exists", "select the target again", screen=True)
     s.check(not s.default.is_symlink() and not s.default.exists(), "删除后不得切到同名条目")
     dismiss_message(s, pane)
-    for confirm in (False, True):
+    for confirm in (None, False, True):
         s.keys(pane, "a")
         s.wait(pane, "Import source", "Local kubeconfig file", screen=True)
         s.keys(pane, "Enter")
@@ -740,6 +763,23 @@ def tui_shared(s):
         s.keys(pane, "Enter")
         s.wait(pane, "Select contexts", "> [x] * first-context", "[ ]   second-context",
                "* = source current context", screen=True)
+        if confirm is None:
+            s.keys(pane, "a", "F1")
+            s.wait(pane, "Context details", "first-context", candidate.name, screen=True)
+            s.keys(pane, "Escape")
+            s.wait(pane, "[x]   second-context", screen=True)
+            s.keys(pane, "Enter")
+            s.wait(pane, "Management info 1/2", "Esc Cancel batch", screen=True)
+            s.keys(pane, "Tab", "Tab", "Tab", "Tab", "Enter")
+            s.wait(pane, "Management info 2/2", screen=True)
+            s.keys(pane, "F1")
+            s.wait(pane, "Context details", "Ctrl-U", "/cancel", screen=True)
+            s.keys(pane, "Escape")
+            s.wait(pane, "Management info 2/2", screen=True)
+            s.keys(pane, "Escape")
+            s.wait(pane, "Batch cancelled. Nothing saved.", "1/1 contexts", screen=True)
+            s.check(len(json.loads(s.cli("ls", "-o", "json").stdout)) == 1, "取消第二项不写入第一项")
+            continue
         s.keys(pane, "Space", "Down", "Space")
         s.wait(pane, "[ ] * first-context", "> [x]   second-context", screen=True)
         s.keys(pane, "Enter")
@@ -990,8 +1030,12 @@ def namespace_cases(s, api, cluster):
     serial = s.start(("ns",))
     menu = s.wait(pane, "Choose a namespace", "apps", "kube-system", "team-a", screen=True)
     row = next(line for line in menu.splitlines() if "team-a" in line)
-    s.check("*" in row and "staging" not in menu,
-            "在线候选以服务端为准，且标记当前命名空间")
+    s.check("> *" in row and "staging" not in menu and "Shared entry" in menu and "lab-context" in menu,
+            "在线候选以服务端为准，核对共享作用域、上下文和当前项焦点")
+    s.keys(pane, "?")
+    s.wait(pane, "Keyboard shortcuts", "? Back", screen=True)
+    s.keys(pane, "Enter", "?")
+    s.wait(pane, "> *  team-a", screen=True)
     s.text(pane, "apps")
     s.wait(pane, "Search: apps", "apps", screen=True)
     s.keys(pane, "Enter")
@@ -1163,6 +1207,9 @@ def probe_cases(s, api, cluster):
     output = s.command(("probe", "--all", "--timeout", "700ms"), code=1)
     s.check(output.count("Probe results") == 1 and "one or more checks did not succeed" in output,
             "批量探测保留一份结果并说明部分检查失败")
+    columns = [re.split(r" {2,}", line.strip()) for line in output.splitlines()]
+    s.check(["Name", "Service", "Kubernetes version", "Identity check", "Review API attempts"] in columns,
+            "宽屏批量探测按名称、服务、版本、身份、尝试链展示")
     for label, service, identity in (
         ("allowed", "available", "identity verified"),
         ("denied", "available", "identity authentication failed"),
@@ -1170,7 +1217,10 @@ def probe_cases(s, api, cluster):
         ("slow", "available", "timeout"),
         ("tls", "TLS error", "TLS error"),
     ):
-        probe_entry(output, label, f"Service: {service}", f"Identity check: {identity}")
+        matches = [row for row in columns if row[0] == label]
+        s.check(len(matches) == 1 and len(matches[0]) == 5 and
+                matches[0][1] == service and matches[0][3] == identity,
+                f"批量探测 {label} 的服务状态与身份检查归属正确")
     verify_requests(begin, "allowed", "denied", "forbidden", "slow")
     begin = request_count()
     denied = entry_id(s, "denied")
@@ -1496,8 +1546,11 @@ def backup_restore(s):
         s.input(pane, str(target))
         preview = s.wait(pane, "Restore preview", "Target library:", "Entries: 2",
                          "Probe results are historical", "> Cancel", "[y/N]", screen=True)
-        target_field = preview.split("Target library:", 1)[1].split("Entries:", 1)[0]
-        actual = "".join(target_field.replace("│", "").split())
+        # 只读弹窗内的折行字段；两侧仍可见目录和搜索框边线。
+        rows = [row.split("│") for row in preview.splitlines() if row.count("│") >= 2]
+        dialog = "\n".join(parts[len(parts) // 2] for parts in rows)
+        target_field = dialog.split("Target library:", 1)[1].split("Entries:", 1)[0]
+        actual = "".join(target_field.split())
         s.check(actual == "".join(str(target).split()), "TUI 恢复预览显示完整目标配置库路径")
         s.check(not target.exists(), "TUI 恢复预览未发布目标库")
         if accept:

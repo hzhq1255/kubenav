@@ -149,15 +149,18 @@ func printCatalog(u view.UI, rows []catalogListRow) {
 	for _, col := range layout.columns {
 		heading.values[col] = catalogListHeadingText(lang, col)
 	}
-	u.Heading(fmt.Sprintf(lang.Text("Managed entries  %d"), len(rows)))
+	u.ReportHeading(fmt.Sprintf(lang.Text("Managed entries  %d"), len(rows)))
 	ruleWidth := layout.measure(heading, rows)
-	layout.writeRow(heading, true)
-	rule := "─"
-	if u.Dumb {
-		rule = "-"
+	var names []string
+	if u.Sized && !u.Dumb {
+		names = reportNames(rows, layout.widths[interaction.CatalogListName])
 	}
-	u.Line(catalogListIndent + u.Paint(strings.Repeat(rule, ruleWidth), presentation.Decoration))
-	for _, row := range rows {
+	layout.writeRow(heading, true)
+	u.Line(catalogListIndent + u.ReportRule(ruleWidth))
+	for i, row := range rows {
+		if names != nil {
+			row.values[interaction.CatalogListName] = names[i]
+		}
 		layout.writeRow(row, false)
 		if layout.details {
 			layout.writeDetails(row)
@@ -169,6 +172,33 @@ func printCatalog(u view.UI, rows []catalogListRow) {
 	}
 	u.Note(lang.Text("Availability is based on probes from the past 24 hours."), presentation.Plain)
 	u.Note(lang.Text("Run kubenav probe NAME|ID for details."), presentation.Plain)
+}
+
+func reportNames(rows []catalogListRow, width int) []string {
+	names := make([]string, len(rows))
+	for i, row := range rows {
+		names[i] = presentation.Display(row.values[interaction.CatalogListName])
+	}
+	shown := presentation.ClipNames(names, width)
+	// 编号也可能与原名相同，直至没有新的冲突才停止。
+	numbered := make([]bool, len(rows))
+	for {
+		count := make(map[string]int, len(rows))
+		for _, name := range shown {
+			count[strings.TrimSpace(name)]++
+		}
+		changed := false
+		for i, name := range shown {
+			if !numbered[i] && count[strings.TrimSpace(name)] > 1 {
+				tag := fmt.Sprintf(" #%d", i+1)
+				shown[i] = render.Clip(names[i], width-render.Width(tag), true, "…") + tag
+				numbered[i], changed = true, true
+			}
+		}
+		if !changed {
+			return shown
+		}
+	}
 }
 
 // catalogListStatus 以当前可用性为主，同时保留可核对的具体原因。
@@ -207,14 +237,30 @@ func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRo
 	gaps := len(catalogListGap) * (len(l.columns) - 1)
 	budget := max(0, l.Width-len(catalogListIndent)-gaps)
 	remaining := budget
+	nameWidth := 0
 	var ideal [catalogListCLIColumnCount]int
 	for _, col := range l.columns {
 		width := render.Width(heading.values[col])
-		for _, row := range rows {
-			width = max(width, render.Width(l.Value(row.values[col])))
+		var seen map[string]bool
+		if col == interaction.CatalogListName && l.Sized && !l.Dumb {
+			seen = make(map[string]bool, len(rows))
+		}
+		for i, row := range rows {
+			value := l.Value(row.values[col])
+			if seen != nil {
+				key := strings.TrimSpace(value)
+				if seen[key] {
+					value += fmt.Sprintf(" #%d", i+1)
+				}
+				seen[key] = true
+			}
+			width = max(width, render.Width(value))
 		}
 		spec := catalogListCLISpec(col)
 		ideal[col] = min(width, spec.Max)
+		if col == interaction.CatalogListName {
+			nameWidth = width
+		}
 		l.widths[col] = min(ideal[col], spec.Min)
 		if col == interaction.CatalogListProbe {
 			l.widths[col] = ideal[col]
@@ -245,6 +291,18 @@ func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRo
 		l.widths[col] += extra
 		remaining -= extra
 	}
+	if l.Sized && l.Width > 120 {
+		extra := min(remaining, nameWidth-l.widths[interaction.CatalogListName])
+		l.widths[interaction.CatalogListName] += extra
+		remaining -= extra
+	}
+	if l.Sized && !l.Dumb && l.Width > 120 {
+		space := min(4, presentation.ColumnSpace(remaining, len(l.columns)))
+		for _, col := range l.columns[:len(l.columns)-1] {
+			l.widths[col] += space
+			remaining -= space
+		}
+	}
 	return gaps + budget - remaining
 }
 
@@ -253,7 +311,7 @@ func (l catalogListLayout) writeRow(row catalogListRow, header bool) {
 	if row.mark == "" {
 		line.WriteString(catalogListIndent)
 	} else {
-		line.WriteString(l.Paint(row.mark, presentation.Heading) + " ")
+		line.WriteString(l.Ink(row.mark, presentation.DefaultColor) + " ")
 	}
 	for i, col := range l.columns {
 		width := l.widths[col]
@@ -266,8 +324,14 @@ func (l catalogListLayout) writeRow(row catalogListRow, header bool) {
 			role = presentation.Heading
 		case col == interaction.CatalogListProbe:
 			role = row.role
+		case col == interaction.CatalogListNamespace:
+			role = presentation.Focus
 		}
-		line.WriteString(l.Paint(value, role))
+		if !header && col == interaction.CatalogListGroup {
+			line.WriteString(l.Ink(value, presentation.GroupColor))
+		} else {
+			line.WriteString(l.Paint(value, role))
+		}
 		if i < len(l.columns)-1 {
 			line.WriteString(strings.Repeat(" ", width-render.Width(value)))
 			line.WriteString(catalogListGap)
@@ -302,7 +366,6 @@ func (l catalogListLayout) writeDetails(row catalogListRow) {
 			metadata = append(metadata, col)
 		}
 	}
-	l.writeDetailLine(row, metadata...)
 	var last []int
 	if !main[catalogListVersion] && row.values[catalogListVersion] != "" {
 		last = append(last, catalogListVersion)
@@ -310,6 +373,10 @@ func (l catalogListLayout) writeDetails(row catalogListRow) {
 	if !main[interaction.CatalogListAPI] {
 		last = append(last, interaction.CatalogListAPI)
 	}
+	if l.Sized && !l.Dumb && len(metadata) > 0 && len(last) > 0 && l.writeCompactDetailLine(row, append(metadata, last...)) {
+		return
+	}
+	l.writeDetailLine(row, metadata...)
 	l.writeDetailLine(row, last...)
 }
 

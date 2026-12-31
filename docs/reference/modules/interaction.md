@@ -1,6 +1,10 @@
 # `internal/interaction`
 
-> 核对基准：2026-12-30 / 0.6.2 输出与诊断
+> 核对基准：2027-01-01 / 0.7.0 生效环境与只读详情
+
+`CurrentSections`、`EntrySections` 分别与当前环境和条目详情的字段组同序。`DetailRole` 标记只读详情中的关键值，保留原有状态和风险提示。具体颜色、键帽和分隔线由各界面绘制。
+
+`CurrentHeading` 和 `CurrentDetailFields` 从同一份 `activation.Current` 读取环境及作用域。标题供普通交互终端和 TUI 使用，分组详情保留 ID、来源和历史。副本和全局来自同一条目时也分别标出入口。
 
 ## 职责
 
@@ -13,7 +17,7 @@ CLI 和全屏界面通过同一组函数把业务数据转成详情、预览和�
 | 场景 | 接口与约束 |
 | --- | --- |
 | 导入 | `ReadImportSource` 询问来源，`CollectImport` 依次打开来源并收集上下文，关闭已打开的来源。`EditImport` 把用户编辑交回计划。匹配、去重、复核和提交归 [importing](importing.md)。 |
-| 编辑与修复 | `Suggestions`、`MetadataChanges` 提供候选和差异；`RefreshPreview`、`RepairFields` 组织预览。修复诊断保留可识别的错误或固定安全文案。 |
+| 编辑与修复 | `Suggestions`、`MetadataChanges` 提供候选和差异；`EditImport` 只为新增项计算 `ImportProgress`。`RefreshPreview` 与 `RefreshChangesFirst` 共用刷新字段，后者将 API 地址提前。`RepairFields` 组织修复预览，诊断保留可识别的错误或固定安全文案。 |
 | 删除 | `RemovalReferences` 仅在 [activation](activation.md) 允许删除时生成默认状态、副本提示、引用路径和其他终端警告。引用检查错误只决定标签，不显示原始错误。CLI 逐条排版路径，全屏按字段和提示分组。 |
 | 目录与当前环境 | `EntryDetails`、`CurrentDetailFields` 返回按组排列的 `DetailField`，由两端分别排版。`SwitchNotice` 只用 `Entries`、`ConfigPath` 查询目录，通过激活接口判断环境变量是否仍覆盖默认配置。 |
 | 探测 | `probe_batch.go` 中的 `CollectProbes` 调用 [probe.Batch](probe.md)，保留完成顺序和取消错误。`probe_display.go` 中的 `NewProbeRow` 按错误身份选择固定诊断，保留已收到的响应；`ProbeReviewText` 按终端能力显示尝试顺序和缺失的 HTTP 状态。 |

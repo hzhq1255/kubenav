@@ -12,6 +12,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
 
@@ -54,7 +55,10 @@ func TestNamespacePickerSearchAndCancel(t *testing.T) {
 		want   string
 	}{
 		{"filter and select", append(typedRunes("OPS"), pickerKey(tcell.KeyEnter)), "devops"},
-		{"move and select", []tcell.Event{pickerKey(tcell.KeyDown), pickerKey(tcell.KeyEnter)}, "team"},
+		{"slash search", append(typedRunes("/OPS"), pickerKey(tcell.KeyEnter)), "devops"},
+		{"initial focus", []tcell.Event{pickerKey(tcell.KeyEnter)}, "team"},
+		{"move and select", []tcell.Event{pickerKey(tcell.KeyUp), pickerKey(tcell.KeyEnter)}, "devops"},
+		{"help ignores enter", []tcell.Event{pickerKey(tcell.KeyDown), typedRunes("?")[0], pickerKey(tcell.KeyEnter), typedRunes("?")[0], pickerKey(tcell.KeyEnter)}, "team"},
 		{"escape", []tcell.Event{pickerKey(tcell.KeyEscape)}, ""},
 		{"ctrl-c", []tcell.Event{pickerKey(tcell.KeyCtrlC)}, ""},
 		{"no match ignores enter", append(typedRunes("z"), pickerKey(tcell.KeyEnter), pickerKey(tcell.KeyEscape)), ""},
@@ -69,7 +73,7 @@ func TestNamespacePickerSearchAndCancel(t *testing.T) {
 			}
 			done := make(chan result, 1)
 			go func() {
-				got, err := chooseNamespaceOnScreen(screen, i18n.English, []string{"devops", "team"}, "team", nil)
+				got, err := chooseNamespaceOnScreen(screen, i18n.English, activation.NamespaceCandidates{Names: []string{"devops", "team"}, Current: "team"}, nil)
 				done <- result{got, err}
 			}()
 			select {
@@ -89,6 +93,27 @@ func TestNamespacePickerSearchAndCancel(t *testing.T) {
 	}
 }
 
+func TestNamespaceFullFocusAndResize(t *testing.T) {
+	base := "platform-" + strings.Repeat("x", 53)
+	for _, w := range []int{36, 60, 80, 209} {
+		s := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: w, height: 12, events: []tcell.Event{pickerKey(tcell.KeyDown), pickerKey(tcell.KeyEnter)}}
+		var frames []string
+		s.capture = func(frame string) { frames = append(frames, strings.Join(strings.Fields(frame), "")) }
+		name, err := chooseNamespaceOnScreen(s, i18n.English, activation.NamespaceCandidates{Names: []string{base + "a", base + "b"}, Context: "prod", Session: true}, nil)
+		if !strings.Contains(frames[0], "Sessioncopy2/2prod") {
+			t.Errorf("缺少会话作用域：%s", frames[0])
+		}
+		if err != nil || name != base+"b" || len(frames) < 2 || !strings.Contains(frames[0], base+"a") || !strings.Contains(frames[1], base+"b") {
+			t.Errorf("%d 列焦点全名或选择错误: %q %v", w, name, err)
+		}
+	}
+	s := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 80, height: 24, events: []tcell.Event{pickerKey(tcell.KeyEnter), pickerKey(tcell.KeyEscape)}}
+	s.capture = func(string) { s.SetSize(35, 11) }
+	if name, err := chooseNamespaceOnScreen(s, i18n.English, activation.NamespaceCandidates{Names: []string{"dev"}}, nil); name != "" || !errors.Is(err, interaction.ErrCancelled) {
+		t.Errorf("缩小后提交了 %q: %v", name, err)
+	}
+}
+
 func TestNamespacePickerStylesAndAlignment(t *testing.T) {
 	allowTerminalColor(t)
 	screen := tcell.NewSimulationScreen("UTF-8")
@@ -104,7 +129,7 @@ func TestNamespacePickerStylesAndAlignment(t *testing.T) {
 	view.SetRect(0, 0, 100, 12)
 	view.filter("")
 	view.Draw(screen)
-	assertPickerText(t, screen, 0, 0, "选择命名空间")
+	assertPickerText(t, screen, 0, 0, "◆ KubeNav / 选择命名空间")
 	assertPickerText(t, screen, 0, 1, "* 表示当前命名空间")
 	assertPickerText(t, screen, 0, 2, view.hint)
 	assertPickerText(t, screen, 2, 3, ">    apps")
@@ -113,14 +138,19 @@ func TestNamespacePickerStylesAndAlignment(t *testing.T) {
 	assertStyle := func(x, y int, wantFg tcell.Color, wantAttr tcell.AttrMask) {
 		t.Helper()
 		_, _, style, _ := screen.GetContent(x, y)
-		if fg, bg, attr := style.Decompose(); fg != wantFg || bg != tcell.ColorDefault || attr != wantAttr {
-			t.Errorf("(%d, %d) 样式 %v %v %v；期望 %v 默认背景 %v", x, y, fg, bg, attr, wantFg, wantAttr)
+		wantBg := tcell.ColorDefault
+		if y == 3 {
+			wantBg = tcell.GetColor(presentation.RowBackground)
+		}
+		if fg, bg, attr := style.Decompose(); fg != wantFg || bg != wantBg || attr != wantAttr {
+			t.Errorf("(%d, %d) 样式 %v %v %v；期望 %v %v %v", x, y, fg, bg, attr, wantFg, wantBg, wantAttr)
 		}
 	}
-	assertStyle(0, 0, tcell.ColorDefault, tcell.AttrBold)
+	assertStyle(0, 0, tcell.GetColor(presentation.GroupColor), tcell.AttrBold)
+	assertStyle(99, 3, tcell.ColorDefault, tcell.AttrNone)
 	assertStyle(0, 2, tcell.ColorYellow, tcell.AttrNone)
-	assertStyle(2, 3, tcell.ColorAqua, tcell.AttrBold)
-	assertStyle(7, 3, tcell.ColorAqua, tcell.AttrBold)
+	assertStyle(2, 3, tcell.GetColor(presentation.RowText), tcell.AttrBold)
+	assertStyle(7, 3, tcell.GetColor(presentation.RowText), tcell.AttrBold)
 	assertStyle(7, 4, tcell.ColorDefault, tcell.AttrNone)
 
 	view.lang, view.hint = i18n.English, ""
@@ -128,8 +158,8 @@ func TestNamespacePickerStylesAndAlignment(t *testing.T) {
 	view.filter("")
 	screen.Clear()
 	view.Draw(screen)
-	assertPickerText(t, screen, 0, 11, "↑↓  Type to filter  Enter Select  Esc Cancel")
-	assertPickerText(t, screen, 0, 0, "Choose a namespace")
+	assertPickerText(t, screen, 0, 11, "Enter Select  Esc Cancel  ? Help  ↑↓ Move  Type to filter")
+	assertPickerText(t, screen, 0, 0, "◆ KubeNav / Choose a namespace")
 	assertPickerText(t, screen, 2, 2, ">    apps")
 	assertPickerText(t, screen, 0, 3, strings.Repeat(" ", 100))
 }
@@ -209,7 +239,7 @@ func TestNamespacePickerRefreshDoesNotBlockOrResetSelection(t *testing.T) {
 		elapsed := time.Since(start)
 		t.Logf("首帧：%v", elapsed)
 		if elapsed >= 300*time.Millisecond || !strings.Contains(first, "Choose a namespace") ||
-			!strings.Contains(first, loading) || !strings.Contains(first, "ops-local") || !strings.Contains(first, "*  ops-team") {
+			!strings.Contains(first, loading) || !strings.Contains(first, "ops-local") || !strings.Contains(first, "> *  ops-team") {
 			t.Fatalf("首帧未及时显示本地候选、加载提示及当前标记：%v\n%s", elapsed, first)
 		}
 	case <-time.After(300 * time.Millisecond):
