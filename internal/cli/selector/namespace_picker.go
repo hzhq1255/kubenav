@@ -204,7 +204,11 @@ func (v *namespacePicker) InputHandler() func(*tcell.EventKey, func(tview.Primit
 }
 
 func (v *namespacePicker) PasteHandler() func(string, func(tview.Primitive)) {
-	return v.search.PasteHandler()
+	return func(text string, focus func(tview.Primitive)) {
+		if !v.help && v.frameReady() {
+			v.search.PasteHandler()(text, focus)
+		}
+	}
 }
 
 func (v *namespacePicker) filter(query string) {

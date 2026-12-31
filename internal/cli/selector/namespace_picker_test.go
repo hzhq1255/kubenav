@@ -49,6 +49,8 @@ type namespaceFixture struct {
 }
 
 func TestNamespacePickerSearchAndCancel(t *testing.T) {
+	paste := append([]tcell.Event{tcell.NewEventPaste(true)}, typedRunes("ops")...)
+	paste = append(paste, tcell.NewEventPaste(false))
 	for _, tc := range []struct {
 		name   string
 		events []tcell.Event
@@ -57,6 +59,8 @@ func TestNamespacePickerSearchAndCancel(t *testing.T) {
 		{"filter and select", append(typedRunes("OPS"), pickerKey(tcell.KeyEnter)), "devops"},
 		{"slash search", append(typedRunes("/OPS"), pickerKey(tcell.KeyEnter)), "devops"},
 		{"initial focus", []tcell.Event{pickerKey(tcell.KeyEnter)}, "team"},
+		{"paste filters", append(paste, pickerKey(tcell.KeyEnter)), "devops"},
+		{"help ignores paste", append(append(typedRunes("?"), paste...), typedRunes("?")[0], pickerKey(tcell.KeyEnter)), "team"},
 		{"move and select", []tcell.Event{pickerKey(tcell.KeyUp), pickerKey(tcell.KeyEnter)}, "devops"},
 		{"help ignores enter", []tcell.Event{pickerKey(tcell.KeyDown), typedRunes("?")[0], pickerKey(tcell.KeyEnter), typedRunes("?")[0], pickerKey(tcell.KeyEnter)}, "team"},
 		{"escape", []tcell.Event{pickerKey(tcell.KeyEscape)}, ""},
@@ -66,7 +70,20 @@ func TestNamespacePickerSearchAndCancel(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			screen := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), events: tc.events}
 			var frame string
-			screen.capture = func(contents string) { frame = contents }
+			screen.capture = func(contents string) {
+				frame = contents
+				// 粘贴结束前不会重绘，须一次投递完整事件组。
+				if len(screen.events) > 0 {
+					if _, ok := screen.events[0].(*tcell.EventPaste); ok {
+						for _, event := range screen.events[:len(paste)] {
+							if err := screen.PostEvent(event); err != nil {
+								t.Error(err)
+							}
+						}
+						screen.events = screen.events[len(paste):]
+					}
+				}
+			}
 			type result struct {
 				name string
 				err  error
@@ -94,6 +111,21 @@ func TestNamespacePickerSearchAndCancel(t *testing.T) {
 }
 
 func TestNamespaceFullFocusAndResize(t *testing.T) {
+	screen := tcell.NewSimulationScreen("UTF-8")
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer screen.Fini()
+	screen.SetSize(35, 11)
+	v := &namespacePicker{Box: tview.NewBox(), screen: screen, search: tview.NewInputField(), names: []string{"devops", "team"}, current: 1}
+	v.search.SetChangedFunc(v.filter)
+	v.SetRect(0, 0, 35, 11)
+	v.PasteHandler()("ops", nil)
+	screen.SetSize(80, 24)
+	v.SetRect(0, 0, 80, 24)
+	if v.search.GetText() != "" || v.current != 1 {
+		t.Error("小窗口粘贴改变了筛选或焦点")
+	}
 	base := "platform-" + strings.Repeat("x", 53)
 	for _, w := range []int{36, 60, 80, 209} {
 		s := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: w, height: 12, events: []tcell.Event{pickerKey(tcell.KeyDown), pickerKey(tcell.KeyEnter)}}

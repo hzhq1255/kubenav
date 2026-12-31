@@ -93,6 +93,9 @@ func (u *terminalUI) metadataDialog(context string, original model.Metadata, val
 		if render.Width(hint) > w {
 			lines = []string{next, cancelHint}
 		}
+		if invalid && strings.TrimSpace(fields[0].GetText()) != "" {
+			invalid = false
+		}
 		if !invalid {
 			footer.SetText(u.theme.footerKeys(strings.Join(lines, "\n")))
 		}

@@ -57,20 +57,12 @@ func catalogListHeadingText(lang i18n.Language, col int) string {
 	return label
 }
 
-func catalogListColumnsFit(lang i18n.Language, columns []int, rows []catalogListRow, width int) bool {
+func catalogListColumnsFit(columns []int, widths [catalogListCLIColumnCount]int, width int) bool {
 	budget := width - len(catalogListIndent) - len(catalogListGap)*(len(columns)-1)
 	total := 0
 	for _, col := range columns {
-		valueWidth := render.Width(catalogListHeadingText(lang, col))
-		for _, row := range rows {
-			value := row.values[col]
-			if value == "" {
-				value = "—"
-			}
-			valueWidth = max(valueWidth, render.Width(value))
-		}
 		spec := catalogListCLISpec(col)
-		requested := min(valueWidth, spec.Max)
+		requested := min(widths[col], spec.Max)
 		if col == interaction.CatalogListAPI {
 			// 宽屏可中截地址，只需预留最小预算；名称和其他列仍按完整宽度判断。
 			requested = min(requested, spec.Min)
@@ -124,33 +116,29 @@ func printCatalog(u view.UI, rows []catalogListRow) {
 	wide := u.Width >= presentation.Wide
 	layout.details = !wide
 	if wide {
-		base := []int{interaction.CatalogListName, interaction.CatalogListNamespace, interaction.CatalogListProbe}
-		var optional []int
 		if hasGroup {
-			optional = append(optional, interaction.CatalogListGroup)
+			layout.columns = append(layout.columns, interaction.CatalogListGroup)
 		}
 		if hasTags {
-			optional = append(optional, interaction.CatalogListTags)
+			layout.columns = append(layout.columns, interaction.CatalogListTags)
 		}
 		if hasVersion {
-			optional = append(optional, catalogListVersion)
+			layout.columns = append(layout.columns, catalogListVersion)
 		}
-		columns := append(append([]int{}, base...), optional...)
-		columns = append(columns, interaction.CatalogListAPI)
-		if len(optional) > 0 && !catalogListColumnsFit(lang, columns, rows, u.Width) {
-			// 次列不能完整同排时移到续行，优先保留名称和地址。
-			layout.columns = append(base, interaction.CatalogListAPI)
-			layout.details = true
-		} else {
-			layout.columns = columns
-		}
+		layout.columns = append(layout.columns, interaction.CatalogListAPI)
 	}
 	var heading catalogListRow
 	for _, col := range layout.columns {
 		heading.values[col] = catalogListHeadingText(lang, col)
 	}
+	// 同排判断与最终分配共用含重名编号的实测宽度。
+	widths := layout.contentWidths(heading, rows)
+	if wide && (hasGroup || hasTags || hasVersion) && !catalogListColumnsFit(layout.columns, widths, u.Width) {
+		layout.columns = []int{interaction.CatalogListName, interaction.CatalogListNamespace, interaction.CatalogListProbe, interaction.CatalogListAPI}
+		layout.details = true
+	}
 	u.ReportHeading(fmt.Sprintf(lang.Text("Managed entries  %d"), len(rows)))
-	ruleWidth := layout.measure(heading, rows)
+	ruleWidth := layout.measure(widths)
 	var names []string
 	if u.Sized && !u.Dumb {
 		names = reportNames(rows, layout.widths[interaction.CatalogListName])
@@ -233,12 +221,8 @@ func catalogListStatus(item environment.Item, now time.Time, lang i18n.Language)
 	}
 }
 
-func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRow) int {
-	gaps := len(catalogListGap) * (len(l.columns) - 1)
-	budget := max(0, l.Width-len(catalogListIndent)-gaps)
-	remaining := budget
-	nameWidth := 0
-	var ideal [catalogListCLIColumnCount]int
+func (l *catalogListLayout) contentWidths(heading catalogListRow, rows []catalogListRow) [catalogListCLIColumnCount]int {
+	var widths [catalogListCLIColumnCount]int
 	for _, col := range l.columns {
 		width := render.Width(heading.values[col])
 		var seen map[string]bool
@@ -256,11 +240,20 @@ func (l *catalogListLayout) measure(heading catalogListRow, rows []catalogListRo
 			}
 			width = max(width, render.Width(value))
 		}
+		widths[col] = width
+	}
+	return widths
+}
+
+func (l *catalogListLayout) measure(widths [catalogListCLIColumnCount]int) int {
+	gaps := len(catalogListGap) * (len(l.columns) - 1)
+	budget := max(0, l.Width-len(catalogListIndent)-gaps)
+	remaining := budget
+	nameWidth := widths[interaction.CatalogListName]
+	var ideal [catalogListCLIColumnCount]int
+	for _, col := range l.columns {
 		spec := catalogListCLISpec(col)
-		ideal[col] = min(width, spec.Max)
-		if col == interaction.CatalogListName {
-			nameWidth = width
-		}
+		ideal[col] = min(widths[col], spec.Max)
 		l.widths[col] = min(ideal[col], spec.Min)
 		if col == interaction.CatalogListProbe {
 			l.widths[col] = ideal[col]
