@@ -147,7 +147,9 @@ kubenav rm dev
 
 探测以 **API Server 是否可用** 为准：读取 `/version`，能返回合法版本即为服务可用。受管历史分别保存服务状态和整体结论，不保存身份检查过程。每个目标一份结果：名称、服务状态、Kubernetes 版本、身份检查和检查接口尝试链。交互终端用语义颜色区分状态（可用绿色、失败红/黄）；管道或 `NO_COLOR` 下保持纯文本。
 
-通过 `SelfSubjectReview` 查询 API Server 识别到的身份，参考 [`kubectl auth whoami`](https://github.com/kubernetes/kubectl/blob/v0.31.0/pkg/cmd/auth/whoami.go)，按 `v1`、`v1beta1`、`v1alpha1` 的顺序尝试；KubeNav 仅在端点返回 `404`、`405` 或 `410` 时，才会在同一超时内尝试下一版。旧集群没有该接口时显示「身份检查接口不可用」，但服务可用仍算成功。身份检查返回 `401` 或匿名身份表示凭据不可用，整体判定失败；权限不足、响应异常等其他身份结果只作提示。探测不运行 kubeconfig 外部认证程序。
+通过 `SelfSubjectReview` 查询 API Server 识别到的身份，参考 [`kubectl auth whoami`](https://github.com/kubernetes/kubectl/blob/v0.31.0/pkg/cmd/auth/whoami.go)，按 `v1`、`v1beta1`、`v1alpha1` 的顺序尝试。仅在端点返回 `404`、`405` 或 `410` 时，才会在同一超时内尝试下一版。三版均返回这些状态码时显示「身份未确认：尝试的检查接口均不受支持」。此时服务可用仍算成功，不能据此推断集群版本或凭据是否有效。
+
+身份检查返回 `401` 或匿名身份表示凭据不可用，整体判定失败；权限不足、响应异常等其他身份结果只作提示。探测不运行 kubeconfig 外部认证程序。
 
 删除前会显示全局默认和本会话 `KUBECONFIG` 中可查到的引用，并要求确认。全局默认必须先切走；其他终端的引用无法枚举。
 

@@ -91,7 +91,7 @@ func (i importer) PlanImport(draft ImportDraft, refresh bool) (ImportPlan, []mod
 	return plan, metadata, nil
 }
 
-func (i importer) PlanRefresh(ctx context.Context, id string) (result ImportPlan, problems []ImportProblem, err error) {
+func (i importer) PlanRefresh(ctx context.Context, id string) (ImportPlan, []ImportProblem, error) {
 	plan := &importPlan{store: i.store, defaults: i.defaults, byID: true, refresh: true}
 	var target model.Entry
 	if err := plan.transaction(func(tx storage.Transaction) error {
@@ -109,6 +109,7 @@ func (i importer) PlanRefresh(ctx context.Context, id string) (result ImportPlan
 	case LocalFile:
 		source = localSource(target.Source.Locator)
 	case SSHHost:
+		var err error
 		source, err = sshSource(target.Source.Locator, target.Source.Path)
 		if err != nil {
 			return nil, nil, err
@@ -117,22 +118,33 @@ func (i importer) PlanRefresh(ctx context.Context, id string) (result ImportPlan
 	default:
 		return nil, nil, errUnsupportedSource
 	}
+	return plan.refreshSource(ctx, target, source)
+}
+
+func (plan *importPlan) refreshSource(ctx context.Context, target model.Entry, source Source) (result ImportPlan, problems []ImportProblem, err error) {
 	opened, err := source.Open(ctx)
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, nil, ctx.Err()
+		if cancelErr := ctx.Err(); cancelErr != nil {
+			return nil, nil, withCause(cancelErr, err)
 		}
-		if errors.Is(err, context.Canceled) {
+		// 前台恢复失败时，建连期间的 Ctrl-C 仅是次因。
+		if errors.Is(err, context.Canceled) && !errors.Is(err, errSSHForeground) {
 			return nil, nil, err
 		}
 		return plan, []ImportProblem{{Source: source.Label(), Err: err}}, nil
 	}
 	defer func() {
 		if closeErr := opened.Close(); closeErr != nil {
-			result, problems, err = nil, nil, closeErr
-		} else if ctx.Err() != nil {
-			result, problems, err = nil, nil, ctx.Err()
+			err = withCause(closeErr, ctx.Err())
+		} else if cancelErr := ctx.Err(); cancelErr != nil {
+			err = cancelErr
+		} else {
+			return
 		}
+		for _, problem := range problems {
+			err = withCause(err, problem.Err)
+		}
+		result, problems = nil, nil
 	}()
 	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()

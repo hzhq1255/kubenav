@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -141,6 +142,8 @@ func TestExitCodePreservesErrorIdentity(t *testing.T) {
 		{"子进程信号", process.Status(143), 143, ""},
 		{"子进程退出码与取消相同", process.Status(2), 2, ""},
 		{"取消", fmt.Errorf("private: %w", interaction.ErrCancelled), 2, "kubenav: cancelled\n"},
+		{"打开取消且清理失败", interaction.CancellationError(errors.Join(context.Canceled, errors.New("private cleanup"))), 2, "kubenav: cancelled\n"},
+		{"恢复失败且建连取消", interaction.CancellationError(errors.Join(errors.New("private restore"), context.Canceled)), 1, "kubenav: operation failed\n"},
 		{"同文案普通错误", errors.New("cancelled"), 1, "kubenav: operation failed\n"},
 		{"探测诊断", errs.Join(errs.New("first"), errs.New("second")), 1, "kubenav: first\nkubenav: second\n"},
 		{"次要退出状态", errors.Join(errors.New("private"), process.Status(23)), 1, "kubenav: operation failed\n"},
