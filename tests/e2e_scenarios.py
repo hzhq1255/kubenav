@@ -1217,7 +1217,7 @@ def probe_cases(s, api, cluster):
          "v1.27.10"),
         ("alpha-only", "identity verified", [REVIEW_PATH, REVIEW_BETA_PATH, REVIEW_ALPHA_PATH],
          "v1:404 → v1beta1:404 → v1alpha1:201", version),
-        ("unsupported", "identity review API unavailable",
+        ("unsupported", "identity unconfirmed: none of the review endpoints are supported",
          [REVIEW_PATH, REVIEW_BETA_PATH, REVIEW_ALPHA_PATH],
          "v1:404 → v1beta1:404 → v1alpha1:404", "v1.27.10"),
         ("bad-response", "invalid identity review response", [REVIEW_PATH], "v1:201", version),
@@ -1238,7 +1238,7 @@ def probe_cases(s, api, cluster):
     s.cli("use", "unsupported")
     s.language("zh-CN")
     result = s.cli("probe")
-    probe_entry(result.stdout.decode(), "unsupported", "服务状态：可用", "身份检查：身份检查接口不可用",
+    probe_entry(result.stdout.decode(), "unsupported", "服务状态：可用", "身份检查：身份未确认：尝试的检查接口均不受支持",
                 "检查接口尝试：v1:404 → v1beta1:404 → v1alpha1:404")
     s.check(result.stderr == b"" and b"\x1b" not in result.stdout,
             "中文探测以服务可用为准，身份接口缺失不报错，非终端结果无样式")

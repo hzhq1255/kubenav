@@ -60,10 +60,11 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	requests.Store(0)
 	var stdout, stderr bytes.Buffer
 	code := commands.Execute([]string{"probe", "--all"}, strings.NewReader(""), &stdout, &stderr)
+	const unconfirmed = "identity unconfirmed: none of the review endpoints are supported"
 	if table := stdout.String(); code != 1 || stderr.String() != "kubenav: one or more checks did not succeed\n" ||
 		!strings.HasPrefix(table, "Probe results\n") || strings.Contains(table, "┌") ||
 		!strings.Contains(table, kube.Available) || !strings.Contains(table, kube.Authentication) ||
-		!strings.Contains(table, kube.UnsupportedReview) || !strings.Contains(table, "v1:404 → v1beta1:404 → v1alpha1:404") {
+		!strings.Contains(table, unconfirmed) || !strings.Contains(table, "v1:404 → v1beta1:404 → v1alpha1:404") {
 		t.Fatalf("probe --all: code=%d stderr=%q\n%s", code, &stderr, table)
 	}
 	count := requests.Load()
@@ -92,7 +93,7 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	}
 	invoke(t, "", "use", "allowed")
 	invoke(t, "", "probe")
-	if out := invoke(t, "", "probe", "allowed"); !strings.Contains(out, kube.Available) || !strings.Contains(out, kube.UnsupportedReview) {
+	if out := invoke(t, "", "probe", "allowed"); !strings.Contains(out, kube.Available) || !strings.Contains(out, unconfirmed) {
 		t.Fatalf("unsupported review API obscured the available service:\n%s", out)
 	}
 	outside := filepath.Join(env.Home, "outside")

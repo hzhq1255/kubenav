@@ -12,7 +12,6 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/interaction"
-	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/probe"
 )
@@ -267,14 +266,10 @@ func (u *terminalUI) probeDocument(rows []interaction.ProbeRow, total int) tuiDo
 		if status == "" {
 			status = l.Text("not checked")
 		}
-		identity := l.Text(r.Identity)
-		if r.Identity == kube.Authentication {
-			identity = l.Text("identity authentication failed")
-		}
 		locals := []interaction.DetailField{
 			{Label: "Service", Value: status, Role: interaction.ServiceRole(r.Status)},
 			interaction.Field("Kubernetes version", r.Version),
-			{Label: "Identity check", Value: identity, Role: interaction.IdentityRole(r.Identity)},
+			interaction.ProbeIdentityField(l, r.Identity),
 			interaction.Field("Review API attempts", interaction.ProbeReviewText(r.ReviewAttempts, false)),
 		}
 		if row.Err != nil {

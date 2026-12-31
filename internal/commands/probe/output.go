@@ -6,7 +6,6 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/interaction"
-	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/hzhq1255/kubenav/internal/protocol"
 )
@@ -62,13 +61,8 @@ func (a Options) writeProbeResults(rows []interaction.ProbeRow) {
 		}
 		service := interaction.DetailField{Label: "Service", Value: status, Role: interaction.ServiceRole(row.Result.Status)}
 		version := interaction.Field("Kubernetes version", row.Result.Version)
-		identity := row.Result.Identity
-		text := a.Lang.Text(identity)
-		if identity == kube.Authentication {
-			text = a.Lang.Text("identity authentication failed")
-		}
 		details := []interaction.DetailField{
-			{Label: "Identity check", Value: text, Role: interaction.IdentityRole(identity)},
+			interaction.ProbeIdentityField(a.Lang, row.Result.Identity),
 			interaction.Field("Review API attempts", interaction.ProbeReviewText(row.Result.ReviewAttempts, u.Dumb)),
 		}
 		if row.Err != nil {

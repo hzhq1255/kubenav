@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-30 / 0.6.2 输出与诊断
+> 核对基准：2026-12-31 / 0.6.3 探测提示与 SSH 组合错误
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -15,7 +15,7 @@
 | `import` | `commands/import`、`importing` | ✅ [本地路径补全、导入与刷新差异](cli/import.md) |
 | `ls` | `commands/ls`、`environment` | ✅ [列表字段、离线可用性、筛选与机器输出](cli/ls.md) |
 | `ns` | `commands/ns`、`activation` | ✅ [ns：候选与提交复核](cli/ns.md) |
-| `probe` | `commands/probe`、`probe` | ✅ [实时探测与机器输出](cli/probe.md) |
+| `probe` | `commands/probe`、`probe` | ✅ [服务状态、身份检查与机器输出](cli/probe.md) |
 | `restore` | `commands/restore`、`backup` | ✅ [restore](cli/restore.md) |
 | `rm` | `commands/rm`、`activation` | ✅ [rm：删除预览脱敏与确认](cli/rm.md) |
 | `show` | `commands/show`、`environment` | ✅ [show](cli/show.md) |

@@ -72,10 +72,19 @@ func TestProbeResultsAtTerminalWidths(t *testing.T) {
 								{Version: "v1", HTTPStatus: 404}, {Version: "v1beta1", HTTPStatus: 401},
 							}}},
 						{Name: "测试e\u0301", ID: "id-02", Err: environment.ErrEntryMissing},
+						{Name: "研发", Result: kube.Result{Status: kube.Available, Identity: kube.UnsupportedReview,
+							ReviewAttempts: []kube.ReviewAttempt{
+								{Version: "v1", HTTPStatus: 404}, {Version: "v1beta1", HTTPStatus: 410}, {Version: "v1alpha1", HTTPStatus: 405},
+							}}},
 					})
 				}
 				wants := []string{"id-01", "id-02", lang.Text("Service"), lang.Text("available"), "v1.35.0",
 					lang.Text("identity authentication failed"), "v1:404 → v1beta1:401", lang.Text("selected entry no longer exists")}
+				reason := "identity unconfirmed: none of the review endpoints are supported"
+				if lang == i18n.SimplifiedChinese {
+					reason = "身份未确认：尝试的检查接口均不受支持"
+				}
+				wants = append(wants, reason, "v1:404 → v1beta1:410 → v1alpha1:405")
 				draw()
 				styled := out.String()
 				plain := clitest.Plain(styled)
@@ -103,6 +112,29 @@ func TestProbeResultsAtTerminalWidths(t *testing.T) {
 					})
 				}
 			})
+		}
+	}
+}
+
+func TestProbeIdentityAfterFallback(t *testing.T) {
+	for _, tc := range []struct {
+		code           int
+		identity, want string
+	}{
+		{401, kube.Authentication, "identity authentication failed"},
+		{201, kube.Authentication, "identity authentication failed"}, // 匿名身份
+		{403, kube.Forbidden, "permission denied"},
+		{0, kube.Timeout, "timeout"},
+		{201, kube.Verified, "identity verified"},
+	} {
+		var out bytes.Buffer
+		result := kube.Result{Status: kube.Available, Identity: tc.identity, ReviewAttempts: []kube.ReviewAttempt{
+			{Version: "v1", HTTPStatus: 404}, {Version: "v1beta1", HTTPStatus: tc.code},
+		}}
+		Options{Output: output.New(&out, nil, i18n.English)}.writeProbeResults([]interaction.ProbeRow{{Name: "lab", Result: result}})
+		text := out.String()
+		if !strings.Contains(text, "Identity check: "+tc.want) || strings.Contains(text, "unconfirmed") || strings.Contains(text, "\x1b") {
+			t.Errorf("回退后 %d/%s：%q", tc.code, tc.identity, text)
 		}
 	}
 }

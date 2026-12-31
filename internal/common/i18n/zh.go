@@ -315,6 +315,7 @@ var zhCN = map[string]string{
 	"Problem":                        "问题",
 	"Switched global default":        "已切换全局默认",
 	"Updated namespace":              "已更新命名空间",
+	"identity unconfirmed: none of the review endpoints are supported":     "身份未确认：尝试的检查接口均不受支持",
 	"This updates the shared managed entry for all terminals that use it.": "已写入共享受管条目，所有使用该条目的终端均生效。",
 	"Candidates from the API Server.":                                      "候选来自 API 服务。",
 	"Local candidates.":                                                    "仅显示本地候选。",

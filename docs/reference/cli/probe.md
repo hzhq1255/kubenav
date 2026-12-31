@@ -1,6 +1,6 @@
 # `kubenav probe`
 
-> 核对基准：2026-12-30 / 0.6.2 输出与诊断
+> 核对基准：2026-12-31 / 0.6.3 探测提示
 
 在 `shell` 或 `run` 中不指定目标时，探测实际副本，不把结果写到可能已刷新的来源条目。指定受管目标时仍按其当前凭据探测和保存历史。
 
@@ -47,7 +47,7 @@ kubenav probe --schema
 
 - 按 `v1` → `v1beta1` → `v1alpha1` 顺序尝试；
 - 只有在端点返回 `404`、`405` 或 `410` 时，才在同一个探测超时内尝试下一版；
-- 端点不存在时显示「身份检查接口不可用」，这不判失败；
+- 三版端点均返回上述状态码时，命令行与全屏结果显示「身份未确认：尝试的检查接口均不受支持」（`identity unconfirmed: none of the review endpoints are supported`）。该提示不改变服务可用的结论，也不能据此推断集群版本。机器字段 `authentication.status` 仍为 `unsupported`；
 - 身份检查返回 `401` 或 `system:anonymous` 时整体判定为认证失败；
 - 权限不足、响应异常等其他身份结果只作提示，不改变服务状态或整体结论。若 `/version` 返回合法版本而身份检查返回 `401` 或匿名身份，受管条目成功保存本次结果后，历史记录为服务可用、整体失败。
 
@@ -67,7 +67,7 @@ kubenav probe --schema
 | `invalid service response` | 服务响应无效 | `/version` 返回无法解析的内容 |
 | `unexpected service HTTP status` | 服务返回意外 HTTP 状态 | `/version` 返回非成功状态码 |
 
-身份字段另有 `identity unverified`、`identity review API unavailable`、`invalid identity review response`、`identity review server error` 和 `unexpected identity review HTTP status` 等提示值。
+身份字段另有 `identity unverified`、`invalid identity review response`、`identity review server error` 和 `unexpected identity review HTTP status` 等提示值。原有筛选输入 `identity review API unavailable` 和「身份检查接口不可用」仍可识别。
 
 ## 输出（人读）
 

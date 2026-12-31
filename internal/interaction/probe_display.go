@@ -6,6 +6,7 @@ import (
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/probe"
 )
@@ -31,6 +32,18 @@ func NewProbeRow(name, id string, result kube.Result, err error) ProbeRow {
 		}
 	}
 	return ProbeRow{Name: name, ID: id, Result: result, Err: err}
+}
+
+// ProbeIdentityField 只解释本次身份检查，保留历史筛选使用的状态名称。
+func ProbeIdentityField(l i18n.Language, identity string) DetailField {
+	message := identity
+	switch identity {
+	case kube.Authentication:
+		message = "identity authentication failed"
+	case kube.UnsupportedReview:
+		message = "identity unconfirmed: none of the review endpoints are supported"
+	}
+	return DetailField{Label: "Identity check", Value: l.Text(message), Role: IdentityRole(identity)}
 }
 
 func ProbeReviewText(attempts []kube.ReviewAttempt, dumb bool) string {
