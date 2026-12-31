@@ -69,6 +69,10 @@ func TestPickerResizesWithSelectionAndPages(t *testing.T) {
 	screen := &pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 120, height: 50}
 	var frames []string
 	screen.capture = func(frame string) {
+		// 延迟到达的同尺寸重绘不代表翻页完成。保留每一次不同的画面供下方断言。
+		if len(frames) > 0 && frames[len(frames)-1] == frame {
+			return
+		}
 		frames = append(frames, frame)
 		switch len(frames) {
 		case 1:
@@ -80,6 +84,8 @@ func TestPickerResizesWithSelectionAndPages(t *testing.T) {
 			screen.SetSize(120, 50)
 			_ = screen.PostEvent(tcell.NewEventResize(120, 50))
 		case 4:
+			// 模拟缩放后的额外重绘，仍须等焦点移到第 40 项才确认。
+			_ = screen.PostEvent(pickerKey(tcell.KeyLeft))
 			_ = screen.PostEvent(pickerKey(tcell.KeyPgDn))
 		case 5:
 			_ = screen.PostEvent(pickerKey(tcell.KeyEnter))
