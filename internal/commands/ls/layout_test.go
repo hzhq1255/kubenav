@@ -264,7 +264,7 @@ func TestCatalogDuplicateNameBudget(t *testing.T) {
 	var out bytes.Buffer
 	tag := strings.Repeat("t", 26)
 	row := environment.Item{
-		Entry: model.Entry{Name: strings.Repeat("n", 20), Group: strings.Repeat("g", 16), Tags: []string{tag}},
+		Entry:     model.Entry{Name: strings.Repeat("n", 20), Group: strings.Repeat("g", 16), Tags: []string{tag}},
 		Namespace: "team-alpha", Server: "https://api.example:6443",
 	}
 	writeCatalogList(tableOutput{Writer: &out, width: 120}, i18n.English, "", []environment.Item{row, row})
