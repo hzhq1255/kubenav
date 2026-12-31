@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
+	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/importing"
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -189,6 +190,10 @@ func TestRefreshDiffCandidateAndCancellation(t *testing.T) {
 	failed, problems, err := f.importer.PlanRefresh(t.Context(), f.target.ID)
 	if err != nil || len(problems) != 1 || failed.HasChanges() {
 		t.Fatal("来源读取失败仍有可提交变更")
+	}
+	plan, issues, err := f.importer.PlanRefresh(ctx, f.target.ID)
+	if plan != nil || issues != nil || errs.Primary(err) != context.Canceled || !errors.Is(err, problems[0].Err) {
+		t.Fatal("取消刷新未保留打开失败原因，或返回了可提交的计划")
 	}
 	if !reflect.DeepEqual(before, f.state(t)) {
 		t.Fatal("取消或失败后改写了受管文件、目录摘要或历史")

@@ -2,6 +2,21 @@ package importing
 
 import "errors"
 
+// 次要原因只供内部追踪，不能把读取错误或控制目录路径拼入主错误文本。
+type sourceFailure struct {
+	primary, secondary error
+}
+
+func (e *sourceFailure) Error() string   { return e.primary.Error() }
+func (e *sourceFailure) Unwrap() []error { return []error{e.primary, e.secondary} }
+
+func withCause(primary, secondary error) error {
+	if secondary == nil {
+		return primary
+	}
+	return &sourceFailure{primary, secondary}
+}
+
 var (
 	errMultipleMatches   = errors.New("multiple entries match the import source and context")
 	errNoLegacyFiles     = errors.New("no legacy config-* files found")

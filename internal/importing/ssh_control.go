@@ -45,9 +45,7 @@ func openSSHControl(ctx context.Context, ssh, host string, handoff SSHHandoff) (
 			}
 			// 建连失败时先回收仍在读终端的进程，再把前台交还给调用者。
 			defer func() {
-				if restoreSSHForeground(ttyFD, group) != nil {
-					err = errSSHForeground
-				}
+				err = foregroundResult(err, restoreSSHForeground(ttyFD, group))
 			}()
 		}
 		// OpenSSH 还要在套接字名后追加随机后缀。避免长路径和 ControlPath 展开。
@@ -169,6 +167,13 @@ func (c *sshControl) connect(ctx context.Context, ssh, host string, ttyFD int) e
 	}
 }
 
+func foregroundResult(connectErr, restoreErr error) error {
+	if restoreErr != nil {
+		return withCause(errSSHForeground, errors.Join(connectErr, restoreErr))
+	}
+	return connectErr
+}
+
 func restoreSSHForeground(fd, group int) error {
 	// 从后台收回终端时，内核默认会向调用组发送 SIGTTOU。仅在 ioctl 期间忽略。
 	if !signal.Ignored(syscall.SIGTTOU) {
@@ -230,7 +235,7 @@ func (c *sshControl) Close() error {
 			c.closeErr = c.groupErr
 		}
 		if err := os.RemoveAll(c.dir); err != nil {
-			c.closeErr = errControlRemove
+			c.closeErr = withCause(errControlRemove, errors.Join(c.closeErr, err))
 		}
 	})
 	return c.closeErr
