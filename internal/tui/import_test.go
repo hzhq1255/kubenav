@@ -17,6 +17,7 @@ func TestTUIImportAndSourceRefreshWaitForConfirmation(t *testing.T) {
 	put(t, source, config("https://before.example.invalid", "test-before"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "Existing entry", source)
 	original := entries(t, env.store)[0]
+	invoke(t, "", "use", original.ID)
 	candidate := filepath.Join(env.home, "candidate.yaml")
 	put(t, candidate, config("https://other.example.invalid", "test-other"))
 
@@ -40,8 +41,18 @@ func TestTUIImportAndSourceRefreshWaitForConfirmation(t *testing.T) {
 	put(t, source, config("https://after.example.invalid", "test-after"))
 	d.typeText("R")
 	d.expect("Refresh preview", "refresh: Existing entry", "https://before.example.invalid", "https://after.example.invalid",
-		"Direct references update; copies stay unchanged.", "> Cancel", "Refresh from source")
+		"Global default · API changed", "> Cancel", "Refresh from source")
 	d.forbid("test-before", "test-after")
+	d.resize(60, 12)
+	d.expect("API changed", "Global default", "https://before.example.invalid", "https://after.example.invalid", "> Cancel")
+	d.resize(36, 12)
+	d.expect("Global default · API changed", "> Cancel", "Refresh from source", "PgUp/PgDn")
+	d.press(tcell.KeyDown, tcell.KeyEnter)
+	d.expect("> Cancel", "Review API", "New: https://after", "alid")
+	if entries(t, env.store)[0].Digest != original.Digest {
+		t.Fatal("地址未显示完整就写入刷新")
+	}
+	d.press(tcell.KeyHome)
 	for _, width := range []int{60, 80, 120} {
 		d.resize(width, 32)
 		d.expect("Refresh preview", "refresh: Existing entry", "> Cancel", "Refresh from source")

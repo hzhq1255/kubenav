@@ -18,9 +18,23 @@ import security
 
 sys.path.insert(0, str(check_skills.DEV / "architecture-review/scripts"))
 import check_boundaries as boundaries
+sys.path.insert(0, str(check_skills.DEV / "docs-maintenance/scripts"))
+import release_diff
 
 
 class QualityTests(unittest.TestCase):
+    def test_release_diff_reviews_both_skill_roots(self):
+        for group, root in (("skill", "skills/kubenav/"), ("maintenance-skill", ".agents/skills/")):
+            other = ".agents/skills/" if group == "skill" else "skills/kubenav/"
+            path = root + ("release/SKILL.md" if group == "maintenance-skill" else "SKILL.md")
+            output = io.StringIO()
+            with patch.object(sys, "argv", ["release_diff.py", "--from", "base"]), \
+                    patch.object(release_diff, "git", return_value=f"M\t{path}\n"), redirect_stdout(output):
+                self.assertEqual(release_diff.main(), 0)
+            self.assertIn(f"[{group}] 1 个文件", output.getvalue())
+            self.assertIn(f"没有 {other} diff", output.getvalue())
+            self.assertNotIn(f"没有 {root} diff", output.getvalue())
+
     def test_integration_layout(self):
         # 保证 go:integration 只对应一个纯测试包。
         self.assertFalse(Path('internal/integration').exists())

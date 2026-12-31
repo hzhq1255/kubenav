@@ -6,7 +6,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/storage"
 	"k8s.io/client-go/tools/clientcmd"
@@ -181,7 +180,7 @@ func (w activation) Close(l SessionCopy) error {
 	return w.copies.WithCopies(func(tx storage.Copies) error { return tx.CloseCopy(l.Lease) })
 }
 
-func (w activation) changeCopy(target SwitchTarget, namespace string, expected *NamespaceTarget) (entry model.Entry, err error) {
+func (w activation) changeCopy(target SwitchTarget, namespace string, expected *NamespaceTarget) (entry SwitchResult, err error) {
 	err = w.copies.WithCopies(func(tx storage.Copies) error {
 		l, data, err := w.bound(tx)
 		if err != nil {
@@ -196,8 +195,8 @@ func (w activation) changeCopy(target SwitchTarget, namespace string, expected *
 			if err != nil {
 				return err
 			}
-			entry = selected.Entry
-			data, err = tx.Read(entry)
+			entry = selected
+			data, err = tx.Read(entry.Entry)
 			if err != nil {
 				return err
 			}
@@ -210,17 +209,29 @@ func (w activation) changeCopy(target SwitchTarget, namespace string, expected *
 			}
 			for _, e := range entries {
 				if e.ID == l.EntryID {
-					entry = e
+					entry.Entry = e
 					break
 				}
 			}
 			if entry.ID == "" {
 				entry.Name = l.Scope
 			}
+			// 先复核副本快照，再判断同名，避免把隐式 default 写成显式值。
+			details, err := kube.InspectManaged(data, "")
+			if err != nil {
+				return err
+			}
+			if details.Namespace == namespace {
+				entry.Namespace, entry.NamespaceImplicit = namespace, details.NamespaceImplicit
+				return nil
+			}
 		}
 		data, _, err = copyConfig(data, base, namespace)
 		if err != nil {
 			return err
+		}
+		if namespace != "" {
+			entry.Namespace, entry.NamespaceImplicit = namespace, false
 		}
 		return tx.ReplaceCopy(l, data)
 	})

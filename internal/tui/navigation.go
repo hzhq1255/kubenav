@@ -14,8 +14,14 @@ import (
 
 func (u *terminalUI) renderKeys() {
 	lang := u.backend.Lang
-	width := max(u.width-2, 1)
+	width := max(u.frameWidth, 1)
 	note := u.notice
+	// 结果可能含完整文件路径。沿用终端实际宽度，避免限宽后多出确认弹窗。
+	if note.Text != "" && !u.busy && render.Width(presentation.Display(note.Text)) > width {
+		width = max(width, u.width-2)
+	}
+	left := max(0, (u.width-width)/2)
+	u.keys.SetBorderPadding(0, 0, left, max(0, u.width-width-left))
 	var text string
 	switch {
 	case u.dialogKey != nil:
@@ -38,11 +44,25 @@ func (u *terminalUI) renderKeys() {
 	case u.cancelled:
 		text = lang.Text("Cancelled.")
 		const gap = "  ·  "
-		if keys := u.navigationKeys(width - render.Width(text+gap)); keys != "" {
-			text += gap + keys
+		room := width - render.Width(text+gap)
+		keys := u.navigationKeys(room)
+		if room < presentation.Narrow && u.keyRows == 2 {
+			u.keys.SetText(u.theme.paint(text, presentation.Plain) + "\n" + u.theme.shortcut(u.navigationKeys(width)))
+			return
 		}
+		if room < 26 {
+			keys = lang.Text("? Help") + "  " + lang.Text("q Quit")
+		}
+		u.keys.SetText(u.theme.paint(text+gap, presentation.Plain) + u.theme.shortcut(keys))
+		return
 	default:
 		text = u.navigationKeys(width)
+		if u.keyRows == 2 {
+			u.keys.SetText(u.theme.tone(presentation.Muted, strings.Repeat("─", width)) + "\n" + u.theme.shortcut(text))
+		} else {
+			u.keys.SetText(u.theme.shortcut(text))
+		}
+		return
 	}
 	u.keys.SetText(u.theme.paint(render.Clip(presentation.Display(text), width, false, "…"), note.Role))
 }
@@ -67,16 +87,27 @@ func (u *terminalUI) navigationKeys(width int) string {
 				optional = append(optional, tr("Enter Details"))
 			}
 		case visible:
-			keys = append(keys, tr("Enter Details"), tr("Space Check"), tr("? Help"))
-			withSearch := []string{tr("Enter Details"), tr("/ Search"), tr("? Help"), tr("Space Check")}
-			if render.Width(strings.Join(withSearch, "  ")) <= width {
-				keys = withSearch
+			if !u.cancelled || width >= presentation.Narrow {
+				if item.ConfigProblem != nil {
+					keys = append(keys, tr("F Repair"))
+				} else if u.switchScope != tr("u: blocked") {
+					keys = append(keys, tr("u Switch"))
+				}
 			}
+			primary := []string{tr("Enter Details"), tr("/ Search"), tr("? Help"), tr("q Quit")}
+			if render.Width(strings.Join(append(keys, primary...), "  ")) > width {
+				primary = []string{tr("? Help"), tr("q Quit"), tr("Enter Details"), tr("/ Search")}
+			}
+			keys = append(keys, primary...)
+			optional = append(optional, tr("Space Check"))
 		default:
 			keys = append(keys, tr("/ Search"), lang.Text("a Import"), tr("? Help"))
 		}
-		if visible && item.ConfigProblem != nil {
+		if visible && item.ConfigProblem != nil && !slices.Contains(keys, tr("F Repair")) {
 			optional = append(optional, tr("F Repair"))
+		}
+		if !slices.Contains(keys, tr("q Quit")) {
+			optional = append(optional, tr("q Quit"))
 		}
 		if u.query != "" || u.group != "" || u.probeStatus != "" {
 			optional = append(optional, tr("x Clear filters"))
@@ -86,6 +117,9 @@ func (u *terminalUI) navigationKeys(width int) string {
 		}
 		if len(u.checked) > 0 {
 			optional = append(optional, tr("/ Search"))
+		}
+		if len(u.rows) > 0 {
+			optional = append(optional, tr("P Probe all"))
 		}
 		keys = append(keys, optional...)
 	}
@@ -103,7 +137,7 @@ func (u *terminalUI) navigationKeys(width int) string {
 }
 
 func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
-	if u.tooSmall {
+	if u.belowMinimum() {
 		switch {
 		case event.Key() == tcell.KeyEscape || event.Key() == tcell.KeyCtrlC:
 		case !u.busy && u.dialogKey == nil && event.Key() == tcell.KeyRune && event.Rune() == 'q':
@@ -143,6 +177,11 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 		u.focus(u.table)
 	}
 	u.clearNotice()
+	if u.syncDefault() && !u.backend.Local && event.Key() == tcell.KeyRune && event.Rune() == 'u' {
+		u.notice = presentation.Note{Text: u.backend.Lang.Text("Default changed. Check before u."), Role: presentation.Warning}
+		u.renderKeys()
+		return nil
+	}
 	u.renderKeys()
 	switch event.Key() {
 	case tcell.KeyTab, tcell.KeyBacktab:
@@ -165,7 +204,7 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 		case 'q':
 			u.screen.Stop()
 		case '?':
-			u.help()
+			u.showHelp()
 		case '/':
 			u.setFilter("Search names, groups and tags", &u.query)
 		case 'g':
@@ -257,7 +296,9 @@ func (u *terminalUI) inspect() {
 			return tuiOutcome{reload: true}, err
 		}
 		// 详情和返回后的目录必须使用同一份快照，不能再读一次覆盖用户看到的目标。
+		defaultID := u.backend.Environment.DefaultID()
 		u.screen.QueueUpdateDraw(func() {
+			u.globalID = defaultID
 			for i := range u.rows {
 				if u.rows[i].ID == item.ID {
 					u.rows[i] = item
@@ -272,18 +313,25 @@ func (u *terminalUI) inspect() {
 		if err != nil {
 			return tuiOutcome{}, err
 		}
-		return tuiOutcome{doc: tuiFields(item.Name, u.entryFields(item)...)}, nil
+		return tuiOutcome{doc: u.detailDocument(item.Name, interaction.EntrySections(), u.entryFields(item))}, nil
 	})
 }
 
-func (u *terminalUI) help() {
+func (u *terminalUI) showHelp() {
+	u.message("Keyboard shortcuts", u.help())
+}
+
+func (u *terminalUI) help() tuiDocument {
 	l := u.backend.Lang
-	u.message("Keyboard shortcuts", tuiDocument{
-		{title: l.TextContext(i18n.Heading, "Navigation"), fields: []interaction.DetailField{
-			interaction.Field("Tab / ← →", l.Text("Move between actions and catalog (wide screens)")),
-			interaction.Field("↑ ↓ / PgUp PgDn", l.Text("Move or scroll")),
-			interaction.Field("Enter", l.Text("Open details or activate the selected action")),
-		}},
+	navigation := []interaction.DetailField{
+		interaction.Field("Enter", l.Text("Open details or activate the selected action")),
+		interaction.Field("↑↓ / PgUp/PgDn", l.Text("Move or scroll")),
+	}
+	if u.sideVisible {
+		navigation = append(navigation, interaction.Field("Tab / ← →", l.Text("Move between actions and catalog (wide screens)")))
+	}
+	doc := tuiDocument{
+		{title: l.TextContext(i18n.Heading, "Navigation"), fields: navigation},
 		{title: l.Text("Search and filters"), fields: []interaction.DetailField{
 			interaction.Field("/", l.Text("Search names, groups and tags")),
 			interaction.Field("g / s / x", l.Text("Filter group / filter probe status / clear filters")),
@@ -298,7 +346,7 @@ func (u *terminalUI) help() {
 		{title: l.Text("Batch selection"), fields: []interaction.DetailField{
 			interaction.Field("Space", l.Text("Check or uncheck the focused entry")),
 			interaction.Field("E", l.Text("Batch edit checked entries, including entries hidden by filters")),
-			interaction.Field("X", l.Text("Clear checked entries without clearing filters")),
+			interaction.Field("X", l.Text("Clear checks without clearing filters")),
 		}},
 		{title: l.Text("Library"), fields: []interaction.DetailField{
 			interaction.Field("a / b / r", l.Text("Import / backup / restore")),
@@ -308,5 +356,10 @@ func (u *terminalUI) help() {
 			interaction.Field("Esc / Ctrl-C", l.Text("Close, cancel or quit")),
 			interaction.Field("q", l.Text("Quit")),
 		}},
-	})
+	}
+	for i := range doc {
+		doc[i].number = i + 1
+		doc[i].shortcuts = true
+	}
+	return doc
 }

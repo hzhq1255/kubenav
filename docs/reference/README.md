@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-31 / 0.6.3 探测提示与 SSH 组合错误
+> 核对基准：2026-12-31 / 0.7.0 Aurora 交互与探测进度
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -9,20 +9,20 @@
 | 命令 | 用例包 | 契约页 |
 | --- | --- | --- |
 | `backup` | `commands/backup`、`backup` | ✅ [backup](cli/backup.md) |
-| `current` | `commands/current`、`activation` | ✅ [current：实际配置与探测历史](cli/current.md) |
+| `current` | `commands/current`、`activation` | ✅ [实际环境与全局默认、来源引用和探测历史](cli/current.md) |
 | `edit` | `commands/edit`、`environment` | ✅ [edit](cli/edit.md) |
 | `repair` | `commands/repair`、`importing` | ✅ [修复损坏条目](cli/repair.md) |
-| `import` | `commands/import`、`importing` | ✅ [本地路径补全、导入与刷新差异](cli/import.md) |
-| `ls` | `commands/ls`、`environment` | ✅ [列表字段、离线可用性、筛选与机器输出](cli/ls.md) |
-| `ns` | `commands/ns`、`activation` | ✅ [ns：候选与提交复核](cli/ns.md) |
-| `probe` | `commands/probe`、`probe` | ✅ [服务状态、身份检查与机器输出](cli/probe.md) |
-| `restore` | `commands/restore`、`backup` | ✅ [restore](cli/restore.md) |
+| `import` | `commands/import`、`importing` | ✅ [路径补全、批量导入进度与刷新差异](cli/import.md) |
+| `ls` | `commands/ls`、`environment` | ✅ [名称消歧、离线可用性、筛选与机器输出](cli/ls.md) |
+| `ns` | `commands/ns`、`activation` | ✅ [ns：作用域、初始焦点与提交复核](cli/ns.md) |
+| `probe` | `commands/probe`、`probe` | ✅ [探测进度、结果布局、身份检查与机器输出](cli/probe.md) |
+| `restore` | `commands/restore`、`backup` | ✅ [恢复目标与条目样例](cli/restore.md) |
 | `rm` | `commands/rm`、`activation` | ✅ [rm：删除预览脱敏与确认](cli/rm.md) |
 | `show` | `commands/show`、`environment` | ✅ [show](cli/show.md) |
-| `tui` | `commands/tui`、`commands`、`tui` | ✅ [全屏管理、批量编辑与目录重读](cli/tui.md) |
-| `use`、裸 `kubenav`、zsh `kn` | `commands/use`、`activation` | ✅ [切换作用域、过期选择与终端覆盖提示](cli/use.md) |
+| `tui` | `commands/tui`、`commands`、`tui` | ✅ [全屏管理、表单详情、批量编辑与目录重读](cli/tui.md) |
+| `use`、裸 `kubenav`、zsh `kn` | `commands/use`、`activation` | ✅ [切换结果、过期选择与终端覆盖提示](cli/use.md) |
 | `shell` | `commands/shell`、`activation` | ✅ [独立会话提示、原地切换、编号选择与输入继承](cli/shell.md) |
-| `run` | `commands/run`、`activation` | ✅ [run：目标与命令分隔](cli/run.md) |
+| `run` | `commands/run`、`activation` | ✅ [run：精确匹配与命令分隔](cli/run.md) |
 | `path` | `commands/path`、`environment`、`storage` | ✅ [path](cli/path.md) |
 | `--help`、`--schema`、`__complete`、`__command_metadata` | `internal/commands`、`internal/commands/zsh` | ✅ [帮助、离线 Schema 和补全](cli/help.md) |
 
@@ -44,7 +44,7 @@
 | `internal/commands/restore` | 恢复目标、预览排版与确认、结果提示 | ✅ [restore](cli/restore.md) |
 | `internal/commands/repair` | 修复计划、预览排版与确认、结果输出及错误分类 | ✅ [repair](cli/repair.md) |
 | `internal/commands/import` | 来源参数与菜单、上下文多选、导入与刷新预览、确认和结果计数 | ✅ [import](cli/import.md) |
-| `internal/commands/probe` | 探测目标选择、结果排版、机器输出与逐项诊断 | ✅ [probe](cli/probe.md) |
+| `internal/commands/probe` | 探测目标选择、批量进度、结果排版、机器输出与逐项诊断 | ✅ [probe](cli/probe.md) |
 | `internal/commands/use` | 默认入口、作用域、目标切换和结果提示 | ✅ [use](cli/use.md) |
 | `internal/commands/zsh` | 当前终端变量操作与条目补全 | ✅ [zsh 机器协议](cli/help.md#机器协议) |
 | `internal/commands/ns` | 命名空间直接切换、菜单选择和结果提示 | ✅ [ns](cli/ns.md) |

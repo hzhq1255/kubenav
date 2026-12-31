@@ -76,7 +76,7 @@ func TestSwitchNoticeLayout(t *testing.T) {
 				}
 				styled := draw()
 				plain := clitest.Plain(styled)
-				if !strings.Contains(styled, "\x1b[33m") || !strings.Contains(plain, "--unset") || strings.Contains(plain, "当前终端") != (lang == i18n.SimplifiedChinese) {
+				if !strings.Contains(styled, "\x1b[93m") || !strings.Contains(plain, "--unset") || strings.Contains(plain, "当前终端") != (lang == i18n.SimplifiedChinese) {
 					t.Fatalf("提示：%q", styled)
 				}
 				for _, line := range strings.Split(plain, "\n") {

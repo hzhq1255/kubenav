@@ -1,6 +1,6 @@
 # 版本与发布
 
-> 核对基准：2026-12-29 / 0.6.0 E1 命令根入口
+> 核对基准：2026-12-31 / 交付与发布的两类 Skill 同步门禁
 
 KubeNav 使用[语义化版本](https://semver.org/lang/zh-CN/) `MAJOR.MINOR.PATCH`，标签格式为 `vMAJOR.MINOR.PATCH`。本文规定版本判定、更新日志和发布流程。
 
@@ -102,7 +102,7 @@ query($number:Int!, $endCursor:String) {
 
 ## 知识库同步门禁
 
-每次发版都要确认上一个正式发布标签，按该标签到候选 `HEAD` 的差异复核 README、帮助、`docs/` 和更新日志。严格流程或影响 Skill 的补丁另执行 [Skill 同步门禁](#skill-同步门禁)：
+每次发版都要确认上一个正式发布标签，按该标签到候选 `HEAD` 的差异复核 README、帮助、`docs/` 和更新日志。所有版本（含 PATCH）均按 [Skill 同步门禁](#skill-同步门禁)复核两类影响：
 
 ```sh
 prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*')
@@ -137,20 +137,23 @@ python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 
 ## Skill 同步门禁
 
-逐项对照同一范围的变更，核对 `skills/kubenav/`：
+**每次交付**按任务基线到交付内容的实际差异核对，包含待交付的暂存、未暂存及新增文件。**发布前**按上一正式标签到候选 SHA 的全部差异再核对，可复用仍适用的交付证据。先看行为和规则变化，即使两个 Skill 目录都没有 diff 也要判断影响。
 
-- 命令、参数、退出码、机器协议、副作用、作用域和安全边界：检查 `SKILL.md` 的指令和示例。
-- 安装、平台、插件和工作流：检查 `references/` 及正文引用。
-- 操作步骤或判断依据变化：检查 `evals/evals.json` 的场景与断言，按需更新数据集版本、检查规则和 `TESTING.md`。
+| 对象 | 触发同步的变化 | 核对与验证 |
+| --- | --- | --- |
+| 用户使用 `skills/kubenav/` | 命令、参数、退出码、机器协议、副作用、作用域、安全边界、安装、平台、插件、工作流或排障依据 | 同步 `SKILL.md`、示例、`references/` 和引用。用隔离环境验证受影响的操作、拒绝路径与实际副作用。 |
+| 项目维护 `.agents/skills/` | 架构约束、开发与评审流程、测试入口、CI、发布门禁或证据要求 | 定位相关 Skill，核对触发描述、步骤、引用、脚本与模板。用代表性改动或夹具验证受影响的判断及失败路径，发布操作只做离线或只读验证。 |
 
-触发本节时执行[评测流程](../skills/kubenav/TESTING.md)的 L1/L2。CI 运行以下结构校验和校验器单测：
+两类均按实际影响修改。操作步骤或判断依据变化时，核对对应 `evals/evals.json` 的场景和断言，按需同步数据集版本、检查规则及 `TESTING.md`。例如只改发布门禁应核对维护 Skill；仅调整配色且操作与判定均不变时，可记录两类均无需改动及理由。
+
+涉及任一类 Skill 的交付或补丁，以及严格发布流程，执行以下 L1/L2 检查（`make check` 已包含）。无影响的小改动无需单独增加 Skill 专项评测。用户使用 Skill 的详细流程见[评测说明](../skills/kubenav/TESTING.md)。
 
 ```sh
-python3 .agents/skills/skill-eval/scripts/check_suite.py skills/kubenav .agents/skills/release
+python3 -B tests/check_skills.py
 python3 -B -m unittest discover -s .agents/skills/skill-eval/tests -v
 ```
 
-在 PR 或发布记录中列出同步文件或无需修改的依据。缺少必要同步、未完成复核或必检失败时不得打标签。L3 模型行为回归单列实际结果或未运行原因，不能用静态检查代替；同时分发 Skill 时还须完成 L4 分发冒烟。
+在交付说明、PR 或发布记录中分别写明两类 Skill 的同步文件、验证结果与缺口，或无需修改的依据。缺少必要同步、未完成复核或必检失败时，不得宣告交付完成或打标签。涉及评测时单列 L3 模型行为回归的结果或未运行原因，静态检查不能代替行为验证；同时分发 Skill 时还须完成 L4 分发冒烟。
 
 ## 发布流程
 

@@ -1,11 +1,13 @@
 ---
 name: docs-maintenance
-description: Keep KubeNav's specification docs in sync with the implementation. Use when a feature, command, flag, exit code, machine protocol, package responsibility or user workflow changes; when asked where documentation lives, how to add a command or module doc, or how to update docs after development; when docs must be checked for stale claims or broken links; and before a release to review the docs diff since the previous tag. Also use before declaring a feature done, since docs are part of the deliverable.
+description: KubeNav 知识库维护。改造前定位命令和模块契约、核实现有行为或处理文档与实现冲突时使用。新增或修改功能、参数、退出码、机器协议、包职责或用户流程时同步文档；也用于查找文档、检查过期描述及链接、交付前核验和发布前对照上一标签。
 ---
 
 # 文档维护
 
-`docs/` 是行为契约的唯一文字来源。开发完成后，把已验证的行为写进对应页面，而不是让代码和文档各说一套。
+按[知识库维护流程](../../../docs/README.md#改造与维护流程)分两次核对：设计前找出受影响的入口、模块、历史回归和保留项；交付前对照实际差异与测试，回写已验证的变化。只读调查或方案评审只报告差异，不改文件。
+
+从[契约索引](../../../docs/reference/README.md)定位页面，沿共用调用方补查容易遗漏的入口。发现分歧时分别列出契约、实测版本与预期，按维护流程判断是文档过期、实现缺陷还是有意变更。未经核实不更新快照或改写原契约。
 
 ## 文档地图
 
@@ -46,7 +48,9 @@ description: Keep KubeNav's specification docs in sync with the implementation. 
 
 不确定是否算“行为变化”时，按用户可观察的输出、退出码、文件状态和兼容性判断。
 
-## 发布前增量维护
+## 交付与发布前的 Skill 复核
+
+每次交付按[Skill 同步门禁](../../../docs/release.md#skill-同步门禁)检查本次实际变更，含任务内尚未提交的文件。分别报告 `skills/kubenav/` 的操作与排障指令、`.agents/skills/` 的维护流程与工具是否受影响。更新对应正文、引用和受影响的评测或配套文件，列出验证证据；无需改动时说明理由。
 
 每次发版按 [release](../release/SKILL.md) 确认上一正式标签 `prev`，以该标签到当前 `HEAD` 的 diff 做增量复核；权威发布门禁见 [`docs/release.md`](../../../docs/release.md#知识库同步门禁)。
 
@@ -56,7 +60,7 @@ python3 .agents/skills/docs-maintenance/scripts/release_diff.py --from "$prev"
 python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 ```
 
-`release_diff.py` 单列 `skills/kubenav/` 变更，按 [Skill 同步门禁](../../../docs/release.md#skill-同步门禁)复核。脚本只收集证据，语义仍由人判断。
+`release_diff.py` 只统计已提交差异，分别列出用户使用 Skill（`skill`）和项目维护 Skill（`maintenance-skill`）。目录无变化也要对照实际行为查漏；文件已改也要核实步骤、示例和判定是否正确。
 
 按 diff 区域判断：
 

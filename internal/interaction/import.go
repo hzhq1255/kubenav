@@ -89,17 +89,35 @@ func (selection ImportSelection) add(ctx context.Context, draft importing.Import
 	return draft.Add(ctx, opened, contexts, metadata), nil
 }
 
-func EditImport(plan importing.ImportPlan, existing []model.Metadata, edit func(string, *model.Metadata, Suggestions) error) error {
+type ImportProgress struct{ Current, Total int }
+
+func (p ImportProgress) Title(l i18n.Language) string {
+	title := l.Text("Management info")
+	if p.Total > 1 {
+		return fmt.Sprintf("%s %d/%d", title, p.Current, p.Total)
+	}
+	return title
+}
+
+func EditImport(plan importing.ImportPlan, existing []model.Metadata, edit func(string, *model.Metadata, Suggestions, ImportProgress) error) error {
 	var values Suggestions
 	for _, metadata := range existing {
 		values.Add(metadata)
 	}
-	for i, item := range plan.Items() {
+	items := plan.Items()
+	var progress ImportProgress
+	for _, item := range items {
+		if item.Action == importing.ImportAdd {
+			progress.Total++
+		}
+	}
+	for i, item := range items {
 		if item.Action != importing.ImportAdd {
 			continue
 		}
 		metadata := item.Metadata
-		if err := edit(item.Context, &metadata, values); err != nil {
+		progress.Current++
+		if err := edit(item.Context, &metadata, values, progress); err != nil {
 			return err
 		}
 		if err := plan.EditNew(i, metadata); err != nil {

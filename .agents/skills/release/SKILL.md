@@ -34,7 +34,8 @@ git diff --check "$prev".."$candidate"
 
 1. 所有版本核对候选的单测和[文档核验](../docs-maintenance/SKILL.md)证据：`make test`、`python3 .agents/skills/docs-maintenance/scripts/check_docs.py`，并对照差异说明文档更新或无需修改的依据。
 2. 所有 PATCH 按[补丁追加检查](../../../docs/testing.md#补丁追加检查)列出命中项及原因，逐项核验。无需默认等待整套 CI 或新建 PR。高风险、影响不明的补丁与 MINOR、MAJOR 均执行[严格流程](../../../docs/release.md#发布策略)。
-3. 按所选范围调用 [quality-engineering](../quality-engineering/SKILL.md)，核对适用的[架构评审](../architecture-review/SKILL.md)、[Skill 同步](../../../docs/release.md#skill-同步门禁)与[PR 审阅](../../../docs/release.md#pr-审阅门禁)。严格流程核对全部门禁。逐个报告关联 PR 的审阅提交、复核结论及未解决讨论数。
+3. 按所选范围调用 [quality-engineering](../quality-engineering/SKILL.md)，核对适用的[架构评审](../architecture-review/SKILL.md)与[PR 审阅](../../../docs/release.md#pr-审阅门禁)。严格流程核对全部门禁。逐个报告关联 PR 的审阅提交、复核结论及未解决讨论数。
+   所有版本按[Skill 同步门禁](../../../docs/release.md#skill-同步门禁)复核整版差异，分别列出 `skills/kubenav/` 和 `.agents/skills/` 的同步与验证证据或无需修改的理由。门禁、脚本和模板变化也要检查；缺少必要同步或必检证据时阻断。
 4. 核对本地干净的 `main` 和远端 `main` 指向候选 SHA，本地及远端均无目标标签。需要 CI 时验证对应提交和必需作业。候选变化后重新核对差异与证据。
 
 先报告「可发布 / 阻断」、版本、范围、各项证据和缺口。任一必检项失败或未验证就停止；仅预检时到此结束。

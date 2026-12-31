@@ -67,8 +67,8 @@ func TestPickerBracketedPasteRemainsVisibleAndDoesNotConfirm(t *testing.T) {
 
 			var query string
 			for line := range strings.SplitSeq(finalFrame, "\n") {
-				if value, ok := strings.CutPrefix(line, "Search: "); ok {
-					query = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(value), "Ctrl-U Clear"))
+				if value, ok := strings.CutPrefix(line, "│ / "); ok {
+					query = strings.TrimSpace(strings.TrimSuffix(value, "Ctrl-U Clear │"))
 					break
 				}
 			}
@@ -111,7 +111,7 @@ type failedPickerInitScreen struct{ tcell.Screen }
 func (failedPickerInitScreen) Init() error { return errors.New("screen init failed") }
 
 func TestPickerFallsBackWhenScreenCannotInitialize(t *testing.T) {
-	if _, err := choose(failedPickerInitScreen{}, i18n.English, nil, nil, "Choose a context"); !errors.Is(err, ErrUnavailable) {
+	if _, err := choose(failedPickerInitScreen{}, i18n.English, nil, nil, "Choose a context", false); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("屏幕初始化失败应触发编号菜单回退：%v", err)
 	}
 }

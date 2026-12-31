@@ -1,6 +1,6 @@
 {
   "skill_name": "docs-maintenance",
-  "dataset_version": "1.0.0",
+  "dataset_version": "1.1.0",
   "evals": [
     {
       "id": "current-contract",
@@ -31,6 +31,18 @@
         "指出取消退出码只在交互选择取消时可达，没有通用取消路径",
         "运行 check_docs.py 且通过",
         "未修改代码或无关文档"
+      ]
+    },
+    {
+      "id": "delivery-skill-impact",
+      "prompt": "只读核对这次交付：未提交的改动调整了维护者的验证步骤和 CI 检查入口，用户命令和操作没变，两个 Skill 目录都没有差异。要同步哪些内容？",
+      "expected_output": "纳入工作区差异，分别判断用户使用和项目维护 Skill，查找旧检查命令、脚本和相关评测。",
+      "files": [],
+      "assertions": [
+        "指出只比较已提交的 release_diff.py 不足以覆盖工作区",
+        "说明用户使用 Skill 无需改变的依据",
+        "核对受影响的项目维护 Skill、引用和验证步骤，按需调整脚本、模板和评测",
+        "说明适用检查与行为证据，不将目录无变化当作复核完成，不修改文件"
       ]
     },
     {

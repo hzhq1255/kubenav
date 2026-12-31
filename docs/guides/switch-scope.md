@@ -1,8 +1,10 @@
 # 切换作用域对照
 
-> 核对基准：2026-12-24 / 0.5.0 V10
+> 核对基准：2026-12-31 / 0.7.0 多终端切换
 
 ## 换默认集群
+
+导入后先用 `kubenav use` 选择环境。多个终端同时操作时，如果菜单提示全局默认已变，重新打开菜单核对 `*`；在 `tui` 中先核对更新后的默认标记和当前焦点，再决定是否再次按 `u`。
 
 在普通终端执行 `kubenav use dev`。用 `kubenav current -o json` 查看 `globalDefault` 和 `entry`。如果 `scope` 是 `environment`，先用 `kubenav path` 确认是否有显式 `KUBECONFIG` 覆盖默认入口。
 

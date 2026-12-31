@@ -35,9 +35,13 @@ func NewProbeRow(name, id string, result kube.Result, err error) ProbeRow {
 }
 
 // ProbeIdentityField 只解释本次身份检查，保留历史筛选使用的状态名称。
-func ProbeIdentityField(l i18n.Language, identity string) DetailField {
+func ProbeIdentityField(l i18n.Language, identity string, terminal bool) DetailField {
 	message := identity
 	switch identity {
+	case kube.Network:
+		if terminal {
+			message = "identity unconfirmed: network unavailable"
+		}
 	case kube.Authentication:
 		message = "identity authentication failed"
 	case kube.UnsupportedReview:

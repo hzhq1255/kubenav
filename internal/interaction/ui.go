@@ -6,6 +6,29 @@ import (
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
+// CurrentSections 与 CurrentDetailFields 的分组顺序一致。
+func CurrentSections() []string {
+	return []string{"Active scope", "Kubernetes target", "Configuration sources"}
+}
+
+func EntrySections() []string {
+	return []string{"Entry metadata", "Kubernetes target", "Configuration sources", "Probe history"}
+}
+
+// DetailRole 仅用于只读详情，不改变已有的状态和风险提示。
+func DetailRole(f DetailField) presentation.Role {
+	if f.Role != presentation.Plain || f.Value == "" {
+		return f.Role
+	}
+	switch f.Label {
+	case "Namespace", "API Server", "Managed entry", "Group":
+		return presentation.Focus
+	case "Context", "Activation", "Global default":
+		return presentation.Heading
+	}
+	return f.Role
+}
+
 func ServiceRole(status string) presentation.Role {
 	switch status {
 	case kube.Available:

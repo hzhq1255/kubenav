@@ -259,6 +259,20 @@ func TestCatalogListPrioritizesAvailabilityAt25Columns(t *testing.T) {
 	}
 }
 
+func TestCatalogDuplicateNameBudget(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	var out bytes.Buffer
+	tag := strings.Repeat("t", 26)
+	row := environment.Item{
+		Entry:     model.Entry{Name: strings.Repeat("n", 20), Group: strings.Repeat("g", 16), Tags: []string{tag}},
+		Namespace: "team-alpha", Server: "https://api.example:6443",
+	}
+	writeCatalogList(tableOutput{Writer: &out, width: 120}, i18n.English, "", []environment.Item{row, row})
+	if strings.Count(out.String(), tag) != 2 || !strings.Contains(out.String(), " #1") || !strings.Contains(out.String(), " #2") {
+		t.Fatal(out.String())
+	}
+}
+
 func TestCatalogListWideGroupLimit(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	var out bytes.Buffer

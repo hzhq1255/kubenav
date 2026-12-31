@@ -7,11 +7,13 @@ description: 在 KubeNav 仓库选择开发验证范围、执行本地质量检�
 
 先读[测试规范](../../../docs/testing.md)和[执行指南](../../../tests/README.md)。用 `git status -sb`、`git diff --stat`、`git diff --cached --stat` 确定范围和未跟踪文件。分支评审还要核对目标分支到候选 SHA 的差异。列出要证明的行为、失败后状态和最小证据。
 
+按[变更完整性](../../../docs/coding-rules.md#变更完整性)从契约和实际调用方检查验证范围。把允许变化和保留项分别对应到用例：修改前保留复现或对照证据，修改后检查目标效果和未授权的副作用。已有工作项时按验收编号关联命令、基线和候选、结果及缺口。原型演示、文档检查和生产行为验证分别记录。
+
 下表列出开发验证入口。发布时按[发布策略](../../../docs/release.md#发布策略)选择必检项，PATCH 按[实际影响](../../../docs/testing.md#补丁追加检查)选择专项或完整套件。
 
 | 变更 | 验证入口 |
 | --- | --- |
-| 文档、开发流程、Skill | `make check`，示例另做隔离实测；评测规则见 [skill-eval](../skill-eval/SKILL.md) |
+| 文档、开发流程、Skill | `make check`；按[Skill 同步门禁](../../../docs/release.md#skill-同步门禁)分别核对用户使用与项目维护 Skill。隔离实测受影响的操作示例，维护脚本和判定规则核对正常及失败场景。评测规则见 [skill-eval](../skill-eval/SKILL.md) |
 | Go | `make check`、`make test`；并发或锁加 `make race` |
 | CLI、zsh、会话、协议、存储 | `make e2e` 或 `make coverage`，核对历史样例和失败后的文件、摘要、退出码 |
 | 依赖与扫描配置 | CI 强制执行 `make security`。本机按需用 `make tools-check` 核对版本，明确授权后才用 `make tools` 安装；未扫描不等于通过 |

@@ -11,7 +11,7 @@ var (
 	errDuplicateEntry = errors.New("duplicate entry ID in batch edit")
 	errBatchFields    = errors.New("batch edit can only change groups and tags")
 	errAmbiguousName  = errors.New("ambiguous name; specify an entry ID")
-	errNoMatch        = errors.New("no matching entries")
+	ErrNoMatch        = errors.New("no matching entries")
 )
 
 // KnownError 仅识别本包定义的固定原因，不采用下游错误的文本。
@@ -24,7 +24,7 @@ func KnownError(err error) error {
 		errDuplicateEntry,
 		errBatchFields,
 		errAmbiguousName,
-		errNoMatch:
+		ErrNoMatch:
 		return err
 	}
 	return storage.LibraryError(err)

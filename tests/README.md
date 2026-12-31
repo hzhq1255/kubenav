@@ -58,6 +58,8 @@ unset QUALITY_BATCH
 
 ### 性能比较
 
+大目录选择器另跑 `go test ./internal/cli/selector -run '^$' -bench BenchmarkSelectorLayout -benchmem -count=3`。该微基准在 1000/5000 个中英文长名称和同名 context 上交替使用 108、109 格排版宽度，测量完整重排，不含读库、终端绘制和进程启动。它不计入 `make benchmark` 的独立进程样本。
+
 每项预热一次，默认取 21 个独立进程样本，记录中位数和 P95。`ls`、受管和外部提示符遍历 1/10/100/1000 条库；另测切换、导入、备份与恢复。Go 微基准记录 `ns/op`、`B/op` 和 `allocs/op`。用 `BENCHMARK_SAMPLES` 调整样本数，`BENCHMARK_BASELINE` 指向另存的同机 JSON。平台、Go、样本数或测量口径不符时显示 `N/A`；中位数增加超过 20% 时告警。比较前核对 SHA、工作区及主机负载，微基准单独复核。
 
 ## tmux 端到端验收

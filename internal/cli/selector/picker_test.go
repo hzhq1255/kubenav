@@ -31,6 +31,12 @@ func TestPickerTargetRequiresDisplayedSnapshot(t *testing.T) {
 	if err != nil || got != activation.ViewedTarget(row.ID, row.Name, row.ViewedDigest) || !strings.Contains(menu.String(), row.Name) {
 		t.Fatalf("菜单选择应保留展示的快照：%+v %v %q", got, err, menu.String())
 	}
+	p.Console.In = bufio.NewReader(strings.NewReader("1\n"))
+	id := ""
+	p.DefaultID = func() string { old := id; id = row.ID; return old }
+	if _, err := p.GlobalTarget("", "Choose"); err == nil || !strings.Contains(err.Error(), "Global default changed") {
+		t.Fatalf("默认变化未拦截: %v", err)
+	}
 }
 
 func TestPickerNamespaceEOFBeforeLookup(t *testing.T) {

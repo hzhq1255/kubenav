@@ -36,7 +36,10 @@ func TestEditImportCarriesSuggestionsUntilCancellation(t *testing.T) {
 	plan := &editPlan{}
 	var prompted []string
 	existing := []model.Metadata{{Group: "ops", Tags: []string{"shared"}}}
-	err := interaction.EditImport(plan, existing, func(name string, m *model.Metadata, values interaction.Suggestions) error {
+	err := interaction.EditImport(plan, existing, func(name string, m *model.Metadata, values interaction.Suggestions, progress interaction.ImportProgress) error {
+		if progress.Total != 3 || progress.Current != len(prompted)+1 {
+			t.Errorf("进度包含非新增项：%+v", progress)
+		}
 		prompted = append(prompted, name)
 		if name == "first" {
 			m.Group = "dev"

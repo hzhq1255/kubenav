@@ -1,6 +1,8 @@
 # `internal/activation`
 
-> 核对基准：2026-12-29 / 0.6.0 生效配置认领
+> 核对基准：2026-12-31 / 0.7.0 切换结果
+
+全局和副本切换的 `SwitchResult` 都携带锁内校验所得的条目、API 来源、命名空间和隐式标记。API 来源通过 `kube.ServerOrigin` 去除路径等信息。界面只在提交成功后使用该结果，展示失败不重试切换。
 
 生效环境、全局/会话切换、安全删除和命名空间切换。`use`、`current`、`rm` 和 `ns` 共用这里的环境读取、引用保护和写入锁。
 
@@ -57,9 +59,9 @@
 | --- | --- |
 | `Namespace`、`NewNamespace` | 与 `New` 共用同一受管库和默认入口 |
 | `Candidates`、`CandidatesContext` | 在线候选；失败时回退本地候选并给出固定原因 |
-| `LocalCandidates` | 不访问集群的本地候选 |
+| `LocalCandidates` | 不访问集群的本地候选，附带同次读取的 context 和会话副本标识，仅供展示；提交仍复核原目标快照 |
 | `NamespaceCandidates` | `Names`、`Current`、`Online`、回退 `Reason` 和目标快照 `Target` |
-| `SwitchSelected(env, namespace, target)` | 与异步刷新共用菜单目标；锁内核对来源 ID 和内容摘要再写入 |
+| `SwitchSelected(env, namespace, target)` | 与异步刷新共用菜单目标；锁内核对来源 ID 和内容摘要后再判断是否同名。共享配置与会话副本同名均跳过写入，保留隐式命名空间 |
 | `Switch(env, namespace)` | 校验并写入当前受管 context 的 namespace；返回 `NamespaceChange` |
 
 `RemovalPreview` 是删除预览的稳定数据形状；CLI 与 TUI 各自排版，不解析 CLI 文本。

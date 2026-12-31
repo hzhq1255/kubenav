@@ -8,6 +8,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/interaction"
+	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
 // MenuInput 每次最多读取一个字节，把选择行后的输入留给确认或子进程。
@@ -41,8 +42,22 @@ func (c Console) Ask(prompt string) (string, error) {
 	return strings.TrimSpace(line), nil
 }
 
+func (c Console) ConfirmImport(prompt string) error {
+	if u := c.Message(); u.Sized && !u.Dumb {
+		if err := u.Note(prompt, presentation.Heading); err != nil {
+			return err
+		}
+		return c.confirm(c.Lang.Text("  y Write  ·  Enter Cancel  > "))
+	}
+	return c.Confirm(prompt)
+}
+
 func (c Console) Confirm(prompt string) error {
-	answer, err := c.Ask(prompt + c.Lang.Text(" [y/N] "))
+	return c.confirm(prompt + c.Lang.Text(" [y/N] "))
+}
+
+func (c Console) confirm(prompt string) error {
+	answer, err := c.Ask(prompt)
 	if err != nil {
 		return err
 	}

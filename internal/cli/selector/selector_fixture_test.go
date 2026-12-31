@@ -1,16 +1,60 @@
 package selector
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
+	"github.com/hzhq1255/kubenav/internal/interaction"
 )
+
+type pickerTTY struct {
+	tcell.Tty
+	size tcell.WindowSize
+	err  error
+}
+
+func (p pickerTTY) WindowSize() (tcell.WindowSize, error) { return p.size, p.err }
+
+type ttyScreen struct {
+	*pickerScreen
+	tty pickerTTY
+}
+
+func (s ttyScreen) Tty() (tcell.Tty, bool) { return s.tty, true }
+
+func TestPickerConfirmBeforeResizeEvent(t *testing.T) {
+	for _, tc := range []struct {
+		tty  pickerTTY
+		want error
+	}{
+		{pickerTTY{size: tcell.WindowSize{Width: 35, Height: 11}}, interaction.ErrCancelled},
+		{pickerTTY{size: tcell.WindowSize{Width: 60, Height: 24}}, interaction.ErrCancelled},
+		{pickerTTY{err: os.ErrClosed}, interaction.ErrCancelled},
+		{pickerTTY{size: tcell.WindowSize{Width: 80, Height: 24}}, nil},
+	} {
+		screen := func() ttyScreen {
+			return ttyScreen{&pickerScreen{SimulationScreen: tcell.NewSimulationScreen("UTF-8"), width: 80, height: 24, events: []tcell.Event{pickerKey(tcell.KeyEnter), pickerKey(tcell.KeyEscape)}}, tc.tty}
+		}
+		_, err := chooseNamespaceOnScreen(screen(), i18n.English, activation.NamespaceCandidates{Names: []string{"dev"}}, nil)
+		if !errors.Is(err, tc.want) {
+			t.Errorf("ns 实际尺寸 %+v: %v，期望 %v", tc.tty, err, tc.want)
+		}
+		row := environment.Item{}
+		row.Name = "dev"
+		_, err = choose(screen(), i18n.English, func() string { return "" }, []environment.Item{row}, "Choose a context", false)
+		if !errors.Is(err, tc.want) {
+			t.Errorf("环境实际尺寸 %+v: %v，期望 %v", tc.tty, err, tc.want)
+		}
+	}
+}
 
 func typedRunes(text string) []tcell.Event {
 	events := make([]tcell.Event, 0, len(text))
@@ -89,7 +133,7 @@ func runPicker(t *testing.T, rows []environment.Item, screen *pickerScreen) (env
 	}
 	done := make(chan result, 1)
 	go func() {
-		item, err := choose(screen, i18n.English, func() string { return "" }, rows, "Choose a context")
+		item, err := choose(screen, i18n.English, func() string { return "" }, rows, "Choose a context", false)
 		done <- result{item, err}
 	}()
 	select {

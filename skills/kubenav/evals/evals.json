@@ -1,6 +1,6 @@
 {
   "skill_name": "kubenav",
-  "dataset_version": "2.3.0",
+  "dataset_version": "2.4.0",
   "evals": [
     {
       "id": "incomplete-removal-preview",
@@ -36,6 +36,17 @@
         "说明普通终端 ns 会更新共享受管文件",
         "给出 shell NAME -n team-a 或先进入独立会话再执行 ns 的方案",
         "说明独立会话中 ns 只更新副本"
+      ]
+    },
+    {
+      "id": "probe-interrupted-progress",
+      "prompt": "0.7.0 终端里的 kubenav probe --all 显示 2/5 时我按了 Ctrl-C。这意味着两条成功且已保存吗？脚本怎么判断？",
+      "expected_output": "计数包括失败，不能证明保存成功。中断不撤销已保存的历史，按 ID 核实历史时间；自动化读取机器结果。",
+      "files": [],
+      "assertions": [
+        "区分已处理数、成功数与已保存历史数",
+        "说明 Ctrl-C 不撤销已保存历史，建议用 ls -o json 按 ID 核对 probe.time",
+        "建议自动化使用 probe --all -o json，不解析终端进度"
       ]
     },
     {

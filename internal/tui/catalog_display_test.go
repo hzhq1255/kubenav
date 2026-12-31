@@ -14,6 +14,78 @@ import (
 	"github.com/hzhq1255/kubenav/internal/storage"
 )
 
+func TestCatalogHeightKeepsFirstSelection(t *testing.T) {
+	d, quit := startTestUI(t, testApp(isolate(t), i18n.English))
+	defer quit()
+	d.resize(100, 32)
+	d.ui.screen.QueueUpdateDraw(func() {
+		for i := 0; i < 8; i++ {
+			name := fmt.Sprintf("cluster-%03d", i)
+			d.ui.rows = append(d.ui.rows, environment.Item{Entry: model.Entry{ID: name, Name: name}})
+		}
+		d.ui.globalID = "cluster-000"
+		d.ui.renderRows([]string{d.ui.globalID})
+	})
+	d.expect("> * cluster-000", "cluster-007")
+	d.resize(100, 12)
+	d.expect("> * cluster-000")
+}
+
+func TestCatalogHeightKeepsLastSelection(t *testing.T) {
+	d, quit := startTestUI(t, testApp(isolate(t), i18n.English))
+	defer quit()
+	d.resize(100, 32)
+	d.ui.screen.QueueUpdateDraw(func() {
+		for i := 0; i < 80; i++ {
+			name := fmt.Sprintf("cluster-%03d", i)
+			d.ui.rows = append(d.ui.rows, environment.Item{Entry: model.Entry{ID: name, Name: name}})
+		}
+		d.ui.globalID = "cluster-079"
+		d.ui.renderRows([]string{d.ui.globalID})
+	})
+	for _, height := range []int{32, 18, 17, 16, 15, 12, 30} {
+		d.resize(100, height)
+		d.expect("> * cluster-079")
+		if height >= 18 {
+			d.expect("Search names, groups and tags", "* = global default")
+		}
+	}
+}
+
+func TestWideCatalogExpandsName(t *testing.T) {
+	d, quit := startTestUI(t, testApp(isolate(t), i18n.English))
+	defer quit()
+	name := "production-华东-支付-system-long-cluster-name-001"
+	d.resize(209, 48)
+	d.ui.screen.QueueUpdateDraw(func() {
+		d.ui.rows = []environment.Item{{Entry: model.Entry{ID: "test", Name: name}}}
+		d.ui.renderRows(nil)
+	})
+	d.expect("1/1 contexts")
+	frame, _ := d.snapshot()
+	if strings.Count(frame, name) < 2 {
+		t.Error("目录与摘要应同时显示全名")
+	}
+}
+
+func TestTallDirectoryCountsStatusLines(t *testing.T) {
+	d, quit := startTestUI(t, testApp(isolate(t), i18n.English))
+	defer quit()
+	d.resize(36, 56)
+	d.ui.screen.QueueUpdateDraw(func() {
+		for i := range 10 {
+			name := fmt.Sprintf("entry-%02d", i)
+			d.ui.rows = append(d.ui.rows, environment.Item{Entry: model.Entry{ID: name, Name: name}, ConfigProblem: fmt.Errorf("invalid")})
+		}
+		d.ui.renderRows(nil)
+	})
+	d.expect("10/10 contexts")
+	frame, _ := d.snapshot()
+	if !strings.Contains(frame, "entry-09") || strings.Count(frame, "Status: invalid config") != 10 {
+		t.Fatalf("窄屏状态续行未计入目录高度：\n%s", frame)
+	}
+}
+
 func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 	env := isolate(t)
 	t.Setenv("NO_COLOR", "")
@@ -55,10 +127,10 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 		return rows
 	}
 	output, _ := d.snapshot()
-	longRows := rowLines(output, "很长的名称集群共享前缀")
+	longRows := rowLines(output, "很长的名称")
 	if len(longRows) != 2 || longRows[0] == longRows[1] ||
-		!strings.Contains(longRows[0], "… #") || !strings.Contains(longRows[1], "… #") {
-		t.Fatalf("长同前缀名称应截断并以稳定编号区分：\n%s", output)
+		!strings.Contains(longRows[0], "节点-01") || !strings.Contains(longRows[1], "节点-02") {
+		t.Fatalf("同前缀名称应保留节点后缀：\n%s", output)
 	}
 	duplicateRows := rowLines(output, "重复条目")
 	if len(duplicateRows) != 2 || duplicateRows[0] == duplicateRows[1] ||
@@ -69,7 +141,7 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 	d.typeText("/")
 	d.typeText("共享前缀")
 	d.press(tcell.KeyEnter)
-	d.expect("2/6 个环境", "搜索：共享前缀", "很长的名称集群共享前缀", "[ ]")
+	d.expect("2/6 个环境", "搜索：共享前缀", "很长的名称", "[ ]")
 	var selected string
 	d.ui.screen.QueueUpdate(func() { item, _ := d.ui.selected(); selected = item.ID })
 	d.typeText(" ")
@@ -87,12 +159,12 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 	}
 	for _, size := range []struct{ w, h int }{{80, 28}, {60, 24}, {120, 36}, {120, 28}} {
 		d.resize(size.w, size.h)
-		d.expect("很长的名称集群共享前缀")
+		d.expect("很长的名称")
 		checkState(true)
 		output, _ := d.snapshot()
-		rows := rowLines(output, "很长的名称集群共享前缀")
+		rows := rowLines(output, "很长的名称")
 		if len(rows) != 2 || rows[0] == rows[1] ||
-			!strings.Contains(rows[0], "… #") || !strings.Contains(rows[1], "… #") {
+			!strings.Contains(rows[0], "-01") || !strings.Contains(rows[1], "-02") {
 			t.Fatalf("缩放 %d×%d 后截断名称仍应可区分：\n%s", size.w, size.h, output)
 		}
 	}
@@ -116,9 +188,9 @@ func TestCatalogDisplayNamesSwitchNumberingOnCollision(t *testing.T) {
 			ID: fmt.Sprint(i + 1), Name: "abcdefghijklmnop-" + suffix,
 		}})
 	}
-	wide := catalogDisplayNames(rows, 30)
-	narrow := catalogDisplayNames(rows, 14)
-	restored := catalogDisplayNames(rows, 30)
+	wide, _ := catalogDisplayNames(rows, 30)
+	narrow, _ := catalogDisplayNames(rows, 14)
+	restored, _ := catalogDisplayNames(rows, 30)
 	for i, row := range rows {
 		id := row.ID
 		if wide[id] != fmt.Sprintf("%s [%d]", row.Name, i%2+1) ||
@@ -142,7 +214,7 @@ func TestCatalogDisplayNamesStableAndUnique(t *testing.T) {
 	}
 	tags := make(map[string]string)
 	for _, width := range []int{30, 24, 20, 12} {
-		names := catalogDisplayNames(rows, width)
+		names, _ := catalogDisplayNames(rows, width)
 		seen := make(map[string]string, len(rows))
 		for _, item := range rows {
 			name := names[item.ID]
@@ -157,7 +229,10 @@ func TestCatalogDisplayNamesStableAndUnique(t *testing.T) {
 		if names["same-1"] != "重复条目 [1]" || names["same-2"] != "重复条目 [2]" {
 			t.Fatalf("width=%d: 原同名编号被改动：%q, %q", width, names["same-1"], names["same-2"])
 		}
-		for _, id := range []string{"long-1", "long-2", "cross-a1", "cross-a2", "cross-b1", "cross-b2"} {
+		if !strings.HasSuffix(names["long-1"], "001") || !strings.HasSuffix(names["long-2"], "002") {
+			t.Errorf("关键后缀丢失: %v", names)
+		}
+		for _, id := range []string{"cross-a1", "cross-a2", "cross-b1", "cross-b2"} {
 			name := names[id]
 			cut := strings.LastIndex(name, " #")
 			if cut < 0 {
@@ -263,7 +338,7 @@ func TestTUIDirectoryResponsiveFocusAndEffectiveContext(t *testing.T) {
 	d.expect("Config file:", "Last probe:")
 	output, _ := d.snapshot()
 	_, pathRows, _ := strings.Cut(output, "Config file:")
-	pathRows, _, _ = strings.Cut(pathRows, "Last probe:")
+	pathRows, _, _ = strings.Cut(pathRows, "04  Probe history")
 	joined := strings.Join(strings.Fields(strings.ReplaceAll(pathRows, "│", "")), "")
 	if want := strings.Join(strings.Fields(env.store.Path(selected)), ""); joined != want {
 		t.Fatalf("scrolling did not show the full config path: %q, want %q", joined, want)

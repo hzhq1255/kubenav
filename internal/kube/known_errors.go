@@ -20,7 +20,7 @@ var (
 	errManagedContext    = errors.New("managed kubeconfig context does not match its catalog entry")
 	errMissingOrigin     = errors.New("missing managed kubeconfig origin")
 	errResolveReferences = errors.New("cannot resolve managed kubeconfig references")
-	errEffectiveConfig   = errors.New("cannot load effective kubeconfig (missing, unreadable or invalid; content omitted)")
+	ErrEffectiveConfig   = errors.New("cannot load effective kubeconfig (missing, unreadable or invalid; content omitted)")
 )
 
 // ConfigError 仅识别本包定义的固定原因，不采用下游错误的文本。
@@ -44,7 +44,7 @@ func ConfigError(err error) error {
 		errManagedContext,
 		errMissingOrigin,
 		errResolveReferences,
-		errEffectiveConfig:
+		ErrEffectiveConfig:
 		return err
 	}
 	return nil

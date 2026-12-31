@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/common/errs"
@@ -87,8 +88,9 @@ func (u *terminalUI) currentContext() {
 		if err != nil {
 			return tuiOutcome{}, err
 		}
-		title, groups := interaction.CurrentDetailFields(u.backend.Lang, active, active.GlobalID(), env != "")
-		return tuiOutcome{doc: tuiFields(title, groups...)}, nil
+		_, groups := interaction.CurrentDetailFields(u.backend.Lang, active, active.GlobalID(), env != "")
+		title := interaction.CurrentHeading(u.backend.Lang, active, env != "")
+		return tuiOutcome{doc: u.detailDocument(title, interaction.CurrentSections(), groups)}, nil
 	})
 }
 
@@ -128,7 +130,7 @@ func (u *terminalUI) editSelected() {
 			values.Add(entry.Metadata())
 		}
 		metadata := original.Metadata()
-		if err := u.editMetadata(original.Context, &metadata, values); err != nil {
+		if err := u.editMetadata(original.Context, &metadata, values, interaction.ImportProgress{}); err != nil {
 			return tuiOutcome{}, err
 		}
 		updated := original.Entry
@@ -164,7 +166,19 @@ func (u *terminalUI) switchSelected() {
 	if u.backend.Local {
 		task, label = "Session switch", "Switched session"
 	}
+	restored := u.restoredAt
 	u.runTask(task, func() (tuiOutcome, error) {
+		// tmux 连续缩放会合并约 250ms 内的 PTY 尺寸通知。只在小窗口
+		// 刚恢复时让事件循环接收下一次通知，并在准备写入前复核。
+		time.Sleep(time.Until(restored.Add(300 * time.Millisecond)))
+		// 即使任务开始时等待期已过，也要检查按键后到达的尺寸通知。
+		var cancel bool
+		u.screen.QueueUpdate(func() {
+			cancel = u.belowMinimum() || u.restoredAt != restored
+		})
+		if cancel {
+			return tuiOutcome{}, interaction.ErrCancelled
+		}
 		reselect := presentation.Note{Text: u.backend.Lang.Text("Check the catalog and select the target again."), Role: presentation.Warning}
 		target := activation.ViewedTarget(item.ID, item.Name, item.ViewedDigest)
 		adopted, err := u.backend.Environment.PrepareSwitch(target)
@@ -269,7 +283,7 @@ func (u *terminalUI) probeDocument(rows []interaction.ProbeRow, total int) tuiDo
 		locals := []interaction.DetailField{
 			{Label: "Service", Value: status, Role: interaction.ServiceRole(r.Status)},
 			interaction.Field("Kubernetes version", r.Version),
-			interaction.ProbeIdentityField(l, r.Identity),
+			interaction.ProbeIdentityField(l, r.Identity, true),
 			interaction.Field("Review API attempts", interaction.ProbeReviewText(r.ReviewAttempts, false)),
 		}
 		if row.Err != nil {

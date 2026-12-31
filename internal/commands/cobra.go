@@ -40,12 +40,18 @@ func (a app) shortcut(args []string) error {
 
 func (a app) cobraRoot() *cobra.Command {
 	picker := a.picker()
+	switchPicker := picker
+	switchPicker.Switching = true
+	chooseUse := switchPicker.GlobalTarget
+	if a.local {
+		chooseUse = switchPicker.Target
+	}
 	launch := a.launcher().Launch
 	collector := importcmd.Collector{Menu: a.importMenu(), Input: a.stdin, Importer: a.importer}
 	streams := output.New(a.out, a.console.Out, a.lang)
 	root := newRoot(rootOptions{
 		Use: use.Options{
-			Runtime: a.runtime, Switcher: a.environment, Choose: picker.Target,
+			Runtime: a.runtime, Switcher: a.environment, Choose: chooseUse,
 			Notice: a.switchNotice, Local: a.local, Output: streams,
 		},
 		NS: ns.Options{
@@ -54,7 +60,7 @@ func (a app) cobraRoot() *cobra.Command {
 		},
 		TUI:     a.tuiOptions().Start,
 		Shell:   shell.Options{Runtime: a.runtime, Choose: a.chooseShellTarget, Launch: launch},
-		Run:     runcmd.Options{Exact: a.exact, Launch: launch},
+		Run:     runcmd.Options{Exact: a.exact, Launch: launch, Output: streams},
 		Path:    path.Options{Lookup: a.lookup, Directory: a.directory, Out: a.out},
 		Current: current.Options{Reader: a.environment, Output: streams},
 		Edit: edit.Options{
@@ -67,7 +73,7 @@ func (a app) cobraRoot() *cobra.Command {
 		},
 		Import: importcmd.Options{
 			Planner: a.importer, Output: streams, Source: collector.Menu.Source,
-			Collect: collector.Collect, Form: a.console.MetadataForm, Confirm: a.console.Confirm,
+			Collect: collector.Collect, Form: a.console.ImportForm, Confirm: a.console.ConfirmImport,
 		},
 		Probe: a.probeOptions(streams),
 		Repair: repair.Options{

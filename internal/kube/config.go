@@ -348,7 +348,7 @@ func (effectiveLoader) CurrentBound(defaultPath, env string, targets map[string]
 		err = restoreOrigins(config, origins)
 	}
 	if err != nil {
-		return Active{}, errEffectiveConfig
+		return Active{}, ErrEffectiveConfig
 	}
 	details, err := Describe(config, config.CurrentContext)
 	if err != nil {

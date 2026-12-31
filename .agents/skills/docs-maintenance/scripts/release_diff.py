@@ -27,6 +27,8 @@ def classify(path: str) -> str:
         return "docs"
     if path.startswith("skills/kubenav/"):
         return "skill"
+    if path.startswith(".agents/skills/"):
+        return "maintenance-skill"
     if path == "kubenav.plugin.zsh" or path.startswith(("internal/commands/", "internal/cli/", "internal/tui/", "internal/terminal/")):
         return "terminal"
     if path.startswith(("internal/", "cmd/")):
@@ -64,7 +66,7 @@ def main() -> int:
 
     print(f"知识库同步范围：{base}..{args.head}")
     print()
-    for name in ("terminal", "code", "docs", "skill", "tests", "other"):
+    for name in ("terminal", "code", "docs", "skill", "maintenance-skill", "tests", "other"):
         items = groups.get(name)
         if not items:
             continue
@@ -82,7 +84,9 @@ def main() -> int:
         print("  - 没有 docs/ diff；若确为内部重构，请在交付说明写明「无需更新契约」。")
     if "skill" not in groups:
         print("  - 没有 skills/kubenav/ diff；请核对是否漏改或记录无需修改的依据。")
-    print("  - 按 docs/release.md 的 Skill 同步门禁核对正文、引用、评测场景并执行 L1/L2。")
+    if "maintenance-skill" not in groups:
+        print("  - 没有 .agents/skills/ diff；请核对维护流程、脚本和模板是否需要同步。")
+    print("  - 按 docs/release.md 的 Skill 同步门禁分别记录两类影响和适用验证；文件变化不能证明语义一致。")
     print("  - 运行：python3 .agents/skills/docs-maintenance/scripts/check_docs.py")
     return 0
 

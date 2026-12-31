@@ -53,6 +53,11 @@ func (s plainFieldScreen) SetContent(x, y int, mainc rune, combc []rune, style t
 func (u *terminalUI) inputDialog(title string, prompt presentation.Note, initial string, completer *completion.PathCompleter, done func(string, error)) {
 	f := u.textField("> ", initial)
 	var field tview.Primitive = f
+	if title == "Search names, groups and tags" {
+		f.SetLabel("╭ > ")
+		end := tuiText().SetText(u.theme.tone(presentation.Accent, "╮"))
+		field = tview.NewFlex().AddItem(f, 0, 1, true).AddItem(end, 1, 0, false)
+	}
 	if completer != nil && u.theme.plain {
 		field = plainPathField{f}
 	}
@@ -127,7 +132,7 @@ func (u *terminalUI) pathInputCompletion(f *tview.InputField, candidates, footer
 			hint += l.Text(" · PgUp/PgDn Scroll matches")
 		}
 		lines = append(presentation.Wrap(primary, width), presentation.Wrap(hint, width)...)
-		footer.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Plain))
+		footer.SetText(u.theme.footerKeys(strings.Join(lines, "\n")))
 		layout.ResizeItem(footer, len(lines), 0)
 	}
 	setFeedback := func(next presentation.Note, matches []string) {

@@ -12,8 +12,19 @@ import (
 	"github.com/hzhq1255/kubenav/internal/probe"
 )
 
-func (a Options) probeEntries(ctx context.Context, targets []model.Entry, timeout time.Duration, format output.Format) error {
-	rows, err := interaction.CollectProbes(ctx, a.Observation, targets, timeout)
+func (a Options) probeEntries(ctx context.Context, targets []model.Entry, timeout time.Duration, format output.Format, all bool) error {
+	var reader probe.EntryProber = a.Observation
+	var progress *batchProgress
+	if all && format == output.Table && a.Result().ANSI {
+		if msg := a.Message(); msg.ANSI {
+			progress = &batchProgress{EntryProber: reader, targets: targets, msg: msg}
+			reader = progress
+		}
+	}
+	rows, err := interaction.CollectProbes(ctx, reader, targets, timeout)
+	if progress != nil {
+		progress.clear()
+	}
 	if len(rows) == 0 {
 		return err
 	}

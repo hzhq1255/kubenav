@@ -28,61 +28,68 @@ func (v *selectorView) fieldLine(f interaction.DetailField) string {
 
 func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int) {
 	tr := v.lang.Text
-	headingY := y
-	for _, f := range v.selectedFields() {
-		if f.Value == "" || f.Label == "Group" || f.Label == "Tags" || f.Label == "Status" {
-			continue
-		}
-		visible := false
-		for i, col := range v.columns {
-			if col.label != f.Label {
-				continue
-			}
-			shown, full := v.cells[v.current][i], selectorValue(f.Value)
-			// 序号本身不代表名称被截断。
-			if shown == full || (f.Label == "Name" && shown == full+fmt.Sprintf(" #%d", v.visible[v.current]+1)) {
-				visible = true
-			}
-			break
-		}
-		if visible {
-			continue
-		}
-		lines := presentation.Wrap(v.fieldLine(f), width-4)
-		// 放不下的完整字段仍可在同一选中项的 Tab 详情中滚动查看。
-		if len(lines) >= height {
-			continue
-		}
-		for _, text := range lines {
-			y++
-			height--
-			printSelectorCell(screen, text, "", x+4, y, width-4)
+	item := v.rows[v.visible[v.current]]
+	if height >= 3 {
+		printSelectorCell(screen, strings.Repeat("─", width), tint(presentation.Muted), x, y, width)
+		y++
+	}
+	hint := tr("Tab Full details")
+	space := width - render.Width(hint) - 2
+	namespace := interaction.SelectorNamespace(item, v.lang)
+	title := selectorValue(item.Name) + "  /  " + selectorValue(namespace)
+	separateNS := render.Width("◇ "+title) > space || strings.TrimSuffix(v.cells[v.current][0], v.nameSuffix[v.current]) != selectorValue(item.Name)
+	if separateNS {
+		title = tr("Name") + tr(": ") + selectorValue(item.Name)
+	}
+	printSelectorCell(screen, "◇ "+title, tint(presentation.Accent)+"[::b]", x, y, space)
+	hintX := min(space+2, render.Width("◇ "+title)+4)
+	printSelectorLine(screen, pickerKeys(hint), x+hintX, y, width-hintX)
+	metaWidth := width - 2
+	label := tr("API Server") + tr(": ")
+	meta := label + render.Clip(selectorValue(server(item)), metaWidth-render.Width(label), true, "…")
+	if separateNS && namespace != "" {
+		if next := meta + "  ·  " + v.fieldLine(interaction.Field("Namespace", namespace)); render.Width(next) <= metaWidth {
+			meta = next
 		}
 	}
-	title, hint := tr("Selected context"), tr("Tab Full details")
-	heading := tview.Escape(hint)
-	if y > headingY && render.Width(title+"  ·  "+hint) <= width-2 {
-		heading = selectorStyle(presentation.Heading) + tview.Escape(title) + "[::-]  ·  " + heading
+	var history string
+	if item.ConfigProblem == nil && item.Probe.Status != "" && item.Digest == item.ViewedDigest {
+		text := tr("Last service check") + tr(": ") + tr(item.Status())
+		n := render.Width(text)
+		if render.Width(meta)+n+4 <= width {
+			metaWidth -= n + 2
+			history = text
+		}
 	}
-	printSelectorLine(screen, heading, x+2, headingY, width-2)
+	for _, field := range []interaction.DetailField{interaction.Field("Group", item.Group), interaction.Field("Context", item.Context), interaction.Field("User", item.User)} {
+		if field.Value != "" {
+			next := meta + "  ·  " + v.fieldLine(field)
+			if render.Width(next) <= metaWidth {
+				meta = next
+			}
+		}
+	}
+	printSelectorCell(screen, meta, tint(presentation.Muted), x+2, y+1, metaWidth)
+	if history != "" {
+		printSelectorCell(screen, history, tint(presentation.StatusColor(interaction.CatalogListStatusRole(item.Status()))), x+4+render.Width(meta), y+1, render.Width(history))
+	}
 }
 
 func (v *selectorView) drawPanel(screen tcell.Screen, x, y, width, height int) {
 	screen.HideCursor()
 	tr := v.lang.Text
-	var lines []presentation.Note
+	// 先量内容再确定面板尺寸；长值使用可用宽度，短详情不铺满整个终端。
+	var fields []presentation.Note
 	add := func(text string, role presentation.Role) {
-		for _, part := range presentation.Wrap(text, width-2) {
-			lines = append(lines, presentation.Note{Text: part, Role: role})
-		}
+		fields = append(fields, presentation.Note{Text: text, Role: role})
 	}
 	title, footer := tr("Selected context"), tr("Tab Back")+"  "+tr("Esc Cancel")+"  "+tr("? Help")
 	if v.panel == selectorHelp {
-		title, footer = tr("Keyboard shortcuts"), tr("Esc Cancel")+"  "+tr("? Back")
+		title, footer = tr("Keyboard shortcuts"), tr("? Back")+"  "+tr("Esc Cancel")
 		add(tr("Navigation"), presentation.Heading)
 		add(tr("↑↓ / PgUp PgDn  Move or page"), presentation.Plain)
 		add(tr("Home/End  First/last in the list"), presentation.Plain)
-		add(tr("Enter Select"), presentation.Plain)
+		add(v.enterLabel(), presentation.Plain)
 		add(tr("Tab Full details"), presentation.Plain)
 		add(tr("Search and filters"), presentation.Heading)
 		add(tr("/ Search or type to filter"), presentation.Plain)
@@ -97,17 +104,63 @@ func (v *selectorView) drawPanel(screen tcell.Screen, x, y, width, height int) {
 			add(v.fieldLine(f), f.Role)
 		}
 	}
-	printSelectorCell(screen, title, selectorStyle(presentation.Heading), x, y, width)
-	v.panelPage = height - 3
+	want := max(64, render.Width(footer)+6)
+	for _, f := range fields {
+		want = max(want, render.Width(f.Text)+6)
+	}
+	card := min(width, want)
+	x += (width - card) / 2
+	width = card
+	pad := 3
+	if height < 15 {
+		pad = 1
+	}
+	inner := width - 2*pad
+	var lines []string
+	for _, f := range fields {
+		label, value, ok := strings.Cut(f.Text, tr(": "))
+		if v.panel == selectorDetails && ok && render.Width(f.Text) <= inner {
+			style := selectorStyle(f.Role)
+			if label == tr("Name") {
+				style = "[::b]"
+			}
+			lines = append(lines, tint(presentation.Accent)+tview.Escape(label+tr(": "))+"[-]"+style+tview.Escape(value))
+			continue
+		}
+		for _, part := range presentation.Wrap(f.Text, inner) {
+			lines = append(lines, selectorStyle(f.Role)+tview.Escape(part))
+		}
+	}
+	header := 3
+	if height < 15 {
+		header = 1
+	}
+	v.panelPage = height - header - 2
 	v.panelLimit = max(0, len(lines)-v.panelPage)
 	v.offset = min(v.offset, v.panelLimit)
 	end := min(len(lines), v.offset+v.panelPage)
+	h := end - v.offset + header + 2
+	y += (height - h) / 2
+	top, base := presentation.SearchEdges(width)
+	border := tint(presentation.RuleColor)
+	printSelectorCell(screen, top, border, x, y, width)
+	printSelectorCell(screen, base, border, x, y+h-1, width)
+	for row := y + 1; row < y+h-1; row++ {
+		printSelectorCell(screen, "│", border, x, row, 1)
+		printSelectorCell(screen, "│", border, x+width-1, row, 1)
+	}
+	if header == 1 {
+		printSelectorCell(screen, title, selectorStyle(presentation.Heading), x+2, y, width-4)
+	} else {
+		printSelectorLine(screen, pickerTitle(title, width-6), x+3, y+1, width-6)
+		printSelectorLine(screen, presentation.Rule(width-6, func(color, part string) string { return tint(color) + part }), x+3, y+2, width-6)
+	}
 	for i, line := range lines[v.offset:end] {
-		printSelectorCell(screen, line.Text, selectorStyle(line.Role), x+2, y+1+i, width-2)
+		printSelectorLine(screen, line, x+pad, y+header+i, inner)
 	}
 	if v.panelLimit > 0 {
 		info := fmt.Sprintf("↑↓  %d–%d / %d", v.offset+1, end, len(lines))
-		printSelectorCell(screen, info, "", x, y+height-2, width)
+		printSelectorCell(screen, info, "", x+width-3-render.Width(info), y+h-1, render.Width(info))
 	}
-	printSelectorCell(screen, footer, "", x, y+height-1, width)
+	printSelectorLine(screen, pickerKeys(footer), x+2, y+h-2, width-4)
 }

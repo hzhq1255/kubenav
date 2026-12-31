@@ -3,6 +3,7 @@ package use
 import (
 	"bytes"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
@@ -41,7 +42,30 @@ func (f *switchFixture) SwitchDefault(target activation.SwitchTarget) (activatio
 		panic("切换前应提示外部改动")
 	}
 	f.switched = target
-	return activation.SwitchResult{Entry: model.Entry{Name: "actual", ID: "id"}, RelativeReferences: f.relative}, f.err
+	return activation.SwitchResult{Entry: model.Entry{Name: "actual", ID: "id"}, RelativeReferences: f.relative, ServerOrigin: "https://api.invalid:6443", Namespace: "default", NamespaceImplicit: true}, f.err
+}
+
+type switchScreen struct{ bytes.Buffer }
+
+func (*switchScreen) TerminalWidth() int { return 60 }
+
+func TestTerminalShowsCommittedEndpoint(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	t.Setenv("NO_COLOR", "")
+	for _, local := range []bool{true, false} {
+		var out switchScreen
+		f := &switchFixture{scope: "global"}
+		if local {
+			f.scope = "session"
+		}
+		cmd := New(Options{Runtime: f, Switcher: f, Local: local, Output: output.New(&out, &f.warnings, i18n.English),
+			Choose: func(string, string) (activation.SwitchTarget, error) { return activation.SwitchTarget{ID: "id"}, nil },
+			Notice: func(string, kube.RelativeReferences) string { return "" }})
+		cmd.SetArgs([]string{"actual"})
+		if err := cmd.Execute(); err != nil || !strings.Contains(out.String(), "actual (id)") || !strings.Contains(out.String(), "https://api.invalid:6443") || !strings.Contains(out.String(), "default (implicit)") {
+			t.Fatalf("%v: %s", err, out.String())
+		}
+	}
 }
 
 func TestUseReportsCommittedTargetBeforeNotice(t *testing.T) {

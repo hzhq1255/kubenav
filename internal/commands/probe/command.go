@@ -55,7 +55,7 @@ func New(a Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return a.probeEntries(ctx, []model.Entry{item.Entry}, *timeout, format)
+			return a.probeEntries(ctx, []model.Entry{item.Entry}, *timeout, format, false)
 		}
 		targets, err := a.Directory.Entries()
 		if err != nil {
@@ -76,7 +76,7 @@ func New(a Options) *cobra.Command {
 		if len(targets) == 0 {
 			return errs.New("no entries to probe")
 		}
-		return a.probeEntries(ctx, targets, *timeout, format)
+		return a.probeEntries(ctx, targets, *timeout, format, *all)
 	}
 	return cmd
 }

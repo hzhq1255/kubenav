@@ -131,7 +131,8 @@ func chooseNumberedNamespace(c console.Console, candidates activation.NamespaceC
 		u.Note(c.Lang.Text("* = current namespace"), presentation.Plain)
 	}
 	for i, name := range names {
-		u.Line(fmt.Sprintf("%d. %1s %s", i+1, interaction.CurrentMark(name, current), presentation.Display(name)))
+		prefix := fmt.Sprintf("%d. %1s ", i+1, interaction.CurrentMark(name, current))
+		u.Write(prefix, strings.Repeat(" ", len(prefix)), presentation.Display(name), presentation.Plain, u.Sized)
 	}
 	if err := u.Err(); err != nil {
 		return "", err

@@ -110,14 +110,14 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						lang.Text("default (implicit)"), lang.Text("Namespace before") + lang.Text(":") + "—", "broken"}},
 					{"restore", func(out *clitest.Screen) {
 						cmd := restore.New(restore.Options{
-							Restorer: layoutRestore{backup.RestorePreview{Target: path, Count: 2, Dependencies: map[string]int{"exec authentication program": 2}}},
+							Restorer: layoutRestore{backup.RestorePreview{Target: path, Count: 2, Names: []string{"production", "研发"}, Dependencies: map[string]int{"exec authentication program": 2}}},
 							Output:   output.New(io.Discard, out, lang), Confirm: func(string) error { return nil },
 						})
 						cmd.SetArgs([]string{"archive"})
 						if err := cmd.Execute(); err != nil {
 							t.Error(err)
 						}
-					}, []string{path, lang.Text("Target library"), lang.Text("Entries"), lang.Text("exec authentication program"), "KUBECONFIG"}},
+					}, []string{path, "production", "研发", lang.Text("Target library"), lang.Text("Entries"), lang.Text("exec authentication program"), "KUBECONFIG"}},
 					{"rm", func(out *clitest.Screen) {
 						preview := activation.RemovalPreview{Entry: entry.Entry, Server: server, Path: path,
 							References: []activation.Reference{{Path: "/alias"}, {Path: "/unreadable", Err: errors.New("unreadable")}}}
@@ -136,6 +136,13 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 						test.draw(out)
 						styled := out.String()
 						plain := clitest.Plain(styled)
+						if test.name == "help" {
+							lines := strings.Split(strings.TrimSpace(plain), "\n")
+							last := strings.Join(lines[max(0, len(lines)-12):], "\n")
+							if !strings.Contains(last, "kubenav tui") || !strings.Contains(last, "kubenav ns") || !strings.Contains(last, "COMMAND --help") {
+								t.Errorf("最后一屏缺少常用入口：%s", last)
+							}
+						}
 						if styled == plain {
 							t.Error("彩色终端没有标题或语义样式")
 						}

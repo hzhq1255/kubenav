@@ -15,6 +15,15 @@ func OnlyRefreshItems(items []importing.ImportItem) bool {
 
 // 刷新展示受管条目及其保存的来源，而不是本次命令输入的别名或预填的管理信息。
 func RefreshPreview(l i18n.Language, item importing.ImportItem) ([]DetailField, []string) {
+	return refreshPreview(l, item, false)
+}
+
+// RefreshChangesFirst 保留完整预览，在滚动窗口先列出连接目标变化。
+func RefreshChangesFirst(l i18n.Language, item importing.ImportItem) ([]DetailField, []string) {
+	return refreshPreview(l, item, true)
+}
+
+func refreshPreview(l i18n.Language, item importing.ImportItem, changesFirst bool) ([]DetailField, []string) {
 	diff := item.Refresh
 	fields := []DetailField{Field("Context", item.Context), Field("ID", item.ExistingID)}
 	if diff.Source.Kind == string(importing.SSHHost) {
@@ -26,9 +35,16 @@ func RefreshPreview(l i18n.Language, item importing.ImportItem) ([]DetailField, 
 	if diff.GlobalDefault {
 		global = "References this file"
 	}
-	fields = append(fields,
+	addresses := []DetailField{
 		Field("API Server before", diff.Before.Server),
 		Field("API Server after", diff.After.Server),
+	}
+	if changesFirst {
+		fields = append(addresses, fields...)
+	} else {
+		fields = append(fields, addresses...)
+	}
+	fields = append(fields,
 		Field("Namespace before", NamespaceLabel(l, diff.Before.Namespace, diff.Before.NamespaceImplicit)),
 		Field("Namespace after", NamespaceLabel(l, diff.After.Namespace, diff.After.NamespaceImplicit)),
 		Field("Global default", l.Text(global)),

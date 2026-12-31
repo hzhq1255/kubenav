@@ -16,7 +16,7 @@ func writePreview(u view.UI, source importing.ImportSource, items []importing.Im
 		title = "Refresh preview"
 		source = importing.ImportSource{}
 	}
-	u.Heading(tr(title))
+	u.ReportHeading(tr(title))
 	u.Fields(presentation.Indent, interaction.Field("Target", tr("Active library")))
 	switch source.Kind {
 	case importing.LocalFile:

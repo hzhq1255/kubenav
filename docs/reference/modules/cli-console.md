@@ -1,6 +1,8 @@
 # CLI 控制台
 
-> 核对基准：2026-12-29 / 0.6.1 J04 本地路径补全
+> 核对基准：2026-12-31 / 0.7.0 导入确认
+
+`ConfirmImport` 在普通交互终端分行写出确认问题和操作提示，两次写入都成功才读答案。其他输出沿用 `Confirm` 的 `[y/N]`。两条路径共用答案判定。
 
 `internal/cli/console` 处理 CLI 的行式输入和导入路径编辑。[命令根包](commands.md)传入缓冲输入、提示流和语言。业务命令决定何时提问、确认或提交。
 
@@ -12,7 +14,7 @@
 
 ## 管理信息表单
 
-[编辑](../cli/edit.md)与[导入](../cli/import.md)共用 `Console.MetadataForm`。依次读取名称、分组、标签和描述。名称读完立即调用 `model.Metadata.Validate`；标签由 `interaction.ParseTags` 去空、去重，保留首次出现顺序。
+[编辑](../cli/edit.md)的 `MetadataForm` 与[导入](../cli/import.md)的 `ImportForm` 共用字段输入。导入时仅有尺寸的非 `dumb` 终端显示批量进度和取消范围。依次读取名称、分组、标签和描述。名称读完立即调用 `model.Metadata.Validate`；标签由 `interaction.ParseTags` 去空、去重，保留首次出现顺序。
 
 回车保留原值，`-` 清空字段，`/cancel` 终止表单。分组和标签支持 `?关键词`，按忽略大小写的子串匹配候选，展示后重新提问。表单只修改调用方传入的草稿；调用方仅在成功后继续预览和确认。
 

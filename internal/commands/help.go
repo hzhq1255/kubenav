@@ -39,7 +39,7 @@ func helpResult(op output.Operation) error {
 
 func writeCommandHelp(out io.Writer, lang i18n.Language, cmd *cobra.Command) error {
 	u := output.New(out, nil, lang).Result()
-	u.Heading("kubenav " + cmd.Use)
+	u.ReportHeading("kubenav " + cmd.Use)
 	if cmd.Short != "" {
 		u.Write(presentation.Indent, presentation.Indent, commandDescription(lang, cmd), presentation.Plain, true)
 	}
@@ -59,13 +59,26 @@ func writeCommandHelp(out io.Writer, lang i18n.Language, cmd *cobra.Command) err
 func writeRootHelp(out io.Writer, lang i18n.Language, root *cobra.Command) error {
 	t := lang.Text
 	u := output.New(out, nil, lang).Result()
+	terminal := u.Sized && !u.Dumb
 	u.Heading(t("KubeNav manages standalone Kubernetes contexts."))
 	u.Line("")
-	u.Heading(t("Common examples"))
-	u.HelpLine(presentation.Indent, root.Name(), t("Search and switch the global default"))
-	u.HelpLine(presentation.Indent, root.Name()+" shell dev", t("Start an isolated shell"))
-	u.HelpLine(presentation.Indent, root.Name()+" current", t("Show what is active now"))
-	u.Line("")
+	examples := func() {
+		u.Heading(t("Common examples"))
+		u.HelpLine(presentation.Indent, root.Name(), t("Search and switch the global default"))
+		if terminal {
+			u.HelpLine(presentation.Indent, root.Name()+" tui", t("Open the terminal library manager"))
+			u.HelpLine(presentation.Indent, root.Name()+" ns", t("Switch the effective namespace"))
+		}
+		u.HelpLine(presentation.Indent, root.Name()+" shell dev", t("Start an isolated shell"))
+		u.HelpLine(presentation.Indent, root.Name()+" current", t("Show what is active now"))
+		if terminal {
+			u.HelpLine(presentation.Indent, root.Name()+" COMMAND --help", t("Show command options"))
+		}
+	}
+	if !terminal {
+		examples()
+		u.Line("")
+	}
 	for _, group := range []struct {
 		title string
 		names string
@@ -95,6 +108,11 @@ func writeRootHelp(out io.Writer, lang i18n.Language, root *cobra.Command) error
 	}
 	u.Heading(t("Settings"))
 	u.Write(presentation.Indent, presentation.Indent, t(`Set "language" (zh-CN, en or auto) in ~/.config/kswitch/config.json (or $XDG_CONFIG_HOME/kswitch/config.json).`), presentation.Plain, true)
+	// 终端输出结束时，用户无需回滚就能找到常用入口。
+	if terminal {
+		u.Line("")
+		examples()
+	}
 	return helpResult(u)
 }
 

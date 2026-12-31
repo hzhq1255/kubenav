@@ -172,7 +172,7 @@ func TestArchiveSnapshotFormats(t *testing.T) {
 			}
 			defer stage.Close()
 			preview, err := New().PrepareRestore(path, stage)
-			if err != nil || preview.Count != len(changes) {
+			if err != nil || preview.Count != len(changes) || len(preview.Names) != len(changes) || preview.Names[0] != changes[0].Entry.Name {
 				t.Fatalf("恢复预览: %+v, %v", preview, err)
 			}
 			if err := stage.Install(); err != nil {

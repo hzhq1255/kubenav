@@ -16,10 +16,7 @@ import (
 
 var ErrUnavailable = errs.New("terminal selection is unavailable")
 
-const (
-	selectorBottomPadding = 1 // 命名空间选择器仍使用原有布局。
-	selectorHeaderStyle   = "[::b]"
-)
+const selectorHeaderStyle = "[::b]"
 
 type selectorPanel uint8
 
@@ -57,7 +54,7 @@ func (s *selectorPasteScreen) PollEvent() tcell.Event {
 
 // screen 为 nil 时，tcell 在 macOS 和 Linux 上使用控制终端 /dev/tty，
 // 不接触用于返回会话路径的 stdout；测试可以传入模拟屏幕。
-func choose(screen tcell.Screen, lang i18n.Language, defaultID func() string, rows []environment.Item, title string) (environment.Item, error) {
+func choose(screen tcell.Screen, lang i18n.Language, defaultID func() string, rows []environment.Item, title string, switching bool) (environment.Item, error) {
 	useDefaultScreen := screen == nil
 	if useDefaultScreen {
 		var err error
@@ -79,7 +76,7 @@ func choose(screen tcell.Screen, lang i18n.Language, defaultID func() string, ro
 	search.SetBackgroundColor(tcell.ColorDefault)
 	view := &selectorView{
 		Box: tview.NewBox(), search: search, lang: lang, title: lang.Text(title),
-		rows: rows, defaultID: defaultID(),
+		rows: rows, defaultID: defaultID(), switching: switching,
 	}
 	search.SetChangedFunc(view.filter)
 	view.filter("")
@@ -122,7 +119,7 @@ func choose(screen tcell.Screen, lang i18n.Language, defaultID func() string, ro
 		case tcell.KeyPgDn:
 			view.move(view.pageSize)
 		case tcell.KeyEnter:
-			if len(view.visible) > 0 {
+			if len(view.visible) > 0 && canConfirmFrame(view.screen, view.Box) {
 				selected = rows[view.visible[view.current]]
 				confirmed = true
 				selector.Stop()
@@ -175,11 +172,13 @@ type selectorView struct {
 	visible                       []int
 	current, first, pageSize      int
 	searching                     bool
+	switching                     bool
 	panel                         selectorPanel
 	offset, panelLimit, panelPage int
 	layoutWidth                   int
 	columns                       []selectorColumn
 	cells                         [][]string
+	nameSuffix                    []string
 }
 
 func (v *selectorView) HasFocus() bool { return v.search.HasFocus() }
@@ -204,13 +203,20 @@ func (v *selectorView) PasteHandler() func(string, func(tview.Primitive)) {
 
 func (v *selectorView) filter(query string) {
 	v.searching = query != ""
-	v.layoutWidth = 0
 	words := words(query)
-	v.visible = v.visible[:0]
+	// 目录在选择期间固定。连续输入公共前缀时只需重画命中，候选变化才重算列宽。
+	previous := v.visible
+	v.visible = previous[:0]
 	for i, item := range v.rows {
 		if matches(item, words) {
+			if n := len(v.visible); n >= len(previous) || previous[n] != i {
+				v.layoutWidth = 0
+			}
 			v.visible = append(v.visible, i)
 		}
+	}
+	if len(previous) != len(v.visible) {
+		v.layoutWidth = 0
 	}
 	v.current, v.first = 0, 0
 }
@@ -243,6 +249,20 @@ func (v *selectorView) move(delta int) {
 }
 
 func selectorRoom(width, height int) bool { return width >= 36 && height >= 12 }
+
+// 缩放通知可能晚于回车，屏幕缓存和上一帧可能同时过期。
+func canConfirmFrame(screen tcell.Screen, box *tview.Box) bool {
+	_, _, width, height := box.GetRect()
+	w, h := screen.Size()
+	if !selectorRoom(width, height) || width != w || height != h {
+		return false
+	}
+	if tty, ok := screen.Tty(); ok {
+		size, err := tty.WindowSize()
+		return err == nil && size.Width == width && size.Height == height
+	}
+	return true
+}
 
 func (v *selectorView) hasRoom() bool {
 	_, _, width, height := v.GetRect()
@@ -279,6 +299,13 @@ func (v *selectorView) scrollPanel(key tcell.Key) {
 	v.offset = min(max(0, v.offset), v.panelLimit)
 }
 
+func (v *selectorView) enterLabel() string {
+	if v.switching {
+		return v.lang.Text("Enter Switch")
+	}
+	return v.lang.Text("Enter Select")
+}
+
 func (v *selectorView) Draw(screen tcell.Screen) {
 	x, y, width, height := v.GetRect()
 	if width <= 0 || height <= 0 {
@@ -304,87 +331,121 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 		line(tview.Escape(tr("Esc Cancel")))
 		return
 	}
+	frame := presentation.FrameWidth(width)
+	x += (width - frame) / 2
+	width = frame
 	if v.panel != selectorList {
 		v.drawPanel(screen, x, y, width, height)
 		return
 	}
-	line(selectorStyle(presentation.Heading) + tview.Escape(v.title))
+	bottom = y + min(height, max(18, len(v.visible)+13))
+	line(pickerTitle(v.title, width))
+	full := height >= 15
+	if full {
+		line(presentation.Rule(width, func(color, part string) string { return tint(color) + part }))
+	}
 	infoY := y
 	y++
 	bottom--
 	footer := tr("Esc Cancel") + "  " + tr("? Help")
 	if len(v.visible) > 0 {
-		footer = tr("Enter Select") + "  " + footer
+		footer = v.enterLabel() + "  " + footer
 	}
-	if v.searching {
-		hint := tr("Ctrl-U Clear")
-		fieldEnd := width - render.Width(hint) - 2
-		_, labelWidth := tview.Print(screen, tr("Search: "), x, y, width, tview.AlignLeft, tcell.ColorDefault)
-		v.search.SetRect(x+labelWidth, y, fieldEnd-labelWidth, 1)
-		v.search.Draw(screen)
-		printSelectorCell(screen, hint, "", x+fieldEnd+2, y, width-fieldEnd-2)
-		y++
-	} else {
-		screen.HideCursor()
+	y += v.drawSearch(screen, x, y, width, full)
+	if !v.searching {
 		if withSearch := footer + "  " + tr("/ Search"); render.Width(withSearch) <= width {
 			footer = withSearch
 		}
 	}
-	printSelectorLine(screen, tview.Escape(footer), x, bottom, width)
+	if len(v.visible) > 0 && render.Width(footer+"  "+tr("↑↓ Move")) <= width {
+		footer += "  " + tr("↑↓ Move")
+	}
+	printSelectorLine(screen, pickerKeys(footer), x, bottom, width)
+	if full {
+		bottom--
+		printSelectorCell(screen, strings.Repeat("─", width), tint(presentation.Muted), x, bottom, width)
+	}
 	if len(v.visible) == 0 {
+		printSelectorLine(screen, v.scopeLine("0 / 0", width), x, infoY, width)
 		for _, part := range presentation.Wrap(tr("No matching contexts. Edit the search or press Ctrl-U to clear it."), width) {
 			line(tview.Escape(part))
 		}
 		return
 	}
 	v.layout(width)
-	summaryRows := 3
-	if height < 15 {
-		summaryRows = 2
+	summaryRows := 2
+	if full {
+		summaryRows = 3
 	}
 	v.pageSize = bottom - y - 1 - summaryRows // 单行表头；至少显示一个候选。
 	v.first = max(v.current-v.pageSize+1, min(v.current, v.first))
 	v.first = min(v.first, max(0, len(v.visible)-v.pageSize))
 	end := min(len(v.visible), v.first+v.pageSize)
 	info := fmt.Sprintf("%d–%d / %d", v.first+1, end, len(v.visible))
-	for _, index := range v.visible {
-		if interaction.CurrentMark(v.rows[index].ID, v.defaultID) != "" {
-			legend := tr("* = global default")
-			if render.Width(info+"  "+legend) <= width {
-				info += "  " + legend
-			} else {
-				info = legend
-			}
-			break
-		}
-	}
-	printSelectorLine(screen, tview.Escape(info), x, infoY, width)
+	printSelectorLine(screen, v.scopeLine(info, width), x, infoY, width)
 	v.drawTable(screen, x, y, width, end)
-	v.drawSummary(screen, x, y+1+end-v.first, width, summaryRows)
+	v.drawSummary(screen, x, bottom-summaryRows, width, summaryRows)
 }
 
 func (v *selectorView) drawTable(screen tcell.Screen, x, y, width, end int) {
+	var query []string
+	if v.searching {
+		query = words(v.search.GetText())
+	}
 	columnX := x + selectorNameX
-	for _, col := range v.columns {
+	for j, col := range v.columns {
 		printSelectorCell(screen, v.lang.Text(col.label), selectorHeaderStyle, columnX, y, col.width)
-		columnX += col.width + selectorColumnGap
+		columnX += col.width + columnGap(j)
 	}
 	y++
 	for i := v.first; i < end; i++ {
+		if i == v.current {
+			focusBand(screen, x, y, width)
+		}
 		nameStyle, detailStyle := v.drawGutter(screen, x, y, width, i, end)
 		item := v.rows[v.visible[i]]
-		printSelectorCell(screen, interaction.CurrentMark(item.ID, v.defaultID), detailStyle, x+selectorMarkerX, y, 1)
+		markStyle := tint(presentation.DefaultColor) + "[::b]"
+		if i == v.current {
+			markStyle = detailStyle
+		}
+		printSelectorCell(screen, interaction.CurrentMark(item.ID, v.defaultID), markStyle, x+selectorMarkerX, y, 1)
 		columnX = x + selectorNameX
 		for j, col := range v.columns {
 			style := detailStyle
 			switch col.label {
 			case "Name":
 				style = nameStyle
+			case "Namespace":
+				style += tint(presentation.Accent)
+			case "Group":
+				style += tint(presentation.GroupColor)
+			case "API Server":
+				style += tint(presentation.Muted)
 			case "Status":
 				style = selectorStyle(presentation.Failure)
 			}
-			printSelectorCell(screen, v.cells[i][j], style, columnX, y, col.width)
-			columnX += col.width + selectorColumnGap
+			if i == v.current && j > 0 {
+				style = detailStyle
+			}
+			raw := ""
+			if len(query) > 0 && col.label != "Status" {
+				raw = col.value(item)
+				if col.label == "Namespace" {
+					raw = item.Namespace
+				}
+			}
+			mode := presentation.Substring
+			if col.label == "API Server" {
+				mode = presentation.ServerOrigin
+			}
+			value := v.cells[i][j]
+			if j == 0 && v.nameSuffix[i] != "" {
+				suffix := v.nameSuffix[i]
+				value = strings.TrimSuffix(value, suffix)
+				printSelectorCell(screen, suffix, style, columnX+render.Width(value), y, render.Width(suffix))
+			}
+			pickerValue(screen, value, raw, style, query, mode, columnX, y, col.width)
+			columnX += col.width + columnGap(j)
 		}
 		y++
 	}
@@ -397,12 +458,9 @@ func (v *selectorView) drawGutter(screen tcell.Screen, x, y, width, row, end int
 		printSelectorCell(screen, "↓", "[::d]", x, y, 1)
 	}
 	if row == v.current {
-		if width > 2 {
-			printSelectorCell(screen, ">", selectorStyle(presentation.Focus), x+2, y, 1)
-		}
-		return selectorStyle(presentation.Focus) + "[::u]", selectorStyle(presentation.Heading)
+		return selectorStyle(presentation.Focus) + "[::u]", tint(presentation.RowText) + selectorStyle(presentation.Heading)
 	}
-	return "", ""
+	return "[::b]", ""
 }
 
 func selectorValue(value string) string {
@@ -416,7 +474,7 @@ func selectorStyle(role presentation.Role) string {
 	switch role {
 	case presentation.Focus:
 		if !presentation.PlainColors() {
-			return "[aqua::b]"
+			return "[" + presentation.RowText + "::b]"
 		}
 		return "[::b]"
 	case presentation.Warning:

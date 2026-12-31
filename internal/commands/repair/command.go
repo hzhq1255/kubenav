@@ -40,7 +40,7 @@ func (o Options) repair(id, from string) error {
 	}
 	preview := plan.Preview()
 	u := o.Message()
-	u.Heading(o.Lang.Text("Repair preview"))
+	u.ReportHeading(o.Lang.Text("Repair preview"))
 	u.Fields(presentation.Indent, interaction.RepairFields(o.Lang, preview)...)
 	for _, note := range interaction.RepairNotes(preview) {
 		u.Note(o.Lang.Text(note), presentation.Warning)

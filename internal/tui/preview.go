@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"fmt"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -79,11 +78,23 @@ func (u *terminalUI) importSources() {
 		if err != nil {
 			return tuiOutcome{}, err
 		}
-		if err := interaction.EditImport(plan, existing, u.editMetadata); err != nil {
+		batch := false
+		err = interaction.EditImport(plan, existing, func(name string, meta *model.Metadata, values interaction.Suggestions, progress interaction.ImportProgress) error {
+			batch = progress.Total > 1
+			return u.editMetadata(name, meta, values, progress)
+		})
+		if err != nil {
+			if batch && interaction.Cancelled(err) {
+				return u.batchImportCancelled(), nil
+			}
 			return tuiOutcome{}, err
 		}
 		return u.confirmImport("Import preview", source, plan, problems)
 	})
+}
+
+func (u *terminalUI) batchImportCancelled() tuiOutcome {
+	return tuiOutcome{notice: presentation.Note{Text: u.backend.Lang.Text("Batch cancelled. Nothing saved.")}}
 }
 
 func (u *terminalUI) refreshSource() {
@@ -112,7 +123,8 @@ func (u *terminalUI) refreshSource() {
 
 func importDocument(l i18n.Language, source importing.ImportSource, items []importing.ImportItem, problems []importing.ImportProblem) tuiDocument {
 	scope := tuiSection{fields: []interaction.DetailField{interaction.Field("Target", l.Text("Active library"))}}
-	if interaction.OnlyRefreshItems(items) {
+	refreshOnly := interaction.OnlyRefreshItems(items)
+	if refreshOnly {
 		source = importing.ImportSource{}
 	}
 	switch source.Kind {
@@ -128,10 +140,17 @@ func importDocument(l i18n.Language, source importing.ImportSource, items []impo
 		scope.fields = append(scope.fields, interaction.Field("SSH host", source.Locator), interaction.Field("Source path", path))
 	}
 	doc := tuiDocument{scope}
+	if refreshOnly {
+		doc = nil
+	}
 	for _, item := range items {
 		section := tuiSection{title: l.Text(interaction.ImportActionLabel(item.Action)) + l.Text(": ") + item.Metadata.Name}
 		if item.Action == importing.ImportRefresh {
-			fields, notes := interaction.RefreshPreview(l, item)
+			fields, notes := interaction.RefreshChangesFirst(l, item)
+			if len(doc) == 0 {
+				section.reviewFields = 2
+				fields = append(fields, scope.fields...)
+			}
 			section.fields = fields
 			for _, note := range notes {
 				section.notes = append(section.notes, presentation.Note{Text: note, Role: presentation.Plain})
@@ -196,11 +215,16 @@ func (u *terminalUI) confirmImport(title string, source importing.ImportSource, 
 	action := "Write changes"
 	if interaction.OnlyRefreshItems(items) {
 		action = "Refresh from source"
-		if risk == "" && slices.ContainsFunc(items, func(item importing.ImportItem) bool { return item.Refresh.AffectsShared }) {
+		if risk == "" && len(items) == 1 {
+			risk = refreshRisk(l, items[0].Refresh)
+		} else if risk == "" && slices.ContainsFunc(items, func(item importing.ImportItem) bool { return item.Refresh.AffectsShared }) {
 			risk = l.Text("Direct references update; copies stay unchanged.")
 		}
 	}
 	if err := u.confirm(title, doc, "Write the previewed changes?", action, risk); err != nil {
+		if writeCount > 1 && interaction.Cancelled(err) {
+			return u.batchImportCancelled(), nil
+		}
 		return tuiOutcome{}, err
 	}
 	committed, err := plan.Commit()
@@ -216,6 +240,25 @@ func (u *terminalUI) confirmImport(title string, source importing.ImportSource, 
 		result.notice = presentation.Note{Text: strings.TrimSpace(fmt.Sprintf(l.Text("Saved %d entries.\n"), count)), Role: presentation.Success}
 	}
 	return result, nil
+}
+
+func refreshRisk(l i18n.Language, diff importing.RefreshDiff) string {
+	var parts []string
+	switch {
+	case diff.GlobalDefault:
+		parts = append(parts, l.Text("Global default"))
+	case diff.AffectsShared:
+		parts = append(parts, l.Text("Shared entry"))
+	}
+	if diff.Before.Server != diff.After.Server {
+		parts = append(parts, l.Text("API changed"))
+	} else if diff.PathChanged {
+		parts = append(parts, l.Text("API path changed"))
+	}
+	if diff.Before.Namespace != diff.After.Namespace || diff.Before.NamespaceImplicit != diff.After.NamespaceImplicit {
+		parts = append(parts, l.Text("Namespace changed"))
+	}
+	return strings.Join(parts, " · ")
 }
 
 func removalDocument(l i18n.Language, preview activation.RemovalPreview, allowed bool) tuiDocument {
@@ -264,10 +307,7 @@ func (u *terminalUI) removeSelected() {
 }
 
 func restoreDocument(l i18n.Language, preview backup.RestorePreview) tuiDocument {
-	fields := []interaction.DetailField{interaction.Field("Target library", preview.Target), interaction.Field("Entries", fmt.Sprint(preview.Count))}
-	for _, dependency := range slices.Sorted(maps.Keys(preview.Dependencies)) {
-		fields = append(fields, interaction.Field(dependency, fmt.Sprint(preview.Dependencies[dependency])))
-	}
+	fields := interaction.RestoreFields(preview, true)
 	return tuiDocument{{fields: fields, notes: []presentation.Note{{Text: l.Text("Probe results are historical. Global default and KUBECONFIG will not change."), Role: presentation.Plain}}}}
 }
 

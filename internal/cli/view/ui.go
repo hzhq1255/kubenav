@@ -13,7 +13,7 @@ import (
 )
 
 var cliStyles = [...]string{
-	presentation.Heading: sgrBold, presentation.Focus: "\x1b[36m", presentation.Success: sgrGreen,
+	presentation.Heading: sgrBold, presentation.Focus: sgrCyan, presentation.Success: sgrGreen,
 	presentation.Warning: sgrYellow, presentation.Failure: sgrRed, presentation.Decoration: sgrDim,
 }
 
@@ -42,6 +42,24 @@ func (u UI) Paint(value string, role presentation.Role) string {
 		return style + value + sgrReset
 	}
 	return value
+}
+
+// Progress 替换当前终端行；传空串只清行。使用同一次 Operation，
+// 写入失败后由受检 writer 停止后续输出。
+func (u UI) Progress(text string) error {
+	if !u.ANSI {
+		return nil
+	}
+	line := "\r\x1b[2K"
+	if text != "" {
+		count, rest, _ := strings.Cut(presentation.Display(text), "  ")
+		line += u.Paint(count, presentation.Heading)
+		if rest != "" {
+			line += "  " + u.Ink(rest, presentation.Accent)
+		}
+	}
+	_, err := io.WriteString(u.Out, line)
+	return err
 }
 
 func (u UI) Blank() string {
@@ -104,10 +122,10 @@ func (u UI) LabelGap() string {
 }
 
 func (u UI) Fields(indent string, fields ...interaction.DetailField) {
-	u.fieldsWithVerbatimValues(indent, 0, fields...)
+	u.fieldsWithVerbatimValues(indent, 0, false, fields...)
 }
 
-func (u UI) fieldsWithVerbatimValues(indent string, verbatim int, fields ...interaction.DetailField) {
+func (u UI) fieldsWithVerbatimValues(indent string, verbatim int, highlight bool, fields ...interaction.DetailField) {
 	if len(fields) == 0 {
 		return
 	}
@@ -121,6 +139,9 @@ func (u UI) fieldsWithVerbatimValues(indent string, verbatim int, fields ...inte
 		}
 	}
 	for i, f := range fields {
+		if highlight {
+			f.Role = interaction.DetailRole(f)
+		}
 		label := u.Label(f.Label)
 		width := render.Width(label)
 		value := u.Value(f.Value)
@@ -139,13 +160,30 @@ func (u UI) fieldsWithVerbatimValues(indent string, verbatim int, fields ...inte
 }
 
 type Details struct {
-	Title    string
-	Groups   [][]interaction.DetailField
-	Verbatim int
+	Title         string
+	Groups        [][]interaction.DetailField
+	Verbatim      int
+	VerbatimGroup int
+	Sections      []string
 }
 
 func PrintDetails(u UI, data Details) {
-	u.DetailWithLeadingVerbatimValues(data.Title, data.Verbatim, data.Groups...)
+	u.ReportHeading(data.Title)
+	for i, group := range data.Groups {
+		if len(group) == 0 {
+			continue
+		}
+		if len(data.Sections) > 0 {
+			u.sectionHeading(i+1, u.Lang.Text(data.Sections[i]))
+		} else if i > 0 {
+			fmt.Fprintln(u.Out)
+		}
+		verbatim := 0
+		if i == data.VerbatimGroup {
+			verbatim = data.Verbatim
+		}
+		u.fieldsWithVerbatimValues(presentation.Indent, verbatim, len(data.Sections) > 0, group...)
+	}
 }
 
 func (u UI) Detail(title string, groups ...[]interaction.DetailField) {
@@ -154,20 +192,7 @@ func (u UI) Detail(title string, groups ...[]interaction.DetailField) {
 
 // 首组的前 verbatim 个值按字格折行，不把值中的空格当成排版分隔符。
 func (u UI) DetailWithLeadingVerbatimValues(title string, verbatim int, groups ...[]interaction.DetailField) {
-	u.Heading(title)
-	for i, group := range groups {
-		if len(group) == 0 {
-			continue
-		}
-		if i > 0 {
-			fmt.Fprintln(u.Out)
-		}
-		if i == 0 {
-			u.fieldsWithVerbatimValues(presentation.Indent, verbatim, group...)
-		} else {
-			u.Fields(presentation.Indent, group...)
-		}
-	}
+	PrintDetails(u, Details{Title: title, Groups: groups, Verbatim: verbatim})
 }
 
 // label 可能已有样式；值始终先净化再排版。管道中的外部值保留完整行。
@@ -183,10 +208,13 @@ func (u UI) writeValue(prefix, continuation, text string, role presentation.Role
 		}
 		budget := max(2, u.Width-render.Width(stripStyle(prefix)))
 		head, tail := render.SplitLine(text, budget, !keepSpaces)
-		line := prefix + u.Paint(head, role)
 		if !keepSpaces {
-			line = strings.TrimRight(line, " ")
+			head = strings.TrimRight(head, " ")
+			if head == "" {
+				prefix = strings.TrimRight(prefix, " ")
+			}
 		}
+		line := prefix + u.Paint(head, role)
 		if _, err := fmt.Fprintln(u.Out, line); err != nil {
 			return err
 		}
@@ -208,6 +236,10 @@ func stripStyle(s string) string {
 
 func (u UI) HelpLine(indent, name, description string) {
 	width := render.Width(indent + name)
+	if u.Sized && !u.Dumb && u.Width < presentation.Narrow && width+2+render.Width(description) <= u.Width {
+		u.Line(indent + u.Paint(name, presentation.Focus) + "  " + description)
+		return
+	}
 	descriptionX := 38
 	if u.Width < presentation.Wide {
 		descriptionX = 32

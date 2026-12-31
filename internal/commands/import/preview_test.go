@@ -79,7 +79,7 @@ func TestNoEditStillRequiresCompletePreviewAndConfirmation(t *testing.T) {
 			note := out.text.String()
 			if stage == "success" {
 				if err != nil || p.commits != 1 || strings.Count(note, "Saved ") != 1 ||
-					!strings.HasSuffix(note, "\x1b[33mSaved 1 entries; 2 not written (see preview).\x1b[0m\n") {
+					!strings.HasSuffix(note, "\x1b[93mSaved 1 entries; 2 not written (see preview).\x1b[0m\n") {
 					t.Fatalf("commits=%d note=%q err=%v", p.commits, note, err)
 				}
 			} else if p.commits != 0 || strings.Contains(note, "Saved ") || err == nil ||

@@ -56,7 +56,7 @@ func New(o Options) *cobra.Command {
 
 func writePreview(u view.UI, preview activation.RemovalPreview, includeReferences bool) {
 	tr := u.Lang.Text
-	u.Heading(tr("Delete entry"))
+	u.ReportHeading(tr("Delete entry"))
 	u.Fields(presentation.Indent, interaction.Field("Name", preview.Entry.Name), interaction.Field("ID", preview.Entry.ID),
 		interaction.Field("Config file", preview.Path), interaction.Field("API Server", preview.Server))
 	if !includeReferences {

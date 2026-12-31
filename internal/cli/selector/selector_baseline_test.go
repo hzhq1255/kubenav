@@ -39,7 +39,7 @@ func TestSelectorVisualBaseline(t *testing.T) {
 			defer screen.Fini()
 			screen.SetSize(width, height)
 			v := selectorView{Box: tview.NewBox(), lang: i18n.SimplifiedChinese, rows: rows, defaultID: "b",
-				title: i18n.SimplifiedChinese.Text("Global default · Choose a context")}
+				title: i18n.SimplifiedChinese.Text("Global default · Choose a context"), switching: true}
 			v.SetRect(0, 0, width, height)
 			v.filter("")
 			v.Draw(screen)

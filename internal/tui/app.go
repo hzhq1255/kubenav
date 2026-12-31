@@ -3,6 +3,7 @@ package tui
 import (
 	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"os"
+	"time"
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/common/render"
@@ -28,13 +29,14 @@ type terminalUI struct {
 	restoreTerminal func() error
 	terminalErr     error
 	pages           *tview.Pages
-	sidebar         *tview.Table
-	table           *tview.Table
+	sidebar         *catalogTable
+	table           *catalogTable
 	sideAction      []tuiAction
 
 	header, filter, details, legend, keys *tview.TextView
 	root, body, catalog                   *tview.Flex
 	filterRows, legendRows                int
+	headerRows, keyRows, frameWidth       int
 	rows, visible                         []environment.Item
 	checked                               map[string]model.Entry
 	rowIndex                              map[int]int
@@ -44,6 +46,7 @@ type terminalUI struct {
 	switchScope                           string
 	width, height, innerWidth             int
 	sideVisible, tooSmall                 bool
+	restoredAt                            time.Time
 	catalogStale                          bool
 	reloadFocus                           []string
 
@@ -88,7 +91,7 @@ func newTerminalUI(a Backend) (*terminalUI, error) {
 		pages: tview.NewPages(), checked: make(map[string]model.Entry), rowFocus: -1, sideFocus: -1}
 	u.pages.SetBackgroundColor(tcell.ColorDefault)
 	u.header, u.filter, u.details, u.legend, u.keys = tuiText(), tuiText(), tuiText(), tuiText(), tuiText()
-	u.table = tuiTable().SetFixed(1, 0)
+	u.table = &catalogTable{tuiTable().SetFixed(1, 0), &u.theme}
 	u.sideAction = []tuiAction{
 		{"Catalog", 'l', func() { u.focus(u.table) }},
 		{"Import", 'a', u.importSources},
@@ -96,10 +99,10 @@ func newTerminalUI(a Backend) (*terminalUI, error) {
 		{"Current context", 'c', u.currentContext},
 		{"Backup", 'b', u.backup},
 		{"Restore", 'r', u.restore},
-		{"Help", '?', u.help},
+		{"Help", '?', u.showHelp},
 		{"Quit", 'q', u.screen.Stop},
 	}
-	u.sidebar = tuiTable().SetFixed(1, 0)
+	u.sidebar = &catalogTable{tuiTable().SetFixed(1, 0), &u.theme}
 	u.sidebar.SetCell(0, 0, tuiCell("  "+u.theme.paint(a.Lang.Text("Actions"), presentation.Heading)).SetSelectable(false))
 	for i := range u.sideAction {
 		u.sidebar.SetCell(i+1, 0, tuiCell(u.sideLine(i+1, false)))
@@ -130,7 +133,6 @@ func newTerminalUI(a Backend) (*terminalUI, error) {
 	u.root = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(u.header, tuiHeaderRows, 0, false).AddItem(u.body, 0, 1, true).AddItem(u.keys, tuiKeyRows, 0, false)
 	u.root.SetBackgroundColor(tcell.ColorDefault)
-	u.root.SetBorderPadding(0, 0, 1, 1)
 	u.pages.AddPage("catalog", u.root, true, true)
 	small := tuiText().SetWrap(true).SetWordWrap(true)
 	small.SetText(u.theme.paint(a.Lang.Text("Enlarge the terminal (at least 36 × 12)."), presentation.Heading))
@@ -158,10 +160,15 @@ func (u *terminalUI) resize(width, height int) {
 	if width == u.width && height == u.height {
 		return
 	}
+	heightOnly := width == u.width && !u.tooSmall
 	u.width, u.height = width, height
+	wasSmall := u.tooSmall
 	u.tooSmall = width < tuiMinWidth || height < tuiMinHeight
 	if u.tooSmall {
 		return
+	}
+	if wasSmall {
+		u.restoredAt = time.Now()
 	}
 	u.sideVisible = width >= presentation.Wide
 	sideWidth, gap := 0, 0
@@ -176,8 +183,44 @@ func (u *terminalUI) resize(width, height int) {
 		})
 	}
 	u.body.ResizeItem(u.sidebar, sideWidth, 0).ResizeItem(nil, gap, 0)
-	u.innerWidth = width - sideWidth - gap - 2
+	u.frameWidth = min(width-2, presentation.FrameWidth(width))
+	left := (width - u.frameWidth) / 2
+	u.header.SetBorderPadding(0, 0, left, width-u.frameWidth-left)
+	u.body.SetBorderPadding(0, 0, left, width-u.frameWidth-left)
+	u.headerRows, u.keyRows = tuiHeaderRows, tuiKeyRows
+	if height >= 18 {
+		u.headerRows, u.keyRows = 6, 2
+	}
+	u.root.ResizeItem(u.header, u.headerRows, 0).ResizeItem(u.keys, u.keyRows, 0)
+	u.innerWidth = u.frameWidth - sideWidth - gap
+	if heightOnly && len(u.visible) > 0 {
+		// 表格内容与宽度未变，重新定位选中行并按新高度分配标题、图例和详情。
+		u.renderCatalogHeader()
+		// 取消表格自动跟随末行，否则从全量可见缩到一页时首行焦点会滚出视口。
+		u.table.SetOffset(u.table.GetOffset())
+		u.table.Select(u.table.GetSelection())
+		u.renderCatalogHeight()
+		return
+	}
 	u.renderRows(nil)
+}
+
+// 连续缩放时按键可能先于重绘事件到达，不能按上一帧的尺寸提交操作。
+func (u *terminalUI) belowMinimum() bool {
+	if u.tooSmall {
+		return true
+	}
+	if u.activeScreen != nil {
+		w, h := u.activeScreen.Size()
+		if w < tuiMinWidth || h < tuiMinHeight {
+			return true
+		}
+	}
+	if u.restoreTerminal != nil {
+		w, h, err := term.GetSize(u.ttyFD)
+		return err == nil && (w < tuiMinWidth || h < tuiMinHeight)
+	}
+	return false
 }
 
 func (u *terminalUI) focus(p tview.Primitive) {
@@ -195,8 +238,8 @@ type tuiAction struct {
 
 func (u *terminalUI) sideLine(row int, focused bool) string {
 	action := u.sideAction[row-1]
-	return u.theme.cursor(focused) + string(action.key) + "  " +
-		u.theme.paint(render.Clip(u.backend.Lang.Text(action.title), 15, false, "…"), presentation.Plain)
+	return u.theme.directoryCursor(focused) + u.theme.tone(presentation.Accent, string(action.key)) + "  " +
+		u.theme.paint(render.Clip(u.backend.Lang.Text(action.title), 14, false, "…"), presentation.Plain)
 }
 
 func (u *terminalUI) renderFocus() {
@@ -210,17 +253,17 @@ func (u *terminalUI) renderFocus() {
 		sideRole = presentation.Focus
 		u.sidebar.GetCell(row, 0).SetText(u.sideLine(row, true))
 	}
-	u.sidebar.GetCell(0, 0).SetText("  " + u.theme.paint(u.backend.Lang.Text("Actions"), sideRole))
+	u.sidebar.GetCell(0, 0).SetText("   " + u.theme.paint(u.backend.Lang.Text("Actions"), sideRole))
 	if u.rowFocus > 0 {
 		cell := u.table.GetCell(u.rowFocus, 0)
-		cell.SetText(u.theme.cursor(false) + cell.GetReference().(string))
+		cell.SetText(u.theme.directoryCursor(false) + cell.GetReference().(string))
 	}
 	u.rowFocus = -1
 	if row, _ := u.table.GetSelection(); u.table.HasFocus() {
 		if _, ok := u.rowIndex[row]; ok {
 			u.rowFocus = row
 			cell := u.table.GetCell(row, 0)
-			cell.SetText(u.theme.cursor(true) + cell.GetReference().(string))
+			cell.SetText(u.theme.directoryCursor(true) + cell.GetReference().(string))
 		}
 	}
 }

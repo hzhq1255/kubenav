@@ -11,6 +11,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/cli"
 	"github.com/hzhq1255/kubenav/internal/cli/output"
 	"github.com/hzhq1255/kubenav/internal/common/i18n"
+	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/protocol"
 )
@@ -49,6 +50,51 @@ func TestCurrentPrinterFailureDoesNotRepeatRead(t *testing.T) {
 	}
 	if err := cmd.RunE(cmd, nil); !errors.Is(err, io.ErrClosedPipe) || calls != 1 || r.reads != 1 {
 		t.Fatalf("读取 %d 次，输出 %d 次，错误 %v", r.reads, calls, err)
+	}
+}
+
+type wideOutput struct{ bytes.Buffer }
+
+func (*wideOutput) TerminalWidth() int { return 160 }
+
+func TestSessionNamesBeforeSources(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	t.Setenv("NO_COLOR", "")
+	var out narrowOutput
+	cur, _ := (&detailReader{}).Current("")
+	cur.Scope = "session"
+	cur.Managed = &model.Entry{Name: "prod", ID: "id-prod"}
+	cur.Global = &model.Entry{Name: "dev", ID: "id-dev"}
+	Options{Output: output.New(&out, nil, i18n.English)}.writeCurrentDetails(cur)
+	first := strings.Split(out.String(), "\n")[0]
+	if !strings.Contains(first, "prod") || !strings.Contains(first, "Isolated shell") || !strings.Contains(first, "dev") || !strings.Contains(out.String(), "id-dev") {
+		t.Fatal(out.String())
+	}
+}
+
+func TestCurrentSectionOrder(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	t.Setenv("NO_COLOR", "")
+	cur, _ := (&detailReader{}).Current("")
+	var wide wideOutput
+	var narrow narrowOutput
+	Options{Output: output.New(&wide, nil, i18n.English)}.writeCurrentDetails(cur)
+	Options{Output: output.New(&narrow, nil, i18n.English)}.writeCurrentDetails(cur)
+	for text, first := range map[string]string{wide.String(): "Active scope", narrow.String(): "Configuration sources"} {
+		if !strings.Contains(text, "01  "+first) || !strings.Contains(text, "Kubernetes target  ─") || strings.ContainsRune(text, '\x1b') {
+			t.Fatal(text)
+		}
+	}
+}
+
+func TestWideDetailsKeepEachSourceOnce(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	var out wideOutput
+	a := Options{Output: output.New(&out, nil, i18n.English)}
+	cur, _ := (&detailReader{}).Current("")
+	a.writeCurrentDetails(cur)
+	if strings.Count(out.String(), "/second") != 1 || !strings.Contains(out.String(), "Config source 2") {
+		t.Fatal(out.String())
 	}
 }
 

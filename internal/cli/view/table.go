@@ -40,7 +40,8 @@ const (
 	sgrReset  = "\x1b[0m"
 	sgrBold   = "\x1b[1m"
 	sgrDim    = "\x1b[2m"
-	sgrRed    = "\x1b[31m"
-	sgrGreen  = "\x1b[32m"
-	sgrYellow = "\x1b[33m"
+	sgrRed    = "\x1b[91m"
+	sgrGreen  = "\x1b[92m"
+	sgrYellow = "\x1b[93m"
+	sgrCyan   = "\x1b[96m"
 )

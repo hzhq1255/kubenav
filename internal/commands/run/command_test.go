@@ -1,13 +1,40 @@
 package run
 
 import (
+	"bytes"
 	"errors"
+	"github.com/hzhq1255/kubenav/internal/cli/output"
+	"github.com/hzhq1255/kubenav/internal/common/i18n"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hzhq1255/kubenav/internal/activation"
 	"github.com/hzhq1255/kubenav/internal/cli"
 )
+
+type terminal struct{ bytes.Buffer }
+
+func (*terminal) TerminalWidth() int { return 80 }
+
+func TestExactHintOnlyForTerminal(t *testing.T) {
+	t.Setenv("TERM", "xterm")
+	for _, tty := range []bool{true, false} {
+		var out terminal
+		streams := output.New(nil, &out.Buffer, i18n.English)
+		if tty {
+			streams = output.New(nil, &out, i18n.English)
+		}
+		cmd := New(Options{Output: streams, Exact: func(q string) (string, error) { return environment.ExactID(nil, q) }})
+		cmd.SilenceUsage, cmd.SilenceErrors = true, true
+		cmd.SetArgs([]string{"missing", "--", "true"})
+		err := cmd.Execute()
+		if err == nil || !errors.Is(err, environment.ErrNoMatch) || strings.Contains(err.Error(), "kubenav ls") != tty {
+			t.Fatalf("%t: %v", tty, err)
+		}
+	}
+}
 
 func TestRunPreservesChildArgumentsAndStatus(t *testing.T) {
 	status := errors.New("child status")
