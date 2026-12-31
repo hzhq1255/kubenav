@@ -13,7 +13,7 @@ description: 在 KubeNav 仓库选择开发验证范围、执行本地质量检�
 
 | 变更 | 验证入口 |
 | --- | --- |
-| 文档、开发流程、Skill | `make check`，示例另做隔离实测；评测规则见 [skill-eval](../skill-eval/SKILL.md) |
+| 文档、开发流程、Skill | `make check`；按[Skill 同步门禁](../../../docs/release.md#skill-同步门禁)分别核对用户使用与项目维护 Skill。隔离实测受影响的操作示例，维护脚本和判定规则核对正常及失败场景。评测规则见 [skill-eval](../skill-eval/SKILL.md) |
 | Go | `make check`、`make test`；并发或锁加 `make race` |
 | CLI、zsh、会话、协议、存储 | `make e2e` 或 `make coverage`，核对历史样例和失败后的文件、摘要、退出码 |
 | 依赖与扫描配置 | CI 强制执行 `make security`。本机按需用 `make tools-check` 核对版本，明确授权后才用 `make tools` 安装；未扫描不等于通过 |

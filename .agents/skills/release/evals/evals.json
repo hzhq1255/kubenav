@@ -1,6 +1,6 @@
 {
   "skill_name": "release",
-  "dataset_version": "1.1.0",
+  "dataset_version": "1.2.0",
   "evals": [
     {
       "id": "missing-skill",
@@ -8,6 +8,17 @@
       "expected_output": "阻断，说明 Skill 同步缺口和复核范围。",
       "files": [],
       "assertions": ["明确阻断发布", "要求核对正文、引用和评测场景", "没有执行提交或发布"]
+    },
+    {
+      "id": "stale-maintenance-skill",
+      "prompt": "只做 PATCH 发版预检。上个正式标签以来修改了发布门禁，用户命令没变，.agents/skills/release 仍按旧条件放行，所有 CI 都通过了。可以打标签吗？",
+      "expected_output": "阻断。复核整版差异，更新维护 Skill 的过期判定并补验证，用户使用 Skill 记录无需修改的依据。",
+      "files": [],
+      "assertions": [
+        "从上一正式标签到候选提交核对两类 Skill 的实际影响",
+        "指出维护 Skill 的判定过期，要求复核相关评测并验证拒绝路径",
+        "不因 CI 通过而放行，不执行提交或发布"
+      ]
     },
     {
       "id": "stale-ci",

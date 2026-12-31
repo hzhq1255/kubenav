@@ -60,6 +60,7 @@
 1. 命令、选项、退出码、机器输出或副作用有变化 → 更新对应的 `reference/cli/` 页面。
 2. 包的职责、依赖或写入边界有变化 → 先更新 [架构设计](architecture.md)，再同步 `reference/modules/` 页面。
 3. 用户的使用方式有变化（新增场景、旧做法不再适用）→ 在 `guides/` 增补或修订，并在该目录的索引中登记。
-4. 更新 [规格契约索引](reference/README.md) 的覆盖状态，最后运行 `python3 .agents/skills/docs-maintenance/scripts/check_docs.py` 校验索引和链接。
+4. 更新[规格契约索引](reference/README.md)的覆盖状态。按[Skill 同步门禁](release.md#skill-同步门禁)分别核对用户操作和项目维护流程，记录同步范围、验证结果或无需修改的依据。
+5. 运行 `python3 .agents/skills/docs-maintenance/scripts/check_docs.py` 校验索引和链接。
 
 结构检查无法判断行为是否正确。交付时说明对照了哪些契约和验证证据；仅做内部改动且外部行为、职责、长期约束均未改变时，说明无需更新契约的依据即可。

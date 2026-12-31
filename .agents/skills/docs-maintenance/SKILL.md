@@ -48,7 +48,9 @@ description: KubeNav 知识库维护。改造前定位命令和模块契约、�
 
 不确定是否算“行为变化”时，按用户可观察的输出、退出码、文件状态和兼容性判断。
 
-## 发布前增量维护
+## 交付与发布前的 Skill 复核
+
+每次交付按[Skill 同步门禁](../../../docs/release.md#skill-同步门禁)检查本次实际变更，含任务内尚未提交的文件。分别报告 `skills/kubenav/` 的操作与排障指令、`.agents/skills/` 的维护流程与工具是否受影响。更新对应正文、引用和受影响的评测或配套文件，列出验证证据；无需改动时说明理由。
 
 每次发版按 [release](../release/SKILL.md) 确认上一正式标签 `prev`，以该标签到当前 `HEAD` 的 diff 做增量复核；权威发布门禁见 [`docs/release.md`](../../../docs/release.md#知识库同步门禁)。
 
@@ -58,7 +60,7 @@ python3 .agents/skills/docs-maintenance/scripts/release_diff.py --from "$prev"
 python3 .agents/skills/docs-maintenance/scripts/check_docs.py
 ```
 
-`release_diff.py` 单列 `skills/kubenav/` 变更，按 [Skill 同步门禁](../../../docs/release.md#skill-同步门禁)复核。脚本只收集证据，语义仍由人判断。
+`release_diff.py` 只统计已提交差异，分别列出用户使用 Skill（`skill`）和项目维护 Skill（`maintenance-skill`）。目录无变化也要对照实际行为查漏；文件已改也要核实步骤、示例和判定是否正确。
 
 按 diff 区域判断：
 
