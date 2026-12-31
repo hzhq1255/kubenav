@@ -13,3 +13,10 @@
 ## 边界
 
 按[架构设计](../../../docs/architecture.md)的包职责和兼容契约，身份提示只在 `interaction` 生成，两端共用。状态筛选、协议投影、历史写入、zsh 及存储格式均未调整。按[编码规则](../../../docs/coding-rules.md)的错误处理要求，SSH 次因留在 `importing` 错误链，沿用原交接、回收和提交顺序。边界脚本通过 45 包，文档检查通过 62 页，Skill 静态检查和校验器 7 项单测通过。
+
+## [PR #51 独立复核](https://github.com/hzhq1255/kubenav/pull/51#issuecomment-8240752271)
+
+`v0.6.2..c4486d1` 有条件通过，P0/P1 为 0。以下补测未改生产代码：
+
+- P2：`internal/importing/plan.go:130–133` 的子进程取消分支在首轮 CI 未命中。补 `TestRefreshConnectCancellation`，验证父上下文仍有效、前台恢复成功时，普通取消和伴随代理清理失败均不返回计划或来源问题。与前台恢复失败、读取失败用例一起通过。
+- P3：`tests/e2e-cases.jsonl:9` 原清单只列前台拒绝写入，已同步 F03 的三种结果、双流、终端恢复与回收断言。`fake-ssh` 批次 `batch-20261231T013548Z-yaikm_e_` 通过。

@@ -78,6 +78,18 @@ func (s *failingRefreshSource) Close() error {
 	return s.closeErr
 }
 
+func TestRefreshConnectCancellation(t *testing.T) {
+	// 只有建连子进程收到 Ctrl-C，父上下文仍可用，前台恢复成功。
+	for _, cause := range []error{context.Canceled, errors.Join(context.Canceled, errProxyStop)} {
+		s := &failingRefreshSource{openErr: foregroundResult(cause, nil)}
+		plan, problems, err := new(importPlan).refreshSource(t.Context(), model.Entry{}, s)
+		if plan != nil || problems != nil || s.closes != 0 || errs.Primary(err) != context.Canceled ||
+			errors.Is(err, errProxyStop) != errors.Is(cause, errProxyStop) {
+			t.Fatalf("建连取消应保留清理结果且不返回刷新计划或来源问题：%v", err)
+		}
+	}
+}
+
 func TestRefreshForegroundFailure(t *testing.T) {
 	s := &failingRefreshSource{openErr: foregroundResult(context.Canceled, errSSHForeground)}
 	plan, problems, err := new(importPlan).refreshSource(t.Context(), model.Entry{}, s)
