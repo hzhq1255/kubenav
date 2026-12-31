@@ -38,13 +38,19 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 
 	d, quit := startTestUI(t, testApp(env, i18n.English))
 	d.expect("KubeNav", "Actions", "Selected context", "bootstrap")
+	// 长临时路径用一次括号粘贴输入，避免 Race 下逐字符重绘耗尽后续断言时间。
+	pastePath := func(path string) {
+		d.post(tcell.NewEventPaste(true))
+		d.typeText(path)
+		d.post(tcell.NewEventPaste(false))
+	}
 
 	// 从侧栏打开导入，选择来源，再用方向键和空格选择上下文；全程不输入命令。
 	d.press(tcell.KeyLeft, tcell.KeyDown, tcell.KeyEnter)
 	d.expect("Import source", "Local kubeconfig file")
 	d.press(tcell.KeyEnter)
 	d.expect("Local kubeconfig path")
-	d.typeText(source)
+	pastePath(source)
 	d.press(tcell.KeyEnter)
 	d.expect("Select contexts", "> [x] *", "another", "F1 Details")
 	d.press(tcell.KeyF1)
@@ -108,17 +114,17 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	restored := filepath.Join(env.home, "alternate library")
 	d.typeText("b")
 	d.expect("Backup output path")
-	d.typeText(bundle)
+	pastePath(bundle)
 	d.press(tcell.KeyEnter)
 	d.expect("Private backup saved (unencrypted credentials)")
 	d.dismissIfDialog()
 	previewRestore := func() {
 		d.typeText("r")
 		d.expect("Backup input path")
-		d.typeText(bundle)
+		pastePath(bundle)
 		d.press(tcell.KeyEnter)
 		d.expect("Destination library")
-		d.typeText(restored)
+		pastePath(restored)
 		d.press(tcell.KeyEnter)
 		d.expect("Restore preview", "Entries: 2", "Cancel")
 	}
