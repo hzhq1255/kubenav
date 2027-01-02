@@ -61,7 +61,8 @@ func batchEditFixture(t *testing.T) (sandbox, model.Entry, model.Entry, map[stri
 
 func batchCheckSameName(d uiDriver) {
 	d.t.Helper()
-	d.expect(batchFixtureName+" [1]", batchFixtureName+" [2]", "[ ]")
+	d.expect(batchFixtureName+" [1]", batchFixtureName+" [2]")
+	d.forbid("[ ]")
 	d.typeText(" ")
 	d.press(tcell.KeyDown)
 	d.typeText(" ")
@@ -116,7 +117,7 @@ func TestTUIBatchEditSameNameHiddenAndResponsive(t *testing.T) {
 			d.expect(copyFor("Batch selection", "批量勾选"), "Space", copyFor("without clearing filters", "保留筛选条件"))
 			d.press(tcell.KeyEscape)
 			d.typeText("x")
-			d.expect(copyFor("3/3 contexts", "3/3 个环境"), copyFor("2 checked", "已勾选 2 项"), batchFixtureName+" [2]")
+			d.expect(copyFor("3 contexts", "3 个环境"), copyFor("2 checked", "已勾选 2 项"), batchFixtureName+" [2]")
 
 			// 零匹配时也不能把勾选当作零目标。
 			d.typeText("/")
@@ -176,7 +177,7 @@ func TestTUIBatchEditSameNameHiddenAndResponsive(t *testing.T) {
 			d.typeText("x")
 
 			// 独立验证清空分组，不把它当作留空或影响未勾选的同名条目。
-			d.expect(copyFor("3/3 contexts", "3/3 个环境"))
+			d.expect(copyFor("3 contexts", "3 个环境"))
 			var clearedID string
 			d.ui.screen.QueueUpdate(func() {
 				item, _ := d.ui.selected()
@@ -248,7 +249,7 @@ func TestTUIBatchEditFocusAtMinimumSize(t *testing.T) {
 				return en
 			}
 			d, quit := startTestUI(t, testApp(env, tc.lang))
-			d.expect("> * Focus", text("11/11 contexts", "11/11 个环境"))
+			d.expect("> * Focus", text("11 contexts", "11 个环境"))
 			for i := 0; i < 11; i++ {
 				d.typeText(" ")
 				if i < 10 {
@@ -277,13 +278,15 @@ func TestTUIBatchEditFocusAtMinimumSize(t *testing.T) {
 			// 固定表头不是焦点行；两种语言均须看到可按空格的实际条目。
 			d.resize(36, 12)
 			d.expect("> * Focus", "[x]", checked, hidden, probe, text("Search: wide-search", "搜索：wide-search"),
-				text("Group: long-group", "分组：long-group"), text("* = global default", "* 表示全局默认"))
+				text("Group: long-group", "分组：long-group"))
 			d.typeText(" ")
-			d.expect("> * Focus", "[ ]", text("10 checked", "已勾选 10 项"), hidden)
+			d.expect("> * Focus", text("10 checked", "已勾选 10 项"), hidden)
+			d.forbid("[ ]", "[x]")
 			d.typeText(" ")
 			d.expect("> * Focus", "[x]", checked, hidden)
 			d.resize(60, 18)
-			d.expect("> * Focus", checked, hidden, text("Probe results are historical.", "探测结果为历史记录。"))
+			d.expect("> * Focus", checked, hidden, text("Global default: Focus", "全局默认：Focus"))
+			d.forbid(text("Probe results are historical.", "探测结果为历史记录。"))
 			quit()
 		})
 	}
@@ -424,7 +427,8 @@ func TestTUIBatchEditConflictRetainsChecks(t *testing.T) {
 				d.forbid("Batch edit · Group")
 			}
 			d.typeText("X")
-			d.expect("Group: frontend", "[ ]")
+			d.expect("Group: frontend")
+			d.forbid("[ ]")
 			d.forbid("2 checked", "1 missing")
 			quit()
 			if !reflect.DeepEqual(before, entries(t, env.store)) {

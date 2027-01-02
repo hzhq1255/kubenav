@@ -63,7 +63,7 @@ func Field(label, value string) DetailField { return DetailField{Label: label, V
 
 func NamespaceLabel(lang i18n.Language, namespace string, implicit bool) string {
 	if implicit {
-		return lang.Text("default (implicit)")
+		return "default"
 	}
 	return namespace
 }

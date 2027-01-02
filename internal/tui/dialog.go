@@ -51,10 +51,9 @@ func (p centeredDialog) Draw(screen tcell.Screen) {
 	screen.SetContent(x, y+h-1, '╰', nil, style)
 	screen.SetContent(x+w-1, y+h-1, '╯', nil, style)
 	title := render.Clip(presentation.Display(p.title), w-6, false, "…")
-	if render.Width("◆ KubeNav / "+title) <= w-6 {
-		title = "◆ KubeNav / " + title
-	}
-	tview.Print(screen, p.theme.paint(" "+title+" ", presentation.Heading), x+2, y, w-4, tview.AlignLeft, tcell.ColorDefault)
+	prefix := presentation.TitlePrefix(title, w-6)
+	heading := p.theme.tone(presentation.GroupColor, prefix) + p.theme.paint(title, presentation.Heading)
+	tview.Print(screen, " "+heading+" ", x+2, y, w-4, tview.AlignLeft, tcell.ColorDefault)
 }
 
 func (u *terminalUI) dialog(title string, content tview.Primitive, height int, resize func(int), key func(*tcell.EventKey) *tcell.EventKey) {

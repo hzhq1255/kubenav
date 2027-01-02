@@ -65,56 +65,29 @@ func catalogDisplayNames(rows []environment.Item, width int) (map[string]string,
 		return names, suffixes
 	}
 	counts := make(map[string]int, len(rows))
-	numbers := make(map[string]int, len(rows))
-	positions := make(map[string]int, len(rows))
+	numbers := make([]int, len(rows))
 	original := make([]string, len(rows))
 	for i, item := range rows {
 		name := presentation.Display(item.Name)
 		original[i] = name
 		counts[name]++
-		numbers[item.ID] = counts[name]
-		positions[item.ID] = i + 1
+		numbers[i] = counts[name]
 	}
-	global := make(map[string]bool, len(rows))
 	clipped := presentation.ClipNames(original, width)
-	renderName := func(item environment.Item) string {
-		name := presentation.Display(item.Name)
-		tag := ""
-		switch {
-		case global[item.ID]:
-			tag = fmt.Sprintf(" #%d", positions[item.ID])
-		case counts[name] > 1:
-			tag = fmt.Sprintf(" [%d]", numbers[item.ID])
-		}
-		if tag == "" {
-			return clipped[positions[item.ID]-1]
-		}
-		suffixes[item.ID] = tag
-		return render.Clip(name, width-render.Width(tag), false, "…") + tag
-	}
-	for {
-		groups := make(map[string][]string, len(rows))
-		for _, item := range rows {
-			name := renderName(item)
-			groups[name] = append(groups[name], item.ID)
-		}
-		changed := false
-		for _, ids := range groups {
-			if len(ids) < 2 {
-				continue
-			}
-			for _, id := range ids {
-				if !global[id] {
-					global[id], changed = true, true
-				}
-			}
-		}
-		if !changed {
-			break
+	for i, name := range original {
+		if counts[name] > 1 {
+			tag := fmt.Sprintf(" [%d]", numbers[i])
+			suffixes[rows[i].ID] = tag
+			clipped[i] = render.Clip(name, width-render.Width(tag), false, "…") + tag
 		}
 	}
-	for _, item := range rows {
-		names[item.ID] = renderName(item)
+	presentation.ResolveNameConflicts(len(rows), func(i int) string {
+		return strings.TrimRight(clipped[i], " ")
+	}, func(i int) {
+		clipped[i], suffixes[rows[i].ID] = presentation.NumberedName(original[i], width, i, false)
+	})
+	for i, item := range rows {
+		names[item.ID] = clipped[i]
 	}
 	return names, suffixes
 }
@@ -162,9 +135,6 @@ func (u *terminalUI) renderRows(prefer []string) {
 			u.table.SetCell(i, 0, tuiCell(u.theme.paint(line, presentation.Plain)).SetSelectable(false))
 		}
 		u.table.SetOffset(0, 0).Select(0, 0)
-		u.legend.SetText("")
-		u.legendRows = 0
-		u.catalog.ResizeItem(u.legend, 0, 0)
 		u.fitCatalogHeight()
 		u.renderDetails()
 		u.renderKeys()
@@ -182,15 +152,13 @@ func (u *terminalUI) renderRows(prefer []string) {
 	row := 1
 	for i, item := range u.visible {
 		status := item.Status()
-		values := catalogListValues{
-			names[item.ID], interaction.SelectorNamespace(item, u.backend.Lang), tr(status),
-			kube.ServerOrigin(item.Server), item.Group, strings.Join(item.Tags, ", "),
-		}
+		values := interaction.CatalogFields(item, u.backend.Lang, tr(status))
+		values[interaction.CatalogListName] = names[item.ID]
 		mark := interaction.CurrentMark(item.ID, u.globalID)
 		if mark == "" {
 			mark = " "
 		}
-		check := "[ ]"
+		check := "   "
 		if _, checked := u.checked[item.ID]; checked {
 			check = "[x]"
 		}
@@ -221,10 +189,6 @@ func (u *terminalUI) renderRows(prefer []string) {
 }
 
 func (u *terminalUI) renderCatalogHeight() {
-	marked := u.globalID != "" && slices.ContainsFunc(u.visible, func(item environment.Item) bool {
-		return item.ID == u.globalID
-	})
-	u.renderLegend(max(u.innerWidth, 34), marked)
 	u.fitCatalogHeight()
 	u.renderDetails()
 	u.renderKeys()
@@ -232,33 +196,13 @@ func (u *terminalUI) renderCatalogHeight() {
 
 func (u *terminalUI) fitCatalogHeight() {
 	// 窄屏的状态可能独占续行，按实际表格高度保留空间。
-	rows := u.headerRows + u.keyRows + u.filterRows + u.legendRows + u.table.GetRowCount() + 4
-	u.root.SetBorderPadding(0, max(0, u.height-max(24, rows)), 0, 0)
+	rows := u.headerRows + u.keyRows + u.filterRows + u.table.GetRowCount() + 4
+	top, bottom := presentation.ListPadding(u.height, max(24, len(u.rows)+16), max(24, rows))
+	u.root.SetBorderPadding(top, bottom, 0, 0)
 }
 
 func (u *terminalUI) catalogNoteRows() int {
 	return max(0, u.height-u.headerRows-u.keyRows-tuiMinCatalogTableRows)
-}
-
-func (u *terminalUI) renderLegend(width int, marked bool) {
-	tr := u.backend.Lang.Text
-	defaultMark := tr("* = global default")
-	legend := tr("Probe results are historical.")
-	if marked {
-		legend = defaultMark + "  ·  " + legend
-	}
-	lines := presentation.Wrap(legend, width)
-	budget := u.catalogNoteRows() - u.filterRows
-	if len(lines) > budget {
-		// 行高不足时保留焦点与筛选计数，图例优先说明可见条目上的 *。
-		lines = nil
-		if marked && budget > 0 {
-			lines = []string{defaultMark}
-		}
-	}
-	u.legendRows = len(lines)
-	u.legend.SetText(u.theme.paint(strings.Join(lines, "\n"), presentation.Plain))
-	u.catalog.ResizeItem(u.legend, u.legendRows, 0)
 }
 
 func (u *terminalUI) catalogColumns(width int) (widths [interaction.CatalogListColumnCount]int, columns []int) {
@@ -281,30 +225,35 @@ func (u *terminalUI) catalogColumns(width int) (widths [interaction.CatalogListC
 	nameWidth := min(nameIdeal, 30, remaining-statusWidth)
 	widths[interaction.CatalogListName], widths[interaction.CatalogListProbe] = nameWidth, statusWidth
 	remaining -= nameWidth + statusWidth
-	add := func(col, minWidth, maxWidth int, value func(environment.Item) string) {
+	add := func(col int) {
+		spec := interaction.CatalogListColumns()[col]
 		ideal := 0
 		for _, item := range u.visible {
-			ideal = max(ideal, render.Width(presentation.Display(value(item))))
+			ideal = max(ideal, render.Width(presentation.Display(interaction.CatalogValue(item, col, lang))))
 		}
 		if ideal == 0 && col != interaction.CatalogListNamespace {
 			return
 		}
-		ideal = max(ideal, render.Width(lang.Text(interaction.CatalogListColumns()[col].Label)))
-		minWidth = min(ideal, max(minWidth, render.Width(lang.Text(interaction.CatalogListColumns()[col].Label))))
+		labelWidth := render.Width(lang.Text(spec.Label))
+		ideal = max(ideal, labelWidth)
+		minWidth := min(ideal, max(spec.Min, labelWidth))
 		if remaining >= minWidth+2 {
-			widths[col] = min(ideal, maxWidth, remaining-2)
+			widths[col] = min(ideal, spec.Max, remaining-2)
 			remaining -= widths[col] + 2
 			columns = append(columns, col)
 		}
 	}
 	if u.width >= presentation.Narrow {
-		add(interaction.CatalogListNamespace, 10, 20, func(item environment.Item) string { return interaction.SelectorNamespace(item, lang) })
+		add(interaction.CatalogListNamespace)
 	}
 	if u.width >= presentation.Wide {
-		add(interaction.CatalogListAPI, 23, 42, func(item environment.Item) string { return kube.ServerOrigin(item.Server) })
-		add(interaction.CatalogListGroup, 8, 14, func(item environment.Item) string { return item.Group })
-		add(interaction.CatalogListTags, 10, 18, func(item environment.Item) string { return strings.Join(item.Tags, ", ") })
+		add(interaction.CatalogListAPI)
+		add(interaction.CatalogListGroup)
+		add(interaction.CatalogListTags)
+		add(interaction.CatalogListVersion)
 	}
+	// 先为切换目标预留地址，再按共用列序绘制。
+	slices.Sort(columns)
 	nameLimit := 30
 	if width > 120 {
 		nameLimit = max(nameLimit, nameIdeal)
@@ -323,11 +272,11 @@ func (u *terminalUI) catalogColumns(width int) (widths [interaction.CatalogListC
 	return widths, columns
 }
 
-type catalogListValues [interaction.CatalogListColumnCount]string
+type catalogListValues = interaction.CatalogValues
 
 func (u *terminalUI) catalogLine(values catalogListValues, widths [interaction.CatalogListColumnCount]int, columns []int, item *environment.Item, check, suffix string) string {
 	var text strings.Builder
-	words := strings.Fields(u.query)
+	words := environment.SearchWords(u.query)
 	for i, col := range columns {
 		if i > 0 {
 			text.WriteString("  ")
@@ -364,7 +313,12 @@ func (u *terminalUI) catalogLine(values catalogListValues, widths [interaction.C
 }
 
 func (u *terminalUI) renderFilters(width int) {
-	count := u.backend.Lang.Format("%d/%d contexts", len(u.visible), len(u.rows))
+	count := u.backend.Lang.Format("%d contexts", len(u.rows))
+	if u.query != "" || u.group != "" || u.probeStatus != "" {
+		count = u.backend.Lang.Format("%d/%d contexts", len(u.visible), len(u.rows))
+	} else if len(u.rows) == 1 {
+		count = u.backend.Lang.Text("1 context")
+	}
 	role := presentation.Heading
 	if u.table.HasFocus() {
 		role = presentation.Focus
@@ -386,7 +340,11 @@ func (u *terminalUI) renderFilters(width int) {
 		lines[i] = u.theme.paint(lines[i], presentation.Plain)
 	}
 	var active []string
-	for _, f := range []interaction.DetailField{interaction.Field("Search", u.query), interaction.Field("Group", u.group), interaction.Field("Probe", u.backend.Lang.Text(u.probeStatus))} {
+	query := u.query
+	if u.headerRows > 2 {
+		query = ""
+	}
+	for _, f := range []interaction.DetailField{interaction.Field("Search", query), interaction.Field("Group", u.group), interaction.Field("Probe", u.backend.Lang.Text(u.probeStatus))} {
 		if f.Value != "" {
 			label := u.label(f.Label)
 			active = append(active, label+render.Clip(presentation.Display(f.Value), width-render.Width(label), false, "…"))
@@ -415,8 +373,8 @@ func (u *terminalUI) renderDetails() {
 	width := max(u.innerWidth, 34)
 	title := "◇ " + u.label("Selected context")
 	lines := []string{u.theme.tone(presentation.Accent, "[::b]"+u.theme.paint(title+render.Clip(presentation.Display(item.Name), width-render.Width(title), false, "…"), presentation.Plain)+"[::-]")}
-	groups := u.entryFields(item)
-	fields := []interaction.DetailField{groups[1][0], groups[1][3], groups[1][1], groups[1][4]}
+	target := interaction.TargetSummary(item, u.backend.Lang)
+	fields := []interaction.DetailField{target.Context, target.Namespace, target.Server, target.User}
 	if u.width < presentation.Narrow {
 		fields[0], fields[1] = fields[1], fields[0]
 	}
@@ -428,7 +386,7 @@ func (u *terminalUI) renderDetails() {
 	for _, line := range tuiPack(summaries, width) {
 		lines = append(lines, u.theme.paint(line, presentation.Plain))
 	}
-	available := max(0, u.catalogNoteRows()-u.filterRows-u.legendRows)
+	available := max(0, u.catalogNoteRows()-u.filterRows)
 	height := min(available, 3)
 	if available >= 4 && u.height >= 18 {
 		height = 4

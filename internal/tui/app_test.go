@@ -150,11 +150,11 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.typeText("d")
 	d.expect("Delete entry", "Renamed", "Global default: not referenced", "Delete this entry", "> Cancel")
 	d.press(tcell.KeyEnter) // 默认选中「取消」。
-	d.expect("Cancelled.", "2/2 contexts", "Renamed")
+	d.expect("Cancelled.", "2 contexts", "Renamed")
 	d.typeText("d")
 	d.expect("Delete this entry", "Cancel")
 	d.typeText("y")
-	d.expect("Deleted entry and credential file: Renamed", "1/1 contexts")
+	d.expect("Deleted entry and credential file: Renamed", "1 context")
 
 	d.ui.screen.QueueUpdate(func() { d.screen.SetSize(55, 18) })
 	d.post(tcell.NewEventResize(55, 18))
@@ -184,7 +184,7 @@ func TestTUIEmptyLibraryAndUndersizedConfirm(t *testing.T) {
 	a := testApp(env, i18n.SimplifiedChinese)
 	d, quit := startTestUI(t, a)
 	d.resize(60, 12)
-	d.expect("配置库为空", "0/0 个环境")
+	d.expect("配置库为空", "0 个环境")
 	d.forbid("没有匹配", "Enter 详情")
 	d.typeText("?")
 	d.expect("键盘快捷键", "导航", "Enter / Esc 关闭")
@@ -222,7 +222,7 @@ func TestTUIEmptyLibraryAndUndersizedConfirm(t *testing.T) {
 	d.resize(60, 12)
 	d.expect("> 删除", "[y/N]")
 	d.press(tcell.KeyEscape)
-	d.expect("已取消", "1/1 个环境")
+	d.expect("已取消", "1 个环境")
 	quit()
 	if len(entries(t, env.store)) != 1 {
 		t.Fatal("hidden confirmation deleted an entry")

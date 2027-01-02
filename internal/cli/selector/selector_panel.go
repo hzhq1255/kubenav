@@ -13,11 +13,11 @@ import (
 
 func (v *selectorView) selectedFields() []interaction.DetailField {
 	item := v.rows[v.visible[v.current]]
+	target := interaction.TargetSummary(item, v.lang)
 	return []interaction.DetailField{
-		interaction.Field("Name", item.Name), interaction.Field("API Server", server(item)), interaction.Field("Context", item.Context),
-		interaction.Field("Namespace", interaction.SelectorNamespace(item, v.lang)), interaction.Field("User", item.User),
+		interaction.Field("Name", item.Name), target.Server, target.Context, target.Namespace, target.User,
 		{Label: "Status", Value: status(item, v.lang), Role: presentation.Failure},
-		interaction.Field("Group", item.Group), interaction.Field("Tags", strings.Join(item.Tags, ", ")),
+		interaction.Field("Group", item.Group), interaction.Field("Tags", interaction.CatalogValue(item, interaction.CatalogListTags, v.lang)),
 	}
 }
 
@@ -35,7 +35,8 @@ func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int)
 	}
 	hint := tr("Tab Full details")
 	space := width - render.Width(hint) - 2
-	namespace := interaction.SelectorNamespace(item, v.lang)
+	target := interaction.TargetSummary(item, v.lang)
+	namespace := target.Namespace.Value
 	title := selectorValue(item.Name) + "  /  " + selectorValue(namespace)
 	separateNS := render.Width("◇ "+title) > space || strings.TrimSuffix(v.cells[v.current][0], v.nameSuffix[v.current]) != selectorValue(item.Name)
 	if separateNS {
@@ -45,10 +46,10 @@ func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int)
 	hintX := min(space+2, render.Width("◇ "+title)+4)
 	printSelectorLine(screen, pickerKeys(hint), x+hintX, y, width-hintX)
 	metaWidth := width - 2
-	label := tr("API Server") + tr(": ")
-	meta := label + render.Clip(selectorValue(server(item)), metaWidth-render.Width(label), true, "…")
+	label := tr(target.Server.Label) + tr(": ")
+	meta := label + render.Clip(selectorValue(target.Server.Value), metaWidth-render.Width(label), true, "…")
 	if separateNS && namespace != "" {
-		if next := meta + "  ·  " + v.fieldLine(interaction.Field("Namespace", namespace)); render.Width(next) <= metaWidth {
+		if next := meta + "  ·  " + v.fieldLine(target.Namespace); render.Width(next) <= metaWidth {
 			meta = next
 		}
 	}
@@ -61,7 +62,7 @@ func (v *selectorView) drawSummary(screen tcell.Screen, x, y, width, height int)
 			history = text
 		}
 	}
-	for _, field := range []interaction.DetailField{interaction.Field("Group", item.Group), interaction.Field("Context", item.Context), interaction.Field("User", item.User)} {
+	for _, field := range []interaction.DetailField{interaction.Field("Group", item.Group), target.Context, target.User} {
 		if field.Value != "" {
 			next := meta + "  ·  " + v.fieldLine(field)
 			if render.Width(next) <= metaWidth {
@@ -91,6 +92,7 @@ func (v *selectorView) drawPanel(screen tcell.Screen, x, y, width, height int) {
 		add(tr("Home/End  First/last in the list"), presentation.Plain)
 		add(v.enterLabel(), presentation.Plain)
 		add(tr("Tab Full details"), presentation.Plain)
+		add(tr("* = global default"), presentation.Plain)
 		add(tr("Search and filters"), presentation.Heading)
 		add(tr("/ Search or type to filter"), presentation.Plain)
 		add(tr("Ctrl-U Clear and return to list"), presentation.Plain)

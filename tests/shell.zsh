@@ -50,6 +50,32 @@ done
     CURRENT=2
     _kubenav_complete
     (( ${results[(Ie)run]} && ${results[(Ie)restore]} && ! ${results[(Ie)alpha]} ))
+    for sub in shell run; do
+        for flag in -n --namespace; do
+            results=()
+            words=(kubenav "$sub" alpha "$flag" b)
+            CURRENT=5
+            _kubenav_complete
+            (( ! ${results[(Ie)beta]} ))
+            results=()
+            words=(kubenav "$sub" "$flag" default '')
+            _kubenav_complete
+            (( ${results[(Ie)beta]} ))
+        done
+        results=()
+        words=(kubenav "$sub" --namespace=b)
+        CURRENT=3
+        _kubenav_complete
+        (( ! ${results[(Ie)beta]} ))
+        words=(kubenav "$sub" -n=b)
+        _kubenav_complete
+        (( ! ${results[(Ie)beta]} ))
+    done
+    results=()
+    words=(kubenav run alpha -- kubectl '')
+    CURRENT=6
+    _kubenav_complete
+    (( $#results == 0 ))
     KUBENAV_ALIAS=knav
     source "$plugin"
     [[ $_comps[knav] == _kubenav_use_complete ]]

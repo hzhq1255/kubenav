@@ -66,16 +66,17 @@ func TestAuroraWideFrame(t *testing.T) {
 		v.move(i)
 		s.Clear()
 		v.Draw(s)
-		assertPickerText(t, s, 13, 0, "◆ KubeNav")
-		assertPickerText(t, s, 13, 1, strings.Repeat("─", 247))
-		assertPickerText(t, s, 13, 3, "╭─")
-		assertPickerText(t, s, 13, 4, "│ / ")
-		assertPickerText(t, s, 259, 5, "╯")
-		assertPickerText(t, s, 13, 14, want)
-		if strings.Contains(pickerText(s, 0, 15, 273), "Last service check: available") != (i == 0) {
+		const top = 12
+		assertPickerText(t, s, 13, top, "◆ KubeNav")
+		assertPickerText(t, s, 13, top+1, strings.Repeat("─", 247))
+		assertPickerText(t, s, 13, top+3, "╭─")
+		assertPickerText(t, s, 13, top+4, "│ / ")
+		assertPickerText(t, s, 259, top+5, "╯")
+		assertPickerText(t, s, 13, top+14, want)
+		if strings.Contains(pickerText(s, 0, top+15, 273), "Last service check: available") != (i == 0) {
 			t.Error("仅显示与当前文件一致的服务历史")
 		}
-		if strings.Contains(pickerText(s, 0, 15, 273), "/private") {
+		if strings.Contains(pickerText(s, 0, top+15, 273), "/private") {
 			t.Fatal("摘要泄漏路径")
 		}
 	}

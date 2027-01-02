@@ -101,7 +101,7 @@ func TestTUILegacyPartialImport(t *testing.T) {
 	d.typeText("y")
 	d.expect("Saved 1 entries; 1 not written.")
 	d.press(tcell.KeyEscape)
-	d.expect("1/1 contexts")
+	d.expect("1 context")
 	d.typeText("e")
 	d.expect("Management info")
 	d.press(tcell.KeyEscape)

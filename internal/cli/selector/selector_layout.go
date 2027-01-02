@@ -2,6 +2,7 @@ package selector
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/common/i18n"
@@ -13,21 +14,18 @@ import (
 )
 
 type selectorColumn struct {
+	order        int
 	label        string
 	width, share int
 	value        func(environment.Item) string
 }
 
-// 宽屏先留足名称和地址的间隔，次要列之间只留一格。
+// 前三列保留两格列距，后续列之间只留一格。
 func columnGap(i int) int {
 	if i >= 2 {
 		return 1
 	}
 	return selectorColumnGap
-}
-
-func server(item environment.Item) string {
-	return kube.ServerOrigin(item.Server)
 }
 
 func status(item environment.Item, lang i18n.Language) string {
@@ -50,9 +48,15 @@ func (v *selectorView) layout(width int) {
 	}
 	v.layoutWidth = width
 	tr := v.lang.Text
-	name := selectorColumn{"Name", 20, 3, func(item environment.Item) string { return item.Name }}
-	context := selectorColumn{"Context", 14, 3, func(item environment.Item) string { return item.Context }}
-	status := selectorColumn{"Status", render.Width(tr(kube.Invalid)), 0, func(item environment.Item) string {
+	specs := interaction.CatalogListColumns()
+	column := func(id, width, share int) selectorColumn {
+		return selectorColumn{id, specs[id].Label, width, share, func(item environment.Item) string {
+			return interaction.CatalogValue(item, id, v.lang)
+		}}
+	}
+	name := column(interaction.CatalogListName, 20, 3)
+	context := selectorColumn{interaction.CatalogListColumnCount, "Context", 14, 3, func(item environment.Item) string { return item.Context }}
+	status := selectorColumn{interaction.CatalogListProbe, specs[interaction.CatalogListProbe].Label, render.Width(tr(kube.Invalid)), 0, func(item environment.Item) string {
 		return status(item, v.lang)
 	}}
 	hasValue := func(column selectorColumn) bool {
@@ -87,17 +91,18 @@ func (v *selectorView) layout(width int) {
 			name.width = max(name.width, min(36, render.Width(selectorValue(item.Name))))
 			context.width = max(context.width, min(20, render.Width(selectorValue(item.Context))))
 		}
-		columns[0].width = min(name.width, budget-context.width-25-2*selectorColumnGap)
-		columns = append(columns, selectorColumn{"API Server", 25, 5, server}, context)
+		apiWidth := specs[interaction.CatalogListAPI].Min
+		columns[0].width = min(name.width, budget-context.width-apiWidth-2*selectorColumnGap)
+		columns = append(columns, column(interaction.CatalogListAPI, apiWidth, 5), context)
 		remaining := budget + selectorColumnGap
 		for _, col := range columns {
 			remaining -= max(col.width, render.Width(tr(col.label))) + selectorColumnGap
 		}
 		for _, col := range []selectorColumn{
-			{"Namespace", max(13, render.Width(tr("default (implicit)"))), 2, func(item environment.Item) string { return interaction.SelectorNamespace(item, v.lang) }},
-			{"Group", 7, 1, func(item environment.Item) string { return item.Group }},
-			{"User", 8, 2, func(item environment.Item) string { return item.User }},
-			{"Tags", 8, 1, func(item environment.Item) string { return strings.Join(item.Tags, ", ") }},
+			column(interaction.CatalogListNamespace, specs[interaction.CatalogListNamespace].Min, 2),
+			column(interaction.CatalogListGroup, specs[interaction.CatalogListGroup].Min, 1),
+			column(interaction.CatalogListTags, specs[interaction.CatalogListTags].Min, 1),
+			column(interaction.CatalogListVersion, specs[interaction.CatalogListVersion].Min, 1),
 		} {
 			col.width = max(col.width, render.Width(tr(col.label)))
 			if cost := col.width + selectorColumnGap; cost <= remaining && hasValue(col) {
@@ -109,6 +114,7 @@ func (v *selectorView) layout(width int) {
 	if showStatus {
 		columns = append(columns, status)
 	}
+	slices.SortFunc(columns, func(a, b selectorColumn) int { return a.order - b.order })
 	v.columns = columns
 	v.cells = make([][]string, len(v.visible))
 	v.nameSuffix = make([]string, len(v.visible))
@@ -140,7 +146,7 @@ func (v *selectorView) layout(width int) {
 		for i, col := range columns {
 			if i == 0 && names[cells[0]] > 1 {
 				index := v.visible[row]
-				cells[0], v.nameSuffix[row] = selectorNumberedName(v.rows[index].Name, col.width, index)
+				cells[0], v.nameSuffix[row] = presentation.NumberedName(original[row], col.width, index, false)
 				continue
 			}
 			if i == 0 {
@@ -152,33 +158,16 @@ func (v *selectorView) layout(width int) {
 	}
 	// 不把焦点、默认标记或不可见字段当成辨别信息。编号用初始位置，
 	// 对分页稳定；再检查一次到无冲突，处理名称本身形如「环境 #2」的情况。
-	numbered := make([]bool, len(v.visible))
-	for {
-		seen := make(map[string]int, len(v.cells))
-		var changed bool
-		for row, cells := range v.cells {
-			var keyBuilder strings.Builder
-			for _, value := range cells {
-				keyBuilder.WriteString(strings.TrimRight(value, " "))
-				keyBuilder.WriteByte(0) // 值已净化，不含终端控制字符。
-			}
-			key := keyBuilder.String()
-			if first, ok := seen[key]; ok {
-				for _, conflict := range [2]int{first, row} {
-					if !numbered[conflict] {
-						numbered[conflict], changed = true, true
-						index := v.visible[conflict]
-						v.cells[conflict][0], v.nameSuffix[conflict] = selectorNumberedName(v.rows[index].Name, columns[0].width, index)
-					}
-				}
-			} else {
-				seen[key] = row
-			}
+	presentation.ResolveNameConflicts(len(v.cells), func(row int) string {
+		var key strings.Builder
+		for _, value := range v.cells[row] {
+			key.WriteString(strings.TrimRight(value, " "))
+			key.WriteByte(0) // 值已净化，不含终端控制字符。
 		}
-		if !changed {
-			break
-		}
-	}
+		return key.String()
+	}, func(row int) {
+		v.cells[row][0], v.nameSuffix[row] = presentation.NumberedName(original[row], columns[0].width, v.visible[row], false)
+	})
 }
 
 // 按整份筛选结果定宽，翻页时不跳列。短列退回空白，长列按权重分享余量。
@@ -215,9 +204,4 @@ func (v *selectorView) fitWideColumns(budget int, names map[string]int) {
 	for i := 0; i < len(v.columns)-1; i++ {
 		v.columns[i].width += space
 	}
-}
-
-func selectorNumberedName(name string, width, index int) (string, string) {
-	suffix := fmt.Sprintf(" #%d", index+1)
-	return render.Clip(selectorValue(name), width-render.Width(suffix), false, "…") + suffix, suffix
 }

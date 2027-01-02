@@ -33,22 +33,22 @@ type terminalUI struct {
 	table           *catalogTable
 	sideAction      []tuiAction
 
-	header, filter, details, legend, keys *tview.TextView
-	root, body, catalog                   *tview.Flex
-	filterRows, legendRows                int
-	headerRows, keyRows, frameWidth       int
-	rows, visible                         []environment.Item
-	checked                               map[string]model.Entry
-	rowIndex                              map[int]int
-	rowFocus, sideFocus                   int
-	query, group, probeStatus             string
-	globalID                              string
-	switchScope                           string
-	width, height, innerWidth             int
-	sideVisible, tooSmall                 bool
-	restoredAt                            time.Time
-	catalogStale                          bool
-	reloadFocus                           []string
+	header, filter, details, keys   *tview.TextView
+	root, body, catalog             *tview.Flex
+	filterRows                      int
+	headerRows, keyRows, frameWidth int
+	rows, visible                   []environment.Item
+	checked                         map[string]model.Entry
+	rowIndex                        map[int]int
+	rowFocus, sideFocus             int
+	query, group, probeStatus       string
+	globalID                        string
+	switchScope                     string
+	width, height, innerWidth       int
+	sideVisible, tooSmall           bool
+	restoredAt                      time.Time
+	catalogStale                    bool
+	reloadFocus                     []string
 
 	notice, busyNotice presentation.Note
 	cancelled          bool
@@ -90,7 +90,7 @@ func newTerminalUI(a Backend) (*terminalUI, error) {
 	u := &terminalUI{backend: a, theme: tuiTheme{presentation.PlainColors()}, screen: tview.NewApplication().EnablePaste(true),
 		pages: tview.NewPages(), checked: make(map[string]model.Entry), rowFocus: -1, sideFocus: -1}
 	u.pages.SetBackgroundColor(tcell.ColorDefault)
-	u.header, u.filter, u.details, u.legend, u.keys = tuiText(), tuiText(), tuiText(), tuiText(), tuiText()
+	u.header, u.filter, u.details, u.keys = tuiText(), tuiText(), tuiText(), tuiText()
 	u.table = &catalogTable{tuiTable().SetFixed(1, 0), &u.theme}
 	u.sideAction = []tuiAction{
 		{"Catalog", 'l', func() { u.focus(u.table) }},
@@ -124,7 +124,6 @@ func newTerminalUI(a Backend) (*terminalUI, error) {
 	u.catalog = tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(u.filter, 1, 0, false).
 		AddItem(u.table, 0, 1, true).
-		AddItem(u.legend, 1, 0, false).
 		AddItem(u.details, 2, 0, false)
 	u.body = tview.NewFlex().AddItem(u.sidebar, 0, 0, false).AddItem(nil, 0, 0, false).
 		AddItem(u.catalog, 0, 1, true)
@@ -194,8 +193,9 @@ func (u *terminalUI) resize(width, height int) {
 	u.root.ResizeItem(u.header, u.headerRows, 0).ResizeItem(u.keys, u.keyRows, 0)
 	u.innerWidth = u.frameWidth - sideWidth - gap
 	if heightOnly && len(u.visible) > 0 {
-		// 表格内容与宽度未变，重新定位选中行并按新高度分配标题、图例和详情。
+		// 表格内容与宽度未变，重新定位选中行并按新高度分配标题、筛选和详情。
 		u.renderCatalogHeader()
+		u.renderFilters(max(u.innerWidth, 34))
 		// 取消表格自动跟随末行，否则从全量可见缩到一页时首行焦点会滚出视口。
 		u.table.SetOffset(u.table.GetOffset())
 		u.table.Select(u.table.GetSelection())

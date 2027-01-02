@@ -75,7 +75,7 @@ func TestCLIRefreshPreviewLocalNamespace(t *testing.T) {
 			}
 		}
 		for _, want := range []string{"Refresh preview", before.ID, source, "API Server before: " + server,
-			"API Server after: " + server, "Namespace before: local-only", "Namespace after: default (implicit)",
+			"API Server after: " + server, "Namespace before: local-only", "Namespace after: default",
 			"Global default: References this file", "Terminals that directly reference this file will use the updated configuration.",
 			"Existing shell and run copies stay unchanged.", "Refreshing clears the previous probe result.", "[y/N]"} {
 			if !strings.Contains(clitest.WithoutWhitespace(text), clitest.WithoutWhitespace(want)) {

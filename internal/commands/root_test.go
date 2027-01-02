@@ -42,7 +42,10 @@ func TestRootCommandRouting(t *testing.T) {
 	entry := commandtest.Entries(t, env.Store)[0]
 
 	help := invoke(t, "", "--help")
-	for _, part := range []string{"KubeNav", "kubenav import", "--context", "repeatable", "kubenav probe", "--timeout", "$XDG_CONFIG_HOME/kswitch/config.json"} {
+	if strings.Contains(help, "--context") || strings.Contains(help, "--timeout") {
+		t.Fatal("顶层帮助不应展开子命令选项")
+	}
+	for _, part := range []string{"KubeNav", "kubenav import", "COMMAND --help", "kubenav probe", "$XDG_CONFIG_HOME/kswitch/config.json"} {
 		if !strings.Contains(help, part) {
 			t.Errorf("help missing %q: %q", part, help)
 		}
@@ -149,7 +152,7 @@ func TestRootHelpIncludesEveryCommandOnce(t *testing.T) {
 			t.Fatal("缺少命令分组")
 		}
 		for _, cmd := range root.Commands() {
-			if strings.Count(groups, "kubenav "+cmd.Use) != 1 {
+			if strings.Count(groups, "kubenav "+cmd.Name()+" ") != 1 {
 				t.Errorf("帮助中命令缺失或重复：%q", cmd.Use)
 			}
 		}

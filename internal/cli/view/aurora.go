@@ -25,12 +25,11 @@ func (u UI) sectionHeading(index int, label string) {
 // ReportHeading 只为有尺寸的终端加品牌，保留行式回退和管道文本。
 func (u UI) ReportHeading(title string) {
 	title = presentation.Display(title)
-	const brand = "◆ KubeNav"
-	if !u.Sized || u.Dumb || render.Width(brand+" / "+title) > u.Width {
+	if !u.Sized || u.Dumb || presentation.TitlePrefix(title, u.Width) == "" {
 		u.Heading(title)
 		return
 	}
-	u.Line(u.Ink(brand, presentation.GroupColor) + " / " + u.Paint(title, presentation.Heading))
+	u.Line(u.Ink(presentation.Brand, presentation.GroupColor) + " / " + u.Paint(title, presentation.Heading))
 }
 
 // Ink 与全屏界面共用主题色槽，保留用户主题对深浅背景的映射。

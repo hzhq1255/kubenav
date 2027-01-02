@@ -96,8 +96,7 @@ func CurrentDetailFields(lang i18n.Language, active activation.Current, defaultI
 	if active.Managed != nil {
 		scope = append(scope, probeHistoryFields(lang, active.Managed.Probe)...)
 	}
-	refs := []DetailField{Field("Context", d.Context), Field("User", d.User), Field("Cluster", d.Cluster),
-		Field("Namespace", NamespaceLabel(lang, d.Namespace, d.NamespaceImplicit)), Field("API Server", d.Server)}
+	refs := connectionFields(d.Context, d.User, d.Cluster, NamespaceLabel(lang, d.Namespace, d.NamespaceImplicit), d.Server).details()
 	var sources []DetailField
 	if len(active.Sources) > 0 {
 		for i, source := range active.Sources {

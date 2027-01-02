@@ -386,7 +386,7 @@ def tui(s, password):
         if namespace == "cancelled":
             original = snapshot(s)
             s.keys("main", "C-c")
-            s.wait("main", "Cancelled.", "1/1 contexts", screen=True)
+            s.wait("main", "Cancelled.", "1 context", screen=True)
             check_foreground(s, ssh=False)
             check_closed(s, start, [], auth=False, password=False)
             s.check(snapshot(s) == original, "TUI 中断认证后返回原列表且不写库")
@@ -399,7 +399,7 @@ def tui(s, password):
         check_foreground(s, ssh=False)
         check_closed(s, start)
         s.keys("main", "Down", "Enter")
-        s.wait("main", "Saved 1 entries", "1/1 contexts", screen=True)
+        s.wait("main", "Saved 1 entries", "1 context", screen=True)
         entry = saved(s, namespace, entry)
     original = snapshot(s)
     changed = (s.root / "changed").read_bytes()

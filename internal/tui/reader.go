@@ -75,7 +75,9 @@ func (u *terminalUI) helpText(doc tuiDocument, width int) string {
 				}
 			}
 			for _, note := range s.notes {
-				lines = append(lines, "  "+u.theme.tone(presentation.DefaultColor, tview.Escape(note.Text)))
+				for _, line := range presentation.Wrap(note.Text, w-2) {
+					lines = append(lines, "  "+u.theme.tone(presentation.DefaultColor, tview.Escape(line)))
+				}
 			}
 		}
 		return lines

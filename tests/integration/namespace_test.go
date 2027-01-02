@@ -22,7 +22,7 @@ func TestNamespaceRoutingAndHelp(t *testing.T) {
 	clitest.Put(t, source, commandtest.Config("https://namespace.example.invalid", "test-only"))
 	invoke(t, "y\n", "import", "--no-edit", "--name", "ns", source)
 	entry := commandtest.Entries(t, env.Store)[0]
-	if got := invoke(t, "", "--help"); !strings.Contains(got, "kubenav ns [NAMESPACE]") {
+	if got := invoke(t, "", "ns", "--help"); !strings.Contains(got, "kubenav ns [NAMESPACE]") {
 		t.Errorf("ns missing from help: %q", got)
 	}
 	if got := invoke(t, "", "__command_metadata", "commands"); !strings.Contains(got, "\nns\n") {

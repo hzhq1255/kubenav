@@ -13,6 +13,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/protocol"
+	"github.com/hzhq1255/kubenav/testdata/clitest"
 )
 
 type detailDirectory struct{ unreadableDirectory }
@@ -33,6 +34,32 @@ func TestShowCancellationSkipsPrinter(t *testing.T) {
 
 func (detailDirectory) ConfigPath(id string) string { return "/managed/" + id }
 func (detailDirectory) DefaultID() string           { return "selected" }
+
+func TestShowTerminalSections(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	t.Setenv("TERM", "xterm")
+	for _, width := range []int{60, 80, 120} {
+		for _, lang := range []i18n.Language{i18n.English, i18n.SimplifiedChinese} {
+			out := &clitest.Screen{Width: width}
+			dir := &detailDirectory{}
+			cmd := New(Options{
+				Directory: dir, Defaults: dir, Output: output.New(out, nil, lang),
+				Choose: func(string) (environment.Item, error) {
+					return environment.Item{Entry: model.Entry{ID: "selected", Name: "研发"}}, nil
+				},
+			})
+			cmd.SetArgs([]string{"dev"})
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			for _, section := range interaction.EntrySections() {
+				if !strings.Contains(out.String(), lang.Text(section)) {
+					t.Errorf("%d 列缺少 %s：%s", width, section, out.String())
+				}
+			}
+		}
+	}
+}
 
 func TestShowRendersChosenEntry(t *testing.T) {
 	var out bytes.Buffer

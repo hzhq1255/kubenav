@@ -10,6 +10,12 @@ function _kubenav_complete() {
     if [[ $sub == run && ${words[1,CURRENT-1][(Ie)--]} != 0 ]]; then
         return 0
     fi
+    # 命名空间值不是环境目标；不查询目录或集群。
+    if [[ ( $sub == shell || $sub == run ) && ${words[1,CURRENT-1][(Ie)--]} == 0 ]]; then
+        if [[ ${words[CURRENT-1]} == (-n|--namespace) || ${words[CURRENT]} == (--namespace=*|-n?*) ]]; then
+            return 0
+        fi
+    fi
     if [[ $sub == repair ]]; then
         # 不读普通目录补全 ID，以免损坏的 v1 库先尝试迁移。
         if [[ ${words[CURRENT-1]} == --from ]] || compset -P '--from='; then

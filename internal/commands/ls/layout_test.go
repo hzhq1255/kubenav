@@ -92,12 +92,12 @@ func TestCatalogListAtTerminalWidths(t *testing.T) {
 		{"zh-CN", i18n.SimplifiedChinese,
 			[]string{"名称", "命名空间", "可用性", "分组", "标签", "Kubernetes 版本", "API 地址"},
 			[]string{"命名空间：", "分组：", "标签：", "Kubernetes 版本：", "API 地址："},
-			"default（隐式）", "可用", "上次：可用", "配置无效",
+			"default", "可用", "上次：可用", "配置无效",
 			"* 表示全局默认", "过去 24 小时内的探测结果", "运行 kubenav probe 名称或ID 查看详情。"},
 		{"en", i18n.English,
 			[]string{"NAME", "NAMESPACE", "AVAILABILITY", "GROUP", "TAGS", "KUBERNETES VERSION", "API SERVER"},
 			[]string{"Namespace: ", "Group: ", "Tags: ", "Kubernetes version: ", "API Server: "},
-			"default (implicit)", "available", "last: available", "invalid config",
+			"default", "available", "last: available", "invalid config",
 			"* = global default", "probes from the past 24 hours", "Run kubenav probe NAME|ID for details."},
 	} {
 		for _, width := range []int{60, 80, 112, 120} {
@@ -111,15 +111,13 @@ func TestCatalogListAtTerminalWidths(t *testing.T) {
 						t.Errorf("输出超过 %d 个终端字格或含行尾空格：%q", width, line)
 					}
 				}
-				for _, absent := range []string{id, "hidden-", "ssh://", "未探测", "not probed", "┌", "│", "\x1b"} {
+				for _, absent := range []string{tt.legend, tt.window, tt.hint, "implicit", "隐式", id, "hidden-", "ssh://", "未探测", "not probed", "┌", "│", "\x1b"} {
 					if strings.Contains(got, absent) {
 						t.Errorf("列表不应包含 %q：\n%s", absent, got)
 					}
 				}
-				for _, want := range []string{tt.legend, tt.window, tt.hint, "v1.34.0"} {
-					if !strings.Contains(got, want) {
-						t.Errorf("列表缺少 %q：\n%s", want, got)
-					}
+				if !strings.Contains(got, "v1.34.0") {
+					t.Errorf("列表缺少版本：\n%s", got)
 				}
 				column := func(line, value string) int {
 					t.Helper()
@@ -229,7 +227,7 @@ func TestCatalogListAtTerminalWidths(t *testing.T) {
 					col != column(staging, tt.last) || col != column(rejected, tt.invalid) {
 					t.Errorf("可用性应左对齐：\n%s", got)
 				}
-				if strings.Count(got, "* ") != 2 {
+				if strings.Count(got, "* ") != 1 {
 					t.Errorf("仅全局默认条目应带标记：\n%s", got)
 				}
 			})

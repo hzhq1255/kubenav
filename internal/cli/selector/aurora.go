@@ -5,6 +5,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
@@ -17,20 +18,12 @@ func tint(color string) string {
 }
 
 func pickerTitle(title string, width int) string {
-	prefix := "◆ KubeNav / "
-	if render.Width(prefix+title) > width {
-		prefix = ""
-	}
+	prefix := presentation.TitlePrefix(title, width)
 	return tint(presentation.GroupColor) + "[::b]" + prefix + "[-]" + tview.Escape(title)
 }
 
 func pickerInfo(text string, width int) string {
-	rest := width - render.Width(text) - 2
-	line := tview.Escape(text)
-	if rest < 7 {
-		return line
-	}
-	return line + "  " + presentation.Rule(rest, func(color, part string) string { return tint(color) + part })
+	return tview.Escape(text) + presentation.LabelRule(text, width, func(color, part string) string { return tint(color) + part })
 }
 
 func (v *selectorView) scopeLine(info string, width int) string {
@@ -43,15 +36,11 @@ func (v *selectorView) scopeLine(info string, width int) string {
 		if row.ID != v.defaultID {
 			continue
 		}
-		legend := v.lang.Text("* = global default")
-		space := width - render.Width(info) - render.Width(legend) - 2
-		if space < 0 {
-			return tint(presentation.DefaultColor) + tview.Escape(legend)
-		}
-		left += "  " + tint(presentation.DefaultColor) + tview.Escape(legend)
-		if space >= 12 {
-			name := render.Clip(selectorValue(row.Name), space-4, false, "…")
-			left += strings.Repeat(" ", space-render.Width(name)-2) + "* " + tview.Escape(name)
+		label := v.lang.Text("Global default") + v.lang.Text(": ")
+		space := width - render.Width(info) - render.Width(label)
+		if space >= 6 {
+			name := render.Clip(selectorValue(row.Name), space-2, false, "…")
+			left += strings.Repeat(" ", space-render.Width(name)) + tint(presentation.DefaultColor) + tview.Escape(label+name)
 		}
 		break
 	}
@@ -119,12 +108,12 @@ func focusBand(s tcell.Screen, x, y, width int) {
 	printSelectorCell(s, "▌>", selectorStyle(presentation.Focus), x+1, y, 2)
 }
 
-func pickerValue(s tcell.Screen, shown, raw, style string, query []string, mode presentation.MatchMode, x, y, width int) {
+func pickerValue(s tcell.Screen, shown, raw, style string, query []string, middle bool, x, y, width int) {
 	if len(query) == 0 {
 		printSelectorCell(s, shown, style, x, y, width)
 		return
 	}
-	text := presentation.Highlight(render.Clip(shown, width, false, "…"), raw, query, mode, func(part string, hit bool) string {
+	text := presentation.Highlight(render.Clip(shown, width, false, "…"), raw, environment.PickerSearch.Hits(raw, query), middle, func(part string, hit bool) string {
 		tag := style
 		if hit {
 			if !presentation.PlainColors() {

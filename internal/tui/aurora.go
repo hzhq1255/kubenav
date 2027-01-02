@@ -5,6 +5,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
 )
@@ -100,11 +101,7 @@ func (theme tuiTheme) shortcut(text string) string {
 }
 
 func (theme tuiTheme) labelRule(label string, width int) string {
-	rest := width - render.Width(label) - 2
-	if rest < 7 {
-		return ""
-	}
-	return "  " + presentation.Rule(rest, theme.tone)
+	return presentation.LabelRule(label, width, theme.tone)
 }
 
 func (u *terminalUI) renderHeader(product, defaultLine string) {
@@ -126,7 +123,7 @@ func (u *terminalUI) renderHeader(product, defaultLine string) {
 }
 
 func (theme tuiTheme) match(value, raw, base string, words []string) string {
-	return presentation.Highlight(value, raw, words, presentation.Subsequence, func(part string, hit bool) string {
+	return presentation.Highlight(value, raw, environment.CatalogSearch.Hits(raw, words), false, func(part string, hit bool) string {
 		text := tview.Escape(part)
 		if hit {
 			return theme.tone(presentation.MatchColor+":"+presentation.RowBackground, "[::bu]"+text+"[::U][-:-:-]")
