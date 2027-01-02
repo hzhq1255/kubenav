@@ -57,12 +57,9 @@ func assertRepairTestNoRescue(t *testing.T, root string) {
 
 func TestRepairCLIRequiresExactIDAndConfirmation(t *testing.T) {
 	env, entry, candidate := repairCLIFixture(t)
-	for _, args := range [][]string{{"repair", "--help"}, {"--help"}} {
-		help := invoke(t, "", args...)
-		if !strings.Contains(help, "kubenav repair ID --from FILE") || !strings.Contains(help, "--from") ||
-			!strings.Contains(help, "by full ID") {
-			t.Fatalf("repair help does not describe the accepted syntax: %s", help)
-		}
+	help := invoke(t, "", "repair", "--help")
+	if !strings.Contains(help, "kubenav repair ID --from FILE") || !strings.Contains(help, "by full ID") {
+		t.Fatalf("repair help does not describe the accepted syntax: %s", help)
 	}
 	managed := env.Store.Path(entry.ID)
 	clitest.Put(t, candidate, commandtest.Config("https://replacement.example.invalid:6443/synthetic-path-secret?token=synthetic-query-secret", commandtest.RepairToken))

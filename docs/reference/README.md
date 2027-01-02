@@ -1,6 +1,6 @@
 # 规格契约索引
 
-> 核对基准：2026-12-31 / 0.7.0 Aurora 交互与探测进度
+> 核对基准：2027-01-01 / 0.7.1 本地候选
 
 本目录记录 KubeNav 当前的对外行为边界。规则来源是[架构设计](../architecture.md)，实现细则见[编码规则](../coding-rules.md)。
 
@@ -63,7 +63,7 @@
 | `internal/ui/completion` | 本地路径候选、异步扫描与取消 | ✅ [completion](modules/completion.md) |
 | `internal/interaction` | 导入选择、详情与预览字段、删除引用提示、切换提示、探测筛选与诊断 | ✅ [interaction](modules/interaction.md) |
 | `internal/activation` | 生效环境、全局/会话切换、删除、命名空间 | ✅ [activation](modules/activation.md) |
-| `internal/environment` | 目录、搜索、编辑、校验与接管 | ✅ [environment](modules/environment.md) |
+| `internal/environment` | 目录、候选匹配与命中位置、编辑、校验与接管 | ✅ [environment](modules/environment.md) |
 | `internal/importing` | 来源读取、去重、刷新、修复与提交 | ✅ [importing](modules/importing.md) |
 | `internal/probe` | 探测判定、取消与历史保存 | ✅ [probe](modules/probe.md) |
 | `internal/storage` | SQLite 迁移、私有 YAML、会话归属与回收、锁、摘要、事务恢复 | ✅ [storage](modules/storage.md) |

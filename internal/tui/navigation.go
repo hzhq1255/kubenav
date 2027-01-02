@@ -177,7 +177,8 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 		u.focus(u.table)
 	}
 	u.clearNotice()
-	if u.syncDefault() && !u.backend.Local && event.Key() == tcell.KeyRune && event.Rune() == 'u' {
+	changed := u.syncDefault()
+	if changed && u.table.HasFocus() && !u.backend.Local && event.Key() == tcell.KeyRune && event.Rune() == 'u' {
 		u.notice = presentation.Note{Text: u.backend.Lang.Text("Default changed. Check before u."), Role: presentation.Warning}
 		u.renderKeys()
 		return nil
@@ -200,11 +201,13 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 	case tcell.KeyEscape, tcell.KeyCtrlC:
 		u.screen.Stop()
 	case tcell.KeyRune:
+		for _, action := range u.sideAction {
+			if action.key == event.Rune() {
+				action.run()
+				return nil
+			}
+		}
 		switch event.Rune() {
-		case 'q':
-			u.screen.Stop()
-		case '?':
-			u.showHelp()
 		case '/':
 			u.setFilter("Search names, groups and tags", &u.query)
 		case 'g':
@@ -214,48 +217,45 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 		case 'x':
 			u.query, u.group, u.probeStatus = "", "", ""
 			u.renderRows(nil)
-		case 'a':
-			u.importSources()
-		case 'R':
-			u.refreshSource()
-		case 'F':
-			u.repairSelected()
-		case 'c':
-			u.currentContext()
-		case 'b':
-			u.backup()
-		case 'r':
-			u.restore()
-		case 'e':
-			u.editSelected()
-		case ' ':
-			if u.table.HasFocus() {
-				u.toggleChecked()
-			}
-		case 'E':
-			if u.table.HasFocus() {
-				u.editChecked()
-			}
-		case 'X':
-			if u.table.HasFocus() && len(u.checked) > 0 {
-				clear(u.checked)
-				u.renderRows(nil)
-			}
-		case 'u':
-			u.switchSelected()
-		case 'p':
-			u.probeSelected()
 		case 'P':
 			u.probeCatalog()
-		case 'd':
-			u.removeSelected()
 		default:
-			return event
+			if !u.table.HasFocus() || !u.catalogKey(event.Rune()) {
+				return event
+			}
 		}
 	default:
 		return event
 	}
 	return nil
+}
+
+// catalogKey 只由目录焦点分派，新增条目操作默认不会穿透侧栏。
+func (u *terminalUI) catalogKey(key rune) bool {
+	switch key {
+	case 'F':
+		u.repairSelected()
+	case 'e':
+		u.editSelected()
+	case ' ':
+		u.toggleChecked()
+	case 'E':
+		u.editChecked()
+	case 'X':
+		if len(u.checked) > 0 {
+			clear(u.checked)
+			u.renderRows(nil)
+		}
+	case 'u':
+		u.switchSelected()
+	case 'p':
+		u.probeSelected()
+	case 'd':
+		u.removeSelected()
+	default:
+		return false
+	}
+	return true
 }
 
 func (u *terminalUI) setFilter(label string, value *string) {
@@ -342,7 +342,7 @@ func (u *terminalUI) help() tuiDocument {
 			interaction.Field("p / P", l.Text("Probe selected / probe all")),
 			interaction.Field("R", l.Text("Refresh source")),
 			interaction.Field("F", l.Text("Repair damaged entry")),
-		}, notes: []presentation.Note{{Text: l.Text("* = global default"), Role: presentation.Plain}}},
+		}, notes: []presentation.Note{{Text: l.Text("* = global default")}, {Text: l.Text("Probe results are historical.")}}},
 		{title: l.Text("Batch selection"), fields: []interaction.DetailField{
 			interaction.Field("Space", l.Text("Check or uncheck the focused entry")),
 			interaction.Field("E", l.Text("Batch edit checked entries, including entries hidden by filters")),

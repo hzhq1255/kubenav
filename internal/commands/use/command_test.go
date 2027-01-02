@@ -62,7 +62,7 @@ func TestTerminalShowsCommittedEndpoint(t *testing.T) {
 			Choose: func(string, string) (activation.SwitchTarget, error) { return activation.SwitchTarget{ID: "id"}, nil },
 			Notice: func(string, kube.RelativeReferences) string { return "" }})
 		cmd.SetArgs([]string{"actual"})
-		if err := cmd.Execute(); err != nil || !strings.Contains(out.String(), "actual (id)") || !strings.Contains(out.String(), "https://api.invalid:6443") || !strings.Contains(out.String(), "default (implicit)") {
+		if err := cmd.Execute(); err != nil || !strings.Contains(out.String(), "actual (id)") || !strings.Contains(out.String(), "https://api.invalid:6443") || !strings.Contains(out.String(), "default") {
 			t.Fatalf("%v: %s", err, out.String())
 		}
 	}

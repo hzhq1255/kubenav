@@ -80,7 +80,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 								Probe: model.Probe{Status: kube.Available, Version: "v1.35.0", Time: time.Unix(0, 0).UTC()}},
 						}, id, true)
 						view.New(out, lang).Detail(title, fields...)
-					}, []string{id, path, "/fallback", "KUBECONFIG", lang.Text("Managed entry"), lang.Text("default (implicit)"), lang.Text("Cluster from"), lang.Text("Last probe"), lang.Text("available"), "v1.35.0"}},
+					}, []string{id, path, "/fallback", "KUBECONFIG", lang.Text("Managed entry"), "default", lang.Text("Cluster from"), lang.Text("Last probe"), lang.Text("available"), "v1.35.0"}},
 					{"kn", func(out *clitest.Screen) {
 						if err := (zsh.Options{Out: out, Lang: lang}).Shortcut([]string{"help"}); err != nil {
 							t.Fatal(err)
@@ -88,7 +88,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 					}, []string{lang.Text("Zsh shortcut only"), "--env", "--unset", "KUBECONFIG"}},
 					{"help", func(out *clitest.Screen) { writeRootHelp(out, lang, (app{}).cobraRoot()) },
 						[]string{lang.Text("Common examples"), lang.Text("Switch and inspect"), lang.Text("Manage and verify entries"),
-							lang.Text("Library and terminal"), "kubenav import [FILE]", "--no-edit", "--get-context", "$XDG_CONFIG_HOME/kswitch/config.json"}},
+							lang.Text("Library and terminal"), "kubenav import", "COMMAND --help", "$XDG_CONFIG_HOME/kswitch/config.json"}},
 					{"import", func(out *clitest.Screen) {
 						items := []importing.ImportItem{{Metadata: entry.Metadata(), Context: entry.Context, Server: server,
 							Action: importing.ImportRefresh, Reason: importing.ImportKeepMetadata, ExistingID: id, Dependencies: entry.Dependencies,
@@ -107,7 +107,7 @@ func TestCLIViewsAtTerminalWidths(t *testing.T) {
 							t.Errorf("预览后取消：%v", err)
 						}
 					}, []string{path, id, server, lang.Text("refresh"), lang.Text("Invalid"), lang.Text("Refreshing clears the previous probe result."),
-						lang.Text("default (implicit)"), lang.Text("Namespace before") + lang.Text(":") + "—", "broken"}},
+						"default", lang.Text("Namespace before") + lang.Text(":") + "—", "broken"}},
 					{"restore", func(out *clitest.Screen) {
 						cmd := restore.New(restore.Options{
 							Restorer: layoutRestore{backup.RestorePreview{Target: path, Count: 2, Names: []string{"production", "研发"}, Dependencies: map[string]int{"exec authentication program": 2}}},

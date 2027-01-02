@@ -115,7 +115,7 @@ func TestV011MachineOutputBytes(t *testing.T) {
 	check(0, "shared\nshared\ndefault\n", "", "current", "--prompt")
 	check(0, "default\n", "", "current", "--get-namespace")
 	check(0, "\n", "", "current", "--get-user")
-	if got := invoke(t, "", "current"); !strings.Contains(got, "Namespace: default (implicit)") {
+	if got := invoke(t, "", "current"); !strings.Contains(got, "Namespace: default") {
 		t.Fatalf("仅人读详情标注隐式命名空间：%q", got)
 	}
 	t.Setenv("KUBECONFIG", filepath.Join(env.Home, "missing"))

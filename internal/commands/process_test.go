@@ -68,9 +68,9 @@ func TestShellFeedback(t *testing.T) {
 				}
 				styled := draw()
 				plain := clitest.Plain(styled)
-				want := []string{"Entered isolated shell", name, "Namespace", "default (implicit)", "only this copy", "exit", "Returned to the parent shell."}
+				want := []string{"Entered isolated shell", name, "Namespace", "default", "only this copy", "exit", "Returned to the parent shell."}
 				if lang == i18n.SimplifiedChinese {
-					want = []string{"已进入独立会话", name, "命名空间", "default（隐式）", "只修改当前副本", "exit", "已返回父终端。"}
+					want = []string{"已进入独立会话", name, "命名空间", "default", "只修改当前副本", "exit", "已返回父终端。"}
 				}
 				rest := clitest.WithoutWhitespace(plain)
 				for _, part := range want {

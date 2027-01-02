@@ -31,12 +31,13 @@ func chooseNumbered(c console.Console, terminal bool, readDefaultID func() strin
 			header += "* "
 		}
 		u.Heading(header + presentation.Display(item.Name))
-		fields := []interaction.DetailField{interaction.Field("API Server", server(item))}
+		target := interaction.TargetSummary(item, c.Lang)
+		fields := []interaction.DetailField{target.Server}
 		if counts[presentation.Display(item.Name)] > 1 || item.Context != "" {
-			fields = append(fields, interaction.Field("Context", item.Context))
+			fields = append(fields, target.Context)
 		}
 		if counts[presentation.Display(item.Name)] > 1 {
-			fields = append(fields, interaction.Field("Namespace", interaction.SelectorNamespace(item, c.Lang)), interaction.Field("User", item.User))
+			fields = append(fields, target.Namespace, target.User)
 		}
 		if label := status(item, c.Lang); label != "" {
 			fields = append(fields, interaction.DetailField{Label: "Status", Value: label, Role: presentation.Failure})
@@ -45,16 +46,16 @@ func chooseNumbered(c console.Console, terminal bool, readDefaultID func() strin
 			fields = append(fields, interaction.Field("Group", item.Group))
 		}
 		if len(item.Tags) != 0 {
-			fields = append(fields, interaction.Field("Tags", strings.Join(item.Tags, ", ")))
+			fields = append(fields, interaction.Field("Tags", interaction.CatalogValue(item, interaction.CatalogListTags, c.Lang)))
 		}
 		u.Fields(presentation.Indent, fields...)
 	}
 	visible := make([]bool, len(rows))
 	render := func(query string) bool {
-		words := words(query)
+		words := environment.SearchWords(query)
 		count, marked := 0, false
 		for i, item := range rows {
-			visible[i] = matches(item, words)
+			visible[i] = environment.PickerSearch.Matches(item, words)
 			if visible[i] {
 				writeOption(i+1, item)
 				count++

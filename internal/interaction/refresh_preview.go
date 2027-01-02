@@ -53,6 +53,13 @@ func refreshPreview(l i18n.Language, item importing.ImportItem, changesFirst boo
 		fields = append(fields, Field("Dependencies", l.Dependencies(item.Dependencies)))
 	}
 	var notes []string
+	if diff.Before.NamespaceImplicit != diff.After.NamespaceImplicit {
+		if diff.After.NamespaceImplicit {
+			notes = append(notes, l.Text("The namespace setting will be cleared."))
+		} else if diff.After.Namespace == "default" {
+			notes = append(notes, l.Text("The namespace will be set to default."))
+		}
+	}
 	if diff.PathChanged {
 		notes = append(notes, l.Text("The API Server path will change."))
 	}

@@ -32,9 +32,9 @@ func TestTargetMatchingHelp(t *testing.T) {
 		for _, cmd := range []string{"", "use", "run", "show", "probe"} {
 			args := strings.Fields(cmd + " --help")
 			out := clitest.WithoutWhitespace(invoke(t, "", args...))
-			if (cmd == "" || cmd == "use") && !strings.Contains(out, clitest.WithoutWhitespace(tc.fuzzy)) ||
-				cmd == "" && strings.Count(out, clitest.WithoutWhitespace(tc.exact)) != 4 ||
-				cmd != "use" && !strings.Contains(out, clitest.WithoutWhitespace(tc.exact)) ||
+			if cmd == "" && (strings.Contains(out, clitest.WithoutWhitespace(tc.fuzzy)) || strings.Contains(out, clitest.WithoutWhitespace(tc.exact))) ||
+				cmd == "use" && !strings.Contains(out, clitest.WithoutWhitespace(tc.fuzzy)) ||
+				cmd != "" && cmd != "use" && !strings.Contains(out, clitest.WithoutWhitespace(tc.exact)) ||
 				(cmd == "show" || cmd == "probe") && (!strings.Contains(out, "JSON") || !strings.Contains(out, "YAML")) {
 				t.Errorf("%s %v: %s", tc.lang, args, out)
 			}

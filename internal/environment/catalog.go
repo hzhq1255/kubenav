@@ -123,7 +123,7 @@ type Filter struct {
 }
 
 func (f Filter) Apply(items []Item) []Item {
-	words := strings.Fields(f.Query)
+	words := SearchWords(f.Query)
 	return slices.DeleteFunc(slices.Clone(items), func(item Item) bool {
 		if (f.Group != "" && !strings.EqualFold(f.Group, item.Group)) ||
 			(f.Status != "" && !strings.EqualFold(f.Status, item.Status())) ||
@@ -139,7 +139,7 @@ func (f Filter) Apply(items []Item) []Item {
 				return true
 			}
 		}
-		return !matches(item.Entry, words)
+		return !CatalogSearch.Matches(item, words)
 	})
 }
 

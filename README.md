@@ -2,6 +2,8 @@
 
 KubeNav 按 Kubernetes context 管理 kubeconfig。每个条目有独立 ID、分组、标签和描述；同名 context 可以来自不同文件。CLI、终端管理界面和 zsh 集成都使用 `kubenav` 命令。原纯 zsh 插件独立维护在 [zsh-kswitch-plugin](https://github.com/hzhq1255/zsh-kswitch-plugin)。
 
+用 `kubenav --help` 按用途查找命令，用 `kubenav COMMAND --help` 查看参数和匹配规则。例如 `kubenav ls --help` 解释默认标记和探测结果的有效期。
+
 ## 安装
 
 支持 macOS 和 Linux。源码构建需要 Go 1.26.12 或更新版本。SQLite 随二进制提供，常规构建无需 C 编译器。SSH 导入需要 OpenSSH 客户端。

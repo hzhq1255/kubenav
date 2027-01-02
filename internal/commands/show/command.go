@@ -50,7 +50,12 @@ func New(o Options) *cobra.Command {
 			return err
 		}
 		groups := interaction.EntryDetails(o.Lang, item, o.Defaults.DefaultID(), o.Directory.ConfigPath(item.ID))
-		_ = output.Human(o.Result(), view.Details{Title: item.Name, Groups: groups}, view.PrintDetails)
+		ui := o.Result()
+		data := view.Details{Title: item.Name, Groups: groups}
+		if ui.Sized && !ui.Dumb {
+			data.Sections = interaction.EntrySections()
+		}
+		_ = output.Human(ui, data, view.PrintDetails)
 		return nil
 	}
 	return cmd

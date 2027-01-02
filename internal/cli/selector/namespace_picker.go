@@ -13,6 +13,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/errs"
 	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
+	"github.com/hzhq1255/kubenav/internal/environment"
 	"github.com/hzhq1255/kubenav/internal/interaction"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 	"github.com/rivo/tview"
@@ -217,10 +218,10 @@ func (v *namespacePicker) filter(query string) {
 }
 
 func (v *namespacePicker) filterNames(query string) {
-	query = strings.ToLower(strings.TrimSpace(query))
+	query = strings.TrimSpace(query)
 	v.visible = v.visible[:0]
 	for _, name := range v.names {
-		if strings.Contains(strings.ToLower(name), query) {
+		if environment.PickerSearch.MatchText(name, query) {
 			v.visible = append(v.visible, name)
 		}
 	}
@@ -384,6 +385,6 @@ func (v *namespacePicker) Draw(screen tcell.Screen) {
 		if width > selectorMarkerX {
 			printSelectorCell(screen, interaction.CurrentMark(name, v.active), markStyle, x+selectorMarkerX, y, 1)
 		}
-		pickerValue(screen, presentation.Display(name), name, nameStyle, query, presentation.Substring, x+selectorNameX, y, width-selectorNameX)
+		pickerValue(screen, presentation.Display(name), name, nameStyle, query, false, x+selectorNameX, y, width-selectorNameX)
 	}
 }

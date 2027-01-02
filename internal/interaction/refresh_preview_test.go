@@ -10,6 +10,23 @@ import (
 	"github.com/hzhq1255/kubenav/internal/interaction"
 )
 
+func TestRefreshDefaultNamespaceSetting(t *testing.T) {
+	for _, implicit := range []bool{true, false} {
+		item := importing.ImportItem{Refresh: importing.RefreshDiff{
+			Before: importing.RefreshConfig{Namespace: "default", NamespaceImplicit: !implicit},
+			After:  importing.RefreshConfig{Namespace: "default", NamespaceImplicit: implicit},
+		}}
+		_, notes := interaction.RefreshPreview(i18n.English, item)
+		want := "The namespace will be set to default."
+		if implicit {
+			want = "The namespace setting will be cleared."
+		}
+		if !slices.Contains(notes, want) {
+			t.Errorf("缺少设置变化提示 %q：%v", want, notes)
+		}
+	}
+}
+
 func TestRefreshPreviewUsesStoredSSHSource(t *testing.T) {
 	item := importing.ImportItem{
 		Action: importing.ImportRefresh, Context: "prod", ExistingID: "selected",

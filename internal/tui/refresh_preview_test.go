@@ -103,10 +103,10 @@ func TestTUIRefreshPreviewResponsive(t *testing.T) {
 		lang i18n.Language
 		want []string
 	}{
-		{i18n.English, []string{"refresh:", "API Server before: —", "Namespace before: —", "Namespace after: default (implicit)",
+		{i18n.English, []string{"refresh:", "API Server before: —", "Namespace before: —", "Namespace after: default",
 			"Global default: Does not reference this file", "Terminals that directly reference this file", "Existing shell and run copies stay unchanged.",
 			"Refreshing clears the previous probe result.", "The API Server path will change."}},
-		{i18n.SimplifiedChinese, []string{"刷新：", "原 API 地址：—", "原命名空间：—", "新命名空间：default（隐式）",
+		{i18n.SimplifiedChinese, []string{"刷新：", "原 API 地址：—", "原命名空间：—", "新命名空间：default",
 			"全局默认：不引用此文件", "直接引用此文件的终端将使用更新后的配置。", "已有的 shell 和 run 配置副本不变。", "刷新会清除上次探测结果。", "API 地址的路径将改变。"}},
 	} {
 		for _, width := range []int{60, 80, 120} {

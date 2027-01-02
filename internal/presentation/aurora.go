@@ -1,11 +1,30 @@
 package presentation
 
 import (
-	"slices"
 	"strings"
 
+	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/rivo/uniseg"
 )
+
+const Brand = "◆ KubeNav"
+
+// TitlePrefix 紧凑窗口先保留任务名。各终端仅负责对前缀着色。
+func TitlePrefix(title string, width int) string {
+	const prefix = Brand + " / "
+	if render.Width(prefix+title) > width {
+		return ""
+	}
+	return prefix
+}
+
+func LabelRule(label string, width int, tone func(string, string) string) string {
+	rest := width - render.Width(label) - 2
+	if rest < 7 {
+		return ""
+	}
+	return "  " + Rule(rest, tone)
+}
 
 const (
 	RowBackground = "#005f87"
@@ -63,57 +82,24 @@ func Rule(width int, segment func(color, line string) string) string {
 	return b.String()
 }
 
-type MatchMode uint8
-
-const (
-	Substring MatchMode = iota
-	ServerOrigin
-	Subsequence
-)
+// ListPadding 将短列表的富余高度按上少下多分配。筛选时按原目录固定起点。
+func ListPadding(height, initial, content int) (top, bottom int) {
+	spare := max(0, height-content)
+	top = min(spare, max(0, height-initial)/3)
+	return top, spare - top
+}
 
 // Highlight 只修饰已经筛选出的原值。按原文定位后映射到可见前后缀，
 // 避免给补出的消歧编号、省略号和占位符着色。组合字符整簇绘制。
-func Highlight(shown, original string, words []string, mode MatchMode, paint func(string, bool) string) string {
-	if len(words) == 0 || original == "" {
+func Highlight(shown, original string, hits []bool, middle bool, paint func(string, bool) string) string {
+	if len(hits) == 0 {
 		return paint(shown, false)
 	}
 	raw := []rune(Display(original))
-	lower := []rune(strings.ToLower(original))
-	hits := make([]bool, len(raw))
-	for _, word := range words {
-		q := []rune(strings.ToLower(word))
-		if len(q) == 0 || len(q) > len(raw) {
-			continue
-		}
-		if mode == Subsequence {
-			var positions []int
-			for i, r := range lower {
-				if r != q[len(positions)] {
-					continue
-				}
-				positions = append(positions, i)
-				if len(positions) == len(q) {
-					for _, p := range positions {
-						hits[p] = true
-					}
-					break
-				}
-			}
-		} else {
-			for i := 0; i+len(q) <= len(raw); i++ {
-				if !slices.Equal(lower[i:i+len(q)], q) {
-					continue
-				}
-				for j := range q {
-					hits[i+j] = true
-				}
-			}
-		}
-	}
 	visible := []rune(shown)
 	mask := make([]bool, len(visible))
 	prefix := len(visible)
-	if mode != ServerOrigin && len(visible) < len(raw) && strings.HasSuffix(shown, "…") {
+	if !middle && len(visible) < len(raw) && strings.HasSuffix(shown, "…") {
 		prefix--
 	}
 	i := 0

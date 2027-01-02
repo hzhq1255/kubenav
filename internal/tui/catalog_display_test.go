@@ -47,7 +47,7 @@ func TestCatalogHeightKeepsLastSelection(t *testing.T) {
 		d.resize(100, height)
 		d.expect("> * cluster-079")
 		if height >= 18 {
-			d.expect("Search names, groups and tags", "* = global default")
+			d.expect("Search names, groups and tags", "Global default: cluster-079")
 		}
 	}
 }
@@ -61,7 +61,7 @@ func TestWideCatalogExpandsName(t *testing.T) {
 		d.ui.rows = []environment.Item{{Entry: model.Entry{ID: "test", Name: name}}}
 		d.ui.renderRows(nil)
 	})
-	d.expect("1/1 contexts")
+	d.expect("1 context")
 	frame, _ := d.snapshot()
 	if strings.Count(frame, name) < 2 {
 		t.Error("目录与摘要应同时显示全名")
@@ -79,7 +79,7 @@ func TestTallDirectoryCountsStatusLines(t *testing.T) {
 		}
 		d.ui.renderRows(nil)
 	})
-	d.expect("10/10 contexts")
+	d.expect("10 contexts")
 	frame, _ := d.snapshot()
 	if !strings.Contains(frame, "entry-09") || strings.Count(frame, "Status: invalid config") != 10 {
 		t.Fatalf("窄屏状态续行未计入目录高度：\n%s", frame)
@@ -120,7 +120,7 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 	rowLines := func(output, needle string) []string {
 		var rows []string
 		for _, line := range strings.Split(output, "\n") {
-			if strings.Contains(line, needle) && (strings.Contains(line, "[ ]") || strings.Contains(line, "[x]")) {
+			if strings.Contains(line, needle) && strings.Contains(line, "未探测") {
 				rows = append(rows, line)
 			}
 		}
@@ -141,7 +141,8 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 	d.typeText("/")
 	d.typeText("共享前缀")
 	d.press(tcell.KeyEnter)
-	d.expect("2/6 个环境", "搜索：共享前缀", "很长的名称", "[ ]")
+	d.expect("2/6 个环境", "共享前缀", "很长的名称")
+	d.forbid("[ ]")
 	var selected string
 	d.ui.screen.QueueUpdate(func() { item, _ := d.ui.selected(); selected = item.ID })
 	d.typeText(" ")
@@ -169,7 +170,7 @@ func TestTUIDirectoryKeepsNameAndCheckSpaceDistinct(t *testing.T) {
 		}
 	}
 	d.typeText("x")
-	d.expect("6/6 个环境", "已勾选 1 项")
+	d.expect("6 个环境", "已勾选 1 项")
 	d.ui.screen.QueueUpdate(func() {
 		item, ok := d.ui.selected()
 		_, checked := d.ui.checked[selected]
@@ -292,7 +293,13 @@ func TestTUIDirectoryResponsiveFocusAndEffectiveContext(t *testing.T) {
 	t.Setenv("KUBECONFIG", ext)
 
 	d, quit := startTestUI(t, testApp(env, i18n.English))
-	d.expect("KubeNav  /  Context library", "Global default: Alpha", "Actions", "> * Alpha", "Status", "default (implicit)", "API Server", "* = global default")
+	d.expect("KubeNav  /  Context library", "Global default: Alpha", "Actions", "> * Alpha", "Status", "default", "API Server")
+	d.forbid("* = global default", "Probe results are historical.")
+	d.typeText("?")
+	d.press(tcell.KeyEnd)
+	d.expect("* = global default", "Probe results are historical.")
+	d.press(tcell.KeyEscape)
+	d.expect("> * Alpha")
 	d.forbid("CURRENT", "┼", "test-mixed")
 	d.press(tcell.KeyDown)
 	d.expect(">   " + mixed)
@@ -349,11 +356,11 @@ func TestTUIDirectoryResponsiveFocusAndEffectiveContext(t *testing.T) {
 	d.expect("Search names, groups and tags")
 	d.typeText("no such name")
 	d.press(tcell.KeyEnter)
-	d.expect("No contexts match", "0/2 contexts", "Search: no such name")
+	d.expect("No contexts match", "0/2 contexts", "no such name")
 	d.forbid("The library is empty", "Enter Details")
 	d.typeText("eud")
 	d.forbid("Save", "Delete entry")
 	d.typeText("x")
-	d.expect("2/2 contexts", "> * Alpha")
+	d.expect("2 contexts", "> * Alpha")
 	quit()
 }

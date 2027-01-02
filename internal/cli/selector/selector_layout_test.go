@@ -86,7 +86,11 @@ func TestPickerLayoutsAndStyles(t *testing.T) {
 				view.filter("")
 				view.Draw(screen)
 				x := (width - presentation.FrameWidth(width)) / 2
-				assertPickerText(t, screen, x, 2, "1–2 / 2  "+lang.Text("* = global default"))
+				assertPickerText(t, screen, x, 2, "1–2 / 2")
+				info := pickerText(screen, 0, 2, width)
+				if !strings.Contains(info, lang.Text("Global default")+lang.Text(": ")+"east[red]") || strings.Contains(info, lang.Text("* = global default")) {
+					t.Errorf("默认目标应保留原名且无重复图例：%s", info)
+				}
 				assertPickerText(t, screen, x+selectorNameX, 6, lang.Text("Name"))
 				assertPickerText(t, screen, x+2, 7, ">")
 				assertPickerText(t, screen, x+selectorNameX, 7, "E\u0301")
@@ -232,7 +236,7 @@ func TestWidePickerShowsFullValuesBeforeSelection(t *testing.T) {
 			t.Errorf("宽屏摘要未显示 %q", want)
 		}
 	}
-	for _, want := range []string{"Name: " + name, "API Server: " + server, "Context: prod-ctx", "User: ops", "Namespace: default (implicit)"} {
+	for _, want := range []string{"Name: " + name, "API Server: " + server, "Context: prod-ctx", "User: ops", "Namespace: default"} {
 		if !strings.Contains(frames[1], want) {
 			t.Errorf("确认前的完整详情缺少 %q", want)
 		}
@@ -257,7 +261,7 @@ func TestNarrowPickerScrollsDetailsWithoutClipping(t *testing.T) {
 		!strings.Contains(frames[1], "API Server:") || !strings.Contains(frames[1], "https://") || strings.Contains(frames[1], "…") {
 		t.Errorf("摘要应提示完整详情，详情应折行而不是省略：\n%s\n%s", frames[0], frames[1])
 	}
-	for _, want := range []string{".example.invalid:6443", "Context: prod-ctx", "Namespace: default (implicit)", "User: operator"} {
+	for _, want := range []string{".example.invalid:6443", "Context: prod-ctx", "Namespace: default", "User: operator"} {
 		if !strings.Contains(frames[2], want) {
 			t.Errorf("滚动到底后缺少完整字段 %q\n%s", want, frames[2])
 		}

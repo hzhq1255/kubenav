@@ -203,12 +203,12 @@ func (v *selectorView) PasteHandler() func(string, func(tview.Primitive)) {
 
 func (v *selectorView) filter(query string) {
 	v.searching = query != ""
-	words := words(query)
+	words := environment.SearchWords(query)
 	// 目录在选择期间固定。连续输入公共前缀时只需重画命中，候选变化才重算列宽。
 	previous := v.visible
 	v.visible = previous[:0]
 	for i, item := range v.rows {
-		if matches(item, words) {
+		if environment.PickerSearch.Matches(item, words) {
 			if n := len(v.visible); n >= len(previous) || previous[n] != i {
 				v.layoutWidth = 0
 			}
@@ -219,29 +219,6 @@ func (v *selectorView) filter(query string) {
 		v.layoutWidth = 0
 	}
 	v.current, v.first = 0, 0
-}
-
-func words(query string) []string { return strings.Fields(strings.ToLower(query)) }
-
-// matches 逐词匹配原始字段，忽略大小写；不会搜索隐藏的 ID。
-func matches(item environment.Item, words []string) bool {
-	fields := []string{
-		item.Name, item.Group, strings.Join(item.Tags, " "),
-		item.Server, item.Context, item.User, item.Namespace,
-	}
-	for _, word := range words {
-		matched := false
-		for _, field := range fields {
-			if strings.Contains(strings.ToLower(field), word) {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			return false
-		}
-	}
-	return true
 }
 
 func (v *selectorView) move(delta int) {
@@ -338,7 +315,9 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 		v.drawPanel(screen, x, y, width, height)
 		return
 	}
-	bottom = y + min(height, max(18, len(v.visible)+13))
+	top, padding := presentation.ListPadding(height, max(18, len(v.rows)+13), max(18, len(v.visible)+13))
+	y += top
+	bottom -= padding
 	line(pickerTitle(v.title, width))
 	full := height >= 15
 	if full {
@@ -390,7 +369,7 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 func (v *selectorView) drawTable(screen tcell.Screen, x, y, width, end int) {
 	var query []string
 	if v.searching {
-		query = words(v.search.GetText())
+		query = environment.SearchWords(v.search.GetText())
 	}
 	columnX := x + selectorNameX
 	for j, col := range v.columns {
@@ -428,15 +407,11 @@ func (v *selectorView) drawTable(screen tcell.Screen, x, y, width, end int) {
 				style = detailStyle
 			}
 			raw := ""
-			if len(query) > 0 && col.label != "Status" {
+			if len(query) > 0 && col.order != interaction.CatalogListProbe && col.order != interaction.CatalogListVersion {
 				raw = col.value(item)
 				if col.label == "Namespace" {
 					raw = item.Namespace
 				}
-			}
-			mode := presentation.Substring
-			if col.label == "API Server" {
-				mode = presentation.ServerOrigin
 			}
 			value := v.cells[i][j]
 			if j == 0 && v.nameSuffix[i] != "" {
@@ -444,7 +419,7 @@ func (v *selectorView) drawTable(screen tcell.Screen, x, y, width, end int) {
 				value = strings.TrimSuffix(value, suffix)
 				printSelectorCell(screen, suffix, style, columnX+render.Width(value), y, render.Width(suffix))
 			}
-			pickerValue(screen, value, raw, style, query, mode, columnX, y, col.width)
+			pickerValue(screen, value, raw, style, query, col.label == "API Server", columnX, y, col.width)
 			columnX += col.width + columnGap(j)
 		}
 		y++

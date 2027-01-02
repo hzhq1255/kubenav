@@ -684,7 +684,7 @@ def select_search(s, pane, query):
     s.keys(pane, "/")
     s.wait(pane, "Search names, groups and tags", screen=True)
     s.input(pane, query)
-    s.wait(pane, f"Search: {query}", screen=True)
+    s.wait(pane, f"/ {query}", screen=True, missing=(f"Search: {query}",))
 
 
 def dismiss_message(s, pane):
@@ -711,7 +711,7 @@ def tui_shared(s):
     candidate, _ = exec_fixture(s, "candidate file.yaml", "first-context", "second-context")
     original = candidate.read_bytes()
     command = s.start(("tui",))
-    s.wait(pane, "KubeNav", "Context library", "1/1 contexts", ">   Seed",
+    s.wait(pane, "KubeNav", "Context library", "1 context", ">   Seed",
            "Global default: Outside the library or unset", screen=True)
     original_seed = seed.read_text(encoding="utf-8")
     # 长地址无法在最小窗口一屏显示。直接确认只能推进预览，不能提交。
@@ -777,7 +777,7 @@ def tui_shared(s):
             s.keys(pane, "Escape")
             s.wait(pane, "Management info 2/2", screen=True)
             s.keys(pane, "Escape")
-            s.wait(pane, "Batch cancelled. Nothing saved.", "1/1 contexts", screen=True)
+            s.wait(pane, "Batch cancelled. Nothing saved.", "1 context", screen=True)
             s.check(len(json.loads(s.cli("ls", "-o", "json").stdout)) == 1, "取消第二项不写入第一项")
             continue
         s.keys(pane, "Space", "Down", "Space")
@@ -797,9 +797,9 @@ def tui_shared(s):
             s.keys(pane, "Down")
         s.keys(pane, "Enter")
         if not confirm:
-            s.wait(pane, "1/1 contexts", "Cancelled.", screen=True, missing=("Import preview",))
+            s.wait(pane, "1 context", "Cancelled.", screen=True, missing=("Import preview",))
             s.cli("show", "Lab", code=1)
-    s.wait(pane, "Saved 1 entries", "2/2 contexts", ">   Lab", screen=True)
+    s.wait(pane, "Saved 1 entries", "2 contexts", ">   Lab", screen=True)
     lab_id = entry_id(s, "Lab")
     s.cli("show", lab_id, expected=("second-context", "West", "blue", "synthetic import"))
     s.check(candidate.read_bytes() == original and not marker.exists(),
@@ -873,12 +873,12 @@ def tui_shared(s):
     s.check(not marker.exists(), "TUI 探测仅记录需要外部认证，不执行程序")
 
     s.keys(pane, "x")
-    s.wait(pane, "2/2 contexts", screen=True)
+    s.wait(pane, "2 contexts", screen=True)
     select_search(s, pane, "Seed")
     s.keys(pane, "u")
     s.wait(pane, "Switched global default: Seed", "Global default: Seed", "> * Seed", screen=True)
     s.keys(pane, "x")
-    s.wait(pane, "2/2 contexts", screen=True)
+    s.wait(pane, "2 contexts", screen=True)
     select_search(s, pane, "Renamed")
     for confirm in (False, True):
         s.keys(pane, "d")
@@ -888,7 +888,7 @@ def tui_shared(s):
             s.keys(pane, "Down")
         s.keys(pane, "Enter")
         if not confirm:
-            s.wait(pane, "Search: Renamed", "1/2 contexts", "Cancelled.", ">   Renamed",
+            s.wait(pane, "/ Renamed", "1/2 contexts", "Cancelled.", ">   Renamed",
                    screen=True, missing=("Delete entry",))
             s.cli("show", lab_id)
     s.wait(pane, "Deleted entry and credential file: Renamed", "0/1 contexts", "No contexts match",
@@ -1232,8 +1232,9 @@ def probe_cases(s, api, cluster):
     }], "服务成功但认证失败仍返回单元素数组，整体结论为失败")
     verify_requests(begin, "denied")
     begin = request_count()
-    listing = s.command(("ls", "--status", "available"), expected=("denied", "forbidden", "slow", "24", "probe"),
-                        absent=("tls", SECRET))
+    listing = s.command(("ls", "--status", "available"), expected=("denied", "forbidden", "slow"),
+                        absent=("tls", SECRET, "past 24 hours", "kubenav probe", "* = global default"))
+    s.command(("ls", "--help"), expected=("24", "kubenav show", "kubenav probe", "* = global default"))
     rows = [line.split() for line in listing.splitlines()]
     s.check(["denied", "lab", "authentication", "failed", version, server] in rows and
             ["*", "allowed", "lab", "available", version, server] in rows,
@@ -1522,7 +1523,7 @@ def backup_restore(s):
     canceled, recovered = s.root / "canceled", s.root / "restored library"
     corrupt, rejected = s.root / "corrupt.tar.gz", s.root / "rejected"
     command = s.start(("tui",))
-    s.wait(pane, "Context library", "2/2 contexts", screen=True)
+    s.wait(pane, "Context library", "2 contexts", screen=True)
     s.keys(pane, "b")
     s.wait(pane, "Backup output path", screen=True)
     s.input(pane, str(archive))
@@ -1557,7 +1558,7 @@ def backup_restore(s):
             s.keys(pane, "Down")
         s.keys(pane, "Enter")
         if not accept:
-            s.wait(pane, "Cancelled.", "2/2 contexts", screen=True, missing=("Restore preview",))
+            s.wait(pane, "Cancelled.", "2 contexts", screen=True, missing=("Restore preview",))
             s.check(not target.exists(), "TUI 默认取消后未发布目标库")
     s.wait(pane, "Restored library:", str(recovered), screen=True)
     s.keys(pane, "q")

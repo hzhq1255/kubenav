@@ -92,7 +92,8 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 	assertOutput(diag.String(), "导入来源", "本地 kubeconfig 路径", "选择上下文", "kubenav: 已取消")
 	output := invoke(t, "\n生产环境\n研发\n标签\n说明\n是\n", "import", source)
 	assertOutput(output, "名称", "分组", "导入预览", "直接回车取消", "已保存 1 个条目")
-	assertOutput(invoke(t, "", "ls", "--status", "未探测"), "名称", "可用性", "生产环境", "研发", "未知", "24", "probe")
+	assertOutput(invoke(t, "", "ls", "--status", "未探测"), "名称", "可用性", "生产环境", "研发", "未知")
+	assertOutput(invoke(t, "", "ls", "--help"), "24", "probe", "show")
 	assertOutput(invoke(t, "", "ls", "--status", "not probed"), "可用性", "生产环境")
 	item := commandtest.Entries(t, env.Store)[0]
 	assertOutput(invoke(t, "", "show", item.ID), "集群引用：cluster", "描述：说明")

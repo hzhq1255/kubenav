@@ -43,6 +43,11 @@ func writeCommandHelp(out io.Writer, lang i18n.Language, cmd *cobra.Command) err
 	if cmd.Short != "" {
 		u.Write(presentation.Indent, presentation.Indent, commandDescription(lang, cmd), presentation.Plain, true)
 	}
+	if cmd.Name() == "ls" {
+		for _, note := range []string{"* = global default", "Availability is based on probes from the past 24 hours.", "Use kubenav show NAME|ID for saved details or kubenav probe NAME|ID to probe again."} {
+			u.Write(presentation.Indent, presentation.Indent, lang.Text(note), presentation.Plain, true)
+		}
+	}
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {
 		if f.Hidden {
 			return
@@ -71,9 +76,7 @@ func writeRootHelp(out io.Writer, lang i18n.Language, root *cobra.Command) error
 		}
 		u.HelpLine(presentation.Indent, root.Name()+" shell dev", t("Start an isolated shell"))
 		u.HelpLine(presentation.Indent, root.Name()+" current", t("Show what is active now"))
-		if terminal {
-			u.HelpLine(presentation.Indent, root.Name()+" COMMAND --help", t("Show command options"))
-		}
+		u.HelpLine(presentation.Indent, root.Name()+" COMMAND --help", t("Show command options"))
 	}
 	if !terminal {
 		examples()
@@ -91,12 +94,7 @@ func writeRootHelp(out io.Writer, lang i18n.Language, root *cobra.Command) error
 		for _, name := range strings.Fields(group.names) {
 			for _, cmd := range root.Commands() {
 				if cmd.Name() == name && !cmd.Hidden {
-					u.HelpLine(presentation.Indent, root.Name()+" "+cmd.Use, commandDescription(lang, cmd))
-					cmd.Flags().VisitAll(func(f *pflag.Flag) {
-						if !f.Hidden {
-							u.HelpLine(presentation.Indent+presentation.Indent, strings.Join(flagNames(f), ", "), t(f.Usage))
-						}
-					})
+					u.HelpLine(presentation.Indent, root.Name()+" "+cmd.Name(), t(cmd.Short))
 					break
 				}
 			}

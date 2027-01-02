@@ -9,9 +9,7 @@ import (
 	"github.com/hzhq1255/kubenav/internal/common/i18n"
 	"github.com/hzhq1255/kubenav/internal/common/render"
 	"github.com/hzhq1255/kubenav/internal/environment"
-	"github.com/hzhq1255/kubenav/internal/environment/model"
 	"github.com/hzhq1255/kubenav/internal/interaction"
-	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/hzhq1255/kubenav/internal/presentation"
 )
 
@@ -21,16 +19,14 @@ const (
 )
 
 const (
-	catalogListVersion        = interaction.CatalogListColumnCount // CLI 的历史版本列不进入 TUI 目录。
-	catalogListCLIColumnCount = catalogListVersion + 1
+	catalogListVersion        = interaction.CatalogListVersion
+	catalogListCLIColumnCount = interaction.CatalogListColumnCount
 )
 
 func catalogListCLISpec(col int) interaction.CatalogListColumnSpec {
 	switch col {
 	case interaction.CatalogListProbe:
 		return interaction.CatalogListColumnSpec{Label: "Availability", Min: 12, Max: 44}
-	case catalogListVersion:
-		return interaction.CatalogListColumnSpec{Label: "Kubernetes version", Min: 18, Max: 28}
 	default:
 		return interaction.CatalogListColumns()[col]
 	}
@@ -75,18 +71,10 @@ func catalogListColumnsFit(columns []int, widths [catalogListCLIColumnCount]int,
 func catalogRows(defaultID string, items []environment.Item, now time.Time, lang i18n.Language) []catalogListRow {
 	rows := make([]catalogListRow, 0, len(items))
 	for _, item := range items {
-		label, role := catalogListStatus(item, now, lang)
+		label, role := interaction.CatalogAvailability(item, now, lang)
 		row := catalogListRow{
-			values: [catalogListCLIColumnCount]string{
-				interaction.CatalogListName:      item.Name,
-				interaction.CatalogListNamespace: interaction.SelectorNamespace(item, lang),
-				interaction.CatalogListProbe:     label,
-				interaction.CatalogListGroup:     item.Group,
-				interaction.CatalogListTags:      strings.Join(item.Tags, ", "),
-				catalogListVersion:               item.Probe.Version,
-				interaction.CatalogListAPI:       kube.ServerOrigin(item.Server),
-			},
-			mark: interaction.CurrentMark(item.ID, defaultID), role: role,
+			values: interaction.CatalogFields(item, lang, label),
+			mark:   interaction.CurrentMark(item.ID, defaultID), role: role,
 		}
 		for i, value := range row.values {
 			row.values[i] = presentation.Display(strings.TrimSpace(value))
@@ -106,9 +94,8 @@ func printCatalog(u view.UI, rows []catalogListRow) {
 	if u.Width < presentation.Narrow {
 		layout.columns = []int{interaction.CatalogListName, interaction.CatalogListProbe}
 	}
-	var marked, hasGroup, hasTags, hasVersion bool
+	var hasGroup, hasTags, hasVersion bool
 	for _, row := range rows {
-		marked = marked || row.mark != ""
 		hasGroup = hasGroup || row.values[interaction.CatalogListGroup] != ""
 		hasTags = hasTags || row.values[interaction.CatalogListTags] != ""
 		hasVersion = hasVersion || row.values[catalogListVersion] != ""
@@ -154,12 +141,6 @@ func printCatalog(u view.UI, rows []catalogListRow) {
 			layout.writeDetails(row)
 		}
 	}
-	u.Line("")
-	if marked {
-		u.Note(lang.Text("* = global default"), presentation.Plain)
-	}
-	u.Note(lang.Text("Availability is based on probes from the past 24 hours."), presentation.Plain)
-	u.Note(lang.Text("Run kubenav probe NAME|ID for details."), presentation.Plain)
 }
 
 func reportNames(rows []catalogListRow, width int) []string {
@@ -168,57 +149,12 @@ func reportNames(rows []catalogListRow, width int) []string {
 		names[i] = presentation.Display(row.values[interaction.CatalogListName])
 	}
 	shown := presentation.ClipNames(names, width)
-	// 编号也可能与原名相同，直至没有新的冲突才停止。
-	numbered := make([]bool, len(rows))
-	for {
-		count := make(map[string]int, len(rows))
-		for _, name := range shown {
-			count[strings.TrimSpace(name)]++
-		}
-		changed := false
-		for i, name := range shown {
-			if !numbered[i] && count[strings.TrimSpace(name)] > 1 {
-				tag := fmt.Sprintf(" #%d", i+1)
-				shown[i] = render.Clip(names[i], width-render.Width(tag), true, "…") + tag
-				numbered[i], changed = true, true
-			}
-		}
-		if !changed {
-			return shown
-		}
-	}
-}
-
-// catalogListStatus 以当前可用性为主，同时保留可核对的具体原因。
-// 探测历史存在但当前不可判定时，明确标为「上次」，不把历史当作当前健康。
-func catalogListStatus(item environment.Item, now time.Time, lang i18n.Language) (string, presentation.Role) {
-	if item.ConfigProblem != nil {
-		return lang.Text(kube.Invalid), interaction.CatalogListStatusRole(kube.Invalid)
-	}
-	switch item.Availability(now) {
-	case model.ProbePassed:
-		return lang.Text(kube.Available), presentation.Success
-	case model.ProbeFailed:
-		status := item.Probe.Status
-		if status == kube.Available {
-			// 整体失败而服务端点可用时，失败原因是身份认证。
-			status = kube.Authentication
-		}
-		if status != "" && status != "not probed" {
-			return lang.Text(status), interaction.CatalogListStatusRole(status)
-		}
-		return lang.Text("unavailable"), presentation.Failure
-	default:
-		if status := item.Probe.Status; status != "" && status != "not probed" {
-			// 已知整体失败但服务端点曾可用，说明上次失败在身份认证；
-			// 旧库没有整体结论时才直接沿用历史服务状态。
-			if item.Probe.Outcome == model.ProbeFailed && status == kube.Available {
-				status = kube.Authentication
-			}
-			return fmt.Sprintf(lang.Text("last: %s"), lang.Text(status)), interaction.CatalogListStatusRole(status)
-		}
-		return lang.Text("unknown"), presentation.Plain
-	}
+	presentation.ResolveNameConflicts(len(rows), func(i int) string {
+		return strings.TrimSpace(shown[i])
+	}, func(i int) {
+		shown[i], _ = presentation.NumberedName(names[i], width, i, true)
+	})
+	return shown
 }
 
 func (l *catalogListLayout) contentWidths(heading catalogListRow, rows []catalogListRow) [catalogListCLIColumnCount]int {

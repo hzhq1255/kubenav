@@ -112,11 +112,11 @@ func TestTUIRepairRecheckUpdatesStaleCatalog(t *testing.T) {
 			if action == "restored" {
 				d.expect("Repair is only for damaged entries.")
 				d.press(tcell.KeyRight) // 清掉状态提示，重新显示当前条目的可用键。
-				wantCount, wantFocus, wantContext = "3/3 contexts", ">   alpha [2]", target.Context
+				wantCount, wantFocus, wantContext = "3 contexts", ">   alpha [2]", target.Context
 			} else {
 				d.expect("selected entry no longer exists", "Enter / Esc Close")
 				d.press(tcell.KeyEscape)
-				wantCount, wantFocus, wantContext = "1/1 contexts", ">   alpha", twin.Context
+				wantCount, wantFocus, wantContext = "1 context", ">   alpha", twin.Context
 			}
 			d.expect("Enter Details")
 			frame, _ := d.snapshot()
@@ -181,7 +181,7 @@ func TestTUIRepairStaleCommitRefreshesCatalogWithoutReplacingSameName(t *testing
 	put(t, oldPath, repairTestBroken)
 
 	d, quit := startTestUI(t, a)
-	d.expect("2/2 contexts", "invalid config")
+	d.expect("2 contexts", "invalid config")
 	d.press(tcell.KeyDown)
 	d.expect(">   gamma", "F Repair")
 	d.typeText("F")

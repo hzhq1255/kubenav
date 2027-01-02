@@ -55,8 +55,10 @@ func TestAuroraDirectory(t *testing.T) {
 	d.expect("Alpha", "Alpine")
 	d.resize(273, 56)
 	d.expect(strings.Repeat(" ", 13)+"◆ KubeNav", "╭─", "│ / ap", "◇ Selected context: Alpha")
-	if frame, _ := d.snapshot(); strings.Count(strings.Split(frame, "◇ Selected context")[0], "\n") > 23 {
-		t.Error("短目录摘要不应贴屏幕底部")
+	frame, _ := d.snapshot()
+	before, content, _ := strings.Cut(frame, "◆ KubeNav")
+	if strings.Count(before, "\n") != 10 || strings.Count(strings.Split(content, "◇ Selected context")[0], "\n") > 23 {
+		t.Errorf("高屏短目录应整体下移，摘要仍靠近列表：%s", frame)
 	}
 	d.resize(120, 34)
 	check := func() {
@@ -121,7 +123,7 @@ func TestAuroraDirectory(t *testing.T) {
 		}
 	})
 	d.typeText("x")
-	d.expect("2/2 contexts")
+	d.expect("2 contexts")
 	d.press(tcell.KeyHome)
 	d.press(tcell.KeyDown)
 	d.expect("◇ Selected context: Alpine")
@@ -160,6 +162,36 @@ func TestExternalDefaultChange(t *testing.T) {
 	quit()
 }
 
+func TestSidebarDoesNotDispatchCatalogActions(t *testing.T) {
+	env := isolate(t)
+	for _, name := range []string{"alpha", "beta"} {
+		path := env.home + "/" + name + ".yaml"
+		put(t, path, config("https://"+name+".invalid", "synthetic"))
+		invoke(t, "y\n", "import", "--no-edit", "--name", name, path)
+	}
+	invoke(t, "", "use", "beta")
+	d, quit := startTestUI(t, testApp(env, i18n.English))
+	defer quit()
+	d.expect(">   alpha")
+	d.press(tcell.KeyLeft, tcell.KeyDown)
+	d.expect("> a")
+	d.ui.screen.QueueUpdateDraw(func() {
+		for _, key := range "uedFp" {
+			d.ui.key(tcell.NewEventKey(tcell.KeyRune, key, tcell.ModNone))
+			if d.ui.busy || d.ui.dialogKey != nil || !d.ui.sidebar.HasFocus() {
+				t.Errorf("侧栏误触目录操作 %c", key)
+				break
+			}
+		}
+	})
+	if !strings.HasPrefix(invoke(t, "", "current", "--prompt"), "beta\n") {
+		t.Fatal("侧栏按键改变默认环境")
+	}
+	d.press(tcell.KeyRight)
+	d.typeText("u")
+	d.expect("Global default: alpha")
+}
+
 func TestSwitchDuringRepeatedResize(t *testing.T) {
 	env := isolate(t)
 	for _, name := range []string{"alpha", "beta"} {
@@ -174,6 +206,11 @@ func TestSwitchDuringRepeatedResize(t *testing.T) {
 	d.typeText("/beta")
 	d.press(tcell.KeyEnter)
 	d.expect(">   beta")
+	d.resize(120, 16)
+	d.expect("Search: beta", ">   beta")
+	d.resize(120, 24)
+	d.expect("/ beta", ">   beta")
+	d.forbid("Search: beta")
 	d.resize(35, 12)
 	d.expect("Enlarge")
 	d.resize(120, 24)
